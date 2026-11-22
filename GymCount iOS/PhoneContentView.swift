@@ -69,6 +69,10 @@ struct PhoneContentView: View {
     @State private var groups: [(Date, [PhoneTrainingSession])] = []
     var body: some View {
         TabView(selection: $tab) {
+            #if GYMCOUNT_SYNC
+            PhoneLiveTrainingView(live: capture.liveTraining, subscribe: capture.subscribeToMotionPreview)
+                .tabItem { Label(String(localized: "训练"), systemImage: "dumbbell") }.tag(4)
+            #endif
             history
                 .tabItem { Label(String(localized: "记录"), systemImage: "list.bullet.rectangle") }.tag(1)
             RecordTrendsView { exercise, interval in
@@ -96,7 +100,7 @@ struct PhoneContentView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { refreshHistory() }
             #if GYMCOUNT_SYNC
-            if phase == .active { capture.requestWorkoutHistory() }
+            if phase == .active { capture.requestLiveWorkout(); capture.requestWorkoutHistory() }
             #endif
         }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in refreshHistory() }
@@ -115,6 +119,11 @@ struct PhoneContentView: View {
         }
         .sheet(item: $editor) { draft in RecordEditorView(initial: draft) { if draft.recordID == nil { filter = RecordFilter() } } }
         #if GYMCOUNT_SYNC
+        .onReceive(capture.liveTraining.started) { tab = 4 }
+        .task {
+            capture.requestLiveWorkout()
+            if let workout = capture.liveTraining.workout, workout.phase != .finished { tab = 4 }
+        }
         .sheet(isPresented: $showingSync) {
             NavigationStack {
                 RecordSyncView().toolbar {

@@ -48,6 +48,13 @@ final class WatchCaptureLink: NSObject, ObservableObject, WCSessionDelegate, HKW
     private var activeID: UUID?
     private var timer: Timer?
     private var lastPublishedStatus: NSDictionary?
+    private var liveWorkoutObservation: AnyCancellable?
+    private var liveWorkoutDeadline: Date?
+    private var liveWorkoutTimer: Task<Void, Never>?
+    private var liveWorkoutUpdate = LiveWorkoutUpdate(sentAt: 0, state: nil)
+    private var motionPreviewUntil: ContinuousClock.Instant?
+    private var motionPreviewTask: Task<Void, Never>?
+    private var motionInFlight: UUID?
     private var sampleOrigin: Double?
     private var completedFiles: [UUID: URL] = [:]
     private var phoneRequestID: UUID?
@@ -83,10 +90,107 @@ final class WatchCaptureLink: NSObject, ObservableObject, WCSessionDelegate, HKW
     }
 
     nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
-        Task { @MainActor in if activationState == .activated { self.syncWorkouts(retry: true) } }
+        Task { @MainActor in
+            if activationState == .activated {
+                self.observeLiveWorkout()
+                self.syncWorkouts(retry: true)
+            }
+        }
     }
+    private func observeLiveWorkout() {
+        guard liveWorkoutObservation == nil else { return }
+        let workouts = DataManager.shared
+        liveWorkoutObservation = workouts.$currentSession
+            .combineLatest(workouts.$requiresWorkoutRecovery, workouts.$countingFailed, workouts.$wholeWorkoutIdlePrompt)
+            .combineLatest(workouts.$isSavingWorkout)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.publishLiveWorkout() }
+    }
+
+    private func publishLiveWorkout(send: Bool = true) {
+        let workouts = DataManager.shared
+        let now = Date()
+        let snapshot = workouts.liveWorkout(at: now)
+        if snapshot?.nextUpdate != liveWorkoutDeadline {
+            liveWorkoutTimer?.cancel()
+            liveWorkoutDeadline = snapshot?.nextUpdate
+            liveWorkoutTimer = nil
+            if let deadline = liveWorkoutDeadline {
+                liveWorkoutTimer = Task { [weak self] in
+                    do { try await Task.sleep(for: .seconds(max(0, deadline.timeIntervalSinceNow))) }
+                    catch { return }
+                    guard let self, !Task.isCancelled else { return }
+                    self.liveWorkoutDeadline = nil
+                    self.publishLiveWorkout()
+                }
+            }
+        }
+        var state = snapshot?.state
+        if state == nil, let previous = liveWorkoutUpdate.state {
+            if previous.phase == .finished {
+                state = previous
+            } else if workouts.currentSession == nil {
+                let saved = workouts.workoutHistory.first { $0.id == previous.id }
+                state = LiveWorkoutState(id: previous.id, startedAt: previous.startedAt, exercise: previous.exercise,
+                    weight: previous.weight, group: max(1, saved?.workoutReport?.sets.count ?? previous.group),
+                    repetitions: min(saved?.workoutReport?.sets.last?.totalReps ?? previous.repetitions, saved?.totalReps ?? previous.total),
+                    total: saved?.totalReps ?? previous.total, activityAt: previous.activityAt, phase: .finished)
+            }
+        }
+        updateMotionPreview(for: state)
+        let changed = liveWorkoutUpdate.state != state
+        guard changed || liveWorkoutUpdate.sentAt == 0 else { return }
+        liveWorkoutUpdate = LiveWorkoutUpdate(sentAt: max(now.timeIntervalSince1970, liveWorkoutUpdate.sentAt + 0.0001), state: state)
+        let session = WCSession.default
+        if send, changed, session.activationState == .activated, session.isReachable {
+            session.sendMessage(liveWorkoutUpdate.message, replyHandler: nil, errorHandler: nil)
+        }
+    }
+
+    private func updateMotionPreview(for state: LiveWorkoutState?) {
+        let session = WCSession.default
+        let buffer = DataManager.shared.motionDetector.liveMotion
+        guard let state, state.phase != .finished, state.phase != .paused, state.phase != .saving,
+              let until = motionPreviewUntil, until > .now,
+              session.activationState == .activated, session.isReachable else {
+            buffer.selectWorkout(nil)
+            motionPreviewTask?.cancel()
+            motionPreviewTask = nil
+            motionInFlight = nil
+            return
+        }
+        buffer.selectWorkout(state.id)
+        guard motionPreviewTask == nil else { return }
+        motionPreviewTask = Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .milliseconds(320)) } catch { return }
+                guard let self else { return }
+                guard let expiry = self.motionPreviewUntil, expiry > .now, session.isReachable else {
+                    self.updateMotionPreview(for: nil)
+                    return
+                }
+                self.sendMotionPreview(from: buffer, via: session)
+            }
+        }
+    }
+
+    private func sendMotionPreview(from buffer: LiveMotionBuffer, via session: WCSession) {
+        guard motionInFlight == nil, let packet = buffer.drain() else { return }
+        let token = UUID()
+        motionInFlight = token
+        let complete: () -> Void = { [weak self] in
+            Task { @MainActor in
+                if self?.motionInFlight == token { self?.motionInFlight = nil }
+            }
+        }
+        session.sendMessage(packet.message, replyHandler: { _ in complete() }, errorHandler: { _ in complete() })
+    }
+
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
-        Task { @MainActor in if session.isReachable { self.syncWorkouts(retry: true) } }
+        Task { @MainActor in
+            self.updateMotionPreview(for: self.liveWorkoutUpdate.state)
+            if session.isReachable { self.syncWorkouts(retry: true) }
+        }
     }
     nonisolated func session(_ session: WCSession, didFinish userInfoTransfer: WCSessionUserInfoTransfer, error: Error?) {
         Task { @MainActor in
@@ -176,6 +280,11 @@ final class WatchCaptureLink: NSObject, ObservableObject, WCSessionDelegate, HKW
     }
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
         Task { @MainActor in
+            if message["kind"] as? String == LiveMotionPacket.subscription {
+                self.motionPreviewUntil = message["active"] as? Bool == true ? .now.advanced(by: .seconds(12)) : nil
+                self.updateMotionPreview(for: self.liveWorkoutUpdate.state)
+                return
+            }
             if self.handleWorkoutSync(message) { return }
             #if DEBUG
             guard message["command"] as? String == "feedback" else { return }
@@ -194,6 +303,11 @@ final class WatchCaptureLink: NSObject, ObservableObject, WCSessionDelegate, HKW
     }
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
         Task { @MainActor in
+            if message["kind"] as? String == LiveWorkoutUpdate.requestKind {
+                self.publishLiveWorkout(send: false)
+                replyHandler(self.liveWorkoutUpdate.message)
+                return
+            }
             if self.handleWorkoutSync(message) {
                 await self.prepareReportSensorIndex()
                 let acknowledged = Set((UserDefaults.standard.stringArray(forKey: "workoutSync.received") ?? []).compactMap(UUID.init(uuidString:)))

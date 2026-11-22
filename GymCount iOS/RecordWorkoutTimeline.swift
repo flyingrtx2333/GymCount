@@ -3,7 +3,7 @@ import Charts
 
 // A single time coordinate is shared by the curves, event rail and repetition list.
 // Channel names describe the measurements actually recorded by Core Motion.
-private enum WorkoutSensorChannel: String, CaseIterable, Identifiable {
+enum WorkoutSensorChannel: String, CaseIterable, Identifiable {
     case acceleration, userAcceleration, rotation, attitude, gravity, magneticField
     var id: String { rawValue }
     var title: String { switch self {
@@ -27,7 +27,7 @@ private enum WorkoutSensorChannel: String, CaseIterable, Identifiable {
         if timeline.motion.contains(where: { $0.magneticField != nil }) { result.append(.magneticField) }
         return result
     }
-    func vectors(in timeline: WorkoutTimeline) -> [WorkoutSensorVector] {
+    fileprivate func vectors(in timeline: WorkoutTimeline) -> [WorkoutSensorVector] {
         switch self {
         case .acceleration: return timeline.acceleration.map { .init(t: $0.t, x: $0.x, y: $0.y, z: $0.z) }
         case .userAcceleration: return timeline.motion.map { .init(t: $0.t, x: $0.userAcceleration.x, y: $0.userAcceleration.y, z: $0.userAcceleration.z) }

@@ -66,6 +66,9 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
     private let workoutStore: PhoneWorkoutStore?
     nonisolated private let workoutInbox: URL
     nonisolated private let workoutReceiverID: String
+    #if GYMCOUNT_SYNC
+    let liveTraining: PhoneLiveTraining
+    #endif
     private let connectivityEnabled: Bool
     private let workoutActivity = WorkoutSyncActivity()
     private var workoutRequestGeneration = UUID()
@@ -87,11 +90,44 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
         workoutInbox = (workoutStore?.snapshotURL.deletingLastPathComponent() ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]).appendingPathComponent("IncomingWorkouts")
         workoutReceiverID = defaults.string(forKey: "watchSync.receiverID.v2") ?? UUID().uuidString
         defaults.set(workoutReceiverID, forKey: "watchSync.receiverID.v2")
+    #if GYMCOUNT_SYNC
+        liveTraining = PhoneLiveTraining(defaults: defaults)
+    #endif
         connectivityEnabled = activateConnectivity
         super.init()
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         reload()
         if activateConnectivity && WCSession.isSupported() { WCSession.default.delegate = self; WCSession.default.activate() }
+    }
+
+    #if GYMCOUNT_SYNC
+    func subscribeToMotionPreview(_ active: Bool) {
+        guard connectivityEnabled, WCSession.isSupported() else { return }
+        let session = WCSession.default
+        guard session.activationState == .activated, session.isReachable else { return }
+        session.sendMessage(["kind": LiveMotionPacket.subscription, "active": active], replyHandler: nil, errorHandler: nil)
+    }
+    #endif
+
+    func requestLiveWorkout() {
+        #if GYMCOUNT_SYNC
+        guard connectivityEnabled, WCSession.isSupported() else { return }
+        let session = WCSession.default
+        guard session.activationState == .activated else { liveTraining.setConnection(.checking); return }
+        guard session.isPaired else { liveTraining.setConnection(.unpaired); return }
+        guard session.isWatchAppInstalled else { liveTraining.setConnection(.notInstalled); return }
+        guard session.isReachable else { liveTraining.setConnection(.waiting); return }
+        session.sendMessage(["kind": LiveWorkoutUpdate.requestKind], replyHandler: { [weak self] reply in
+            let update = LiveWorkoutUpdate.decode(reply)
+            Task { @MainActor in
+                guard let self, session.activationState == .activated, session.isReachable else { return }
+                if let update { self.liveTraining.receive(update, announce: false) }
+                else { self.liveTraining.setConnection(.updateRequired) }
+            }
+        }, errorHandler: { [weak self] _ in
+            Task { @MainActor in if !session.isReachable { self?.liveTraining.setConnection(.waiting) } }
+        })
+        #endif
     }
 
     func requestWorkoutHistory(force: Bool = false, timelineID: UUID? = nil) {
@@ -767,22 +803,37 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
 
     nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
         Task { @MainActor in
-            if activationState == .activated { self.workoutSyncState = .idle; await self.drainWorkoutInbox(); await self.drainTimelineInbox(); self.requestWorkoutHistory() }
+            if activationState == .activated {
+                self.requestLiveWorkout()
+                self.workoutSyncState = .idle
+                await self.drainWorkoutInbox(); await self.drainTimelineInbox(); self.requestWorkoutHistory()
+            }
             else if error != nil { self.workoutSyncState = .failed; self.workoutSyncMessage = String(localized: "连接手表失败，请重试") }
         }
     }
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
         Task { @MainActor in
+            self.requestLiveWorkout()
             if session.isReachable { self.requestWorkoutHistory() }
         }
     }
     nonisolated func sessionWatchStateDidChange(_ session: WCSession) {
-        Task { @MainActor in self.refreshWatchSetup(); self.requestWorkoutHistory() }
+        Task { @MainActor in self.refreshWatchSetup(); self.requestLiveWorkout(); self.requestWorkoutHistory() }
     }
-    nonisolated func sessionDidBecomeInactive(_ session: WCSession) {}
+    nonisolated func sessionDidBecomeInactive(_ session: WCSession) {
+    #if GYMCOUNT_SYNC
+        Task { @MainActor in self.liveTraining.setConnection(.checking); self.liveTraining.reset() }
+    #endif
+    }
     nonisolated func sessionDidDeactivate(_ session: WCSession) { session.activate() }
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
         Task { @MainActor in
+    #if GYMCOUNT_SYNC
+            if message["kind"] as? String == LiveWorkoutUpdate.kind {
+                if let update = LiveWorkoutUpdate.decode(message) { self.liveTraining.receive(update, announce: true) }
+                return
+            }
+    #endif
             if let receipt = await self.receiveWorkoutHistory(message) { self.queueWorkoutReceipt(receipt); return }
             self.status(message)
         }
@@ -883,6 +934,14 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
         }
     }
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
+        #if GYMCOUNT_SYNC
+        if message["kind"] as? String == LiveMotionPacket.kind {
+            let packet = LiveMotionPacket.decode(message)
+            replyHandler([:])
+            if let packet { Task { @MainActor in self.liveTraining.motion.accept(packet) } }
+            return
+        }
+        #endif
         Task { @MainActor in
             if let receipt = await self.receiveWorkoutHistory(message) {
                 self.queueWorkoutReceipt(receipt); replyHandler(receipt); return
