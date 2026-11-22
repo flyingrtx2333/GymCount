@@ -41,6 +41,7 @@ class DataManager: ObservableObject {
     private static let wholeIdleLimit: TimeInterval = 10 * 60
     private var wholeIdleTask: Task<Void, Never>?
     private var idleAcknowledgedAt = Date.distantPast
+    private var livePhoneRepetition: UUID?
     private var liveHealthObservation: AnyCancellable?
     private let workoutSaveLog = Logger(subsystem: "com.flyingrtx.GymCount.watchkitapp", category: "WorkoutSave")
     @Published var saveError: String?
@@ -117,6 +118,7 @@ class DataManager: ObservableObject {
                 session.activeDuration = self.measuredDuration(for: session)
             }
             // Publish and give feedback before potentially slow checkpoint I/O.
+            self.livePhoneRepetition = isLive ? id : nil
             self.currentSession = session
             RepCompletionFeedback.play(isLive: isLive) { self.diagnostics?.raw.markFeedback(at: $0) }
             self.checkpoint(session)
@@ -837,6 +839,41 @@ extension DataManager {
         if currentSession?.repRecords.isEmpty == true { return last }
         return last.flatMap { Date().timeIntervalSince($0) >= 15 ? $0 : nil }
     }
+
+    #if DEBUG || GYMCOUNT_CAPTURE
+    @MainActor
+    func liveWorkout(at now: Date) -> (state: LiveWorkoutState, nextUpdate: Date?)? {
+        guard let session = currentSession, !requiresWorkoutRecovery else { return nil }
+        let draft = session.wholeDraft
+        let sets = draft == nil ? [] : currentWholeSets
+        let previousSets = draft?.completedSets ?? []
+        let lastRep = session.repRecords.last?.timestamp ?? previousSets.last?.endedAt
+        let activity = max(lastRep ?? session.startTime, draft?.segmentStartedAt ?? session.resumedAt ?? session.startTime)
+        let idleAt = max(activity, idleAcknowledgedAt).addingTimeInterval(Self.wholeIdleWarning)
+        let restAt = lastRep.map { $0.addingTimeInterval(15) }
+        let phase: LiveWorkoutState.Phase
+        let next: Date?
+        if countingFailed {
+            phase = .review; next = nil
+        } else if !session.isActive {
+            phase = isSavingWorkout ? .saving : .review; next = nil
+        } else if isWholeWorkoutPaused {
+            phase = .paused; next = nil
+        } else if now >= idleAt {
+            phase = .idle; next = nil
+        } else if let restAt, now >= restAt, lastRep ?? .distantPast >= idleAcknowledgedAt {
+            phase = .resting; next = idleAt
+        } else {
+            phase = .training; next = restAt.flatMap { $0 > now ? min($0, idleAt) : nil } ?? idleAt
+        }
+        let liveRepetition = session.repRecords.last?.id == livePhoneRepetition ? livePhoneRepetition : nil
+        return (LiveWorkoutState(id: session.id, startedAt: session.startTime, exercise: session.exerciseType,
+            weight: session.weight, group: previousSets.count + max(1, sets.count),
+            repetitions: draft == nil ? session.totalReps : (sets.last?.totalReps ?? 0),
+            total: previousSets.reduce(session.totalReps) { $0 + $1.totalReps },
+            activityAt: max(activity, session.startTime), phase: phase, liveRepetition: liveRepetition), next)
+    }
+    #endif
 
     @MainActor @discardableResult
     func startWholeWorkout(exerciseType: ExerciseType, weight: Double) async -> Bool {

@@ -43,6 +43,9 @@ class MotionDetector: ObservableObject {
         queue.maxConcurrentOperationCount = 1
         return queue
     }()
+    #if DEBUG || GYMCOUNT_CAPTURE
+    let liveMotion = LiveMotionBuffer()
+    #endif
     var onRawAcceleration: ((CMAccelerometerData) -> Void)?
     var onRawRepDetected: ((Double?) -> Void)?
     var onRawDeviceMotion: ((CMDeviceMotion) -> Void)?
@@ -184,6 +187,9 @@ class MotionDetector: ObservableObject {
                 case .overheadPress, .barbellRow, .bicepCurl: self.processUpperBodyMotion(data)
                 case .deadlift: break
                 }
+                #if DEBUG || GYMCOUNT_CAPTURE
+                self.liveMotion.append(data)
+                #endif
             }
         }
         print("🏃‍♂️ 运动检测已启动（后台模式）")
@@ -270,6 +276,9 @@ class MotionDetector: ObservableObject {
 
     private func processAccelerometerData(_ data: CMAccelerometerData) {
         onRawAcceleration?(data)
+        #if DEBUG || GYMCOUNT_CAPTURE
+        if currentExerciseType == .deadlift { liveMotion.append(data) }
+        #endif
         guard countsRepetitions else { return }
         // 将数据传递给当前活动的检测器
         switch currentExerciseType {

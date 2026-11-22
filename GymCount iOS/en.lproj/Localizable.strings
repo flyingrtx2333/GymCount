@@ -522,3 +522,36 @@
 "松绿" = "Pine";
 "暮紫" = "Dusk";
 "玫瑰" = "Rose";
+
+
+"手表已连接" = "Watch connected";
+"请更新手表上的健身计数器" = "Update PowerReps on Apple Watch";
+"开启训练语音" = "Turn on workout voice";
+"关闭训练语音" = "Mute workout voice";
+"在 Apple Watch 上开始训练" = "Start a workout on Apple Watch";
+"训练中" = "In progress";
+"久未检测到动作" = "No movement for a while";
+"训练已暂停" = "Workout paused";
+"请在手表上核对计数" = "Check the count on Apple Watch";
+"训练结束" = "Workout complete";
+"试听语音" = "Preview voice";
+"一、二、三。保持节奏，加油。" = "One, two, three. Keep it up.";
+"训练开始，%@。" = "Starting workout. %@.";
+"切换到%@。" = "Switching to %@.";
+"%lld，保持节奏。" = "%lld. Keep it up.";
+"第 %lld 组。" = "Set %lld. ";
+"第 %lld 组，加油。" = "Set %lld. You’ve got this.";
+"这一组做得好，休息一下。" = "Good set. Take a rest.";
+"已经五分钟没有检测到动作。准备好后继续训练。" = "No movement for five minutes. Continue when you’re ready.";
+"训练已暂停。" = "Workout paused.";
+"继续训练。" = "Workout resumed.";
+"请在手表上检查计数状态。" = "Check the count on your watch.";
+"训练结束，共 %lld 次。" = "Workout complete. %lld reps.";
+
+"正在保存…" = "Saving…";
+
+"次" = "reps";
+"运动波形" = "Motion Waveforms";
+"等待手表采样" = "Waiting for Watch samples";
+"实时 · 近 20 秒" = "Live · Last 20 sec";
+"最近采样" = "Recent samples";

@@ -493,3 +493,105 @@ final class WorkoutFileIO: @unchecked Sendable {
         }
     }
 }
+
+struct LiveWorkoutState: Codable, Equatable, Sendable {
+    enum Phase: String, Codable, Sendable {
+        case training, resting, idle, paused, review, saving, finished
+    }
+
+    let id: UUID
+    let startedAt: Date
+    let exercise: ExerciseType
+    let weight: Double
+    let group: Int
+    let repetitions: Int
+    let total: Int
+    let activityAt: Date
+    let phase: Phase
+    var liveRepetition: UUID? = nil
+
+    var isValid: Bool {
+        startedAt.timeIntervalSinceReferenceDate.isFinite && activityAt.timeIntervalSinceReferenceDate.isFinite &&
+            activityAt >= startedAt && weight.isFinite && weight >= 0 &&
+            (1...10_001).contains(group) && (0...10_000).contains(total) && (0...total).contains(repetitions)
+    }
+}
+
+struct LiveWorkoutUpdate: Codable, Sendable {
+    static let kind = "gymcount.workout.live.v1"
+    static let requestKind = "gymcount.workout.live.request.v1"
+    let sentAt: TimeInterval
+    let state: LiveWorkoutState?
+
+    var message: [String: Any] {
+        ["kind": Self.kind, "payload": (try? JSONEncoder().encode(self)) ?? Data()]
+    }
+
+    static func decode(_ message: [String: Any]) -> Self? {
+        guard message["kind"] as? String == kind, let data = message["payload"] as? Data,
+              data.count <= 4_096, let update = try? JSONDecoder().decode(Self.self, from: data),
+              update.sentAt.isFinite, update.sentAt > 0, update.state?.isValid ?? true else { return nil }
+        return update
+    }
+}
+
+enum LiveWorkoutCue: Equatable {
+    case begin(ExerciseType), exercise(ExerciseType), count(Int), group(Int, Int?)
+    case rest, idle, pause, resume, review, finish(Int)
+
+    static func transition(from previous: LiveWorkoutState?, to current: LiveWorkoutState) -> Self? {
+        guard let previous, previous.id == current.id else {
+            return current.phase == .training ? .begin(current.exercise) : nil
+        }
+        guard previous.phase != .finished else { return nil }
+        if previous.phase != current.phase {
+            switch current.phase {
+            case .finished: return .finish(current.total)
+            case .resting: return .rest
+            case .idle: return .idle
+            case .paused: return .pause
+            case .review: return .review
+            case .saving: return nil
+            case .training: if previous.phase == .paused { return .resume }
+            }
+        }
+        guard current.phase == .training else { return nil }
+        let newRep = current.liveRepetition != nil && current.liveRepetition != previous.liveRepetition &&
+            current.total > previous.total
+        if current.exercise != previous.exercise { return .exercise(current.exercise) }
+        if current.group > previous.group { return .group(current.group, newRep ? current.repetitions : nil) }
+        return newRep ? .count(current.repetitions) : nil
+    }
+}
+
+// A bounded, transient batch. The history sync and full-resolution archive
+// remain independent from the live preview.
+struct LiveMotionPacket: Codable {
+    static let kind = "gymcount.workout.motion.v1"
+    static let subscription = "gymcount.workout.motion.preview.v1"
+
+    struct Frame: Codable {
+        let acceleration: WorkoutTimeline.VectorSample
+        let motion: WorkoutTimeline.MotionSample?
+        var time: Double { acceleration.t }
+        fileprivate var valid: Bool {
+            time.isFinite && time > 0 && acceleration.valid &&
+                (motion.map { $0.t == time && $0.valid } ?? true)
+        }
+    }
+
+    let workoutID: UUID
+    let frames: [Frame]
+
+    var message: [String: Any] {
+        ["kind": Self.kind, "payload": (try? JSONEncoder().encode(self)) ?? Data()]
+    }
+
+    static func decode(_ message: [String: Any]) -> Self? {
+        guard message["kind"] as? String == kind, let data = message["payload"] as? Data,
+              data.count <= 16_384, let packet = try? JSONDecoder().decode(Self.self, from: data),
+              (1...12).contains(packet.frames.count), packet.frames.allSatisfy(\.valid),
+              zip(packet.frames, packet.frames.dropFirst()).allSatisfy({ $0.time < $1.time }) else { return nil }
+        return packet
+    }
+}

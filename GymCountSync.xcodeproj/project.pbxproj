@@ -658,6 +658,7 @@
 				INFOPLIST_KEY_NSCameraUsageDescription = "录像与手表运动采样同步保存，用于核对训练次数。";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "处理配套手表的训练与健康数据授权。";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "允许手表启动体能训练会话，保持运动采样。";
+				INFOPLIST_FILE = "GymCount-Sync-Phone-Info.plist";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -685,6 +686,7 @@
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "处理配套手表的训练与健康数据授权。";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "允许手表启动体能训练会话，保持运动采样。";
+				INFOPLIST_FILE = "GymCount-Sync-Phone-Info.plist";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
