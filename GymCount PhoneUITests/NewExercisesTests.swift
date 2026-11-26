@@ -138,8 +138,7 @@ final class NewExercisesTests: XCTestCase {
         field.tap()
         let old = field.value as? String ?? ""
         if !old.isEmpty && old != "—" {
-            field.doubleTap()
-            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count))
+            field.typeKey("a", modifierFlags: .command)
         }
         field.typeText(text)
         XCTAssertEqual(field.value as? String, text)

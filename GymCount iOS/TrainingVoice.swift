@@ -17,14 +17,21 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
         }
     }
 
-    private let language = Bundle.main.preferredLocalizations.first?.hasPrefix("zh") == true ? "zh" : "en"
+    private let language = Bundle.main.preferredLocalizations.first ?? "en"
     private lazy var clips: [String: Data] = {
-        guard let url = Bundle.main.url(forResource: "TrainingAudio-\(language)", withExtension: "json"),
+        guard language != "ko" else { return [:] }
+        let pack = language.hasPrefix("zh") ? "zh" : "en"
+        guard let url = Bundle.main.url(forResource: "TrainingAudio-\(pack)", withExtension: "json"),
               let data = try? Data(contentsOf: url) else { return [:] }
         return (try? JSONDecoder().decode([String: Data].self, from: data)) ?? [:]
     }()
     private lazy var fallbackVoice: AVSpeechSynthesisVoice? = {
-        let locale = language == "zh" ? "zh-CN" : "en-US"
+        let locale = switch language {
+        case "ko": "ko-KR"
+        case "zh-Hant": "zh-TW"
+        case "zh-Hans": "zh-CN"
+        default: "en-US"
+        }
         let voices = AVSpeechSynthesisVoice.speechVoices()
             .filter { $0.language == locale && $0.voiceTraits.intersection([.isNoveltyVoice, .isPersonalVoice]).isEmpty }
         let femaleVoices = voices.filter { $0.gender == .female }
