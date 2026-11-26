@@ -157,7 +157,7 @@ struct HistoryView: View {
                         Image(systemName: "chevron.down").font(.system(size: 7, weight: .semibold))
                     }.fixedSize(horizontal: true, vertical: false)
                     HStack(spacing: 3) {
-                        Text(selectedExercise.displayName).font(GymStyle.caption).lineLimit(1).minimumScaleFactor(0.65)
+                        Text(selectedExercise.displayName).font(GymStyle.caption).lineLimit(2).minimumScaleFactor(0.7)
                         Image(systemName: "chevron.down").font(.system(size: 7, weight: .semibold))
                     }
                 }

@@ -44,9 +44,15 @@ struct RecordSettingsView: View {
     @State private var preview: RecordRestorePreview?
     @State private var message: String?
     @State private var busy = false
+    #if GYMCOUNT_SYNC
+    @State private var showingSync = false
+    #endif
     private var hasExportableSets: Bool {
         records.contains { record in
-            record.sets.contains { filter.exercise == nil || $0.exercise == filter.exercise }
+            if let report = record.workoutReport, record.reportMatchesCorrection {
+                return report.sets.contains { filter.matchesExercise($0.exercise) }
+            }
+            return record.measuredSets.contains { filter.matchesExercise($0.exercise) }
         }
     }
     var body: some View {
@@ -108,7 +114,15 @@ struct RecordSettingsView: View {
                     }
                 }.recordSectionStyle()
                 #if GYMCOUNT_SYNC
-                Section { NavigationLink { RecordSyncView().toolbar(.visible, for: .navigationBar) } label: { Label(String(localized: "手表同步"), systemImage: "applewatch") } }.recordSectionStyle()
+                Section {
+                    Button { showingSync = true } label: {
+                        Label(String(localized: "手表同步"), systemImage: "applewatch")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(RecordPressStyle())
+                    .accessibilityIdentifier("settings-watch-sync")
+                }.recordSectionStyle()
                 #endif
                 Section {
                     Button { exportBackup() } label: {
@@ -139,7 +153,7 @@ struct RecordSettingsView: View {
                         Label {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(String(localized: "导出当前筛选记录"))
-                                Text((filter.exercise?.recordName ?? String(localized: "全部动作")) + " · " + filter.rangeTitle + " · " + String(localized: "\(records.count) 条记录"))
+                                Text(filter.exerciseSelectionTitle + " · " + filter.rangeTitle + " · " + String(localized: "\(records.count) 条记录"))
                                     .font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
                                     .fixedSize(horizontal: false, vertical: true)
                                     .accessibilityIdentifier("records-export-scope")
@@ -178,7 +192,7 @@ struct RecordSettingsView: View {
                     #endif
                 } header: { RecordSectionTitle(String(localized: "帮助")) }
                     .recordSectionStyle()
-                #if DEBUG && GYMCOUNT_SYNC
+                #if GYMCOUNT_SYNC && (DEBUG || GYMCOUNT_INTERNAL_CAPTURE)
                 Section {
                     NavigationLink(String(localized: "开发者工具")) { PhoneDeveloperToolsView().toolbar(.visible, for: .navigationBar) }
                 } header: { RecordSectionTitle(String(localized: "高级")) }
@@ -195,6 +209,9 @@ struct RecordSettingsView: View {
                 .navigationTitle(String(localized: "设置")).navigationBarTitleDisplayMode(.inline)
                 .toolbar(.hidden, for: .navigationBar)
         }
+        #if GYMCOUNT_SYNC
+        .recordSyncDialog(isPresented: $showingSync)
+        #endif
         .fileExporter(isPresented: $exporting, document: document, contentTypes: [contentType], defaultFilename: filename, onCompletion: { result in
             let intent = exportIntent
             clearExport()
@@ -221,42 +238,38 @@ struct RecordSettingsView: View {
                 } catch { message = error.localizedDescription }
             }
         }
-        .sheet(item: $preview) { value in
-            NavigationStack {
-                Form {
-                    Section {
-                        LabeledContent(String(localized: "备份日期"), value: value.backup.createdAt.formatted(date: .abbreviated, time: .shortened))
-                        LabeledContent(String(localized: "新增记录"), value: "\(value.added)")
-                        LabeledContent(String(localized: "保留现有记录"), value: "\(value.skipped)")
-                        if value.drafts > 0 {
-                            LabeledContent(String(localized: "新增草稿"), value: "\(value.drafts)")
-                        }
-                        if store.requiresRecovery {
-                            Text(String(localized: "原记录文件会保留，恢复后使用此备份。"))
-                                .font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
-                        }
-                    }.listRowBackground(Studio.surface)
-                }.recordListStyle().navigationTitle(String(localized: "恢复备份")).navigationBarTitleDisplayMode(.inline)
-                    .safeAreaInset(edge: .bottom, spacing: 0) {
-                        HStack(spacing: 12) {
-                            if busy { ProgressView() }
-                            Spacer(minLength: 0)
-                            Button(store.requiresRecovery ? String(localized: "恢复本地记录") : String(localized: "合并恢复")) {
-                                guard !busy else { return }
-                                busy = true
-                                Task { @MainActor in
-                                    defer { busy = false }
-                                    do { try await store.mergeBackup(value); preview = nil; message = String(localized: "恢复完成") }
-                                    catch { preview = nil; message = error.localizedDescription }
-                                }
-                            }.buttonStyle(StudioPrimaryButton()).disabled(busy).accessibilityIdentifier("confirm-restore")
-                        }
-                        .padding(.horizontal, Studio.inset).padding(.vertical, 12)
-                        .background(Studio.background)
-                        .overlay(alignment: .top) { Rectangle().fill(Studio.line).frame(height: Studio.hairline) }
+        .fullScreenCover(item: $preview) { value in
+            RecordCompactDialog(title: String(localized: "恢复备份"), symbol: "arrow.down.doc",
+                                identifier: "record-restore-preview", busy: busy) {
+                Text(value.backup.createdAt.formatted(date: .abbreviated, time: .shortened))
+                    .font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                Divider()
+                VStack(spacing: 8) {
+                    LabeledContent(String(localized: "新增记录"), value: value.added.formatted())
+                    LabeledContent(String(localized: "跳过记录"), value: value.skipped.formatted())
+                    if value.drafts > 0 {
+                        LabeledContent(String(localized: "新增草稿"), value: value.drafts.formatted())
                     }
-                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button(String(localized: "取消")) { preview = nil }.disabled(busy) } }
-            }.tint(Studio.accent).presentationDetents([.medium, .large]).interactiveDismissDisabled(busy)
+                }.font(Studio.Fonts.body).monospacedDigit()
+                if store.requiresRecovery {
+                    Text(String(localized: "原记录文件会保留，恢复后使用此备份。"))
+                        .font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                HStack(spacing: 8) {
+                    Spacer(minLength: 0)
+                    if busy { ProgressView() }
+                    Button(store.requiresRecovery ? String(localized: "恢复本地记录") : String(localized: "合并恢复")) {
+                        guard !busy else { return }
+                        busy = true
+                        Task { @MainActor in
+                            defer { busy = false }
+                            do { try await store.mergeBackup(value); preview = nil; message = String(localized: "恢复完成") }
+                            catch { preview = nil; message = error.localizedDescription }
+                        }
+                    }.buttonStyle(StudioPrimaryButton()).disabled(busy).accessibilityIdentifier("confirm-restore")
+                }
+            }
         }
         .alert(String(localized: "数据管理"), isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button(String(localized: "确定"), role: .cancel) {}
@@ -291,7 +304,7 @@ struct RecordSettingsView: View {
     }
     private func exportCSV(sets: Bool) {
         guard !records.isEmpty, !sets || hasExportableSets else { return }
-        present(Data(store.csv(records: records, sets: sets, exercise: filter.exercise).utf8), type: .commaSeparatedText, name: sets ? "PowerReps-Sets" : "PowerReps-Workouts")
+        present(Data(store.csv(records: records, sets: sets, filter: filter).utf8), type: .commaSeparatedText, name: sets ? "PowerReps-Sets" : "PowerReps-Workouts")
     }
     private func present(_ data: Data, type: UTType, name: String, intent: ExportIntent = .other) {
         guard exportIntent == nil else { return }
@@ -302,92 +315,129 @@ struct RecordSettingsView: View {
 }
 
 private struct RecordHelpView: View {
+    #if GYMCOUNT_SYNC
+    @State private var showingSync = false
+    #endif
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Studio.spacing) {
-                helpSection(String(localized: "训练记录"), text: String(localized: "在记录页补记训练；左滑记录可编辑或删除。"))
-                helpSection(String(localized: "备份与恢复"), text: String(localized: "在设置中导出训练记录备份。恢复前可预览新增记录，已有记录保留手机当前内容。"))
-                #if GYMCOUNT_SYNC
-                VStack(alignment: .leading, spacing: 8) {
-                    helpSection(String(localized: "手表同步"), text: String(localized: "在手表结束并保存训练后，打开手机记录页同步。"))
-                    NavigationLink {
-                        RecordSyncView()
-                    } label: {
-                        HStack {
-                            Text(String(localized: "同步状态与重试"))
-                            Spacer(minLength: 12)
-                            Image(systemName: "chevron.right").font(Studio.Fonts.caption.weight(.semibold))
-                        }.frame(minHeight: Studio.controlHeight).contentShape(Rectangle())
-                    }.buttonStyle(RecordPressStyle())
+        List {
+            DisclosureGroup(String(localized: "训练记录")) {
+                Text(String(localized: "点「＋」补记，左滑可编辑或删除。"))
+                    .foregroundStyle(Studio.muted)
+            }.recordSectionStyle()
+            DisclosureGroup(String(localized: "备份与恢复")) {
+                Text(String(localized: "在「设置 → 数据」备份或恢复记录。"))
+                    .foregroundStyle(Studio.muted)
+            }.recordSectionStyle()
+            #if GYMCOUNT_SYNC
+            Button { showingSync = true } label: {
+                HStack {
+                    Text(String(localized: "手表同步"))
+                        .foregroundStyle(Studio.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.forward").font(Studio.Fonts.control)
+                        .foregroundStyle(Studio.muted).accessibilityHidden(true)
                 }
-                #endif
-            }.padding(Studio.inset).frame(maxWidth: 720, alignment: .leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }.recordCanvasSpacing().background(Studio.background).foregroundStyle(Studio.ink)
+                .frame(minHeight: Studio.controlHeight)
+                .contentShape(Rectangle())
+            }.buttonStyle(RecordPressStyle()).recordSectionStyle()
+                .accessibilityIdentifier("help-watch-sync")
+            #endif
+        }.listStyle(.plain).recordListStyle().font(Studio.Fonts.body)
+            .environment(\.defaultMinListRowHeight, Studio.controlHeight)
+            .recordCanvasSpacing().background(Studio.background).foregroundStyle(Studio.ink)
             .navigationTitle(String(localized: "使用帮助")).navigationBarTitleDisplayMode(.inline)
-    }
-    private func helpSection(_ title: String, text: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(Studio.Fonts.section)
-            Text(text).font(Studio.Fonts.body).foregroundStyle(Studio.muted).fixedSize(horizontal: false, vertical: true)
-        }
+        #if GYMCOUNT_SYNC
+        .recordSyncDialog(isPresented: $showingSync)
+        #endif
     }
 }
 
 #if GYMCOUNT_SYNC
-struct RecordSyncView: View {
+extension View {
+    func recordSyncDialog(isPresented: Binding<Bool>) -> some View {
+        fullScreenCover(isPresented: isPresented) { RecordSyncDialog() }
+    }
+}
+
+private struct RecordSyncDialog: View {
     @EnvironmentObject private var capture: PhoneCaptureStore
     @EnvironmentObject private var store: PhoneWorkoutStore
-    var body: some View {
-        List {
-            if capture.watchSetupState != .ready {
-                Section {
-                    Label(String(localized: "自动计数需要 Apple Watch"), systemImage: "applewatch")
-                        .font(Studio.Fonts.section)
-                        .accessibilityIdentifier("watch-setup-heading")
-                    switch capture.watchSetupState {
-                    case .unpaired:
-                        Text(String(localized: "打开 iPhone 的 Watch App，按提示配对手表。"))
-                            .font(Studio.Fonts.body).fixedSize(horizontal: false, vertical: true)
-                        Link(String(localized: "查看配对指南"), destination: URL(string: "https://support.apple.com/guide/watch/apdde4d6f98e/watchos")!)
-                    case .notInstalled:
-                        installationSteps
-                        installationLink
-                    case .checking:
-                        Text(String(localized: "在 iPhone 的 Watch App 中完成配对，并安装手表应用。"))
-                            .font(Studio.Fonts.body).fixedSize(horizontal: false, vertical: true)
-                        installationLink
-                    case .ready: EmptyView()
-                    }
-                }.recordSectionStyle()
+
+    private var state: WorkoutSyncState {
+        switch capture.watchSetupState {
+        case .unpaired: .unpaired
+        case .notInstalled: .notInstalled
+        case .ready:
+            switch capture.workoutSyncState {
+            case .unpaired, .notInstalled: .idle
+            default: capture.workoutSyncState
             }
-            Section {
-                Label(capture.workoutSyncState.title, systemImage: capture.workoutSyncState.symbol)
-                    .foregroundStyle(capture.workoutSyncState == .failed ? Color.red : Studio.ink)
-                if let last = store.lastSyncAt {
-                    LabeledContent(String(localized: "最后同步"), value: last.formatted(date: .abbreviated, time: .shortened))
-                }
-                if capture.workoutSyncState == .failed, !capture.workoutSyncMessage.isEmpty {
-                    Text(capture.workoutSyncMessage).font(Studio.Fonts.caption).foregroundStyle(.red)
-                }
-                Button(String(localized: "立即同步")) { capture.requestWorkoutHistory(force: true) }
-                    .disabled(capture.workoutSyncState == .receiving || capture.workoutSyncState == .connecting)
-                    .accessibilityIdentifier("sync-now")
-            }.recordSectionStyle()
-        }.listStyle(.plain).recordListStyle().font(Studio.Fonts.body).recordCanvasSpacing()
-            .navigationTitle(String(localized: "手表同步")).navigationBarTitleDisplayMode(.inline)
+        case .checking: capture.workoutSyncState
+        }
+    }
+    private var syncing: Bool { state == .connecting || state == .receiving }
+    private var status: String {
+        if state == .idle {
+            return capture.watchSetupState == .checking
+                ? String(localized: "检查手表连接") : String(localized: "可同步训练记录")
+        }
+        if state == .failed, !capture.workoutSyncMessage.isEmpty { return capture.workoutSyncMessage }
+        return state.title
     }
 
-    private var installationSteps: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(String(localized: "打开 iPhone 的 Watch App。"))
-            Text(String(localized: "我的手表 → 可用 App。"))
-            Text(String(localized: "找到「健身计数器」，点击「安装」。"))
-        }.font(Studio.Fonts.body).fixedSize(horizontal: false, vertical: true)
-            .accessibilityIdentifier("watch-install-steps")
+    var body: some View {
+        RecordCompactDialog(title: String(localized: "手表同步"), symbol: "applewatch",
+                            identifier: "record-sync-dialog", closeIdentifier: "sync-close") {
+            HStack(spacing: 8) {
+                if syncing { ProgressView().accessibilityHidden(true) }
+                Text(status).font(Studio.Fonts.body)
+                    .foregroundStyle(state == .failed ? Color.red : Studio.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("sync-status")
+            }
+            if let last = store.lastSyncAt {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        Text(String(localized: "最后同步")).fixedSize()
+                        Spacer(minLength: 0)
+                        dateLabel(last).fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(String(localized: "最后同步"))
+                        dateLabel(last)
+                    }
+                }
+                .font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("sync-last-time")
+            }
+            if !syncing {
+                action.frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        }
     }
-    private var installationLink: some View {
-        Link(String(localized: "查看安装指南"), destination: URL(string: "https://support.apple.com/109023")!)
+
+    private func dateLabel(_ last: Date) -> some View {
+        Text(last.formatted(date: .abbreviated, time: .shortened)).monospacedDigit()
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder private var action: some View {
+        switch state {
+        case .unpaired:
+            Link(String(localized: "查看配对指南"), destination: URL(string: "https://support.apple.com/guide/watch/apdde4d6f98e/watchos")!)
+                .buttonStyle(StudioPrimaryButton())
+        case .notInstalled:
+            Link(String(localized: "查看安装指南"), destination: URL(string: "https://support.apple.com/109023")!)
+                .buttonStyle(StudioPrimaryButton())
+        default:
+            Button(state == .failed ? String(localized: "重试") : String(localized: "立即同步")) {
+                capture.requestWorkoutHistory(force: true)
+            }
+            .buttonStyle(StudioPrimaryButton())
+            .accessibilityIdentifier("sync-now")
+        }
     }
 }
 #endif

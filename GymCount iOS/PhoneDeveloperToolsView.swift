@@ -1,4 +1,4 @@
-#if DEBUG
+#if DEBUG || GYMCOUNT_INTERNAL_CAPTURE
 import SwiftUI
 
 struct PhoneDeveloperToolsView: View {

@@ -4,6 +4,8 @@ import WatchConnectivity
 import UIKit
 import Combine
 import HealthKit
+import OSLog
+import Network
 
 enum WorkoutSyncState: Equatable {
     case idle, connecting, unpaired, notInstalled, waiting, receiving, succeeded, failed
@@ -84,6 +86,12 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
     private var captureScreenToken: UUID?
     private var lastCaptureStatus: [UUID: NSDictionary] = [:]
     private let root = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("VideoCaptures", isDirectory: true)
+    private static let uploadLogger = Logger(subsystem: "com.flyingrtx.GymCount", category: "CaptureUpload")
+    private lazy var uploadNetworkMonitor: NWPathMonitor = {
+        let monitor = NWPathMonitor()
+        monitor.start(queue: DispatchQueue(label: "GymCount.capture-network"))
+        return monitor
+    }()
 
     init(workoutStore: PhoneWorkoutStore? = nil, defaults: UserDefaults = .standard, activateConnectivity: Bool = true) {
         self.workoutStore = workoutStore
@@ -634,8 +642,20 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
             return false
         }
     }
+    func prepareUploadNetworkCheck() {
+        _ = uploadNetworkMonitor
+    }
+
+    func presentUploadNetworkPermissionIfNeeded(_ id: UUID) -> Bool {
+        let path = uploadNetworkMonitor.currentPath
+        guard path.status == .unsatisfied,
+              path.unsatisfiedReason == .wifiDenied || path.unsatisfiedReason == .cellularDenied else { return false }
+        uploadStatus = CaptureUploadStatus(id: id, stage: .networkPermission)
+        return true
+    }
+
     func upload(_ id: UUID) async {
-        guard !uploading else { return }
+        guard !uploading, !presentUploadNetworkPermissionIfNeeded(id) else { return }
         let status = CaptureUploadStatus(id: id, stage: .samples)
         uploadStatus = status
         let attemptID = status.attemptID
@@ -652,11 +672,13 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
         do {
             let confirmedSensor = folder(id).appendingPathComponent("uploaded-motion.json")
             let localSensor = sensorURL(id)
-            let (sensorData, uploadedCount) = try await WorkoutFileIO.shared.perform { () -> (Data, Int?) in
-                let bytes = try Data(contentsOf: FileManager.default.fileExists(atPath: confirmedSensor.path) ? confirmedSensor : localSensor)
+            let (sensorData, uploadedCount, hasConfirmedSamples) = try await WorkoutFileIO.shared.perform { () -> (Data, Int?, Bool) in
+                let hasConfirmedSamples = FileManager.default.fileExists(atPath: confirmedSensor.path)
+                let bytes = try Data(contentsOf: hasConfirmedSamples ? confirmedSensor : localSensor)
                 let count = ((try JSONSerialization.jsonObject(with: bytes)) as? [String: Any])?["actual_count"] as? Int
-                return (bytes, count)
+                return (bytes, count, hasConfirmedSamples)
             }
+            let checkExistingVideo = item.cloudRecordID != nil || hasConfirmedSamples
             let data = try await CaptureCloudUpload.post("sessions", body: sensorData)
             let reply = try JSONDecoder().decode(CaptureCloudUpload.SensorReply.self, from: data)
             guard reply.session_id == id else { throw CaptureError.text(String(localized: "采样关联失败，请重试")) }
@@ -664,7 +686,7 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
             item.cloudRecordID = reply.id; save(item)
             guard item.videoComplete else { throw CaptureError.text(String(localized: "采样已上传，录像尚未保存完整")) }
             message = String(localized: "正在上传录像…")
-            try await CaptureCloudUpload.uploadVideo(file: videoURL(id), manifest: item, sensor: reply,
+            try await CaptureCloudUpload.uploadVideo(file: videoURL(id), manifest: item, sensor: reply, checkExisting: checkExistingVideo,
                 onStage: { [weak self] stage in
                     guard let self, self.uploading, var status = self.uploadStatus,
                           status.attemptID == attemptID else { return }
@@ -678,11 +700,24 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
                 })
             item.cloudVideoUploadedAt = Date(); save(item)
             message = uploadedCount == item.actualCount ? String(localized: "上传成功") : String(localized: "已上传；请在网站将次数改为 \(item.actualCount ?? 0)")
-            uploadStatus?.stage = .succeeded; uploadStatus?.progress = 1; uploadStatus?.detail = message
+            uploadStatus?.stage = .succeeded; uploadStatus?.progress = 1
+            uploadStatus?.detail = uploadedCount == item.actualCount ? "" : message
             watchFeedback("success", message: String(localized: "上传完成"))
         } catch {
-            message = item.cloudRecordID == nil ? error.localizedDescription : String(localized: "采样已上传，录像未完成：\(error.localizedDescription)")
+            let stage = uploadStatus?.stage ?? .samples
+            let nsError = error as NSError
+            let httpStatus = (error as? CaptureCloudUpload.UploadError)?.statusCode ?? 0
+            Self.uploadLogger.error("Capture upload stage \(String(describing: stage), privacy: .public) failed. Domain \(nsError.domain, privacy: .public), code \(nsError.code), HTTP \(httpStatus)")
+            let offline = (error as? URLError)?.code == .notConnectedToInternet
+            if offline, presentUploadNetworkPermissionIfNeeded(id) {
+                message = CaptureUploadStatus.Stage.networkPermission.title
+                watchFeedback("failure", message: message)
+                return
+            }
+            let detail = offline ? String(localized: "无法联网。请检查网络与此 App 的无线数据权限。") : error.localizedDescription
+            message = String(localized: "\(stage.failureContext)：\(detail)")
             uploadStatus?.stage = .failed; uploadStatus?.progress = nil; uploadStatus?.detail = message
+            uploadStatus?.offersNetworkSettings = offline
             watchFeedback("failure", message: message)
         }
     }
@@ -946,7 +981,7 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
             if let receipt = await self.receiveWorkoutHistory(message) {
                 self.queueWorkoutReceipt(receipt); replyHandler(receipt); return
             }
-            #if DEBUG
+            #if DEBUG || GYMCOUNT_INTERNAL_CAPTURE
             guard message["command"] as? String == "startFromWatch", let exercise = message["exercise"] as? String,
                   (ExerciseType(rawValue: exercise) != nil || ["rest", "walking", "other"].contains(exercise)),
                   self.captureScreenToken != nil, self.cameraReady, UIApplication.shared.applicationState == .active, !self.busy, !self.recording else {

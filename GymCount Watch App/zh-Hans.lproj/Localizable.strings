@@ -466,7 +466,7 @@
 "结束训练" = "结束训练";
 "%lld 组" = "%lld 组";
 "组间间隔" = "组间间隔";
-"活动热量（估计）" = "活动热量（估计）";
+"动作热量（估计）" = "动作热量（估计）";
 "结束当前训练并保存报告" = "结束当前训练并保存报告";
 "结束当前训练" = "结束当前训练";
 "训练已保存，共%lld次" = "训练已保存，共%lld次";
@@ -497,7 +497,6 @@
 "训练已保存，健康记录未写入" = "训练已保存，健康记录未写入";
 "采样保存失败，请重试" = "采样保存失败，请重试";
 "训练报告同步失败，请重试" = "训练报告同步失败，请重试";
-"已记录热量（估计）" = "已记录热量（估计）";
 
 "未保存的训练将被删除" = "未保存的训练将被删除";
 
@@ -508,9 +507,9 @@
 "训练已放弃，采样清理失败" = "训练已放弃，采样清理失败";
 
 /* Additional strength movements */
-"overhead_press" = "肩上推举";
+"overhead_press" = "杠铃推举";
 "肩上推举" = "肩上推举";
-"traditional_strength_training_overhead_press" = "传统力量训练 - 肩上推举";
+"traditional_strength_training_overhead_press" = "传统力量训练 - 杠铃推举";
 "barbell_row" = "杠铃划船";
 "杠铃划船" = "杠铃划船";
 "traditional_strength_training_barbell_row" = "传统力量训练 - 杠铃划船";
@@ -526,3 +525,10 @@
 "放弃" = "放弃";
 "%lld 条" = "%lld 条";
 "本周" = "本周";
+"dumbbell_shoulder_press" = "哑铃推举";
+"traditional_strength_training_dumbbell_shoulder_press" = "传统力量训练 - 哑铃推举";
+"lateral_raise" = "哑铃侧平举";
+"traditional_strength_training_lateral_raise" = "传统力量训练 - 哑铃侧平举";
+"hammer_curl" = "哑铃锤式弯举";
+"traditional_strength_training_hammer_curl" = "传统力量训练 - 哑铃锤式弯举";
+"手表计数仍在校准" = "手表计数仍在校准";

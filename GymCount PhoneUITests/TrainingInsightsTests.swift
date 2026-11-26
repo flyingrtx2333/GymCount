@@ -77,8 +77,7 @@ final class TrainingInsightsTests: XCTestCase {
         let titleX = element("trend-heading", app).frame.minX
         let right = app.buttons["trend-period-filter"].frame.maxX
         for exercise in ["卧推", "深蹲", "全部动作"] {
-            app.buttons["trend-exercise-filter"].tap()
-            app.buttons[exercise].firstMatch.tap()
+            app.applyExerciseFilter(exercise, in: "trend")
             assertHeader(app, inline: true)
             XCTAssertEqual(element("trend-heading", app).frame.minX, titleX, accuracy: 1)
             XCTAssertEqual(app.buttons["trend-period-filter"].frame.maxX, right, accuracy: 1)
@@ -93,7 +92,7 @@ final class TrainingInsightsTests: XCTestCase {
     @MainActor func testHeaderEnglishAndLargeType() {
         var app = launch(english: true)
         assertHeader(app, inline: true)
-        app.buttons["trend-exercise-filter"].tap(); app.buttons["Bench Press"].firstMatch.tap()
+        app.applyExerciseFilter("Bench Press", in: "trend")
         assertHeader(app, inline: true)
         shot(app, "trend-header-compact-english")
         app.buttons["trend-period-filter"].tap(); app.buttons["Custom dates"].tap()
@@ -105,7 +104,7 @@ final class TrainingInsightsTests: XCTestCase {
         app.terminate()
         app = launch(english: true, large: true)
         assertHeader(app, inline: false)
-        app.buttons["trend-exercise-filter"].tap(); app.buttons["Bench Press"].firstMatch.tap()
+        app.applyExerciseFilter("Bench Press", in: "trend")
         assertHeader(app, inline: false)
         shot(app, "trend-header-accessibility-english")
     }
@@ -139,7 +138,7 @@ final class TrainingInsightsTests: XCTestCase {
         let sync = app.buttons.matching(NSPredicate(format: "label == %@ AND identifier != %@", "手表同步", "history-sync-workouts")).firstMatch
         reveal(sync, app, fromBelow: true); sync.tap()
         XCTAssertTrue(app.buttons["sync-now"].waitForExistence(timeout: 5))
-        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["sync-close"].tap()
         XCTAssertTrue(app.staticTexts["settings-heading"].waitForExistence(timeout: 5))
         app.recordTab(1).tap()
         app.buttons["record-select"].tap(); app.buttons["record-select"].tap()
@@ -199,7 +198,7 @@ final class TrainingInsightsTests: XCTestCase {
 
     @MainActor func testAllActivityCalendarAndFilter() {
         let app = launch()
-        XCTAssertTrue(app.buttons["trend-exercise-filter"].label.contains("全部动作"))
+        XCTAssertTrue((app.buttons["trend-exercise-filter"].value as? String) == "全部动作")
         XCTAssertTrue(app.buttons["trend-period-filter"].label.contains("全部时间"))
         assertValue("insights-records", "82 条", app)
         assertValue("insights-reps", "323 次", app)
@@ -249,7 +248,7 @@ final class TrainingInsightsTests: XCTestCase {
         app.terminate()
         let relaunched = launch(reset: false)
         assertValue("insights-records", "82 条", relaunched)
-        XCTAssertTrue(relaunched.buttons["trend-exercise-filter"].label.contains("全部动作"))
+        XCTAssertTrue((relaunched.buttons["trend-exercise-filter"].value as? String) == "全部动作")
     }
 
     @MainActor func testDarkAndEnglishAccessibility() {
@@ -330,7 +329,7 @@ final class TrainingInsightsTests: XCTestCase {
         reveal(metric, app)
         metric.tap(); app.buttons["trend-metric-reps"].tap()
         for (exercise, count) in [("卧推", "78 条"), ("深蹲", "4 条"), ("全部动作", "82 条")] {
-            app.buttons["trend-exercise-filter"].tap(); app.buttons[exercise].firstMatch.tap()
+            app.applyExerciseFilter(exercise, in: "trend")
             assertValue("insights-records", count, app)
         }
         for value in ["weight", "elapsed", "active", "reps"] {
@@ -357,10 +356,10 @@ final class TrainingInsightsTests: XCTestCase {
         for type in ["按动作次数", "按记录数"] {
             reveal(distribution, app); distribution.tap(); app.buttons[type].tap()
         }
-        app.buttons["trend-exercise-filter"].tap(); app.buttons["硬拉"].firstMatch.tap()
+        app.applyExerciseFilter("硬拉", in: "trend")
         XCTAssertTrue(element("trend-empty", app).waitForExistence(timeout: 5))
         XCTAssertFalse(element("trend-chart", app).exists)
-        app.buttons["trend-exercise-filter"].tap(); app.buttons["全部动作"].firstMatch.tap()
+        app.applyExerciseFilter("全部动作", in: "trend")
         assertValue("insights-records", "82 条", app)
         assertValue("insights-reps", "323 次", app)
         XCTAssertTrue(element("trend-chart", app).exists)
@@ -429,7 +428,7 @@ final class TrainingInsightsTests: XCTestCase {
             shot(app, "stable-duration-chart-" + grouping)
         }
         for exercise in ["卧推", "深蹲", "全部动作"] {
-            app.buttons["trend-exercise-filter"].tap(); app.buttons[exercise].firstMatch.tap()
+            app.applyExerciseFilter(exercise, in: "trend")
             reveal(chart, app)
             XCTAssertEqual(chart.frame.height, expected, accuracy: 1, "Exercise data changed chart height")
         }

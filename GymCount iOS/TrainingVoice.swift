@@ -1,0 +1,167 @@
+#if GYMCOUNT_SYNC
+import Foundation
+import Combine
+@preconcurrency import AVFoundation
+
+@MainActor
+final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDelegate {
+    private struct Prompt {
+        let clip: String
+        let fallback: String
+        var isCount = false
+
+        init(_ clip: String, _ fallback: String, isCount: Bool = false) {
+            self.clip = clip
+            self.fallback = fallback
+            self.isCount = isCount
+        }
+    }
+
+    private let language = Bundle.main.preferredLocalizations.first?.hasPrefix("zh") == true ? "zh" : "en"
+    private lazy var clips: [String: Data] = {
+        guard let url = Bundle.main.url(forResource: "TrainingAudio-\(language)", withExtension: "json"),
+              let data = try? Data(contentsOf: url) else { return [:] }
+        return (try? JSONDecoder().decode([String: Data].self, from: data)) ?? [:]
+    }()
+    private lazy var fallbackVoice: AVSpeechSynthesisVoice? = {
+        let locale = language == "zh" ? "zh-CN" : "en-US"
+        let voices = AVSpeechSynthesisVoice.speechVoices()
+            .filter { $0.language == locale && $0.voiceTraits.intersection([.isNoveltyVoice, .isPersonalVoice]).isEmpty }
+        let femaleVoices = voices.filter { $0.gender == .female }
+        return (femaleVoices.isEmpty ? voices : femaleVoices)
+            .max { $0.quality.rawValue < $1.quality.rawValue } ?? AVSpeechSynthesisVoice(language: locale)
+    }()
+    private let synthesizer = AVSpeechSynthesizer()
+    private var player: AVAudioPlayer?
+    private var currentSpeech: ObjectIdentifier?
+    private var pending: (prompt: Prompt, date: ContinuousClock.Instant)?
+    private var audioActive = false
+    private var interruptions: AnyCancellable?
+
+    override init() {
+        super.init()
+        synthesizer.delegate = self
+        interruptions = NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)
+            .sink { [weak self] notification in
+                guard notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt ==
+                        AVAudioSession.InterruptionType.began.rawValue else { return }
+                Task { @MainActor in self?.stop() }
+            }
+    }
+
+    func speak(_ cue: LiveWorkoutCue) {
+        let next = prompt(for: cue)
+        if next.isCount && (player != nil || currentSpeech != nil) {
+            // Keep the last live count responsive when two repetitions arrive close together.
+            pending = (next, .now)
+            return
+        }
+        pending = nil
+        cancelPlayback()
+        play(next)
+    }
+
+    func stop() {
+        pending = nil
+        cancelPlayback()
+        releaseAudio()
+    }
+
+    private func play(_ prompt: Prompt) {
+        let session = AVAudioSession.sharedInstance()
+        if !audioActive {
+            do {
+                try session.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers])
+                try session.setActive(true)
+                audioActive = true
+            } catch { return }
+        }
+        if let data = clips[prompt.clip], let next = try? AVAudioPlayer(data: data) {
+            next.delegate = self
+            player = next
+            if next.play() { return }
+            player = nil
+        }
+        let utterance = AVSpeechUtterance(string: prompt.fallback)
+        utterance.voice = fallbackVoice
+        utterance.rate = prompt.isCount ? 0.50 : 0.45
+        utterance.pitchMultiplier = 0.97
+        currentSpeech = ObjectIdentifier(utterance)
+        synthesizer.speak(utterance)
+    }
+
+    private func cancelPlayback() {
+        player?.stop()
+        player = nil
+        if currentSpeech != nil {
+            currentSpeech = nil
+            synthesizer.stopSpeaking(at: .immediate)
+        }
+    }
+
+    private func releaseAudio() {
+        guard audioActive else { return }
+        audioActive = false
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    private func playPendingOrRelease() {
+        let next = pending
+        pending = nil
+        if let next, next.date.duration(to: .now) < .seconds(1) { play(next.prompt) }
+        else { releaseAudio() }
+    }
+
+    nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        finishedPlayer(ObjectIdentifier(player))
+    }
+
+    nonisolated func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: (any Error)?) {
+        finishedPlayer(ObjectIdentifier(player))
+    }
+
+    nonisolated private func finishedPlayer(_ id: ObjectIdentifier) {
+        Task { @MainActor in
+            guard let player, ObjectIdentifier(player) == id else { return }
+            self.player = nil
+            playPendingOrRelease()
+        }
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        finishedSpeech(ObjectIdentifier(utterance))
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        finishedSpeech(ObjectIdentifier(utterance))
+    }
+
+    nonisolated private func finishedSpeech(_ id: ObjectIdentifier) {
+        Task { @MainActor in
+            guard currentSpeech == id else { return }
+            currentSpeech = nil
+            playPendingOrRelease()
+        }
+    }
+
+    private func count(_ reps: Int) -> Prompt {
+        Prompt("count-\(reps)", reps.formatted(.number.grouping(.never)), isCount: true)
+    }
+
+    private func prompt(for cue: LiveWorkoutCue) -> Prompt {
+        switch cue {
+        case .begin(let exercise): .init("begin-\(exercise.rawValue)", String(localized: "开始。\(exercise.recordName)。"))
+        case .exercise(let exercise): .init("exercise-\(exercise.rawValue)", exercise.recordName)
+        case .count(let reps): count(reps)
+        case .group(let group, let firstRep):
+            firstRep.map(count) ?? .init("group-\(group)", String(localized: "第 \(group) 组。"))
+        case .rest: .init("rest", String(localized: "这组不错，休息一下。"))
+        case .idle: .init("idle", String(localized: "准备好了，再继续。"))
+        case .pause: .init("pause", String(localized: "已暂停。"))
+        case .resume: .init("resume", String(localized: "继续。"))
+        case .review: .init("review", String(localized: "看一下手表上的次数。"))
+        case .finish(let total): .init("finish-\(total)", String(localized: "训练结束，共 \(total) 次。"))
+        }
+    }
+}
+#endif

@@ -61,9 +61,13 @@ private extension WorkoutSensorChannel {
 struct PhoneLiveWaveform: View {
     @ObservedObject var motion: PhoneLiveMotion
     let streaming: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .caption2) private var axisWidth: CGFloat = 45
+    @ScaledMetric(relativeTo: .caption2) private var axisHeight: CGFloat = 19
     @State private var channel = WorkoutSensorChannel.acceleration
 
-    private let traceColors = [Studio.accent, Studio.adaptive(0x207B70, 0x67C7B1), Studio.adaptive(0x4F64A1, 0x9BAEFF)]
+    private let traceColors = [Studio.adaptive(0x16756A, 0x57D2B9), Studio.adaptive(0x4F64A1, 0x9BAEFF), Studio.ink]
 
     private var available: [WorkoutSensorChannel] {
         WorkoutSensorChannel.allCases.filter { channel in motion.frames.contains { channel.values(in: $0) != nil } }
@@ -74,7 +78,8 @@ struct PhoneLiveWaveform: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
+            Divider().overlay(Studio.line)
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) {
                     heading.fixedSize()
@@ -86,56 +91,58 @@ struct PhoneLiveWaveform: View {
                     if !motion.frames.isEmpty { channelMenu }
                 }
             }
+            .padding(.vertical, typeSize > .large ? 0 : -5)
             if let latest = motion.frames.last {
                 let selected = selectedChannel
                 let values = points(for: selected)
-                HStack(spacing: 12) {
-                    ForEach(Array(zip(selected.axes, traceColors)), id: \.0) { name, color in
-                        Label(name, systemImage: "circle.fill").font(Studio.Fonts.axis)
-                            .foregroundStyle(color)
-                    }
-                    Spacer(minLength: 0)
-                    Text(selected.unit).font(Studio.Fonts.axis).foregroundStyle(Studio.muted)
+                Group {
+                    plot(values, latest: latest.time, minimumRange: selected.minimumPlotRange,
+                         colors: traceColors, axisUnit: selected.unit == "g" ? selected.unit : "")
+                        .accessibilityLabel(selected.title)
+                        .accessibilityIdentifier("live-waveform-plot")
+                        .id(selected)
+                        .transition(.opacity)
                 }
-                plot(values, latest: latest.time, minimumRange: selected.minimumPlotRange, colors: traceColors, primary: true)
-                    .containerRelativeFrame(.vertical) { height, _ in min(185, max(116, height * 0.24)) }
-                    .accessibilityLabel(selected.title)
-                    .accessibilityIdentifier("live-waveform-plot")
-                Divider().overlay(Studio.line)
+                .containerRelativeFrame(.vertical) { height, _ in min(228, max(159, height * 0.31)) }
+                .animation(RecordMotion.press(reduced: reduceMotion), value: selected)
+                legend(selected, latest: latest.time)
                 let summaries = [WorkoutSensorChannel.userAcceleration, .rotation].filter(available.contains)
                 if !summaries.isEmpty {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 12) {
-                            ForEach(summaries) { channel in signalSummary(channel, latest: latest.time) }
-                        }
-                        VStack(alignment: .leading, spacing: 12) {
-                            ForEach(summaries) { channel in signalSummary(channel, latest: latest.time) }
+                    let layout = typeSize.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                        : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+                    layout {
+                        ForEach(summaries) { channel in
+                            if channel == .rotation, summaries.count == 2 {
+                                Divider().overlay(Studio.line).accessibilityHidden(true)
+                            }
+                            signalSummary(channel, latest: latest.time)
                         }
                     }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 6)
                 }
             } else {
-                VStack(spacing: 8) {
-                    Image(systemName: "waveform.path").font(.title2.weight(.light))
-                    Text(String(localized: "等待手表采样")).font(Studio.Fonts.caption)
-                }
-                .foregroundStyle(Studio.muted)
-                .frame(maxWidth: .infinity, minHeight: 140)
-                .accessibilityIdentifier("live-waveform-empty")
+                RecordInlineState(title: String(localized: "等待手表采样"), systemImage: "waveform.path")
+                    .accessibilityIdentifier("live-waveform-empty")
             }
         }
-        .padding(14)
-        .background(Studio.surface, in: RoundedRectangle(cornerRadius: Studio.mediaRadius))
     }
 
     private var heading: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(String(localized: "运动波形")).font(Studio.Fonts.section)
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(String(localized: "运动波形")).font(Studio.Fonts.section).accessibilityAddTraits(.isHeader)
             if let latest = motion.frames.last {
                 TimelineView(.periodic(from: .now, by: 1)) { clock in
                     let recent = streaming && abs(clock.date.timeIntervalSince1970 - latest.time) < 2.5
-                    Label(recent ? String(localized: "实时 · 近 20 秒") : String(localized: "最近采样"),
-                          systemImage: recent ? "dot.radiowaves.left.and.right" : "clock")
-                        .font(Studio.Fonts.axis).foregroundStyle(recent ? Studio.accent : Studio.muted)
+                    HStack(spacing: 5) {
+                        Circle().fill(recent ? traceColors[0] : Studio.muted)
+                            .frame(width: 5, height: 5).accessibilityHidden(true)
+                        Text(recent ? String(localized: "实时") : String(localized: "最近采样"))
+                    }
+                    .font(Studio.Fonts.axis).foregroundStyle(Studio.muted)
+                    .contentTransition(.opacity)
+                    .animation(RecordMotion.press(reduced: reduceMotion), value: recent)
                 }
                 .accessibilityIdentifier("live-waveform-status")
             }
@@ -148,9 +155,46 @@ struct PhoneLiveWaveform: View {
                 ForEach(available) { value in Text(value.title).tag(value) }
             }
         } label: {
-            RecordFilterLabel(title: selectedChannel.title)
+            HStack(spacing: 6) {
+                Text(selectedChannel.title)
+                    .contentTransition(.opacity)
+                    .animation(RecordMotion.press(reduced: reduceMotion), value: selectedChannel)
+                Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+                    .accessibilityHidden(true)
+            }
+            .font(Studio.Fonts.control)
+            .foregroundStyle(Studio.accent)
+            .frame(minWidth: Studio.controlHeight, minHeight: Studio.controlHeight)
+            .contentShape(Rectangle())
         }
         .accessibilityIdentifier("live-waveform-channel")
+    }
+
+    private func legend(_ selected: WorkoutSensorChannel, latest: Double) -> some View {
+        let hasMarkers = motion.markers.contains { (latest - PhoneLiveMotion.window...latest).contains($0.time) }
+        let axes = HStack(spacing: 8) {
+            ForEach(Array(zip(selected.axes, traceColors)), id: \.0) { name, color in
+                HStack(spacing: 4) {
+                    Capsule().fill(color).frame(width: 9, height: 2)
+                    Text(name)
+                }
+            }
+            if selected.unit != "g" { Text(selected.unit) }
+        }.foregroundStyle(Studio.muted)
+        let marker = Label(String(localized: "识别打点"), systemImage: "diamond.fill").foregroundStyle(Studio.accent)
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                axes.fixedSize()
+                if hasMarkers { marker.fixedSize() }
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                axes
+                if hasMarkers { marker }
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .font(Studio.Fonts.axis)
+        .accessibilityElement(children: .combine)
     }
 
     private struct Point {
@@ -166,34 +210,43 @@ struct PhoneLiveWaveform: View {
         let values = points(for: channel).map { point in
             Point(time: point.time, values: [sqrt(point.values.reduce(0) { $0 + $1 * $1 })])
         }
-        return VStack(alignment: .leading, spacing: 4) {
+        let color = traceColors[channel == .rotation ? 1 : 0]
+        return VStack(alignment: .leading, spacing: 5) {
             Text(channel.title).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
             if let value = values.last?.values.first {
-                Text(value.formatted(.number.precision(.fractionLength(2))) + " " + channel.unit)
-                    .font(Studio.Fonts.section.monospacedDigit())
+                RecordNumberText(value: value.formatted(.number.precision(.fractionLength(2))) + " " + channel.unit,
+                                 numberFont: Studio.Fonts.rowMetric, unitFont: Studio.Fonts.axis)
+                    .foregroundStyle(Studio.accent)
             }
-            plot(values, latest: latest, minimumRange: channel.minimumPlotRange, colors: [Studio.accent], primary: false)
-                .frame(height: 38)
+            plot(values, latest: latest, minimumRange: channel.minimumPlotRange, colors: [color])
+                .frame(height: 28)
                 .accessibilityHidden(true)
         }
         .frame(minWidth: 100, maxWidth: .infinity, alignment: .leading)
     }
 
-    private func plot(_ points: [Point], latest: Double, minimumRange: Double, colors: [Color], primary: Bool) -> some View {
+    private func plot(_ points: [Point], latest: Double, minimumRange: Double, colors: [Color], axisUnit: String? = nil) -> some View {
+        let primary = axisUnit != nil
         let markers = primary ? motion.markers : []
         let maximum = points.lazy.flatMap(\.values).map(abs).max() ?? 0
-        let scale = max(minimumRange, maximum)
+        let range = max(minimumRange, maximum)
+        let scale = primary ? ceil(range) : range
         let start = latest - PhoneLiveMotion.window
         return Canvas { context, size in
-            let left: CGFloat = primary ? 35 : 0
+            let left: CGFloat = primary ? min(axisWidth, size.width / 4) : 0
             let right = size.width - (primary ? 3 : 0)
-            let top: CGFloat = primary ? 12 : 1
-            let bottom = max(top + 1, size.height - (primary ? 19 : 1))
+            let top: CGFloat = primary ? 7 : 1
+            let bottom = max(top + 1, size.height - (primary ? axisHeight : 1))
             let grid = Path { path in
-                for fraction in [0.0, 0.5, 1.0] {
+                for fraction in primary ? [0.0, 0.25, 0.5, 0.75, 1.0] : [] {
                     let y = top + (bottom - top) * fraction
                     path.move(to: CGPoint(x: left, y: y))
                     path.addLine(to: CGPoint(x: right, y: y))
+                    if fraction == 0 || fraction == 0.5 || fraction == 1 {
+                        let x = left + (right - left) * fraction
+                        path.move(to: CGPoint(x: x, y: top))
+                        path.addLine(to: CGPoint(x: x, y: bottom))
+                    }
                 }
             }
             context.stroke(grid, with: .color(Studio.line), lineWidth: Studio.hairline)
@@ -212,13 +265,17 @@ struct PhoneLiveWaveform: View {
                         previous = point.time
                     }
                 }
-                context.stroke(trace, with: .color(colors[axis]), lineWidth: primary ? 1.25 : 1)
+                context.stroke(trace, with: .color(colors[axis]), style: StrokeStyle(lineWidth: primary ? 1.35 : 1.1, lineCap: .round, lineJoin: .round))
             }
             guard primary else { return }
-            for (tick, y) in [(scale, top), (0, (top + bottom) / 2), (-scale, bottom)] {
-                context.draw(Text(tick.formatted(.number.precision(.fractionLength(0...1))))
+            for index in 0...4 {
+                let fraction = Double(index) / 4
+                let tick = scale * (1 - 2 * fraction)
+                let unit = axisUnit ?? ""
+                let label = tick.formatted(.number.precision(.fractionLength(0...1))) + (tick == 0 || unit.isEmpty ? "" : " " + unit)
+                context.draw(Text(label)
                     .font(Studio.Fonts.axis).foregroundStyle(Studio.muted),
-                    at: CGPoint(x: left - 5, y: y), anchor: .trailing)
+                    at: CGPoint(x: left - 5, y: top + (bottom - top) * fraction), anchor: .trailing)
             }
             for marker in markers where (start...latest).contains(marker.time) {
                 let x = x(marker.time)
@@ -227,11 +284,18 @@ struct PhoneLiveWaveform: View {
                     path.addLine(to: CGPoint(x: x, y: bottom))
                 }
                 context.stroke(rule, with: .color(Studio.accent.opacity(0.52)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-                context.fill(Path(ellipseIn: CGRect(x: x - 2, y: top - 3, width: 4, height: 4)), with: .color(Studio.accent))
+                let marker = Path { path in
+                    path.move(to: CGPoint(x: x, y: top - 3))
+                    path.addLine(to: CGPoint(x: x + 3, y: top))
+                    path.addLine(to: CGPoint(x: x, y: top + 3))
+                    path.addLine(to: CGPoint(x: x - 3, y: top))
+                    path.closeSubpath()
+                }
+                context.fill(marker, with: .color(Studio.accent))
             }
             for (label, offset, anchor) in [("−20 s", 0.0, UnitPoint.leading), ("−10 s", 0.5, .center), ("0 s", 1.0, .trailing)] {
                 context.draw(Text(label).font(Studio.Fonts.axis).foregroundStyle(Studio.muted),
-                             at: CGPoint(x: left + (right - left) * offset, y: size.height - 6), anchor: anchor)
+                             at: CGPoint(x: left + (right - left) * offset, y: size.height - axisHeight * 0.31), anchor: anchor)
             }
         }
         .clipped()

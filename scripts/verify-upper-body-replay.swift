@@ -7,12 +7,67 @@ enum VerifyUpperBodyReplay {
     struct Record: Decodable { let id: Int; let recording: Recording }
     struct Recording: Decodable { let exercise: String; let motion_samples: [BenchMotionSample]? }
 
+    // Constructed signals check event delivery and exercise routing only.
+    static func checkDumbbellRoutes() throws {
+        let zero = BenchVector(x: 0, y: 0, z: 0)
+        let legacy = try JSONDecoder().decode(ExerciseType.self, from: Data("\"overhead_press\"".utf8))
+        precondition(legacy == .overheadPress && legacy.equipment == .barbell)
+        precondition(!ExerciseType.trainingOptions.contains(legacy))
+        precondition(legacy.preferredForNewWorkout == .dumbbellShoulderPress)
+
+        for (exercise, amplitude) in [(ExerciseType.lateralRaise, 0.79), (.hammerCurl, 1.1)] {
+            let detector = UpperBodyDetector(exercise: exercise)!
+            let period = 1.4, activeStart = 2.0, activeEnd = 10.4
+            for index in 0...500 {
+                let time = Double(index) / 40
+                let angle: Double
+                if time < activeStart {
+                    angle = -amplitude - 1.05 + 1.05 * min(1, max(0, time - 0.5))
+                } else if time <= activeEnd {
+                    angle = -amplitude * cos(2 * .pi * (time - activeStart) / period)
+                } else {
+                    angle = -amplitude - 1.05 * min(1, max(0, time - activeEnd - 0.5))
+                }
+                let gravity = BenchVector(x: sin(angle), y: 0, z: cos(angle))
+                _ = detector.append(BenchMotionSample(t: time, gravity: gravity, user_acceleration: zero, rotation_rate: zero))
+            }
+            precondition(detector.repCount == 6, "\(exercise.rawValue): \(detector.repCount)")
+            precondition(detector.cycles.enumerated().allSatisfy { index, cycle in
+                abs(cycle.end - (activeStart + (Double(index) + 0.5) * period)) < 0.30
+            })
+            detector.markInterrupted()
+            precondition(detector.interrupted && detector.repCount == 6)
+            detector.resetCount()
+            precondition(!detector.interrupted && detector.repCount == 0)
+        }
+
+        let press = UpperBodyDetector(exercise: .dumbbellShoulderPress)!
+        let gravity = BenchVector(x: 0, y: 0, z: -1)
+        let angularSpeed = 2 * Double.pi / 2.4
+        for index in 0...360 {
+            let time = Double(index) / 40
+            let movingTime = time - 1
+            let acceleration = movingTime >= 0 && movingTime < 7.2
+                ? 0.26 * angularSpeed * angularSpeed * cos(angularSpeed * movingTime) / 9.80665
+                : 0
+            let motion = BenchVector(x: 0, y: 0, z: acceleration)
+            _ = press.append(BenchMotionSample(t: time, gravity: gravity, user_acceleration: motion, rotation_rate: zero))
+        }
+        precondition(press.repCount == 3, "dumbbell_shoulder_press: \(press.repCount)")
+        precondition(press.cycles.last.map { $0.end < 8.2 } ?? false)
+    }
+
     static func main() throws {
+        try checkDumbbellRoutes()
+        if CommandLine.arguments[1] == "--self-check" {
+            print("Dumbbell routes: 3 presses, 6 lateral raises, 6 hammer curls")
+            return
+        }
         let source = URL(fileURLWithPath: CommandLine.arguments[1])
         let bytes = try Data(contentsOf: source)
         let records = try JSONDecoder().decode([Record].self, from: bytes)
         var output: [[String: Any]] = []
-        for exercise in [ExerciseType.overheadPress, .barbellRow, .bicepCurl] {
+        for exercise in ExerciseType.allCases.filter(\.usesUpperBodyDetector) {
             for record in records {
                 let samples = record.recording.motion_samples ?? []
                 guard !samples.isEmpty else { continue }

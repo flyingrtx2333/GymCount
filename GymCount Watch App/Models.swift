@@ -10,74 +10,103 @@ import Foundation
 import HealthKit
 #endif
 
+enum ExerciseMuscle: String, CaseIterable, Codable {
+    case legs, chest, back, shoulders, arms
+
+    var title: String {
+        switch self {
+        case .legs: String(localized: "腿部")
+        case .chest: String(localized: "胸部")
+        case .back: String(localized: "背部")
+        case .shoulders: String(localized: "肩膀")
+        case .arms: String(localized: "手臂")
+        }
+    }
+}
+
+enum ExerciseEquipment: String, CaseIterable, Codable {
+    case barbell, dumbbell, bodyweight
+
+    var title: String {
+        switch self {
+        case .barbell: String(localized: "杠铃")
+        case .dumbbell: String(localized: "哑铃")
+        case .bodyweight: String(localized: "徒手")
+        }
+    }
+}
+
+struct ExerciseTagFilter: Equatable, Codable {
+    var muscles: Set<ExerciseMuscle> = []
+    var equipment: ExerciseEquipment?
+
+    var isEmpty: Bool { muscles.isEmpty && equipment == nil }
+
+    func matches(_ exercise: ExerciseType) -> Bool {
+        (muscles.isEmpty || !muscles.isDisjoint(with: exercise.muscles)) &&
+            (equipment == nil || equipment == exercise.equipment)
+    }
+
+    var titles: [String] {
+        ExerciseMuscle.allCases.filter { muscles.contains($0) }.map(\.title) + [equipment?.title].compactMap { $0 }
+    }
+}
+
 // MARK: - 锻炼类型枚举
-enum ExerciseType: String, CaseIterable, Codable {
+enum ExerciseType: String, CaseIterable, Codable, Sendable {
     case benchPress = "bench_press"
     case squat = "squat"
     case deadlift = "deadlift"
     case overheadPress = "overhead_press"
     case barbellRow = "barbell_row"
     case bicepCurl = "bicep_curl"
-    
-    var displayName: String {
+    case dumbbellShoulderPress = "dumbbell_shoulder_press"
+    case lateralRaise = "lateral_raise"
+    case hammerCurl = "hammer_curl"
+
+    // Keep the original barbell key decodable and filterable in history.
+    static var trainingOptions: [Self] {
+        [.benchPress, .squat, .deadlift, .dumbbellShoulderPress, .lateralRaise, .barbellRow, .bicepCurl, .hammerCurl]
+    }
+
+    var preferredForNewWorkout: Self { self == .overheadPress ? .dumbbellShoulderPress : self }
+
+    var hasCalibratedCounting: Bool {
         switch self {
-        case .benchPress:
-            return NSLocalizedString("bench_press", comment: "卧推")
-        case .squat:
-            return NSLocalizedString("squat", comment: "深蹲")
-        case .deadlift:
-            return NSLocalizedString("deadlift", comment: "硬拉")
-        case .overheadPress:
-            return NSLocalizedString("overhead_press", comment: "肩上推举")
-        case .barbellRow:
-            return NSLocalizedString("barbell_row", comment: "杠铃划船")
-        case .bicepCurl:
-            return NSLocalizedString("bicep_curl", comment: "哑铃弯举")
+        case .benchPress, .squat, .bicepCurl, .dumbbellShoulderPress, .hammerCurl: true
+        default: false
+        }
+    }
+
+    var muscles: [ExerciseMuscle] {
+        switch self {
+        case .benchPress: [.chest, .shoulders, .arms]
+        case .squat: [.legs]
+        case .deadlift: [.legs, .back]
+        case .overheadPress, .dumbbellShoulderPress: [.shoulders, .arms]
+        case .lateralRaise: [.shoulders]
+        case .barbellRow: [.back, .arms]
+        case .bicepCurl, .hammerCurl: [.arms]
+        }
+    }
+
+    var equipment: ExerciseEquipment {
+        switch self {
+        case .benchPress, .squat, .deadlift, .overheadPress, .barbellRow: .barbell
+        case .bicepCurl, .dumbbellShoulderPress, .lateralRaise, .hammerCurl: .dumbbell
         }
     }
     
-    var icon: String {
-        switch self {
-        case .benchPress:
-            return "Exercise-bench_press"
-        case .squat:
-            return "Exercise-squat"
-        case .deadlift:
-            return "Exercise-deadlift"
-        case .overheadPress:
-            return "Exercise-overhead_press"
-        case .barbellRow:
-            return "Exercise-barbell_row"
-        case .bicepCurl:
-            return "Exercise-bicep_curl"
-        }
-    }
-    
-    // MARK: - HealthKit 映射
+    var displayName: String { NSLocalizedString(rawValue, comment: "训练动作") }
+
+    var icon: String { "Exercise-" + rawValue }
+
     #if os(watchOS) || os(iOS)
-    var hkWorkoutType: HKWorkoutActivityType {
-        switch self {
-        case .benchPress, .squat, .deadlift, .overheadPress, .barbellRow, .bicepCurl:
-            return .traditionalStrengthTraining
-        }
-    }
+    var hkWorkoutType: HKWorkoutActivityType { .traditionalStrengthTraining }
     #endif
-    
+
     var hkWorkoutTypeName: String {
-        switch self {
-        case .benchPress:
-            return NSLocalizedString("traditional_strength_training_bench_press", comment: "传统力量训练 - 卧推")
-        case .squat:
-            return NSLocalizedString("traditional_strength_training_squat", comment: "传统力量训练 - 深蹲")
-        case .deadlift:
-            return NSLocalizedString("traditional_strength_training_deadlift", comment: "传统力量训练 - 硬拉")
-        case .overheadPress:
-            return NSLocalizedString("traditional_strength_training_overhead_press", comment: "传统力量训练 - 肩上推举")
-        case .barbellRow:
-            return NSLocalizedString("traditional_strength_training_barbell_row", comment: "传统力量训练 - 杠铃划船")
-        case .bicepCurl:
-            return NSLocalizedString("traditional_strength_training_bicep_curl", comment: "传统力量训练 - 哑铃弯举")
-        }
+        NSLocalizedString("traditional_strength_training_" + rawValue, comment: "传统力量训练动作")
     }
 }
 

@@ -1,7 +1,6 @@
 #if GYMCOUNT_SYNC
 import SwiftUI
 import Combine
-@preconcurrency import AVFoundation
 
 @MainActor
 final class PhoneLiveTraining: ObservableObject {
@@ -63,7 +62,7 @@ final class PhoneLiveTraining: ObservableObject {
         if previous?.id != current.id, current.phase != .finished { started.send() }
         let age = now.timeIntervalSince1970 - update.sentAt
         if announce, voiceEnabled, (-5...4).contains(age), let cue = LiveWorkoutCue.transition(from: previous, to: current) {
-            voice.speak(cue.spokenText)
+            voice.speak(cue)
         }
     }
 
@@ -72,94 +71,25 @@ final class PhoneLiveTraining: ObservableObject {
         defaults.set(voiceEnabled, forKey: "training.live.voice")
         if !voiceEnabled { voice.stop() }
     }
-
-    func previewVoice() {
-        guard voiceEnabled else { return }
-        voice.speak(String(localized: "一、二、三。保持节奏，加油。"))
-    }
-}
-
-private extension LiveWorkoutCue {
-    var spokenText: String {
-        switch self {
-        case .begin(let exercise): String(localized: "训练开始，\(exercise.recordName)。")
-        case .exercise(let exercise): String(localized: "切换到\(exercise.recordName)。")
-        case .count(let count):
-            count.isMultiple(of: 5) ? String(localized: "\(count)，保持节奏。") : count.formatted(.number.grouping(.never))
-        case .group(let group, let count):
-            if let count {
-                String(localized: "第 \(group) 组。") + count.formatted(.number.grouping(.never))
-            } else {
-                String(localized: "第 \(group) 组，加油。")
-            }
-        case .rest: String(localized: "这一组做得好，休息一下。")
-        case .idle: String(localized: "已经五分钟没有检测到动作。准备好后继续训练。")
-        case .pause: String(localized: "训练已暂停。")
-        case .resume: String(localized: "继续训练。")
-        case .review: String(localized: "请在手表上检查计数状态。")
-        case .finish(let total): String(localized: "训练结束，共 \(total) 次。")
-        }
-    }
-}
-
-@MainActor
-private final class TrainingVoice: NSObject, AVSpeechSynthesizerDelegate {
-    private let synthesizer = AVSpeechSynthesizer()
-    private var currentUtterance: ObjectIdentifier?
-
-    override init() {
-        super.init()
-        synthesizer.delegate = self
-    }
-
-    func speak(_ text: String) {
-        let audio = AVAudioSession.sharedInstance()
-        do {
-            // Duck music and pause spoken audio only for the length of the cue.
-            try audio.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers])
-            try audio.setActive(true)
-        } catch {
-            return
-        }
-        let utterance = AVSpeechUtterance(string: text)
-        let language = Bundle.main.preferredLocalizations.first ?? "en"
-        utterance.voice = AVSpeechSynthesisVoice(language: language.hasPrefix("zh") ? "zh-CN" : "en-US")
-        utterance.rate = AVSpeechUtteranceDefaultSpeechRate
-        currentUtterance = ObjectIdentifier(utterance)
-        synthesizer.stopSpeaking(at: .immediate)
-        synthesizer.speak(utterance)
-    }
-
-    func stop() {
-        guard currentUtterance != nil else { return }
-        currentUtterance = nil
-        synthesizer.stopSpeaking(at: .immediate)
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-    }
-
-    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        completed(ObjectIdentifier(utterance))
-    }
-
-    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
-        completed(ObjectIdentifier(utterance))
-    }
-
-    nonisolated private func completed(_ id: ObjectIdentifier) {
-        Task { @MainActor in
-            guard currentUtterance == id else { return }
-            currentUtterance = nil
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-        }
-    }
 }
 
 struct PhoneLiveTrainingView: View {
     @ObservedObject var live: PhoneLiveTraining
     let subscribe: (Bool) -> Void
+    let reconnect: () -> Void
+    @Environment(\.colorScheme) private var appearance
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var scenePhase
-    @ScaledMetric(relativeTo: .largeTitle) private var countSize: CGFloat = 52
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .largeTitle) private var countSize: CGFloat = 94
+    @ScaledMetric(relativeTo: .title2) private var totalSize: CGFloat = 38
+    @ScaledMetric(relativeTo: .largeTitle) private var idleTitleSize: CGFloat = 37
+
+    private var dataMotion: Animation? { RecordMotion.press(reduced: reduceMotion) }
+
+    private var canCheckConnection: Bool {
+        live.connection != .connected && live.connection != .checking
+    }
 
     private var needsMotionPreview: Bool {
         scenePhase == .active && live.connection == .connected && live.workout?.phase != nil &&
@@ -188,14 +118,37 @@ struct PhoneLiveTrainingView: View {
                                 active(workout)
                                 if workout.phase != .finished {
                                     PhoneLiveWaveform(motion: live.motion, streaming: needsMotionPreview)
+                                        .transition(.opacity)
                                 }
                             }
-                        } else { waiting }
+                        } else {
+                            waiting.transition(.opacity)
+                        }
                     }
                     .frame(maxWidth: 540)
                     .padding(Studio.inset)
                     .frame(maxWidth: .infinity)
+                    .animation(dataMotion, value: live.workout == nil)
+                    .animation(dataMotion, value: live.workout?.phase == .finished)
                 }
+                .background {
+                    if appearance == .dark && live.workout == nil {
+                        LinearGradient(
+                            stops: [
+                                .init(color: .clear, location: 0),
+                                .init(color: .black.opacity(0.17), location: 0.13),
+                                .init(color: .black.opacity(0.17), location: 0.8),
+                                .init(color: .clear, location: 1)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                        .transition(.opacity)
+                    }
+                }
+                .animation(dataMotion, value: live.workout == nil)
             }
             .recordCanvasSpacing()
             .background(Studio.background)
@@ -212,100 +165,203 @@ struct PhoneLiveTrainingView: View {
     }
 
     private var waiting: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "applewatch").font(.largeTitle.weight(.light)).foregroundStyle(Studio.accent)
-                .accessibilityHidden(true)
-            Text(waitingTitle).font(Studio.Fonts.section).multilineTextAlignment(.center)
-                .accessibilityIdentifier("live-training-status")
-            if live.voiceEnabled {
-                Button(String(localized: "试听语音")) { live.previewVoice() }
-                    .buttonStyle(StudioSecondaryButton())
+        let singleLineInstruction = live.connection == .connected && typeSize <= .large
+        return VStack(spacing: 0) {
+            connectionStatus
+                .padding(.bottom, 21)
+                .contentTransition(.opacity)
+                .animation(dataMotion, value: live.connection)
+            TrainingReadyArtwork(connected: live.connection == .connected)
+                .containerRelativeFrame(.vertical) { height, _ in
+                    if typeSize.isAccessibilitySize { return min(230, max(140, height * 0.37)) }
+                    let fraction = canCheckConnection ? 0.44 : 0.526
+                    return min(320, max(176, height * fraction))
+                }
+                .padding(.bottom, 9)
+            VStack(spacing: 6) {
+                Text(waitingTitle)
+                    .font(.system(size: min(idleTitleSize, 72), weight: .semibold))
+                    .lineLimit(singleLineInstruction ? 1 : nil)
+                    .minimumScaleFactor(singleLineInstruction ? 0.6 : 1)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("live-training-idle-title")
+                if let detail = waitingDetail {
+                    Text(detail).font(.body).foregroundStyle(Studio.ink.opacity(0.88))
+                }
+            }
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .contentTransition(.opacity)
+            .animation(dataMotion, value: live.connection)
+            if canCheckConnection {
+                Button(action: reconnect) {
+                    Label(String(localized: "检查连接"), systemImage: "arrow.clockwise")
+                }
+                .buttonStyle(RecordPressStyle())
+                .padding(.top, 6)
+                .transition(.opacity)
+                .accessibilityIdentifier("live-training-reconnect")
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 48)
+        .padding(.top, typeSize.isAccessibilitySize ? 16 : 33)
+        .animation(dataMotion, value: canCheckConnection)
     }
 
-    private var waitingTitle: String {
+    private var connectionStatus: some View {
+        HStack(spacing: 9) {
+            if live.connection == .checking {
+                ProgressView().controlSize(.mini).accessibilityHidden(true)
+            } else {
+                Circle()
+                    .fill(live.connection == .connected ? Studio.accent : Studio.muted)
+                    .frame(width: 4, height: 4)
+                    .accessibilityHidden(true)
+            }
+            Text(idleStatus).font(Studio.Fonts.body)
+        }
+        .foregroundStyle(live.connection == .connected ? Studio.ink : Studio.muted)
+        .multilineTextAlignment(.center)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("live-training-status")
+    }
+
+    private var idleStatus: String {
         switch live.connection {
-        case .waiting, .connected: String(localized: "在 Apple Watch 上开始训练")
+        case .waiting: String(localized: "等待连接")
         default: live.connection.title
         }
     }
 
+    private var waitingTitle: String {
+        switch live.connection {
+        case .connected: String(localized: "在手表上开始训练")
+        case .checking, .waiting: String(localized: "从手表开始")
+        case .unpaired: String(localized: "配对 Apple Watch")
+        case .notInstalled: String(localized: "安装手表版")
+        case .updateRequired: String(localized: "更新手表版")
+        }
+    }
+
+    private var waitingDetail: String? {
+        switch live.connection {
+        case .connected, .checking: nil
+        case .waiting: String(localized: "打开手表上的健身计数器。")
+        case .unpaired: String(localized: "打开 iPhone 上的 Watch App 完成配对。")
+        case .notInstalled, .updateRequired: String(localized: "在手表的 App Store 搜索「健身计数器」。")
+        }
+    }
+
     private func active(_ workout: LiveWorkoutState) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                HStack(spacing: 8) {
                     exercise(workout).fixedSize()
                     Spacer(minLength: 0)
                     statusLabel(workout).fixedSize()
                 }
-                VStack(alignment: .leading, spacing: 5) { exercise(workout); statusLabel(workout) }
+                VStack(alignment: .leading, spacing: 8) { exercise(workout); statusLabel(workout) }
             }
-            Divider().overlay(Studio.line)
             let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
-                : AnyLayout(HStackLayout(alignment: .center, spacing: 14))
+                : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
             layout {
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: 0) {
                     Text(workout.phase == .finished ? String(localized: "累计次数") : String(localized: "第 \(workout.group) 组"))
                         .font(Studio.Fonts.control).foregroundStyle(Studio.muted)
+                        .contentTransition(.opacity)
+                        .animation(dataMotion, value: workout.group)
                     let reps = workout.phase == .finished ? workout.total : workout.repetitions
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    HStack(alignment: .firstTextBaseline, spacing: 7) {
                         Text(reps, format: .number.grouping(.never))
-                            .font(.system(size: min(countSize, 104), weight: .semibold)).monospacedDigit()
+                            .font(.system(size: min(countSize, 140), weight: .semibold)).monospacedDigit()
                             .lineLimit(1).minimumScaleFactor(0.4)
+                            .contentTransition(.numericText(value: Double(reps)))
+                            .animation(dataMotion, value: reps)
                             .accessibilityLabel(Text(String(localized: "\(reps) 次")))
                             .accessibilityIdentifier("live-training-count")
-                        Text(String(localized: "次")).font(Studio.Fonts.control).foregroundStyle(Studio.muted)
+                        Text(String(localized: "次")).font(Studio.Fonts.section).foregroundStyle(Studio.muted)
                             .accessibilityHidden(true)
                     }
+                    .padding(.bottom, typeSize > .large ? 0 : -18)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: typeSize.isAccessibilitySize ? nil : .infinity, alignment: .leading)
                 if workout.phase != .finished {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(String(localized: "累计次数")).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
-                        Text(workout.total, format: .number.grouping(.never)).font(Studio.Fonts.metric).monospacedDigit()
+                        Text(workout.total, format: .number.grouping(.never))
+                            .font(.system(size: min(totalSize, 68), weight: .semibold)).monospacedDigit()
+                            .foregroundStyle(Studio.accent)
+                            .contentTransition(.numericText(value: Double(workout.total)))
+                            .animation(dataMotion, value: workout.total)
                             .accessibilityIdentifier("live-training-total")
+                        if live.connection == .connected && (workout.phase == .resting || workout.phase == .idle) {
+                            timer(since: workout.activityAt)
+                                .transition(.opacity)
+                        }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    if live.connection == .connected && (workout.phase == .resting || workout.phase == .idle) {
-                        timer(String(localized: "组间休息"), since: workout.activityAt)
+                    .padding(.leading, typeSize.isAccessibilitySize ? 0 : 14)
+                    .overlay(alignment: .leading) {
+                        if !typeSize.isAccessibilitySize {
+                            Rectangle().fill(Studio.line).frame(width: Studio.hairline)
+                                .accessibilityHidden(true)
+                        }
                     }
+                    .animation(dataMotion, value: workout.phase)
                 }
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Studio.surface, in: RoundedRectangle(cornerRadius: Studio.mediaRadius))
     }
 
     private func exercise(_ workout: LiveWorkoutState) -> some View {
-        HStack(spacing: 7) {
-            RecordExerciseLabel(exercise: workout.exercise, size: 27)
-                .font(Studio.Fonts.section).accessibilityIdentifier("live-training-exercise")
-            Text(workout.weight.formatted(.number.precision(.fractionLength(0...2))) + " " + String(localized: "公斤"))
-                .font(Studio.Fonts.caption).monospacedDigit().foregroundStyle(Studio.muted)
+        let name = Text(workout.exercise.recordName).font(Studio.Fonts.section)
+        let weight = Text(workout.weight.formatted(.number.precision(.fractionLength(0...2))) + " " + String(localized: "公斤"))
+            .font(Studio.Fonts.control).monospacedDigit().foregroundStyle(Studio.muted)
+        return HStack(spacing: 10) {
+            RecordExerciseIcon(exercise: workout.exercise, size: 34)
+                .id(workout.exercise)
+                .transition(.opacity)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    name.fixedSize()
+                    Rectangle().fill(Studio.line).frame(width: Studio.hairline, height: 12)
+                        .accessibilityHidden(true)
+                    weight.fixedSize()
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    name.fixedSize(horizontal: false, vertical: true)
+                    weight
+                }
+            }
+            .contentTransition(.opacity)
         }
+        .animation(dataMotion, value: workout.exercise)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("live-training-exercise")
     }
 
     private func statusLabel(_ workout: LiveWorkoutState) -> some View {
-        Text(status(workout)).font(Studio.Fonts.control)
-            .foregroundStyle(live.connection == .connected ? Studio.accent : Studio.muted)
+        let running = live.connection == .connected && workout.phase == .training
+        return Text(status(workout)).font(Studio.Fonts.control)
+            .foregroundStyle(running ? Studio.accent : Studio.muted)
+            .contentTransition(.opacity)
+            .animation(dataMotion, value: status(workout))
             .accessibilityIdentifier("live-training-status")
     }
 
-    private func timer(_ title: String, since date: Date) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
-            TimelineView(.periodic(from: date, by: 1)) { context in
-                Text(Duration.seconds(max(0, context.date.timeIntervalSince(date))).formatted(.time(pattern: .minuteSecond)))
-                    .font(Studio.Fonts.metric).monospacedDigit()
+    private func timer(since date: Date) -> some View {
+        TimelineView(.periodic(from: date, by: 1)) { context in
+            let elapsed = Duration.seconds(max(0, context.date.timeIntervalSince(date))).formatted(.time(pattern: .minuteSecond))
+            Label {
+                Text(elapsed).font(Studio.Fonts.metric).monospacedDigit()
+            } icon: {
+                Image(systemName: "timer").font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                    .accessibilityHidden(true)
             }
-            .accessibilityIdentifier("live-training-timer")
+            .accessibilityLabel(String(localized: "组间休息"))
+            .accessibilityValue(elapsed)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityIdentifier("live-training-timer")
     }
 
     private func status(_ workout: LiveWorkoutState) -> String {
@@ -319,6 +375,74 @@ struct PhoneLiveTrainingView: View {
         case .saving: return String(localized: "正在保存…")
         case .finished: return String(localized: "训练结束")
         }
+    }
+}
+
+private struct TrainingReadyArtwork: View {
+    let connected: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var appearance
+    @State private var visible = false
+    @State private var started: Date?
+    @State private var held: TimeInterval = 0
+
+    private var moving: Bool { visible && scenePhase == .active && !reduceMotion }
+
+    var body: some View {
+        GeometryReader { geometry in
+            let height = min(geometry.size.height, geometry.size.width / 0.78)
+            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !moving)) { frame in
+                let elapsed = held + (started.map { max(0, frame.date.timeIntervalSince($0)) } ?? 0)
+                let phase = reduceMotion ? 0 : elapsed * 2 * .pi / 12
+                ZStack {
+                    orbit(height: height)
+                    orbit(height: height).rotationEffect(.degrees(180))
+                }
+                .rotationEffect(.degrees(32 + sin(phase) * 2.6))
+                .opacity(connected ? 1 : 0.5)
+                .overlay {
+                    Image("TrainingReadyWatch")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(height: max(0, height - 4))
+                        .mask {
+                            LinearGradient(stops: [
+                                .init(color: .clear, location: 0),
+                                .init(color: .black, location: 0.12),
+                                .init(color: .black, location: 0.87),
+                                .init(color: .clear, location: 1)
+                            ], startPoint: .top, endPoint: .bottom)
+                        }
+                        .offset(x: 2, y: cos(phase) * 1.6 - 1.6)
+                        .brightness(appearance == .dark ? 0.028 : 0)
+                        .saturation(connected ? 1 : 0.55)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .animation(RecordMotion.press(reduced: reduceMotion), value: connected)
+        }
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
+        .onAppear { visible = true }
+        .onDisappear { visible = false }
+        .onChange(of: moving) { _, active in
+            if active { started = .now }
+            else if let started {
+                held = (held + max(0, Date().timeIntervalSince(started))).truncatingRemainder(dividingBy: 12)
+                self.started = nil
+            }
+        }
+    }
+
+    private func orbit(height: CGFloat) -> some View {
+        let strength = appearance == .dark ? 0.52 : 0.36
+        return Ellipse()
+            .trim(from: 0.33, to: 0.64)
+            .stroke(LinearGradient(colors: [Studio.accent.opacity(0.04), Studio.accent.opacity(strength),
+                                            Studio.accent.opacity(0.04)], startPoint: .topLeading, endPoint: .bottomTrailing),
+                    style: StrokeStyle(lineWidth: Studio.hairline, lineCap: .round))
+            .frame(width: height * 1.08, height: height * 0.72)
     }
 }
 #endif

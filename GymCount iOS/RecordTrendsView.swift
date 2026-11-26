@@ -6,13 +6,33 @@ struct RecordTrendsView: View {
     @Environment(\.horizontalSizeClass) private var widthClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
-    var openRange: (ExerciseType?, DateInterval) -> Void
+    var openRange: (RecordFilter, DateInterval) -> Void
     @AppStorage("records.trends") private var savedPreferences = Data()
     @AppStorage("records.time-chart") private var legacyTimePreferences = Data()
     @State private var filter = RecordFilter(period: .all)
-    @State private var insights = RecordTrainingInsights(records: [], filter: RecordFilter(period: .all))
-    @State private var points: [RecordTrendPoint] = []
-    @State private var grouping = RecordChartGranularity.day
+    private struct DatasetKey: Equatable {
+        let historyRevision: Int
+        let filter: RecordFilter
+        let refresh: Int
+    }
+    private struct Request: Equatable {
+        let dataset: DatasetKey
+        let metric: RecordTrendMetric
+        let granularity: RecordChartGranularity
+    }
+    private struct Snapshot {
+        let request: Request
+        let insights: RecordTrainingInsights
+        let grouping: RecordChartGranularity
+        let series: RecordTrendSeries
+        let hasHistory: Bool
+    }
+    @State private var snapshot: Snapshot?
+    @State private var refresh = 0
+    private var request: Request {
+        Request(dataset: DatasetKey(historyRevision: store.historyRevision, filter: filter, refresh: refresh),
+                metric: metric, granularity: granularity)
+    }
     @State private var metric = RecordTrendMetric.active
     @State private var granularity = RecordChartGranularity.automatic
     @State private var collapsed = false
@@ -30,8 +50,7 @@ struct RecordTrendsView: View {
                 GridItem(.flexible(), alignment: .top)]
     }
 
-    private var records: [PhoneTrainingSession] { insights.filteredRecords }
-    private var breakdownTitle: String {
+    private func breakdownTitle(_ grouping: RecordChartGranularity) -> String {
         switch grouping {
         case .automatic, .day: String(localized: "每日汇总")
         case .week: String(localized: "每周汇总")
@@ -43,20 +62,27 @@ struct RecordTrendsView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 header
-                ScrollView {
+                List {
                     VStack(alignment: .leading, spacing: Studio.spacing) {
-                        if records.isEmpty {
-                            ContentUnavailableView(String(localized: "暂无记录"), systemImage: "chart.xyaxis.line")
-                                .frame(maxWidth: .infinity).accessibilityIdentifier("trend-empty")
-                        } else {
+                        if snapshot == nil {
+                            ProgressView().frame(maxWidth: .infinity)
+                        } else if let snapshot, snapshot.insights.filteredRecords.isEmpty {
+                            if snapshot.hasHistory && snapshot.request.metric != .weight {
+                                trendChart(snapshot)
+                            } else {
+                                ContentUnavailableView(String(localized: "暂无记录"), systemImage: "chart.xyaxis.line")
+                                    .frame(maxWidth: .infinity).accessibilityIdentifier("trend-empty")
+                            }
+                        } else if let snapshot {
+                            let insights = snapshot.insights
+                            let appliedFilter = snapshot.request.dataset.filter
                             RecordTrainingOverview(insights: insights)
                             sectionDivider
-                            RecordTrendChartSection(points: points, grouping: grouping, filter: filter,
-                                metric: $metric, granularity: $granularity, collapsed: $collapsed, open: open)
+                            trendChart(snapshot)
                             LazyVGrid(columns: supportingColumns, alignment: .leading,
                                       spacing: widthClass == .regular ? Studio.wideInset : Studio.spacing) {
                                 VStack(alignment: .leading, spacing: Studio.spacing) {
-                                    RecordTrainingHeatmap(insights: insights, filter: filter) { range in open(range) }
+                                    RecordTrainingHeatmap(insights: insights, filter: appliedFilter) { range in open(range, filter: appliedFilter) }
                                     sectionDivider
                                 }
                                 VStack(alignment: .leading, spacing: Studio.spacing) {
@@ -82,52 +108,95 @@ struct RecordTrendsView: View {
                                     withAnimation(RecordMotion.animation(reduced: reduceMotion)) { showBreakdown.toggle() }
                                 } label: {
                                     HStack {
-                                        Text(breakdownTitle).font(Studio.Fonts.section)
+                                        Text(breakdownTitle(snapshot.grouping)).font(Studio.Fonts.section)
                                         Spacer(minLength: 8)
                                         Image(systemName: showBreakdown ? "chevron.up" : "chevron.down").font(Studio.Fonts.caption.weight(.semibold))
                                     }.foregroundStyle(Studio.muted).frame(minHeight: Studio.controlHeight).contentShape(Rectangle())
                                 }.buttonStyle(RecordPressStyle()).accessibilityIdentifier("trend-breakdown-disclosure")
                                 if showBreakdown {
                                     ViewThatFits(in: .horizontal) {
-                                        HStack(spacing: 12) { streaks }
-                                        VStack(alignment: .leading, spacing: 4) { streaks }
+                                        HStack(spacing: 12) { streaks(insights) }
+                                        VStack(alignment: .leading, spacing: 4) { streaks(insights) }
                                     }.font(Studio.Fonts.caption).foregroundStyle(Studio.muted).padding(.vertical, 8)
-                                    LazyVStack(spacing: 0) { ForEach(points.reversed()) { point in breakdown(point) } }
                                 }
                             }
                         }
-                    }.padding(.horizontal, Studio.inset).padding(.top, 8).padding(.bottom, 20)
-                }.accessibilityIdentifier("trends-scroll")
+                    }.padding(.horizontal, Studio.inset).padding(.top, 8)
+                    .listRowBackground(Color.clear).listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets())
+                    if showBreakdown, let snapshot {
+                        ForEach(snapshot.series.points.reversed()) { point in
+                            breakdown(point, snapshot: snapshot)
+                        }
+                        .listRowBackground(Color.clear).listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 0, leading: Studio.inset, bottom: 0, trailing: Studio.inset))
+                    }
+                }
+                .listStyle(.plain).scrollContentBackground(.hidden)
+                .contentMargins(.bottom, 20, for: .scrollContent)
+                .environment(\.defaultMinListRowHeight, 0)
+                .accessibilityIdentifier("trends-scroll")
             }.recordCanvasSpacing().background(Studio.background)
                 .toolbar(.hidden, for: .navigationBar)
-                .onAppear { restorePreferences(); refreshInsights() }
-                .onChange(of: scenePhase) { _, phase in if phase == .active { refreshInsights() } }
-                .onChange(of: store.historyRevision) { _, _ in refreshInsights() }
-                .onChange(of: filter) { _, _ in refreshInsights(); persistPreferences() }
-                .onChange(of: metric) { _, _ in refreshSeries(); persistPreferences() }
-                .onChange(of: granularity) { _, _ in refreshSeries(); persistPreferences() }
+                .onAppear { restorePreferences() }
+                .task(id: request) { [request] in await refreshSnapshot(request) }
+                .onChange(of: scenePhase) { _, phase in if phase == .active { refresh &+= 1 } }
+                .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in refresh &+= 1 }
+                .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in refresh &+= 1 }
+                .onChange(of: filter) { _, _ in persistPreferences() }
+                .onChange(of: metric) { _, _ in persistPreferences() }
+                .onChange(of: granularity) { _, _ in persistPreferences() }
                 .onChange(of: collapsed) { _, _ in persistPreferences() }
                 .sheet(isPresented: $showDates) {
-                    RecordDateSheet(singleDay: false, apply: { a, b in filter.start = a; filter.end = b; filter.period = .custom }, start: filter.start, end: filter.end)
+                    RecordDateSheet(singleDay: false, apply: { start, end in
+                        var next = filter
+                        next.start = start
+                        next.end = end
+                        next.period = .custom
+                        filter = next
+                    }, start: filter.start, end: filter.end)
                 }
         }
     }
 
     private var sectionDivider: some View { Rectangle().fill(Studio.line).frame(height: Studio.hairline) }
-    @ViewBuilder private var streaks: some View {
+    private func trendChart(_ snapshot: Snapshot) -> some View {
+        let appliedFilter = snapshot.request.dataset.filter
+        return RecordTrendChartSection(series: snapshot.series, grouping: snapshot.grouping, filter: appliedFilter,
+            metric: Binding(get: { snapshot.request.metric }, set: { metric = $0 }),
+            granularity: $granularity, collapsed: $collapsed) { open($0, filter: appliedFilter) }
+    }
+    @ViewBuilder private func streaks(_ insights: RecordTrainingInsights) -> some View {
         Text(String(localized: "最长连续 \(insights.longestStreak) 天"))
         Text(String(localized: "当前连续 \(insights.currentStreak) 天"))
     }
-    private func refreshInsights() {
-        insights = RecordTrainingInsights(records: store.history, filter: filter)
-        refreshSeries()
-    }
-
-    // Aggregate once per input change, never while building individual marks,
-    // selecting a point, or receiving chart scroll-position updates.
-    private func refreshSeries() {
-        grouping = granularity.resolved(for: records.map(\.startTime))
-        points = RecordTrendPoint.summarize(records, metric: metric, granularity: grouping, filter: filter)
+    private func refreshSnapshot(_ request: Request) async {
+        let previous = snapshot
+        let history = store.history
+        let now = Date()
+        let calendar = Calendar.current
+        let work = Task.detached(priority: .userInitiated) { () -> Snapshot? in
+            guard !Task.isCancelled else { return nil }
+            let insights: RecordTrainingInsights
+            if let previous, previous.request.dataset == request.dataset {
+                insights = previous.insights
+            } else {
+                insights = RecordTrainingInsights(records: history, filter: request.dataset.filter, now: now, calendar: calendar)
+            }
+            guard !Task.isCancelled else { return nil }
+            let records = insights.filteredRecords
+            let grouping: RecordChartGranularity = request.granularity == .automatic && request.metric != .weight
+                ? .day : request.granularity.resolved(for: records.map(\.startTime), calendar: calendar)
+            let points = RecordTrendPoint.summarize(records, metric: request.metric, granularity: grouping,
+                                                    filter: request.dataset.filter, calendar: calendar)
+            return Snapshot(request: request, insights: insights, grouping: grouping,
+                series: RecordTrendSeries(points: points, metric: request.metric, grouping: grouping,
+                                          filter: request.dataset.filter, now: now, calendar: calendar),
+                hasHistory: !history.isEmpty)
+        }
+        let result = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+        guard !Task.isCancelled, self.request == request, let result else { return }
+        snapshot = result
     }
 
     private var header: some View {
@@ -154,45 +223,35 @@ struct RecordTrendsView: View {
     }
 
     @ViewBuilder private var filterMenus: some View {
-        Menu {
-            Picker(String(localized: "动作"), selection: $filter.exercise) {
-                Text(String(localized: "全部动作")).tag(ExerciseType?.none)
-                ForEach(ExerciseType.allCases, id: \.self) { Label($0.recordName, image: $0.icon).tag(Optional($0)) }
-            }
-        } label: { filterLabel(filter.exercise?.recordName ?? String(localized: "全部动作"), exercise: filter.exercise) }
+        RecordExerciseFilterButton(filter: $filter)
             .accessibilityIdentifier("trend-exercise-filter")
-        Menu {
-            ForEach([RecordFilter.Period.month, .quarter, .all], id: \.self) { period in Button(period.title) { filter.period = period } }
-            Button(String(localized: "自定义日期")) { showDates = true }
-        } label: { filterLabel(filter.period.title) }
+        RecordDateFilterMenu(filter: $filter) { showDates = true }
             .accessibilityIdentifier("trend-period-filter")
     }
 
-    private func filterLabel(_ title: String, exercise: ExerciseType? = nil) -> some View {
-        RecordFilterLabel(title: title, exercise: exercise).fixedSize(horizontal: true, vertical: true)
-    }
-
-    private func breakdown(_ point: RecordTrendPoint) -> some View {
-        Button { open(point.range) } label: {
+    private func breakdown(_ point: RecordTrendPoint, snapshot: Snapshot) -> some View {
+        let title = snapshot.series.labels[point.id] ?? recordChartRangeTitle(point.range, granularity: snapshot.grouping)
+        let value = snapshot.series.values[point.id] ?? snapshot.request.metric.formatted(point.value)
+        return Button { open(point.range, filter: snapshot.request.dataset.filter) } label: {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) {
-                    Text(recordChartRangeTitle(point.range, granularity: grouping))
+                    Text(title)
                     Spacer(minLength: 8)
-                    Text(metric.formatted(point.value)).monospacedDigit().foregroundStyle(Studio.muted)
+                    Text(value).monospacedDigit().foregroundStyle(Studio.muted)
                     Image(systemName: "chevron.right").font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
                 }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(recordChartRangeTitle(point.range, granularity: grouping))
-                    Text(metric.formatted(point.value)).monospacedDigit().foregroundStyle(Studio.muted)
+                    Text(title)
+                    Text(value).monospacedDigit().foregroundStyle(Studio.muted)
                 }
             }.font(Studio.Fonts.body).frame(minHeight: 52).padding(.vertical, 4).contentShape(Rectangle()).foregroundStyle(Studio.ink)
         }.buttonStyle(RecordPressStyle()).accessibilityIdentifier("trend-breakdown-\(point.id.timeIntervalSince1970)")
             .overlay(alignment: .bottom) { Rectangle().fill(Studio.line).frame(height: Studio.hairline) }
     }
 
-    private func open(_ range: DateInterval) {
+    private func open(_ range: DateInterval, filter: RecordFilter) {
         guard let intersection = filter.intersection(with: range) else { return }
-        openRange(filter.exercise, intersection)
+        openRange(filter, intersection)
     }
     private var preferences: RecordViewPreferences {
         RecordViewPreferences(filter: filter, metric: metric.rawValue, granularity: granularity.rawValue, collapsed: collapsed)

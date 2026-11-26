@@ -3,7 +3,7 @@
 "Movement" = "Movement";
 "Between sets" = "Between sets";
 "Paused" = "Paused";
-"Active energy · estimated" = "Active energy · estimated";
+"Movement energy (est.)" = "Movement energy (est.)";
 "Heart rate" = "Heart rate";
 "Average" = "Average";
 "Peak" = "Peak";
@@ -11,7 +11,6 @@
 "Repetitions" = "Reps";
 "Keep the same load and compare your next session." = "Keep the load; compare reps next time.";
 "Kilograms" = "Kilograms";
-"Recorded active energy" = "Recorded active energy";
 "Could not save grouping" = "Could not save grouping";
 "Merge with previous set" = "Merge with previous set";
 "Split set" = "Split set";

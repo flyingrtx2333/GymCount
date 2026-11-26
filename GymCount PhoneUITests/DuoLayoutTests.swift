@@ -31,7 +31,7 @@ final class DuoLayoutTests: XCTestCase {
         app.buttons["trend-metric-reps"].tap()
         capture(app, "trends")
         let breakdown = app.buttons["trend-breakdown-disclosure"]
-        let trends = app.scrollViews["trends-scroll"]
+        let trends = app.descendants(matching: .any)["trends-scroll"].firstMatch
         for _ in 0..<3 where !breakdown.isHittable { trends.swipeUp() }
         XCTAssertTrue(breakdown.isHittable, "Trend page must scroll to its last section")
         capture(app, "trends-bottom")
@@ -58,6 +58,7 @@ final class DuoLayoutTests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["add-record"].waitForExistence(timeout: 15))
         app.buttons["add-record"].tap()
+        app.showOptionalRecordFields()
         let note = app.textFields["record-note-field"]
         XCTAssertTrue(note.waitForExistence(timeout: 5))
         note.tap(); note.typeText("Duo layout")
@@ -89,6 +90,23 @@ final class DuoLayoutTests: XCTestCase {
 
 // Native tab buttons move to a vertical rail on Duo; identify them independently of placement.
 extension XCUIApplication {
+    @MainActor func applyExerciseFilter(_ name: String, in page: String) {
+        buttons[page + "-exercise-filter"].tap()
+        let apply = buttons["exercise-filter-apply"]
+        XCTAssertTrue(apply.waitForExistence(timeout: 5))
+        let option = buttons.matching(NSPredicate(format: "label == %@", name)).firstMatch
+        let panel = scrollViews["record-selection-content"]
+        for _ in 0..<5 where !option.isHittable { panel.swipeUp() }
+        XCTAssertTrue(option.isHittable)
+        option.tap()
+        apply.tap()
+    }
+
+    @MainActor func showOptionalRecordFields() {
+        let note = descendants(matching: .any)["record-note-field"].firstMatch
+        if !note.exists { buttons.matching(identifier: "record-optional-fields").firstMatch.tap() }
+    }
+
     @MainActor func recordTab(_ index: Int) -> XCUIElement {
         let labels = [1: ["记录", "Records"], 2: ["设置", "Settings"], 3: ["趋势", "Trends"]]
         return buttons.matching(NSPredicate(format: "label IN %@", labels[index]!)).firstMatch

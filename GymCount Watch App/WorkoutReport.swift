@@ -55,6 +55,15 @@ struct WorkoutReport: Codable, Equatable {
         guard !sets.isEmpty, sets.allSatisfy({ $0.activeDuration != nil }) else { return nil }
         return Self.unionDuration(sets.flatMap(\.repetitions).map { TimeRange(startedAt: $0.startedAt!, endedAt: $0.completedAt) })
     }
+    /// Estimate at the session's mean active-energy rate. HealthKit excludes explicit pauses.
+    var estimatedMovementEnergyKcal: Double? {
+        guard metricsComplete, let energy = activeEnergyKcal, energy.isFinite, energy >= 0,
+              let movement = activeDuration, movement > 0 else { return nil }
+        let unpaused = duration - pauseDuration
+        guard unpaused > 0, movement <= unpaused else { return nil }
+        return energy * (movement / unpaused)
+    }
+
     /// Only measured gaps between sets, excluding explicitly paused periods.
     var intervalDuration: TimeInterval? {
         guard sets.count > 1 else { return sets.isEmpty ? nil : 0 }

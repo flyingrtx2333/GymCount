@@ -22,7 +22,7 @@ struct WholeWorkoutView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 3) {
                                 Text(session?.exerciseType.displayName ?? "")
-                                    .font(GymStyle.body).lineLimit(1).minimumScaleFactor(0.75)
+                                    .font(GymStyle.body).lineLimit(2).minimumScaleFactor(0.75)
                                 Image(systemName: "chevron.down").font(GymStyle.detail)
                             }
                             Text(String(localized: "第 \(dataManager.currentGroupNumber) 组"))
@@ -226,7 +226,7 @@ private struct WholeWorkoutExercisePicker: View {
         NavigationStack {
         ScrollView {
             VStack(spacing: GymStyle.spacing) {
-                ForEach(ExerciseType.allCases, id: \.self) { exercise in
+                ForEach(ExerciseType.trainingOptions, id: \.self) { exercise in
                     ExerciseCard(exercise: exercise, isSelected: exercise == selected) {
                         dismiss()
                         choose(exercise)
@@ -263,8 +263,8 @@ struct WholeWorkoutSummaryView: View {
                 }
                 if let interval = report.intervalDuration { metric(String(localized: "组间间隔"), value: time(interval)) }
                 if report.pauseDuration > 0 { metric(String(localized: "暂停"), value: time(report.pauseDuration)) }
-                if let energy = report.activeEnergyKcal {
-                    metric(report.metricsComplete ? String(localized: "活动热量（估计）") : String(localized: "已记录热量（估计）"), value: energy.formatted(.number.precision(.fractionLength(0))) + " kcal")
+                if let energy = report.estimatedMovementEnergyKcal {
+                    metric(String(localized: "动作热量（估计）"), value: energy.formatted(.number.precision(.fractionLength(0...1))) + " kcal")
                 }
                 Divider().overlay(GymStyle.line).padding(.vertical, 4)
                 ForEach(ExerciseType.allCases, id: \.self) { exercise in
@@ -274,7 +274,7 @@ struct WholeWorkoutSummaryView: View {
                             Image(exercise.icon).resizable().renderingMode(.template)
                                 .scaledToFit().frame(width: 28, height: 28)
                                 .foregroundStyle(GymStyle.accent).accessibilityHidden(true)
-                            Text(exercise.displayName).font(GymStyle.body).lineLimit(1).minimumScaleFactor(0.8)
+                            Text(exercise.displayName).font(GymStyle.body).lineLimit(2).minimumScaleFactor(0.8)
                             Spacer(minLength: 0)
                             Text(String(localized: "\(sets.reduce(0) { $0 + $1.totalReps }) 次"))
                                 .font(GymStyle.caption).monospacedDigit()

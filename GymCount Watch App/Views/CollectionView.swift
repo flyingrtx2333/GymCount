@@ -428,7 +428,7 @@ final class CollectionStore: ObservableObject {
     }
 }
 
-#if DEBUG
+#if DEBUG || GYMCOUNT_INTERNAL_CAPTURE
 struct CollectionView: View {
     var onClose: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
@@ -683,12 +683,9 @@ struct CollectionPanel: View {
             NavigationStack {
                 ScrollView {
                 VStack(spacing: GymStyle.spacing) {
-                    exerciseOption(String(localized: "深蹲"), value: "squat")
-                    exerciseOption(String(localized: "卧推"), value: "bench_press")
-                    exerciseOption(String(localized: "硬拉"), value: "deadlift")
-                    exerciseOption(String(localized: "肩上推举"), value: "overhead_press")
-                    exerciseOption(String(localized: "杠铃划船"), value: "barbell_row")
-                    exerciseOption(String(localized: "哑铃弯举"), value: "bicep_curl")
+                    ForEach(ExerciseType.trainingOptions, id: \.self) { action in
+                        exerciseOption(action.displayName, value: action.rawValue)
+                    }
                     exerciseOption(String(localized: "静止"), value: "rest")
                     exerciseOption(String(localized: "走动"), value: "walking")
                     exerciseOption(String(localized: "其他非训练"), value: "other")

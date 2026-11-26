@@ -3,7 +3,7 @@
 "Movement" = "动作时长";
 "Between sets" = "组间间隔";
 "Paused" = "暂停";
-"Active energy · estimated" = "活动热量 · 估计";
+"Movement energy (est.)" = "动作热量（估计）";
 "Heart rate" = "心率";
 "Average" = "平均";
 "Peak" = "最高";
@@ -11,7 +11,6 @@
 "Repetitions" = "次数";
 "Keep the same load and compare your next session." = "保持重量，再比较次数。";
 "Kilograms" = "公斤";
-"Recorded active energy" = "已记录活动热量";
 "Could not save grouping" = "分组未保存，请重试";
 "Merge with previous set" = "与上一组合并";
 "Split set" = "拆分这组";

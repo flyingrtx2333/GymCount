@@ -1,4 +1,4 @@
-#if DEBUG
+#if DEBUG || GYMCOUNT_INTERNAL_CAPTURE
 import SwiftUI
 import AVKit
 
@@ -6,71 +6,35 @@ struct PhoneCaptureView: View {
     @EnvironmentObject var capture: PhoneCaptureStore
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.verticalSizeClass) private var heightClass
-    @State private var exercise = "squat"
+    @State private var exercise: ExerciseType? = .squat
+    @State private var choosingExercise = false
+
     var body: some View {
         ScrollView {
-            VStack(spacing: Studio.spacing) {
-                CameraPreview(session: capture.camera, device: capture.cameraDevice)
-                    .aspectRatio(4.0 / 3.0, contentMode: .fit)
-                    .frame(maxWidth: heightClass == .compact ? 240 : 480)
-                    .background(Studio.surface)
-                    .overlay {
-                        if !capture.cameraReady {
-                            VStack(spacing: 12) {
-                                Image(systemName: "video").font(.system(size: 32, weight: .light))
-                                Text(String(localized: "相机预览")).font(Studio.Fonts.body)
-                            }.foregroundStyle(Studio.muted)
-                        }
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: Studio.mediaRadius))
-                    .overlay(RoundedRectangle(cornerRadius: Studio.mediaRadius).stroke(Studio.line, lineWidth: Studio.hairline))
-                    .frame(maxWidth: .infinity)
-                Menu {
-                    Picker(String(localized: "动作"), selection: $exercise) {
-                        ForEach(exerciseOptions, id: \.id) { option in
-                            exerciseOption(option.title, icon: "Exercise-" + option.id).tag(option.id)
-                        }
-                    }
-                } label: {
-                    HStack(spacing: 12) {
-                        let option = exerciseOptions.first { $0.id == exercise }!
-                        exerciseOption(option.title, icon: "Exercise-" + option.id)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        Image(systemName: "chevron.down").font(Studio.Fonts.caption)
-                    }
-                    .padding(.horizontal, Studio.inset).padding(.vertical, 12)
-                    .frame(maxWidth: .infinity, minHeight: 52)
-                    .contentShape(Rectangle())
-                    .background(Studio.surface, in: RoundedRectangle(cornerRadius: Studio.mediaRadius))
-                }
-                .buttonStyle(RecordPressStyle())
-                .accessibilityIdentifier("capture-exercise-picker")
-                .disabled(capture.recording || capture.busy)
-                if capture.recording {
-                    Text("\(capture.count)").font(.system(size: 64, weight: .bold, design: .rounded)).monospacedDigit()
-                }
-                if !capture.message.isEmpty, capture.message != String(localized: "正在准备采集…"), capture.message != String(localized: "采集中") {
-                    Text(capture.message).font(Studio.Fonts.body)
-                }
-                Button(capture.recording ? String(localized: "结束采集") : capture.busy ? String(localized: "正在准备采集…") : String(localized: "开始采集")) {
-                    Task { if capture.recording { await capture.stop() } else { await capture.start(exercise: exercise) } }
-                }
-                .buttonStyle(StudioPrimaryButton())
-                .disabled(capture.busy || !capture.cameraReady)
-                if capture.starting {
-                    Button(String(localized: "取消启动")) { Task { await capture.cancelStart() } }
-                        .buttonStyle(StudioSecondaryButton())
-                }
-                NavigationLink(String(localized: "采集记录")) { VideoCaptureHistoryView() }
-                    .buttonStyle(StudioSecondaryButton())
-            }.padding(Studio.inset)
+            preview
+                .containerRelativeFrame(.vertical) { height, _ in max(150, height - 16) }
+                .padding(.horizontal, Studio.inset)
+                .padding(.vertical, 8)
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) { controls }
         .recordCanvasSpacing()
         .navigationTitle(String(localized: "同步采集"))
         .navigationBarTitleDisplayMode(.inline)
         .background(Studio.background)
         .toolbarBackground(Studio.background, for: .navigationBar)
         .tint(Studio.accent)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink { VideoCaptureHistoryView() } label: {
+                    Image(systemName: "clock.arrow.circlepath")
+                }
+                .accessibilityLabel(String(localized: "采集记录"))
+                .disabled(capture.busy || capture.recording)
+            }
+        }
+        .sheet(isPresented: $choosingExercise) {
+            CaptureExerciseSheet(draft: exercise) { exercise = $0 }
+        }
         .navigationDestination(item: $capture.completedCaptureID) { id in
             VideoCaptureDetailView(id: id)
         }
@@ -81,17 +45,120 @@ struct PhoneCaptureView: View {
         }
     }
 
-    private var exerciseOptions: [(id: String, title: String)] {
-        [("squat", String(localized: "杠铃深蹲")), ("bench_press", String(localized: "卧推")),
-         ("deadlift", String(localized: "硬拉")), ("overhead_press", String(localized: "肩上推举")),
-         ("barbell_row", String(localized: "杠铃划船")), ("bicep_curl", String(localized: "哑铃弯举")),
-         ("other", String(localized: "非训练动作"))]
+    private var preview: some View {
+        GeometryReader { geometry in
+            let ratio: CGFloat = heightClass == .compact ? 16.0 / 9.0 : 9.0 / 16.0
+            let width = min(geometry.size.width, geometry.size.height * ratio)
+            CameraPreview(session: capture.camera, device: capture.cameraDevice)
+                .frame(width: width, height: width / ratio)
+                .background(Color.black)
+                .overlay {
+                    if capture.cameraDevice == nil {
+                        Image(systemName: "video")
+                            .font(.title2)
+                            .foregroundStyle(.white.opacity(0.62))
+                            .accessibilityLabel(String(localized: "相机预览"))
+                    }
+                }
+                .overlay(alignment: .topLeading) {
+                    if capture.recording {
+                        Label(String(localized: "\(capture.count) 次"), systemImage: "record.circle.fill")
+                            .font(Studio.Fonts.control.monospacedDigit())
+                            .foregroundStyle(.white)
+                            .padding(9)
+                            .background(.black.opacity(0.76), in: Capsule())
+                            .padding(10)
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: Studio.mediaRadius))
+                .overlay(RoundedRectangle(cornerRadius: Studio.mediaRadius).strokeBorder(Studio.line, lineWidth: Studio.hairline))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
     }
 
-    private func exerciseOption(_ title: String, icon: String) -> some View {
-        Label { Text(title).font(Studio.Fonts.body).fixedSize(horizontal: false, vertical: true) } icon: {
-            Image(icon).resizable().scaledToFit().frame(width: 24, height: 24).accessibilityHidden(true)
+    private var controls: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if !capture.message.isEmpty, capture.message != String(localized: "正在准备采集…"),
+               capture.message != String(localized: "采集中") {
+                Text(capture.message)
+                    .font(Studio.Fonts.caption)
+                    .foregroundStyle(Studio.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    exerciseButton.fixedSize()
+                    Spacer(minLength: 0)
+                    captureButton.fixedSize()
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    exerciseButton
+                    captureButton
+                }
+            }
+            if capture.starting {
+                Button(String(localized: "取消启动")) { Task { await capture.cancelStart() } }
+                    .buttonStyle(RecordPressStyle())
+                    .frame(minHeight: Studio.controlHeight)
+            }
         }
+        .padding(.horizontal, Studio.inset)
+        .padding(.vertical, 8)
+        .frame(maxWidth: 540, alignment: .leading)
+        .frame(maxWidth: .infinity)
+        .background(Studio.background)
+        .overlay(alignment: .top) { Rectangle().fill(Studio.line).frame(height: Studio.hairline) }
+    }
+
+    private var exerciseButton: some View {
+        let title = exercise?.recordName ?? String(localized: "非训练动作")
+        return Button { choosingExercise = true } label: {
+            RecordFilterLabel(title: title, exercise: exercise)
+        }
+        .buttonStyle(RecordPressStyle())
+        .accessibilityLabel(String(localized: "选择动作"))
+        .accessibilityValue(title)
+        .accessibilityIdentifier("capture-exercise-picker")
+        .disabled(capture.recording || capture.busy)
+    }
+
+    private var captureButton: some View {
+        Button(capture.recording ? String(localized: "结束采集") : capture.busy ? String(localized: "正在准备采集…") : String(localized: "开始采集")) {
+            Task {
+                if capture.recording { await capture.stop() }
+                else { await capture.start(exercise: exercise?.rawValue ?? "other") }
+            }
+        }
+        .buttonStyle(StudioPrimaryButton())
+        .disabled(capture.busy || !capture.cameraReady)
+    }
+}
+
+private struct CaptureExerciseSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .body) private var compactHeight: CGFloat = 310
+    @State var draft: ExerciseType?
+    let apply: (ExerciseType?) -> Void
+
+    var body: some View {
+        RecordSelectionSheet(title: String(localized: "选择动作")) {
+            RecordChoiceGrid {
+                ForEach(ExerciseType.trainingOptions, id: \.self) { exercise in
+                    RecordChoiceButton(exercise.recordName, selected: draft == exercise, exercise: exercise) {
+                        draft = exercise
+                    }
+                }
+                RecordChoiceButton(String(localized: "非训练动作"), selected: draft == nil) { draft = nil }
+            }
+        } actions: {
+            Spacer(minLength: 0)
+            Button(String(localized: "应用")) { apply(draft); dismiss() }
+                .buttonStyle(StudioPrimaryButton())
+                .accessibilityIdentifier("capture-exercise-apply")
+        }
+        .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.height(compactHeight), .large])
+        .presentationDragIndicator(.visible)
     }
 }
 
@@ -235,13 +302,17 @@ struct VideoCaptureDetailView: View {
     @EnvironmentObject var capture: PhoneCaptureStore
     let id: UUID
     @State private var player: AVPlayer?
+    @State private var videoAspect: CGFloat = 9.0 / 16.0
+    @State private var viewport: CGSize = .zero
+    @State private var headerHeight: CGFloat = 36
+    @State private var controlsHeight: CGFloat = 210
     @State private var actual = 0
     @State private var sharing = false
     @State private var confirmingUpload = false
     var body: some View {
         ScrollView {
             if let item = capture.history.first(where: { $0.id == id }) {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 10) {
                     (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))) {
                         if let exercise = ExerciseType(rawValue: item.exercise) {
                             RecordExerciseLabel(exercise: exercise, size: 26).font(Studio.Fonts.section)
@@ -251,126 +322,150 @@ struct VideoCaptureDetailView: View {
                             .font(Studio.Fonts.caption)
                             .foregroundStyle(item.cloudUploadComplete ? Studio.accent : Studio.muted)
                     }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
                     if let player {
+                        let height = max(200, viewport.height - headerHeight - controlsHeight - 48)
+                        let width = min(max(1, viewport.width - 2 * Studio.inset), 720, height * videoAspect)
                         VideoPlayer(player: player)
-                            .aspectRatio(4.0 / 3.0, contentMode: .fit)
-                            .frame(maxWidth: 560)
-                            .background(Studio.surface)
+                            .frame(width: width, height: width / videoAspect)
                             .clipShape(RoundedRectangle(cornerRadius: Studio.mediaRadius))
                             .frame(maxWidth: .infinity)
+                            .accessibilityIdentifier("capture-review-video")
                     } else {
                         RecordInlineState(title: String(localized: "录像未完成"), systemImage: "video.slash")
                     }
-                    VStack(alignment: .leading, spacing: 10) {
-                        if isNonTraining(item) {
-                            Text(String(localized: "实际次数：\(0) 次")).font(Studio.Fonts.section)
-                        } else {
-                            Stepper(String(localized: "实际次数：\(actual) 次"), value: $actual, in: 0...500)
-                                .font(Studio.Fonts.section)
+                    VStack(alignment: .leading, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            if isNonTraining(item) {
+                                Text(String(localized: "实际次数：\(0) 次")).font(Studio.Fonts.section)
+                            } else {
+                                Stepper(String(localized: "实际次数：\(actual) 次"), value: $actual, in: 0...500)
+                                    .font(Studio.Fonts.section)
+                                    .disabled(capture.uploading)
+                                    .onChange(of: actual) { _, value in capture.setActual(value, for: id) }
+                            }
+                            if item.actualCount == nil {
+                                Text(String(localized: "待核对")).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                            }
+                            if let error = capture.actualCountErrors[id] {
+                                Text(error).font(Studio.Fonts.caption).foregroundStyle(.red)
+                            }
+                            (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))) {
+                                Text(String(localized: "手表计数：\(item.detectedCount) 次"))
+                                if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
+                                Text(String(localized: "已标记 \(item.referenceEvents.count) 次"))
+                            }
+                            .font(Studio.Fonts.caption).monospacedDigit().foregroundStyle(Studio.muted)
+                            if let review = capture.benchReviews[id] {
+                                Text(review.count.map { String(localized: "本机复核：\($0) 次（实验）") } ?? String(localized: "本机复核：数据不足，需人工核对"))
+                                    .font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                            }
+                            Divider().overlay(Studio.line)
+                            (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))) {
+                                Button {
+                                    if let player {
+                                        player.pause()
+                                        capture.markReference(id, at: CMTimeGetSeconds(player.currentTime()))
+                                        actual = capture.history.first(where: { $0.id == id })?.actualCount ?? actual
+                                    }
+                                } label: {
+                                    Text(String(localized: "标记一次"))
+                                }
+                                .buttonStyle(StudioPrimaryButton())
+                                .disabled(capture.uploading || player == nil || isNonTraining(item) || item.referenceEvents.count >= 500)
+                                .accessibilityIdentifier("capture-reference-mark")
+                                Button {
+                                    capture.undoReference(id)
+                                    actual = capture.history.first(where: { $0.id == id })?.actualCount ?? actual
+                                } label: {
+                                    Text(String(localized: "撤销标记")).font(Studio.Fonts.body.weight(.medium))
+                                        .frame(minHeight: Studio.controlHeight).contentShape(Rectangle())
+                                }
+                                .buttonStyle(RecordPressStyle())
+                                .disabled(capture.uploading || item.referenceEvents.isEmpty)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .controlSize(.regular)
+                        }
+                        if let offset = item.sensorOffsetInVideo {
+                            DisclosureGroup {
+                                (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))) {
+                                    Button { capture.adjustAlignment(id, by: -0.1) } label: {
+                                        Text(String(localized: "对齐 −0.1 秒")).frame(minHeight: Studio.controlHeight).contentShape(Rectangle())
+                                    }
+                                    Button { capture.adjustAlignment(id, by: 0.1) } label: {
+                                        Text(String(localized: "对齐 +0.1 秒")).frame(minHeight: Studio.controlHeight).contentShape(Rectangle())
+                                    }
+                                    if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
+                                }
+                                .buttonStyle(RecordPressStyle()).controlSize(.regular)
                                 .disabled(capture.uploading)
-                                .onChange(of: actual) { _, value in capture.setActual(value, for: id) }
+                                .frame(minHeight: Studio.controlHeight)
+                            } label: {
+                                HStack {
+                                    Text(String(localized: "采样对齐"))
+                                    Spacer()
+                                    Text(offset.formatted(.number.precision(.fractionLength(2))) + " s")
+                                        .monospacedDigit().foregroundStyle(Studio.muted)
+                                }
+                                .font(Studio.Fonts.body)
+                                .frame(minHeight: Studio.controlHeight)
+                            }
+                            .tint(Studio.accent)
+                            .overlay(alignment: .bottom) { Rectangle().fill(Studio.line).frame(height: Studio.hairline) }
                         }
-                        if item.actualCount == nil {
-                            Text(String(localized: "待核对")).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                        if !item.sensorComplete {
+                            Button(capture.sampleReceiveStates[id]?.isReceiving == true ? String(localized: "正在接收采样…") : String(localized: "重试接收采样")) { Task { await capture.receiveAgain(id) } }
+                                .buttonStyle(StudioSecondaryButton())
+                                .disabled(capture.uploading || capture.sampleReceiveStates[id]?.isReceiving == true)
                         }
-                        if let error = capture.actualCountErrors[id] {
+                        if let state = capture.sampleReceiveStates[id], !item.sensorComplete {
+                            HStack(spacing: 8) {
+                                if state.isReceiving { ProgressView() }
+                                Text(state.message).font(Studio.Fonts.caption)
+                            }
+                            .foregroundStyle({ if case .failed = state { Color.red } else { Studio.muted } }())
+                        }
+                        if let error = item.error {
                             Text(error).font(Studio.Fonts.caption).foregroundStyle(.red)
                         }
-                        (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))) {
-                            Text(String(localized: "手表计数：\(item.detectedCount) 次"))
-                            if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
-                            Text(String(localized: "已标记 \(item.referenceEvents.count) 次"))
-                        }
-                        .font(Studio.Fonts.caption).monospacedDigit().foregroundStyle(Studio.muted)
-                        if let review = capture.benchReviews[id] {
-                            Text(review.count.map { String(localized: "本机复核：\($0) 次（实验）") } ?? String(localized: "本机复核：数据不足，需人工核对"))
-                                .font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
-                        }
-                        Divider().overlay(Studio.line)
-                        (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))) {
-                            Button {
-                                if let player {
-                                    player.pause()
-                                    capture.markReference(id, at: CMTimeGetSeconds(player.currentTime()))
-                                    actual = capture.history.first(where: { $0.id == id })?.actualCount ?? actual
-                                }
-                            } label: {
-                                Text(String(localized: "标记一次"))
+                        Button(capture.uploading ? String(localized: "正在上传…") : String(localized: "上传录像与采样")) {
+                            player?.pause()
+                            if !capture.presentUploadNetworkPermissionIfNeeded(id) {
+                                confirmingUpload = true
                             }
-                            .buttonStyle(StudioPrimaryButton())
-                            .disabled(capture.uploading || player == nil || isNonTraining(item) || item.referenceEvents.count >= 500)
-                            .accessibilityIdentifier("capture-reference-mark")
-                            Button {
-                                capture.undoReference(id)
-                                actual = capture.history.first(where: { $0.id == id })?.actualCount ?? actual
-                            } label: {
-                                Text(String(localized: "撤销标记")).font(Studio.Fonts.body.weight(.medium))
-                                    .frame(minHeight: Studio.controlHeight).contentShape(Rectangle())
-                            }
-                            .buttonStyle(RecordPressStyle())
-                            .disabled(capture.uploading || item.referenceEvents.isEmpty)
-                            Spacer(minLength: 0)
                         }
-                        .controlSize(.regular)
+                        .buttonStyle(StudioPrimaryButton())
+                        .frame(maxWidth: .infinity)
+                        .disabled(capture.uploading || !item.sensorComplete || !item.videoComplete || player == nil)
+                        .accessibilityIdentifier("capture-upload")
                     }
-                    .padding(.vertical, 4)
-                    if let offset = item.sensorOffsetInVideo {
-                        DisclosureGroup {
-                            (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))) {
-                                Button { capture.adjustAlignment(id, by: -0.1) } label: {
-                                    Text(String(localized: "对齐 −0.1 秒")).frame(minHeight: Studio.controlHeight).contentShape(Rectangle())
-                                }
-                                Button { capture.adjustAlignment(id, by: 0.1) } label: {
-                                    Text(String(localized: "对齐 +0.1 秒")).frame(minHeight: Studio.controlHeight).contentShape(Rectangle())
-                                }
-                                Spacer(minLength: 0)
-                            }
-                            .buttonStyle(RecordPressStyle()).controlSize(.regular)
-                            .disabled(capture.uploading)
-                            .padding(.top, 4).frame(minHeight: Studio.controlHeight)
-                        } label: {
-                            HStack {
-                                Text(String(localized: "采样对齐"))
-                                Spacer()
-                                Text(offset.formatted(.number.precision(.fractionLength(2))) + " s")
-                                    .monospacedDigit().foregroundStyle(Studio.muted)
-                            }
-                            .font(Studio.Fonts.body)
-                            .frame(minHeight: Studio.controlHeight)
-                        }
-                        .tint(Studio.accent)
-                        .padding(.vertical, 4)
-                        .overlay(alignment: .bottom) { Rectangle().fill(Studio.line).frame(height: Studio.hairline) }
-                    }
-                    if !item.sensorComplete {
-                        Button(capture.sampleReceiveStates[id]?.isReceiving == true ? String(localized: "正在接收采样…") : String(localized: "重试接收采样")) { Task { await capture.receiveAgain(id) } }
-                            .buttonStyle(StudioSecondaryButton())
-                            .disabled(capture.uploading || capture.sampleReceiveStates[id]?.isReceiving == true)
-                    }
-                    if let state = capture.sampleReceiveStates[id] {
-                        HStack(spacing: 8) {
-                            if state.isReceiving { ProgressView() }
-                            Text(state.message).font(Studio.Fonts.caption)
-                        }
-                        .foregroundStyle({ if case .failed = state { Color.red } else { Studio.muted } }())
-                    }
-                    if let error = item.error {
-                        Text(error).font(Studio.Fonts.caption).foregroundStyle(.red)
-                    }
-                }.padding(Studio.inset)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { controlsHeight = $0 }
+                }
+                .padding(.horizontal, Studio.inset)
+                .padding(.top, 12)
+                .padding(.bottom, 8)
                 .task(id: id) { await capture.reviewBench(id) }
                 .onAppear {
+                    capture.prepareUploadNetworkCheck()
                     actual = isNonTraining(item) ? 0 : item.actualCount ?? 0
                 }
                 .task(id: "\(id)/\(item.videoComplete)") {
                     if player == nil, FileManager.default.fileExists(atPath: capture.videoURL(id).path) {
-                        player = AVPlayer(url: capture.videoURL(id))
+                        let asset = AVURLAsset(url: capture.videoURL(id))
+                        player = AVPlayer(playerItem: AVPlayerItem(asset: asset))
+                        if let track = try? await asset.loadTracks(withMediaType: .video).first,
+                           let (size, transform) = try? await track.load(.naturalSize, .preferredTransform) {
+                            let oriented = size.applying(transform)
+                            let ratio = abs(oriented.width / oriented.height)
+                            if ratio.isFinite && ratio > 0 { videoAspect = ratio }
+                        }
                     }
                 }
                 .sheet(isPresented: $sharing) {
                     FileShareView(files: [capture.videoURL(id), capture.sensorURL(id), capture.folder(id).appendingPathComponent("manifest.json")].filter { FileManager.default.fileExists(atPath: $0.path) })
                 }
-                .confirmationDialog(String(localized: "实际 \(actual) 次，确认上传？"), isPresented: $confirmingUpload, titleVisibility: .visible) {
+                .alert(String(localized: "实际 \(actual) 次，确认上传？"), isPresented: $confirmingUpload) {
                     Button(String(localized: "上传 \(actual) 次")) {
                         guard capture.setActual(actual, for: id) else { return }
                         Task { await capture.upload(id) }
@@ -385,6 +480,7 @@ struct VideoCaptureDetailView: View {
         .background(Studio.background)
         .navigationTitle(String(localized: "录像核对"))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .tabBar)
         .toolbarBackground(Studio.background, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -394,29 +490,14 @@ struct VideoCaptureDetailView: View {
                 .disabled(!(capture.history.first(where: { $0.id == id })?.videoComplete ?? false))
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if let item = capture.history.first(where: { $0.id == id }) {
-                Button(capture.uploading ? String(localized: "正在上传…") : String(localized: "上传录像与采样")) {
-                    player?.pause()
-                    confirmingUpload = true
-                }
-                .buttonStyle(StudioPrimaryButton())
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .disabled(capture.uploading || !item.sensorComplete || !item.videoComplete || player == nil)
-                .accessibilityIdentifier("capture-upload")
-                .padding(.horizontal, Studio.inset).padding(.vertical, 12)
-                .background(Studio.background)
-                .overlay(alignment: .top) { Rectangle().fill(Studio.line).frame(height: Studio.hairline) }
-            }
-        }
-        .sheet(isPresented: Binding(
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { viewport = $0 }
+        .fullScreenCover(isPresented: Binding(
             get: { capture.uploadStatus?.id == id },
             set: { if !$0 { capture.dismissUploadStatus(id) } }
         )) {
             CaptureUploadProgressView(id: id)
                 .environmentObject(capture)
-                .presentationDetents([.medium, .large])
-                .interactiveDismissDisabled(capture.uploading)
+                .presentationBackground(.clear)
         }
         .onDisappear { player?.pause() }
         .recordCanvasSpacing()
@@ -428,53 +509,94 @@ struct VideoCaptureDetailView: View {
 }
 
 private struct CaptureUploadProgressView: View {
+    @Environment(\.openURL) private var openURL
     @EnvironmentObject var capture: PhoneCaptureStore
     let id: UUID
     var body: some View {
-        ScrollView {
-        VStack(alignment: .leading, spacing: Studio.spacing) {
+        ZStack {
+            Color.black.opacity(0.48).ignoresSafeArea()
             if let status = capture.uploadStatus, status.id == id {
-                HStack(spacing: 10) {
-                    Image(systemName: status.stage == .succeeded ? "checkmark.circle.fill" : status.stage == .failed ? "exclamationmark.triangle.fill" : "arrow.up.circle")
-                        .font(.system(size: 24))
-                        .foregroundStyle(status.stage == .failed ? Color.orange : Studio.accent)
-                        .accessibilityHidden(true)
-                    Text(status.stage.title).font(Studio.Fonts.modalTitle)
+                ViewThatFits(in: .vertical) {
+                    panel(status).fixedSize(horizontal: false, vertical: true)
+                    ScrollView { panel(status) }
                 }
-                if status.finished {
-                    Text(status.detail).font(Studio.Fonts.body).foregroundStyle(Studio.muted)
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 12) { completionActions(failed: status.stage == .failed) }
-                        VStack(alignment: .leading, spacing: 8) { completionActions(failed: status.stage == .failed) }
-                    }
-                } else {
-                    ProgressView(value: status.progress)
-                        .progressViewStyle(.linear)
-                        .tint(Studio.accent)
-                        .accessibilityLabel(Text(status.stage.title))
-                    if let progress = status.progress {
-                        Text(progress, format: .percent.precision(.fractionLength(0)))
-                            .font(Studio.Fonts.section.monospacedDigit())
-                    }
-                    Text(String(localized: "上传期间请保持应用打开"))
-                        .font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
-                }
+                .padding(Studio.inset)
             }
         }
-        .multilineTextAlignment(.leading)
-        .padding(Studio.inset)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .background(Studio.background)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
-    @ViewBuilder private func completionActions(failed: Bool) -> some View {
-        if failed {
+
+    private func panel(_ status: CaptureUploadStatus) -> some View {
+        let symbol = switch status.stage {
+        case .networkPermission: "wifi.exclamationmark"
+        case .succeeded: "checkmark.circle.fill"
+        case .failed: "exclamationmark.triangle.fill"
+        default: "arrow.up.circle"
+        }
+        return VStack(spacing: 12) {
+            Image(systemName: symbol)
+                .font(.system(size: 25))
+                .foregroundStyle(status.stage == .failed ? Color.orange : Studio.accent)
+                .accessibilityHidden(true)
+            Text(status.stage.title).font(Studio.Fonts.modalTitle)
+                .accessibilityAddTraits(.isHeader)
+            if status.finished {
+                if status.stage == .networkPermission {
+                    Text(String(localized: "在设置的「无线数据」中允许此 App 联网，即可上传。"))
+                        .font(Studio.Fonts.body).foregroundStyle(Studio.muted)
+                } else if !status.detail.isEmpty {
+                    Text(status.detail).font(Studio.Fonts.body).foregroundStyle(Studio.muted)
+                }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 16) { completionActions(status) }
+                    VStack(spacing: 4) { completionActions(status) }
+                }
+            } else {
+                ProgressView(value: status.progress)
+                    .progressViewStyle(.linear)
+                    .tint(Studio.accent)
+                    .accessibilityLabel(Text(status.stage.title))
+                if let progress = status.progress {
+                    Text(progress, format: .percent.precision(.fractionLength(0)))
+                        .font(Studio.Fonts.section.monospacedDigit())
+                }
+                Text(String(localized: "上传期间请保持应用打开"))
+                    .font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .padding(20)
+        .frame(maxWidth: 352)
+        .background(Studio.surface, in: RoundedRectangle(cornerRadius: 22))
+        .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(Studio.line, lineWidth: Studio.hairline) }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("capture-upload-status")
+    }
+
+    @ViewBuilder private func completionActions(_ status: CaptureUploadStatus) -> some View {
+        if status.stage == .failed {
             Button(String(localized: "重试上传")) { Task { await capture.upload(id) } }
                 .buttonStyle(StudioPrimaryButton())
         }
+        if status.stage == .networkPermission {
+            Button(String(localized: "打开设置")) { openNetworkSettings(dismissPrompt: true) }
+                .buttonStyle(StudioPrimaryButton())
+        } else if status.offersNetworkSettings {
+            Button { openNetworkSettings(dismissPrompt: false) } label: {
+                Text(String(localized: "打开设置")).frame(minHeight: Studio.controlHeight).contentShape(Rectangle())
+            }.buttonStyle(RecordPressStyle())
+        }
         Button { capture.dismissUploadStatus(id) } label: {
-            Text(String(localized: "完成")).frame(minHeight: Studio.controlHeight).contentShape(Rectangle())
+            Text(status.stage == .networkPermission ? String(localized: "取消") : String(localized: "完成"))
+                .frame(minHeight: Studio.controlHeight).contentShape(Rectangle())
         }.buttonStyle(RecordPressStyle())
+    }
+
+    private func openNetworkSettings(dismissPrompt: Bool) {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        openURL(url) { didOpen in
+            if didOpen, dismissPrompt { capture.dismissUploadStatus(id) }
+        }
     }
 }
 

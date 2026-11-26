@@ -63,22 +63,86 @@ struct RecordTrendPoint: Identifiable, Equatable {
     let recordCount: Int
 
     static func summarize(_ records: [PhoneTrainingSession], metric: RecordTrendMetric,
-                          granularity: RecordChartGranularity, filter: RecordFilter) -> [Self] {
-        let buckets = RecordTrendBucket.summarize(records, granularity: granularity, reps: filter.reps, weight: filter.weight)
-        let durations = metric.timeMetric.map { RecordDurationDay.summarize(records, metric: $0, granularity: granularity, exercise: filter.exercise) } ?? []
-        let byDate = Dictionary(uniqueKeysWithValues: durations.map { ($0.id, $0) })
-        let grouping = granularity.resolved(for: records.map(\.startTime))
-        let knownWeights = Dictionary(grouping: records.filter(\.hasKnownWeight), by: { grouping.interval(containing: $0.startTime).start })
-        return buckets.map { bucket in
-            let duration = byDate[bucket.id]
-            let value: Double? = switch metric {
-            case .reps: Double(bucket.reps)
-            case .weight: knownWeights[bucket.id]?.map(filter.weight).max()
-            case .active: duration?.seconds
-            }
-            return Self(id: bucket.id, range: bucket.range, value: value,
-                        measuredRecords: metric == .weight ? knownWeights[bucket.id]?.count ?? 0 : metric.timeMetric == nil ? bucket.sessions : duration?.measuredRecords ?? 0,
-                        recordCount: bucket.sessions)
+                          granularity: RecordChartGranularity, filter: RecordFilter, calendar: Calendar) -> [Self] {
+        let grouping = granularity.resolved(for: records.map(\.startTime), calendar: calendar)
+        let buckets = Dictionary(grouping: records) {
+            grouping.interval(containing: $0.startTime, calendar: calendar)
         }
+        return buckets.map { range, rows in
+            let value: Double?
+            let measured: Int
+            switch metric {
+            case .reps:
+                value = Double(rows.reduce(0) { $0 + filter.reps($1) })
+                measured = rows.count
+            case .weight:
+                let weights = rows.compactMap { $0.hasKnownWeight ? filter.weight($0) : nil }
+                value = weights.max()
+                measured = weights.count
+            case .active:
+                let durations = rows.compactMap(filter.activeDuration)
+                value = durations.isEmpty ? nil : durations.reduce(0, +)
+                measured = durations.count
+            }
+            return Self(id: range.start, range: range, value: value, measuredRecords: measured, recordCount: rows.count)
+        }.sorted { $0.id < $1.id }
+    }
+}
+
+// Prepared with the filtered snapshot. Panning changes the viewport, not the
+// samples, aggregate, or spoken descriptions of the marks.
+struct RecordTrendSeries {
+    let points: [RecordTrendPoint]
+    let plotted: [RecordTrendPoint]
+    let domain: ClosedRange<Date>
+    let maximum: Double
+    let total: Double?
+    let labels: [Date: String]
+    let values: [Date: String]
+    private let pointsByDate: [Date: RecordTrendPoint]
+
+    init(points: [RecordTrendPoint], metric: RecordTrendMetric, grouping: RecordChartGranularity,
+         filter: RecordFilter, now: Date, calendar: Calendar) {
+        self.points = points
+        pointsByDate = Dictionary(uniqueKeysWithValues: points.map { ($0.id, $0) })
+        if metric == .weight, let first = points.first, let last = points.last {
+            domain = first.range.start...last.range.end
+        } else {
+            let today = RecordChartGranularity.day.interval(containing: now, calendar: calendar)
+            let first = points.first?.range.start
+                ?? calendar.date(byAdding: .day, value: -29, to: today.start) ?? today.start
+            let dates = filter.period == .all ? DateInterval(start: first, end: today.end)
+                : filter.intersection(with: DateInterval(start: .distantPast, end: today.end), now: now, calendar: calendar) ?? today
+            let lower = grouping.interval(containing: dates.start, calendar: calendar).start
+            let upper = grouping.interval(containing: dates.end.addingTimeInterval(-1), calendar: calendar).end
+            domain = lower...upper
+        }
+        plotted = points.filter { $0.value != nil }
+        let numbers = plotted.compactMap(\.value)
+        maximum = numbers.max() ?? 0
+        total = numbers.isEmpty ? nil : metric == .weight ? maximum : numbers.reduce(0, +)
+        labels = Dictionary(uniqueKeysWithValues: plotted.map { ($0.id, recordChartRangeTitle($0.range, granularity: grouping)) })
+        values = Dictionary(uniqueKeysWithValues: plotted.map { ($0.id, metric.formatted($0.value)) })
+    }
+
+    func point(in range: DateInterval, metric: RecordTrendMetric) -> RecordTrendPoint {
+        pointsByDate[range.start] ?? RecordTrendPoint(id: range.start, range: range,
+            value: metric == .weight ? nil : 0, measuredRecords: 0, recordCount: 0)
+    }
+
+    // Keep neighboring marks so a weight line can cross a window with no
+    // workouts. Axes, totals, selection, and drill-down use the full series.
+    func visiblePoints(in range: ClosedRange<Date>) -> ArraySlice<RecordTrendPoint> {
+        func insertionIndex(_ date: Date) -> Int {
+            var low = plotted.startIndex, high = plotted.endIndex
+            while low < high {
+                let middle = low + (high - low) / 2
+                if plotted[middle].range.start < date { low = middle + 1 } else { high = middle }
+            }
+            return low
+        }
+        let lower = max(plotted.startIndex, insertionIndex(range.lowerBound) - 2)
+        let upper = min(plotted.endIndex, insertionIndex(range.upperBound) + 2)
+        return plotted[lower..<upper]
     }
 }

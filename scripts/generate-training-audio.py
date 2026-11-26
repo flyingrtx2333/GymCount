@@ -1,0 +1,208 @@
+"""Build the bundled offline iPhone prompts. The app only ships AAC clips.
+
+Mandarin: run in the MiniMax TTS environment with --mandarin-minimax.
+Pass the MiniMax skill's generate_linglingyue_mascot_tts.py as the source
+and --approved-clips pointing to the audition's count-1 through count-6 and rest AAC files.
+For Kokoro packs, pass the Kokoro v1.1 ONNX folder and install sherpa-onnx.
+Model: https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh
+Both modes need ffmpeg.
+"""
+
+import argparse
+import array
+import base64
+import importlib.util
+import json
+import math
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+
+EXERCISES = {
+    "bench_press": ("卧推", "bench press"),
+    "squat": ("深蹲", "squat"),
+    "deadlift": ("硬拉", "dead lift"),
+    "overhead_press": ("杠铃推举", "barbell press"),
+    "barbell_row": ("杠铃划船", "barbell row"),
+    "bicep_curl": ("哑铃弯举", "dumbbell curl"),
+    "dumbbell_shoulder_press": ("哑铃推举", "dumbbell press"),
+    "lateral_raise": ("哑铃侧平举", "lateral raise"),
+    "hammer_curl": ("锤式弯举", "hammer curl"),
+}
+KEYS = {
+    "rest": ("这组不错，休息一下。", "Nice set. Take a breather."),
+    "idle": ("准备好了，再继续。", "Continue when you're ready."),
+    "pause": ("已暂停。", "Paused."),
+    "resume": ("继续。", "Let's continue."),
+    "review": ("看一下手表上的次数。", "Check the rep count on your watch."),
+}
+
+
+def words(number, chinese):
+    if chinese:
+        digit = "零一二三四五六七八九"
+        tens, units = divmod(number, 10)
+        if not tens:
+            return digit[units]
+        return (digit[tens] if tens > 1 else "") + "十" + (digit[units] if units else "")
+    small = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
+    if number < len(small):
+        return small[number]
+    tens, units = divmod(number, 10)
+    decade = "zero ten twenty thirty forty fifty sixty".split()[tens]
+    return decade + (" " + small[units] if units else "")
+
+
+def phrases(chinese):
+    index = 0 if chinese else 1
+    for key, options in KEYS.items():
+        yield key, options[index]
+    for key, options in EXERCISES.items():
+        name = options[index]
+        yield f"begin-{key}", f"开始，{name}。" if chinese else f"Starting {name}."
+        yield f"exercise-{key}", f"{name}。" if chinese else f"{name}."
+    for reps in range(1, 31):
+        yield f"count-{reps}", words(reps, chinese) + ("。" if chinese else ".")
+    for group in range(2, 13):
+        number = words(group, chinese)
+        yield f"group-{group}", f"第{number}组。" if chinese else f"Set {number}."
+    for total in range(61):
+        number = words(total, chinese)
+        unit = "rep" if total == 1 else "reps"
+        yield f"finish-{total}", f"练完了，共{number}次。" if chinese else f"Workout complete. {number} {unit}."
+
+
+def engine(folder):
+    import sherpa_onnx
+
+    model = sherpa_onnx.OfflineTtsKokoroModelConfig(
+        model=str(folder / "model.int8.onnx"),
+        voices=str(folder / "voices.bin"),
+        tokens=str(folder / "tokens.txt"),
+        data_dir=str(folder / "espeak-ng-data"),
+        lexicon=",".join(str(folder / name) for name in ("lexicon-us-en.txt", "lexicon-zh.txt")),
+    )
+    return sherpa_onnx.OfflineTts(sherpa_onnx.OfflineTtsConfig(
+        model=sherpa_onnx.OfflineTtsModelConfig(kokoro=model, num_threads=2),
+        max_num_sentences=1,
+    ))
+
+
+def encode(samples, rate, filename, bitrate="28k"):
+    peak = max(map(abs, samples))
+    audible = [i for i, value in enumerate(samples) if abs(value) > peak * 0.025]
+    if not audible or peak < 0.003:
+        raise ValueError("Generated speech is silent")
+    active = samples[audible[0]:audible[-1] + 1]
+    body = samples[max(0, audible[0] - rate // 50):audible[-1] + rate // 17]
+    rms = math.sqrt(sum(value * value for value in active) / len(active))
+    gain = min(0.69 / peak, 0.10 / rms)
+    fade = max(1, rate // 180)
+    pcm = array.array("h", (round(value * gain * 32767 * min(1, i / fade, (len(body) - 1 - i) / fade))
+                             for i, value in enumerate(body)))
+    subprocess.run(
+        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "s16le", "-ar", str(rate), "-ac", "1",
+         "-i", "pipe:0", "-c:a", "aac", "-b:a", bitrate, "-movflags", "+faststart", str(filename)],
+        input=pcm.tobytes(), check=True,
+    )
+    return filename.read_bytes()
+
+
+def mandarin_phrase(key, original):
+    if key == "begin-hammer_curl":
+        return "锤式弯举开始。"
+    if key.startswith("begin-"):
+        return f"{EXERCISES[key.removeprefix('begin-')][0]}，开始。"
+    if key.startswith("finish-"):
+        total = words(int(key.removeprefix("finish-")), True)
+        return f"完成，{total}次。"
+    return {"rest": "休息一下。", "idle": "准备好了就继续。"}.get(key, original)
+
+
+def generate_mandarin(source, filename, approved_clips):
+    spec = importlib.util.spec_from_file_location("minimax_tts", source)
+    provider = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(provider)
+    api_key, group_id, _ = provider.load_minimax_secret()
+    provider.MINIMAX_BASE_URL = "https://api.minimaxi.com/v1/t2a_v2"
+    provider.MINIMAX_MODEL = "speech-02-hd"
+    settings = argparse.Namespace(voice_id="female-chengshu", speed=0.96, pitch=0, emotion="neutral")
+
+    approved_keys = ["rest", *(f"count-{number}" for number in range(1, 7))]
+    bank = {
+        key: base64.b64encode((approved_clips / f"{key}.m4a").read_bytes()).decode("ascii")
+        for key in approved_keys
+    }
+    prompts = list(phrases(chinese=True))
+    counts = [(key, text) for key, text in prompts if key.startswith("count-") and key not in bank]
+    other = [(key, mandarin_phrase(key, text)) for key, text in prompts if not key.startswith("count-") and key not in bank]
+    spoken_prompts = counts + other
+    rate = 44100
+    raw = filename.with_suffix(".mp3")
+    for start in range(0, len(spoken_prompts), 8):
+        items = spoken_prompts[start:start + 8]
+        text = "。<#0.95#>".join(phrase.rstrip("。") for _, phrase in items) + "。"
+        provider.minimax_tts(text, raw, settings, api_key, group_id)
+        result = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-i", str(raw), "-af", "silencedetect=noise=-42dB:d=0.65",
+             "-ar", str(rate), "-ac", "1", "-f", "s16le", "pipe:1"],
+            capture_output=True, check=True,
+        )
+        samples = array.array("h", result.stdout)
+        pauses = [
+            (float(begin), float(end))
+            for begin, end in re.findall(
+                r"silence_start: ([\d.]+).*?silence_end: ([\d.]+)", result.stderr.decode(), re.S
+            )
+            if float(begin) > 0.05 and float(end) < len(samples) / rate - 0.05
+        ]
+        if len(pauses) != len(items) - 1:
+            raise ValueError(f"{items[0][0]}: expected {len(items) - 1} pauses, found {len(pauses)}")
+        cuts = [0, *(round((begin + end) * rate / 2) for begin, end in pauses), len(samples)]
+        for (key, _), lower, upper in zip(items, cuts, cuts[1:]):
+            voice = [sample / 32768 for sample in samples[lower:upper]]
+            data = encode(voice, rate, filename, bitrate="56k")
+            bank[key] = base64.b64encode(data).decode("ascii")
+        print(f"zh {len(bank)} clips", flush=True)
+    if bank.keys() != dict(prompts).keys():
+        raise ValueError("Mandarin audio pack is incomplete")
+    return bank
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--mandarin-minimax", action="store_true", help="Regenerate the Mandarin pack with MiniMax")
+    parser.add_argument("--approved-clips", type=Path, help="Directory containing the approved Mandarin audition clips")
+    args = parser.parse_args()
+    if args.mandarin_minimax and not args.approved_clips:
+        parser.error("--mandarin-minimax requires --approved-clips")
+    args.output.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as work:
+        m4a = Path(work) / "cue.m4a"
+        if args.mandarin_minimax:
+            bank = generate_mandarin(args.source.resolve(), m4a, args.approved_clips)
+            path = args.output / "TrainingAudio-zh.json"
+            path.write_text(json.dumps(bank, indent=2, sort_keys=True) + "\n")
+            return
+        import sherpa_onnx
+
+        tts = engine(args.source)
+        for language, speaker in (("zh", 3), ("en", 0)):  # zf_001 · af_maple
+            bank = {}
+            for key, phrase in phrases(chinese=language == "zh"):
+                config = sherpa_onnx.GenerationConfig()
+                config.sid = speaker
+                config.speed = 1.12 if key.startswith("count-") else 1.03
+                config.silence_scale = 0.16
+                audio = tts.generate(phrase, config)
+                bank[key] = base64.b64encode(encode(audio.samples, audio.sample_rate, m4a)).decode("ascii")
+            path = args.output / f"TrainingAudio-{language}.json"
+            path.write_text(json.dumps(bank, indent=2, sort_keys=True) + "\n")
+            print(language, len(bank), path.stat().st_size, flush=True)
+
+
+if __name__ == "__main__":
+    main()

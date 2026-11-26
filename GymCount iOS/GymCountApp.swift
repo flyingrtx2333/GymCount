@@ -25,7 +25,7 @@ struct GymCountPhoneApp: App {
     private let trainingDefaults: UserDefaults
     #if GYMCOUNT_SYNC
     @UIApplicationDelegateAdaptor(GymCountPhoneDelegate.self) private var appDelegate
-    @StateObject private var capture: PhoneCaptureStore
+    @State private var capture: PhoneCaptureStore
     #endif
 
     init() {
@@ -52,14 +52,14 @@ struct GymCountPhoneApp: App {
         reminders.recordsChanged(dates: workoutStore.trainingDates)
         _trainingReminder = StateObject(wrappedValue: reminders)
         #if GYMCOUNT_SYNC
-        _capture = StateObject(wrappedValue: PhoneCaptureStore(workoutStore: workoutStore, defaults: defaults,
+        _capture = State(initialValue: PhoneCaptureStore(workoutStore: workoutStore, defaults: defaults,
             activateConnectivity: !ProcessInfo.processInfo.arguments.contains("--isolated-ui-test")))
         #endif
     }
 
     var body: some Scene {
         WindowGroup {
-            PhoneContentView()
+            content
                 .environmentObject(store)
                 .environmentObject(trainingReminder)
                 .defaultAppStorage(trainingDefaults)
@@ -81,5 +81,13 @@ struct GymCountPhoneApp: App {
                 .environmentObject(capture)
                 #endif
         }
+    }
+
+    private var content: PhoneContentView {
+        #if GYMCOUNT_SYNC
+        PhoneContentView(capture: capture)
+        #else
+        PhoneContentView()
+        #endif
     }
 }

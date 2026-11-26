@@ -134,9 +134,12 @@ extension ExerciseType {
         case .benchPress: String(localized: "卧推")
         case .squat: String(localized: "深蹲")
         case .deadlift: String(localized: "硬拉")
-        case .overheadPress: String(localized: "肩上推举")
+        case .overheadPress: String(localized: "杠铃推举")
         case .barbellRow: String(localized: "杠铃划船")
         case .bicepCurl: String(localized: "哑铃弯举")
+        case .dumbbellShoulderPress: String(localized: "哑铃推举")
+        case .lateralRaise: String(localized: "哑铃侧平举")
+        case .hammerCurl: String(localized: "哑铃锤式弯举")
     } }
 }
 
@@ -255,10 +258,296 @@ struct RecordFilterLabel: View {
     var exercise: ExerciseType? = nil
     var body: some View {
         HStack(spacing: 4) {
-            if let exercise { RecordExerciseIcon(exercise: exercise, size: 20) }
+            if let exercise {
+                RecordExerciseIcon(exercise: exercise, size: 20, color: exercise.hasCalibratedCounting ? Studio.accent : Studio.muted)
+            }
             Text(title).font(Studio.Fonts.control).fixedSize(horizontal: false, vertical: true)
             Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold)).foregroundStyle(Studio.muted)
         }.foregroundStyle(Studio.ink).frame(minWidth: Studio.controlHeight, minHeight: Studio.controlHeight).contentShape(Rectangle())
+    }
+}
+
+extension RecordFilter {
+    var exerciseSelectionTitle: String {
+        let titles = [exercise?.recordName].compactMap { $0 } + (tags?.titles ?? [])
+        return titles.isEmpty ? String(localized: "全部动作") : titles.joined(separator: " · ")
+    }
+}
+
+struct RecordExerciseFilterButton: View {
+    @Binding var filter: RecordFilter
+    var expand = false
+    @State private var presented = false
+
+    private var title: String {
+        let tags = filter.tags?.titles ?? []
+        let titles = [filter.exercise?.recordName].compactMap { $0 } + tags
+        guard !titles.isEmpty else { return String(localized: "筛选") }
+        let summary = titles.prefix(2).joined(separator: " · ")
+        return titles.count > 2 ? summary + " +\((titles.count - 2).formatted())" : summary
+    }
+
+    var body: some View {
+        Button { presented = true } label: {
+            Label(title, systemImage: "line.3.horizontal.decrease")
+                .font(Studio.Fonts.control)
+                .foregroundStyle(filter.hasExerciseSelection ? Studio.accent : Studio.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(minHeight: Studio.controlHeight)
+                .frame(maxWidth: expand ? .infinity : nil, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(RecordPressStyle())
+        .accessibilityLabel(String(localized: "筛选") + (filter.hasExerciseSelection ? " · " + title : ""))
+        .accessibilityValue(filter.exerciseSelectionTitle)
+        .sheet(isPresented: $presented) {
+            RecordExerciseFilterSheet(draft: filter) { selection in
+                // Keep any date change made while the filter was open.
+                var next = filter
+                next.exercise = selection.exercise
+                next.tags = selection.tags
+                filter = next
+            }
+        }
+    }
+}
+
+private struct RecordExerciseFilterSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State var draft: RecordFilter
+    let apply: (RecordFilter) -> Void
+
+    private var tags: ExerciseTagFilter { draft.tags ?? ExerciseTagFilter() }
+
+    var body: some View {
+        RecordSelectionSheet(title: String(localized: "筛选")) {
+            VStack(alignment: .leading, spacing: 14) {
+                group(String(localized: "肌群")) {
+                    ForEach(ExerciseMuscle.allCases, id: \.self) { muscle in
+                        RecordChoiceButton(muscle.title, selected: tags.muscles.contains(muscle)) {
+                            var next = tags
+                            if !next.muscles.insert(muscle).inserted { next.muscles.remove(muscle) }
+                            draft.updateTags(next)
+                        }
+                    }
+                }
+                group(String(localized: "器械")) {
+                    RecordChoiceButton(String(localized: "全部器械"), selected: tags.equipment == nil) { selectEquipment(nil) }
+                    ForEach(ExerciseEquipment.allCases.filter { equipment in
+                        ExerciseType.allCases.contains { $0.equipment == equipment }
+                    }, id: \.self) { equipment in
+                        RecordChoiceButton(equipment.title, selected: tags.equipment == equipment) { selectEquipment(equipment) }
+                    }
+                }
+                group(String(localized: "动作")) {
+                    RecordChoiceButton(String(localized: "全部动作"), selected: draft.exercise == nil) { draft.exercise = nil }
+                    ForEach(ExerciseType.allCases.filter(tags.matches), id: \.self) { exercise in
+                        RecordChoiceButton(exercise.recordName, selected: draft.exercise == exercise, exercise: exercise) {
+                            draft.exercise = exercise
+                        }
+                    }
+                }
+            }
+        } actions: {
+            Button(String(localized: "清除")) { draft.exercise = nil; draft.updateTags(.init()) }
+                .buttonStyle(StudioSecondaryButton())
+                .disabled(!draft.hasExerciseSelection)
+                .accessibilityIdentifier("exercise-filter-clear")
+            Spacer(minLength: 0)
+            Button(String(localized: "应用")) { apply(draft); dismiss() }
+                .buttonStyle(StudioPrimaryButton())
+                .accessibilityIdentifier("exercise-filter-apply")
+        }
+        .presentationDetents([.fraction(0.64), .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func selectEquipment(_ equipment: ExerciseEquipment?) {
+        var next = tags
+        next.equipment = equipment
+        draft.updateTags(next)
+    }
+
+    private func group<Content: View>(_ title: String, @ViewBuilder content: @escaping () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            RecordSectionTitle(title).accessibilityAddTraits(.isHeader)
+            RecordChoiceGrid(content: content)
+        }
+    }
+}
+
+struct RecordChoiceGrid<Content: View>: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 156 : 104), spacing: 6)],
+                  alignment: .leading, spacing: 6, content: content)
+    }
+}
+
+struct RecordChoiceButton: View {
+    let title: String
+    let selected: Bool
+    let exercise: ExerciseType?
+    let action: () -> Void
+
+    init(_ title: String, selected: Bool, exercise: ExerciseType? = nil, action: @escaping () -> Void) {
+        self.title = title
+        self.selected = selected
+        self.exercise = exercise
+        self.action = action
+    }
+
+    var body: some View {
+        let calibrated = exercise?.hasCalibratedCounting ?? true
+        let tint = calibrated ? Studio.accent : Studio.muted
+        Button(action: action) {
+            HStack(spacing: 5) {
+                if let exercise { RecordExerciseIcon(exercise: exercise, size: 19, color: tint) }
+                Text(title).fixedSize(horizontal: false, vertical: true)
+            }
+            .font(Studio.Fonts.control)
+            .foregroundStyle(selected ? tint : calibrated ? Studio.ink : Studio.muted)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 4)
+            .frame(maxWidth: .infinity, minHeight: Studio.controlHeight)
+            .background(selected ? tint.opacity(0.13) : Studio.surface,
+                        in: RoundedRectangle(cornerRadius: Studio.controlRadius))
+            .overlay {
+                RoundedRectangle(cornerRadius: Studio.controlRadius)
+                    .strokeBorder(selected ? tint : Studio.line, lineWidth: selected ? 1 : Studio.hairline)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(RecordPressStyle())
+        .accessibilityLabel(title)
+        .accessibilityHint(calibrated ? "" : String(localized: "手表计数仍在校准"))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+struct RecordDateFilterMenu: View {
+    @Binding var filter: RecordFilter
+    var expand = false
+    let openCustom: () -> Void
+
+    var body: some View {
+        Menu {
+            Picker(String(localized: "日期范围"), selection: $filter.period) {
+                ForEach([RecordFilter.Period.week, .month, .quarter, .all], id: \.self) { period in
+                    Text(period.title).tag(period)
+                }
+                if filter.period == .custom { Text(filter.rangeTitle).tag(RecordFilter.Period.custom) }
+            }
+            Button(String(localized: "自定义日期"), action: openCustom)
+        } label: {
+            RecordFilterLabel(title: filter.period.title)
+                .frame(maxWidth: expand ? .infinity : nil, alignment: .leading)
+        }
+    }
+}
+
+struct RecordSelectionSheet<Content: View, Actions: View>: View {
+    @Environment(\.dismiss) private var dismiss
+    let title: String
+    @ViewBuilder var content: () -> Content
+    @ViewBuilder var actions: () -> Actions
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                content()
+                    .frame(maxWidth: 440, alignment: .leading)
+                    .padding(Studio.inset)
+                    .frame(maxWidth: .infinity)
+            }
+            .accessibilityIdentifier("record-selection-content")
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                HStack(spacing: 12, content: actions)
+                    .padding(.horizontal, Studio.inset)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: 440)
+                    .frame(maxWidth: .infinity)
+                    .background(Studio.background)
+                    .overlay(alignment: .top) { Rectangle().fill(Studio.line).frame(height: Studio.hairline) }
+            }
+            .foregroundStyle(Studio.ink)
+            .background(Studio.background)
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(String(localized: "取消")) { dismiss() }
+                }
+            }
+        }
+        .tint(Studio.accent)
+    }
+}
+
+struct RecordCompactDialog<Content: View>: View {
+    @Environment(\.dismiss) private var dismiss
+    let title: String
+    var symbol: String? = nil
+    var identifier: String
+    var closeIdentifier = "record-dialog-close"
+    var busy = false
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.48)
+                .ignoresSafeArea()
+                .onTapGesture { if !busy { dismiss() } }
+                .accessibilityHidden(true)
+            ViewThatFits(in: .vertical) {
+                panel.fixedSize(horizontal: false, vertical: true)
+                ScrollView { panel.frame(maxWidth: .infinity) }
+            }
+            .padding(Studio.inset)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .presentationBackground(.clear)
+        .interactiveDismissDisabled(busy)
+    }
+
+    private var panel: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                if let symbol {
+                    Image(systemName: symbol)
+                        .font(Studio.Fonts.modalTitle)
+                        .foregroundStyle(Studio.accent)
+                        .accessibilityHidden(true)
+                }
+                Text(title).font(Studio.Fonts.modalTitle)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark").font(Studio.Fonts.control)
+                        .foregroundStyle(Studio.muted)
+                        .frame(width: Studio.controlHeight, height: Studio.controlHeight)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(RecordPressStyle())
+                .disabled(busy)
+                .accessibilityLabel(String(localized: "关闭"))
+                .accessibilityIdentifier(closeIdentifier)
+                .keyboardShortcut(.cancelAction)
+            }
+            content()
+        }
+        .foregroundStyle(Studio.ink)
+        .tint(Studio.accent)
+        .padding(Studio.inset)
+        .frame(maxWidth: 344)
+        .background(Studio.surface, in: RoundedRectangle(cornerRadius: 22))
+        .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(Studio.line, lineWidth: Studio.hairline) }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(identifier)
+        .accessibilityAction(.escape) { if !busy { dismiss() } }
     }
 }
 

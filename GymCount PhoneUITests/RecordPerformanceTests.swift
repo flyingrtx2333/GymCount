@@ -40,6 +40,44 @@ final class RecordPerformanceTests: XCTestCase {
         measureScroll(app)
     }
 
+    @MainActor func testTrendSwitch() {
+        let app = launch(tab: 3)
+        let menu = app.buttons["trend-metric"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 8))
+        let options = XCTMeasureOptions()
+        options.iterationCount = 3
+        measure(metrics: [XCTCPUMetric(application: app)], options: options) {
+            for metric in ["reps", "active"] {
+                menu.tap()
+                app.buttons["trend-metric-" + metric].tap()
+            }
+        }
+    }
+
+    @MainActor func testFiltersAgreeAcrossTabs() {
+        let app = launch(tab: 1)
+        let records = app.staticTexts["record-summary"]
+        let loaded = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label BEGINSWITH %@", "127 "), object: records)
+        XCTAssertEqual(XCTWaiter.wait(for: [loaded], timeout: 5), .completed)
+        let count = 127
+        app.applyExerciseFilter("卧推", in: "record")
+        let filtered = NSPredicate { _, _ in
+            guard let value = Int(records.label.prefix(while: { $0.isNumber })) else { return false }
+            return value > 0 && value < count
+        }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: filtered, object: nil)], timeout: 5), .completed)
+        let expected = String(records.label.prefix(while: { $0.isNumber })) + " 条"
+        app.recordTab(3).tap()
+        app.applyExerciseFilter("卧推", in: "trend")
+        app.buttons["trend-period-filter"].tap()
+        app.buttons["近30天"].tap()
+        app.buttons["trend-period-filter"].tap()
+        app.buttons["全部时间"].tap()
+        let overview = app.descendants(matching: .any)["insights-records"].firstMatch
+        let matches = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", expected), object: overview)
+        XCTAssertEqual(XCTWaiter.wait(for: [matches], timeout: 5), .completed)
+    }
+
     @MainActor func testChartPanning() {
         let app = launch(tab: 3)
         let menu = app.buttons["trend-metric"]
@@ -62,7 +100,7 @@ final class RecordPerformanceTests: XCTestCase {
         let storage = "performance-functional-real127"
         var app = launch(tab: 1, storage: storage)
         func selectBench(_ app: XCUIApplication) {
-            app.buttons["record-exercise-filter"].tap(); app.buttons["卧推"].firstMatch.tap()
+            app.applyExerciseFilter("卧推", in: "record")
         }
         func rowCount(_ app: XCUIApplication) -> Int {
             let text = app.staticTexts["record-summary"].label
@@ -75,6 +113,7 @@ final class RecordPerformanceTests: XCTestCase {
         XCTAssertTrue(total.waitForExistence(timeout: 5))
         let reps = total.value as! String
         app.buttons["edit-record"].tap()
+        app.showOptionalRecordFields()
         let field = app.descendants(matching: .any)["record-note-field"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap(); field.typeText("Performance check")
