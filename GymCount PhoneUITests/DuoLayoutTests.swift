@@ -96,9 +96,14 @@ extension XCUIApplication {
         XCTAssertTrue(apply.waitForExistence(timeout: 5))
         let option = buttons.matching(NSPredicate(format: "label == %@", name)).firstMatch
         let panel = scrollViews["record-selection-content"]
-        for _ in 0..<5 where !option.isHittable { panel.swipeUp() }
-        XCTAssertTrue(option.isHittable)
+        for _ in 0..<6 {
+            if option.isHittable && option.frame.maxY < apply.frame.minY - 6 { break }
+            panel.swipeUp(velocity: .slow)
+        }
+        XCTAssertTrue(option.isHittable && option.frame.maxY < apply.frame.minY - 6, name)
         option.tap()
+        let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == true"), object: option)
+        XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 5), .completed, name)
         apply.tap()
     }
 
