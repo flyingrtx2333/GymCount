@@ -2,18 +2,28 @@
 set -eu
 cd "${0:A:h:h}"
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-release_version="${GYMCOUNT_RELEASE_VERSION:-1.1.3}"
-release_build="${GYMCOUNT_RELEASE_BUILD:-26}"
+project="GymCountSync.xcodeproj/project.pbxproj"
+release_version="${GYMCOUNT_RELEASE_VERSION:-$(awk -F ' = |;' '/MARKETING_VERSION = / { print $2; exit }' "$project")}"
+release_build="${GYMCOUNT_RELEASE_BUILD:-$(awk -F ' = |;' '/CURRENT_PROJECT_VERSION = / { print $2; exit }' "$project")}"
 release_dir="$PWD/build/TestFlight-$release_version-$release_build"
 mkdir -p "$release_dir"
 case "${1:-archive}" in
-  archive)
-    rtk proxy xcodebuild archive -project GymCountSync.xcodeproj -scheme 'GymCount Capture' \
-      -configuration Release -destination 'generic/platform=iOS' \
+  archive|archive-internal)
+    scheme='GymCount Capture'
+    if [[ "${1:-archive}" == archive-internal ]]; then scheme='GymCount Internal TestFlight'; fi
+    rtk proxy xcodebuild archive -project GymCountSync.xcodeproj -scheme "$scheme" \
+      -destination 'generic/platform=iOS' \
       -archivePath "$release_dir/GymCount.xcarchive" -allowProvisioningUpdates \
       > "$release_dir/archive.log" 2>&1
     ;;
   export)
+    if /usr/libexec/PlistBuddy -c 'Print :NSCameraUsageDescription' \
+      "$release_dir/GymCount.xcarchive/Products/Applications/GymCount.app/Info.plist" >/dev/null 2>&1; then
+      if [[ "$(/usr/libexec/PlistBuddy -c 'Print :testFlightInternalTestingOnly' "$release_dir/ExportOptions.plist")" != true ]]; then
+        print -u2 'Capture-enabled archives require testFlightInternalTestingOnly=true.'
+        exit 2
+      fi
+    fi
     rtk proxy xcodebuild -exportArchive -archivePath "$release_dir/GymCount.xcarchive" \
       -exportPath "$release_dir/export" -exportOptionsPlist "$release_dir/ExportOptions.plist" \
       -allowProvisioningUpdates > "$release_dir/export.log" 2>&1

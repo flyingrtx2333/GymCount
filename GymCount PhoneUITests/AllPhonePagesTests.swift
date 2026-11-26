@@ -62,19 +62,19 @@ final class AllPhonePagesTests: XCTestCase {
     @MainActor func testCaptureVisibilityMatchesBuild() {
         let app = launch()
         app.recordTab(2).tap()
-        let version = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "版本")).firstMatch
+        XCTAssertTrue(app.staticTexts["settings-heading"].waitForExistence(timeout: 5))
+        #if DEBUG || GYMCOUNT_INTERNAL_CAPTURE
+        tap("开发者工具", in: app)
+        XCTAssertTrue(app.buttons["同步录像与采样"].exists)
+        app.buttons["采集记录与标注"].tap()
+        XCTAssertTrue(app.navigationBars["采集记录"].waitForExistence(timeout: 5))
+        shot(app, "settings-capture-history")
+        #else
         for _ in 0..<6 {
-            if version.exists && version.isHittable { break }
+            XCTAssertFalse(app.buttons["开发者工具"].exists)
+            XCTAssertFalse(app.staticTexts["高级"].exists)
             app.collectionViews.firstMatch.swipeUp()
         }
-        shot(app, "settings-build-boundary")
-        XCTAssertTrue(version.exists && version.isHittable)
-        #if DEBUG
-        XCTAssertTrue(app.buttons["开发者工具"].exists)
-        shot(app, "settings-debug-capture")
-        #else
-        XCTAssertFalse(app.buttons["开发者工具"].exists)
-        XCTAssertFalse(app.staticTexts["高级"].exists)
         shot(app, "settings-release-no-capture")
         #endif
     }
@@ -98,10 +98,10 @@ final class AllPhonePagesTests: XCTestCase {
         let suffix = english ? "en-large" : "zh"
         app.recordTab(2).tap()
         tap(english ? "Watch sync" : "手表同步", in: app)
-        XCTAssertTrue(app.descendants(matching: .any)["watch-setup-heading"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["sync-status"].firstMatch.waitForExistence(timeout: 5))
         shot(app, "sync-" + suffix)
         tap("sync-now", in: app)
-        shot(app, "sync-bottom-" + suffix); back(app)
+        shot(app, "sync-bottom-" + suffix); tap("sync-close", in: app)
         tap(english ? "Help" : "使用帮助", in: app)
         shot(app, "help-" + suffix); back(app)
         tap(english ? "Watch Health Access" : "手表健康权限", in: app)
@@ -148,8 +148,21 @@ final class AllPhonePagesTests: XCTestCase {
         shot(app, "record-calendar")
         app.buttons["取消"].tap()
         app.buttons["record-period-filter"].tap(); app.buttons["自定义日期"].tap()
+        let previous = app.buttons["上个月"]
+        XCTAssertTrue(previous.waitForExistence(timeout: 5))
+        previous.tap()
+        app.buttons["record-calendar-day-8"].tap()
+        app.buttons["record-calendar-day-3"].tap()
+        XCTAssertTrue(app.buttons["record-calendar-day-3"].isSelected)
+        XCTAssertTrue(app.buttons["record-calendar-day-5"].isSelected)
+        XCTAssertTrue(app.buttons["record-calendar-day-8"].isSelected)
+        XCTAssertFalse(app.buttons["record-calendar-day-9"].isSelected)
         shot(app, "record-date-range")
-        app.buttons["取消"].tap()
+        app.buttons["record-date-apply"].tap()
+        XCTAssertTrue(app.staticTexts["0 条记录"].waitForExistence(timeout: 5))
+        app.buttons["record-period-filter"].tap()
+        app.buttons["全部时间"].tap()
+        XCTAssertTrue(app.buttons["history-record"].firstMatch.waitForExistence(timeout: 5))
         app.buttons["add-record"].tap()
         XCTAssertTrue(app.buttons["save-record"].waitForExistence(timeout: 5))
         shot(app, "record-entry")
@@ -198,8 +211,9 @@ final class AllPhonePagesTests: XCTestCase {
         let menu = app.buttons["report-set-menu-1"]
         reveal(menu); menu.tap(); app.buttons["report-split-set"].tap()
         XCTAssertTrue(app.buttons["report-split-save"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["report-split-preview"].firstMatch.exists)
         shot(app, "whole-report-split-sheet")
-        app.buttons["取消"].tap()
+        app.buttons["record-dialog-close"].tap()
         let chart = app.descendants(matching: .any)["workout-sensor-chart"].firstMatch
         reveal(chart)
         shot(app, "whole-report-sensors")

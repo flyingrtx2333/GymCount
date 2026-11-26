@@ -114,6 +114,9 @@ struct RecordExerciseDistribution: View {
         case .overheadPress: Studio.adaptive(0xB35A36, 0xECA47F)
         case .barbellRow: Studio.adaptive(0x8058A5, 0xBB9ADA)
         case .bicepCurl: Studio.adaptive(0xB04972, 0xE994BA)
+        case .dumbbellShoulderPress: Studio.adaptive(0x946021, 0xE9B66C)
+        case .lateralRaise: Studio.adaptive(0x317E88, 0x7ED1DA)
+        case .hammerCurl: Studio.adaptive(0x645291, 0xB8A1F0)
         }
     }
     private func frequency(_ row: RecordTrainingInsights.ExerciseBreakdown) -> some View {

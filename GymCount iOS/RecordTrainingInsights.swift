@@ -45,6 +45,8 @@ struct RecordTrainingInsights {
     let workingWeightRecords: Int
     let days: [TrainingDay]
     let daysByDate: [Date: TrainingDay]
+    let calendarOrigin: Date
+    let countsByDayOffset: [Int: Int]
     let longestStreak: Int
     let currentStreak: Int
 
@@ -54,41 +56,22 @@ struct RecordTrainingInsights {
 
     init(records: [PhoneTrainingSession], filter: RecordFilter,
          now: Date = Date(), calendar: Calendar = .current) {
-        let lower: Date?
-        let upper: Date?
-        switch filter.period {
-        case .all:
-            lower = nil
-            upper = nil
-        case .custom:
-            lower = calendar.startOfDay(for: filter.start)
-            upper = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: filter.end))
-        case .week, .month, .quarter:
-            let distance = filter.period == .week ? 6 : filter.period == .month ? 29 : 89
-            lower = calendar.date(byAdding: .day, value: -distance, to: calendar.startOfDay(for: now))
-            upper = nil
-        }
-        let selected = records.filter { record in
-            record.startTime <= now && record.startTime.timeIntervalSinceReferenceDate.isFinite
-                && (lower.map { record.startTime >= $0 } ?? true)
-                && (upper.map { record.startTime < $0 } ?? true)
-                && (filter.exercise.map { record.exercises.contains($0) && (record.workoutReport == nil || record.reportMatchesCorrection) } ?? true)
-        }
+        let selected = records.filter(filter.predicate(now: now, calendar: calendar, throughNow: true))
         filteredRecords = selected
         sessionCount = selected.count
         totalReps = selected.reduce(0) { $0 + filter.reps($1) }
 
-        let durations = selected.compactMap { Self.validMeasurement($0.measuredActiveDuration(for: filter.exercise)) }
+        let durations = selected.compactMap(filter.activeDuration)
         knownDuration = durations.isEmpty ? nil : durations.reduce(0, +)
         measuredDurationCount = durations.count
 
         let volumes = selected.compactMap { record -> Double? in
-            if let report = record.workoutReport {
+            if let report = record.sourceWorkoutReport {
                 guard record.reportMatchesCorrection, report.hasKnownWeights else { return nil }
-                return report.sets.filter { filter.exercise == nil || $0.exercise == filter.exercise }.reduce(0) { $0 + $1.totalWeight }
+                return report.sets.filter { filter.matchesExercise($0.exercise) }.reduce(0) { $0 + $1.totalWeight }
             }
             if record.isSummary { return Self.validMeasurement(record.volume) }
-            let sets = record.sets.filter { filter.exercise == nil || $0.exercise == filter.exercise }
+            let sets = record.sets.filter { filter.matchesExercise($0.exercise) }
             guard !sets.isEmpty else { return nil }
             // Imported individual repetitions still preserve measured load and
             // volume, but their grouping is not evidence of a completed set.
@@ -100,14 +83,15 @@ struct RecordTrainingInsights {
         }
         totalKnownVolume = volumes.isEmpty ? nil : volumes.reduce(0, +)
 
-        exerciseBreakdown = ExerciseType.allCases.compactMap { exercise -> ExerciseBreakdown? in
-            guard filter.exercise == nil || filter.exercise == exercise else { return nil }
-            let rows = selected.filter { $0.exercises.contains(exercise) && ($0.workoutReport == nil || $0.reportMatchesCorrection) }
-            guard !rows.isEmpty else { return nil }
-            let reps = rows.reduce(0) { result, record in
-                result + record.repetitions(for: exercise)
+        var countsByExercise: [ExerciseType: (records: Int, reps: Int)] = [:]
+        for record in selected where record.sourceWorkoutReport == nil || record.reportMatchesCorrection {
+            for exercise in record.exercises where filter.matchesExercise(exercise) {
+                countsByExercise[exercise, default: (0, 0)].records += 1
+                countsByExercise[exercise, default: (0, 0)].reps += record.repetitions(for: exercise)
             }
-            return ExerciseBreakdown(exercise: exercise, recordCount: rows.count, reps: reps)
+        }
+        exerciseBreakdown = countsByExercise.map { exercise, count in
+            ExerciseBreakdown(exercise: exercise, recordCount: count.records, reps: count.reps)
         }.sorted {
             if $0.recordCount != $1.recordCount { return $0.recordCount > $1.recordCount }
             return Self.exerciseOrder($0.exercise) < Self.exerciseOrder($1.exercise)
@@ -119,7 +103,7 @@ struct RecordTrainingInsights {
         for record in selected {
             let knownSets = record.measuredSets.filter {
                 !$0.imported && $0.reps > 0 && Self.validMeasurement($0.weight) != nil
-                    && (filter.exercise == nil || $0.exercise == filter.exercise)
+                    && filter.matchesExercise($0.exercise)
             }
             if !knownSets.isEmpty { workingRecords += 1 }
             for set in knownSets { setsByWeight[set.weight, default: []].append(set) }
@@ -141,12 +125,19 @@ struct RecordTrainingInsights {
         }
 
         days = Dictionary(grouping: selected, by: { calendar.startOfDay(for: $0.startTime) }).map { date, records in
-            let values = records.compactMap { Self.validMeasurement($0.measuredActiveDuration(for: filter.exercise)) }
+            let values = records.compactMap(filter.activeDuration)
             return TrainingDay(date: date, recordCount: records.count, reps: records.reduce(0) { $0 + filter.reps($1) },
                                knownDuration: values.isEmpty ? nil : values.reduce(0, +))
         }.sorted { $0.date < $1.date }
         daysByDate = Dictionary(uniqueKeysWithValues: days.map { ($0.date, $0) })
         trainingDays = days.count
+        let origin = days.first?.date ?? calendar.startOfDay(for: now)
+        calendarOrigin = origin
+        countsByDayOffset = days.reduce(into: [:]) { counts, day in
+            if let offset = calendar.dateComponents([.day], from: origin, to: day.date).day {
+                counts[offset] = day.recordCount
+            }
+        }
 
         let streak = TrainingStreak(dates: selected.filter { filter.reps($0) > 0 }.map(\.startTime), now: now, calendar: calendar)
         longestStreak = streak.longest

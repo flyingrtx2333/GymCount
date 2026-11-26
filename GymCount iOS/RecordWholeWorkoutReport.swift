@@ -36,7 +36,7 @@ struct RecordWholeWorkoutReport: View {
         Array(repeating: GridItem(.flexible(), alignment: .leading), count: typeSize.isAccessibilitySize ? 1 : 2)
     }
     private var hasSecondarySummary: Bool {
-        maximumWeight != nil || report.pauseDuration > 0 || report.activeEnergyKcal != nil ||
+        maximumWeight != nil || report.pauseDuration > 0 || (sourceMatches && report.estimatedMovementEnergyKcal != nil) ||
         (sourceMatches && (report.hasKnownWeights || (report.sets.count > 1 && report.intervalDuration != nil)))
     }
 
@@ -63,7 +63,7 @@ struct RecordWholeWorkoutReport: View {
                 comparison
             }
         }.padding(.vertical, 8).accessibilityElement(children: .contain)
-            .sheet(item: $splittingSet) { set in
+            .fullScreenCover(item: $splittingSet) { set in
                 ReportSplitSheet(set: set) { position in
                     split(set, after: position)
                 }
@@ -98,9 +98,9 @@ struct RecordWholeWorkoutReport: View {
             if sourceMatches, report.hasKnownWeights {
                 summaryRow(String(localized: "总训练量"), value: report.totalWeight.formatted() + " " + reportText("Kilograms"))
             }
-            if let energy = report.activeEnergyKcal {
-                summaryRow(reportText(report.metricsComplete ? "Active energy · estimated" : "Recorded active energy"),
-                           value: energy.formatted(.number.precision(.fractionLength(0))) + " kcal")
+            if sourceMatches, let energy = report.estimatedMovementEnergyKcal {
+                summaryRow(reportText("Movement energy (est.)"),
+                           value: energy.formatted(.number.precision(.fractionLength(0...1))) + " kcal")
                     .accessibilityIdentifier("report-active-energy")
             }
         }
@@ -471,25 +471,39 @@ private struct ReportSplitSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var position = 1
     @State private var failed = false
+
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    Stepper(value: $position, in: 1...(set.totalReps - 1)) {
-                        LabeledContent(reportText("First set repetitions"), value: String(position))
-                    }.accessibilityIdentifier("report-split-position")
-                    LabeledContent(reportText("Second set repetitions"), value: String(set.totalReps - position))
-                }.listRowBackground(Studio.surface)
-                if failed { Text(reportText("Could not save grouping")).foregroundStyle(.red) }
-            }.recordListStyle().navigationTitle(reportText("Split set")).navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button(String(localized: "取消")) { dismiss() } }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(String(localized: "保存")) {
-                            if save(position) { dismiss() } else { failed = true }
-                        }.accessibilityIdentifier("report-split-save")
-                    }
+        RecordCompactDialog(title: reportText("Split set"), symbol: "rectangle.split.2x1",
+                            identifier: "report-split-dialog") {
+            ViewThatFits(in: .horizontal) {
+                preview.fixedSize(horizontal: true, vertical: false)
+                preview
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("report-split-preview")
+            Stepper(String(localized: "拆分位置"), value: $position, in: 1...(set.totalReps - 1))
+                .font(Studio.Fonts.body)
+                .accessibilityValue(position.formatted())
+                .accessibilityIdentifier("report-split-position")
+            if failed {
+                Text(reportText("Could not save grouping")).font(Studio.Fonts.caption).foregroundStyle(.red)
+            }
+            HStack {
+                Spacer(minLength: 0)
+                Button(String(localized: "保存")) {
+                    if save(position) { dismiss() } else { failed = true }
                 }
+                .buttonStyle(StudioPrimaryButton())
+                .accessibilityIdentifier("report-split-save")
+            }
         }
+    }
+
+    private var preview: some View {
+        Text("\(String(localized: "\(set.totalReps) 次")) → \(position) + \(set.totalReps - position)")
+            .font(Studio.Fonts.metric)
+            .monospacedDigit()
+            .foregroundStyle(Studio.accent)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }

@@ -286,7 +286,7 @@ final class WatchCaptureLink: NSObject, ObservableObject, WCSessionDelegate, HKW
                 return
             }
             if self.handleWorkoutSync(message) { return }
-            #if DEBUG
+            #if DEBUG || GYMCOUNT_INTERNAL_CAPTURE
             guard message["command"] as? String == "feedback" else { return }
             if self.showingCapture || (DataManager.shared.currentSession == nil && !CollectionStore.shared.recording && CollectionStore.shared.draft == nil) {
                 self.showCapturePage()
@@ -827,7 +827,7 @@ final class WatchCaptureLink: NSObject, ObservableObject, WCSessionDelegate, HKW
     }
 
     func handle(_ message: [String: Any], reply: @escaping ([String: Any]) -> Void) async {
-        #if DEBUG
+        #if DEBUG || GYMCOUNT_INTERNAL_CAPTURE
         let received = Date().timeIntervalSince1970
         guard let command = message["command"] as? String else { reply(["error": String(localized: "无效指令")]); return }
         let store = CollectionStore.shared

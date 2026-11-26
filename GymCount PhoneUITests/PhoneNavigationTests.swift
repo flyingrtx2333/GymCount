@@ -3,7 +3,7 @@ import XCTest
 final class PhoneNavigationTests: XCTestCase {
     @MainActor
     func testWatchSetupGuide() {
-        for (language, locale, guide) in [("zh-Hans", "zh_CN", "查看安装指南"), ("en", "en_US", "Installation Guide")] {
+        for (language, locale) in [("zh-Hans", "zh_CN"), ("en", "en_US")] {
             let app = XCUIApplication()
             app.launchArguments = ["--isolated-ui-test", "--ui-test-storage-id=" + UUID().uuidString,
                                    "-AppleLanguages", "(" + language + ")", "-AppleLocale", locale,
@@ -12,8 +12,13 @@ final class PhoneNavigationTests: XCTestCase {
             XCTAssertTrue(app.buttons["watch-setup-open"].waitForExistence(timeout: 15))
             snapshot(app, "watch-setup-empty-" + language)
             app.buttons["watch-setup-open"].tap()
-            XCTAssertTrue(app.descendants(matching: .any)["watch-setup-heading"].waitForExistence(timeout: 5))
-            XCTAssertTrue(app.links[guide].exists || app.buttons[guide].exists)
+            let dialog = app.descendants(matching: .any)["record-sync-dialog"].firstMatch
+            XCTAssertTrue(dialog.waitForExistence(timeout: 5))
+            XCTAssertLessThan(dialog.frame.height, app.frame.height * 0.65)
+            XCTAssertEqual(dialog.frame.midX, app.frame.midX, accuracy: 3)
+            XCTAssertEqual(dialog.frame.midY, app.frame.midY, accuracy: 40)
+            XCTAssertTrue(app.descendants(matching: .any)["sync-status"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.buttons["sync-now"].exists)
             snapshot(app, "watch-setup-guide-" + language)
             app.buttons["sync-close"].tap()
             XCTAssertTrue(app.buttons["add-record"].waitForExistence(timeout: 5))
@@ -177,8 +182,7 @@ final class PhoneNavigationTests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["record-exercise-filter"].waitForExistence(timeout: 15))
         try requireRealHistory(app)
-        app.buttons["record-exercise-filter"].tap()
-        app.buttons["深蹲"].tap()
+        app.applyExerciseFilter("深蹲", in: "record")
         XCTAssertTrue(app.cells.containing(.staticText, identifier: "深蹲").firstMatch.exists)
         XCTAssertFalse(app.cells.containing(.staticText, identifier: "卧推").firstMatch.exists)
         app.descendants(matching: .any)["history-record"].firstMatch.tap()
@@ -307,10 +311,26 @@ final class PhoneNavigationTests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.recordTab(2).waitForExistence(timeout: 10))
         app.recordTab(2).tap()
-        app.buttons["开发者工具"].tap()
+        let developer = app.buttons["开发者工具"]
+        for _ in 0..<4 {
+            if developer.exists && developer.isHittable { break }
+            app.swipeUp()
+        }
+        XCTAssertTrue(developer.isHittable)
+        developer.tap()
         app.buttons["同步录像与采样"].tap()
         let start = app.buttons["开始采集"]
         XCTAssertTrue(start.waitForExistence(timeout: 5))
+        snapshot(app, "capture-preview")
+        let picker = app.buttons["capture-exercise-picker"]
+        picker.tap()
+        let hammer = app.buttons["哑铃锤式弯举"]
+        XCTAssertTrue(hammer.waitForExistence(timeout: 5))
+        snapshot(app, "capture-shared-exercise-grid")
+        hammer.tap()
+        app.buttons["capture-exercise-apply"].tap()
+        XCTAssertEqual(picker.value as? String, "哑铃锤式弯举")
+        XCTAssertTrue(app.buttons["采集记录"].exists)
         start.tap()
         XCTAssertTrue(app.staticTexts["正在连接手表…"].waitForExistence(timeout: 2))
         XCTAssertTrue(app.staticTexts["连接超时，请打开手表采集页后重试"].waitForExistence(timeout: 10))
@@ -344,8 +364,8 @@ final class PhoneNavigationTests: XCTestCase {
         XCTAssertFalse(app.buttons["开始训练"].exists)
         snapshot(app, "watch-history-empty-viewer")
         app.buttons["history-sync-workouts"].tap()
-        XCTAssertTrue(app.buttons["sync-now"].exists)
-        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["sync-now"].waitForExistence(timeout: 5))
+        app.buttons["sync-close"].tap()
         app.recordTab(2).tap()
         XCTAssertTrue(app.staticTexts["settings-heading"].waitForExistence(timeout: 5))
         app.buttons["开发者工具"].tap()

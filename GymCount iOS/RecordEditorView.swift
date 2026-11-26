@@ -9,6 +9,7 @@ struct RecordEditorView: View {
     let initial: RecordEditorDraft
     let onSave: () -> Void
     @State private var draft: RecordEditorDraft
+    @State private var showOptionalFields: Bool
     @State private var confirmingExit = false
     @State private var exitAfterDraftFailure = false
     @State private var error: String?
@@ -22,7 +23,10 @@ struct RecordEditorView: View {
     @ScaledMetric(relativeTo: .subheadline) private var repsWidth: CGFloat = 50
     private var expandedRows: Bool { typeSize >= .xxLarge }
     init(initial: RecordEditorDraft, onSave: @escaping () -> Void) {
-        self.initial = initial; self.onSave = onSave; _draft = State(initialValue: initial)
+        self.initial = initial
+        self.onSave = onSave
+        _draft = State(initialValue: initial)
+        _showOptionalFields = State(initialValue: !initial.duration.isEmpty || !initial.note.isEmpty)
     }
     private var record: PhoneTrainingSession? { store.history.first { $0.id == draft.recordID } }
     private var summary: Bool { record?.isSummary == true }
@@ -97,25 +101,30 @@ struct RecordEditorView: View {
                                             .overlay(alignment: .bottom) { Rectangle().fill(Studio.line).frame(height: Studio.hairline) }
                                     }
                                     if attempted && draft.sets.isEmpty { validation(String(localized: "请输入有效次数和重量")) }
+                                    setActions.frame(maxWidth: .infinity, alignment: .leading)
                                 }
                             }.id("training-sets")
                         }
-                        VStack(alignment: .leading, spacing: 12) {
-                            if editsDuration {
-                                labeledField(String(localized: "时长（分钟，可选）"), text: $draft.duration, key: "duration", decimal: true)
-                                    .font(Studio.Fonts.body)
-                                if !validDuration { validation(String(localized: "时长应在 0–1440 分钟之间")) }
-                                Divider().overlay(Studio.line)
+                        VStack(alignment: .leading, spacing: 8) {
+                            Button {
+                                if showOptionalFields && (focus == "duration" || focus == "note") { focus = nil }
+                                withAnimation(RecordMotion.animation(reduced: reduceMotion)) { showOptionalFields.toggle() }
+                            } label: {
+                                HStack {
+                                    Text(String(localized: "更多")).font(Studio.Fonts.section)
+                                    Spacer(minLength: 0)
+                                    Image(systemName: showOptionalFields ? "chevron.up" : "chevron.down")
+                                        .font(Studio.Fonts.control).foregroundStyle(Studio.muted)
+                                        .accessibilityHidden(true)
+                                }
+                                .frame(minHeight: Studio.controlHeight)
+                                .contentShape(Rectangle())
                             }
-                            Text(String(localized: "备注（可选）")).font(Studio.Fonts.body).foregroundStyle(Studio.muted)
-                            TextField("", text: $draft.note, axis: .vertical)
-                                .lineLimit(1...5).focused($focus, equals: "note").id("note")
-                                .padding(.vertical, 8).frame(minHeight: Studio.controlHeight)
-                                .modifier(RecordFocusOutline(focused: focus == "note", space: fieldSpace))
-                                .accessibilityLabel(String(localized: "备注"))
-                                .accessibilityIdentifier("record-note-field")
-                                .overlay(alignment: .bottom) { Rectangle().fill(Studio.line).frame(height: Studio.hairline) }
-                            if draft.note.count > 2000 { validation(String(localized: "备注最多 2000 字")) }
+                            .buttonStyle(RecordPressStyle())
+                            .accessibilityIdentifier("record-optional-fields")
+                            if showOptionalFields {
+                                VStack(alignment: .leading, spacing: 10) { optionalFields }
+                            }
                         }
                     }.padding(.horizontal, Studio.inset).padding(.vertical, 12)
                         .frame(maxWidth: 720, alignment: .leading).frame(maxWidth: .infinity).id("entry-top")
@@ -203,30 +212,6 @@ struct RecordEditorView: View {
                     .overlay(alignment: .bottom) { Rectangle().fill(Studio.line).frame(height: Studio.hairline) }
             }
             HStack(spacing: 8) {
-                if !summary && (draft.recordID == nil || record != nil) {
-                    Button { appendSet() } label: {
-                        if typeSize >= .xxLarge {
-                            Image(systemName: "plus").font(.system(size: 20, weight: .medium))
-                                .frame(width: Studio.controlHeight, height: Studio.controlHeight).contentShape(Rectangle())
-                        } else {
-                            Label(String(localized: "添加一组"), systemImage: "plus").font(Studio.Fonts.body.weight(.medium))
-                                .frame(minHeight: Studio.controlHeight)
-                        }
-                    }.disabled(draft.sets.count >= 500)
-                        .accessibilityLabel(String(localized: "添加一组")).accessibilityIdentifier("add-record-set")
-                    if draft.recordID == nil {
-                        Button { reuseLast() } label: {
-                            if typeSize >= .xxLarge {
-                                Image(systemName: "doc").font(.system(size: 20, weight: .medium))
-                                    .frame(width: Studio.controlHeight, height: Studio.controlHeight).contentShape(Rectangle())
-                            } else {
-                                Label(String(localized: "参考上次"), systemImage: "doc").font(Studio.Fonts.body.weight(.medium))
-                                    .frame(minHeight: Studio.controlHeight)
-                            }
-                        }.disabled(store.lastSets(for: draft.sets.last?.exercise ?? store.lastExercise).isEmpty)
-                            .accessibilityLabel(String(localized: "参考上次"))
-                    }
-                }
                 Spacer(minLength: 0)
                 Button(action: save) {
                     Group { if saving { ProgressView().tint(Studio.onAccent) } else { Text(String(localized: "保存")) } }
@@ -237,6 +222,53 @@ struct RecordEditorView: View {
         }.dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .buttonStyle(RecordPressStyle()).background(Studio.background)
             .overlay(alignment: .top) { Rectangle().fill(Studio.line).frame(height: Studio.hairline) }
+    }
+
+    private var setActions: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 16) { setActionButtons }
+            VStack(alignment: .leading, spacing: 0) { setActionButtons }
+        }
+        .buttonStyle(RecordPressStyle())
+        .font(Studio.Fonts.control)
+    }
+
+    @ViewBuilder private var setActionButtons: some View {
+        if draft.recordID == nil || record != nil {
+            Button { appendSet() } label: {
+                Label(String(localized: "添加一组"), systemImage: "plus")
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(minHeight: Studio.controlHeight)
+                    .contentShape(Rectangle())
+            }.disabled(draft.sets.count >= 500)
+                .accessibilityIdentifier("add-record-set")
+            if draft.recordID == nil {
+                Button { reuseLast() } label: {
+                    Label(String(localized: "参考上次"), systemImage: "doc")
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(minHeight: Studio.controlHeight)
+                        .contentShape(Rectangle())
+                }.disabled(store.lastSets(for: draft.sets.last?.exercise ?? store.lastExercise.preferredForNewWorkout).isEmpty)
+            }
+        }
+    }
+
+    @ViewBuilder private var optionalFields: some View {
+        if editsDuration {
+            labeledField(String(localized: "时长（分钟，可选）"), text: $draft.duration, key: "duration", decimal: true)
+                .font(Studio.Fonts.body)
+            if !validDuration { validation(String(localized: "时长应在 0–1440 分钟之间")) }
+            Divider().overlay(Studio.line)
+        }
+        Text(String(localized: "备注（可选）")).font(Studio.Fonts.body).foregroundStyle(Studio.muted)
+        TextField("", text: $draft.note, axis: .vertical)
+            .lineLimit(1...5).focused($focus, equals: "note").id("note")
+            .padding(.vertical, 8).frame(minHeight: Studio.controlHeight)
+            .modifier(RecordFocusOutline(focused: focus == "note", space: fieldSpace))
+            .accessibilityLabel(String(localized: "备注"))
+            .accessibilityIdentifier("record-note-field")
+            .overlay(alignment: .bottom) { Rectangle().fill(Studio.line).frame(height: Studio.hairline) }
+        if draft.note.count > 2000 { validation(String(localized: "备注最多 2000 字")) }
     }
     private var setColumnLabels: some View {
         HStack(spacing: 6) {
@@ -280,17 +312,23 @@ struct RecordEditorView: View {
             .font(Studio.Fonts.caption.monospacedDigit()).foregroundStyle(Studio.muted).frame(width: 18)
     }
     private func exercisePicker(_ set: Binding<RecordSetDraft>) -> some View {
-        Menu {
+        let selected = set.wrappedValue.exercise
+        let options = selected == .overheadPress
+            ? [.overheadPress] + ExerciseType.trainingOptions : ExerciseType.trainingOptions
+        let tint = selected.hasCalibratedCounting ? Studio.accent : Studio.muted
+        return Menu {
             Picker(String(localized: "动作"), selection: set.exercise) {
-                ForEach(ExerciseType.allCases, id: \.self) { Label($0.recordName, image: $0.icon).tag($0) }
+                ForEach(options, id: \.self) {
+                    Label($0.recordName, image: $0.icon).tag($0)
+                }
             }
         } label: {
             HStack(spacing: 4) {
-                RecordExerciseIcon(exercise: set.wrappedValue.exercise, size: 22)
-                Text(set.wrappedValue.exercise.recordName).font(Studio.Fonts.body.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+                RecordExerciseIcon(exercise: selected, size: 22, color: tint)
+                Text(selected.recordName).font(Studio.Fonts.body.weight(.medium)).fixedSize(horizontal: false, vertical: true)
                 Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold)).foregroundStyle(Studio.muted)
             }.frame(maxWidth: .infinity, minHeight: Studio.controlHeight, alignment: .leading).contentShape(Rectangle())
-        }.buttonStyle(.borderless).foregroundStyle(Studio.ink)
+        }.buttonStyle(.borderless).foregroundStyle(selected.hasCalibratedCounting ? Studio.ink : Studio.muted)
             .accessibilityLabel(String(localized: "动作")).accessibilityValue(set.wrappedValue.exercise.recordName)
             .accessibilityIdentifier("record-set-exercise-\(draft.sets.firstIndex { $0.id == set.wrappedValue.id } ?? 0)")
     }
@@ -340,11 +378,11 @@ struct RecordEditorView: View {
     }
     private func appendSet() {
         let last = draft.sets.last
-        let next = RecordSetDraft(exercise: last?.exercise ?? store.lastExercise, weight: last?.weight ?? "")
+        let next = RecordSetDraft(exercise: last?.exercise ?? store.lastExercise.preferredForNewWorkout, weight: last?.weight ?? "")
         withAnimation(RecordMotion.animation(reduced: reduceMotion)) { draft.sets.append(next) }; focus = next.id.uuidString + ":reps"
     }
     private func reuseLast() {
-        let exercise = draft.sets.last?.exercise ?? store.lastExercise
+        let exercise = draft.sets.last?.exercise ?? store.lastExercise.preferredForNewWorkout
         let prior = store.lastSets(for: exercise)
         guard !prior.isEmpty else { return }
         // Only use the template when no repetitions have been entered.
@@ -357,12 +395,14 @@ struct RecordEditorView: View {
     }
     private func nextField() {
         let keys = summary ? ["summary-reps", "summary-weight", "note"] : draft.sets.flatMap { [$0.id.uuidString + ":weight", $0.id.uuidString + ":reps"] } + (editsDuration ? ["duration"] : []) + ["note"]
-        if let current = focus, let index = keys.firstIndex(of: current), index + 1 < keys.count { focus = keys[index + 1] }
-        else { focus = keys.first }
+        let visibleKeys = showOptionalFields ? keys : keys.filter { $0 != "duration" && $0 != "note" }
+        if let current = focus, let index = visibleKeys.firstIndex(of: current), index + 1 < visibleKeys.count { focus = visibleKeys[index + 1] }
+        else { focus = visibleKeys.first }
     }
     private func save() {
         attempted = true; error = nil
         if let invalid = firstInvalidField {
+            if invalid == "duration" || invalid == "note" { showOptionalFields = true }
             focus = invalid == "training-sets" ? nil : invalid
             saveAttempt += 1
             return

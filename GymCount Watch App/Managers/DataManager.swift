@@ -451,7 +451,7 @@ class DataManager: ObservableObject {
         session.removeRep()
         session.activeDuration = nil
         if session.exerciseType == .squat { session.activeDuration = squatDuration(for: session) }
-        if [.overheadPress, .barbellRow, .bicepCurl].contains(session.exerciseType) {
+        if session.exerciseType.usesUpperBodyDetector {
             session.activeDuration = measuredDuration(for: session)
         }
         updateCurrentSession(session)

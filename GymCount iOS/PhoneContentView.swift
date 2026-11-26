@@ -1,4 +1,7 @@
 import SwiftUI
+#if GYMCOUNT_SYNC
+import Combine
+#endif
 
 struct RecordDateRequest: Identifiable {
     let id = UUID()
@@ -9,36 +12,157 @@ struct RecordDateRequest: Identifiable {
 
 struct RecordDateSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.calendar) private var calendar
+    @Environment(\.dynamicTypeSize) private var typeSize
     let singleDay: Bool
     let apply: (Date, Date) -> Void
     @State var start: Date
     @State var end: Date
+    @State private var visibleMonth: Date?
+    @State private var choosingEnd = false
+
+    private var today: Date { calendar.startOfDay(for: Date()) }
+    private var month: DateInterval {
+        calendar.dateInterval(of: .month, for: visibleMonth ?? min(start, today))!
+    }
+    private var dayLabels: [String] {
+        let names = calendar.veryShortStandaloneWeekdaySymbols
+        let offset = calendar.firstWeekday - 1
+        return Array(names[offset...] + names[..<offset])
+    }
+    private var startDay: Date { min(calendar.startOfDay(for: start), today) }
+    private var endDay: Date { singleDay ? startDay : max(startDay, min(calendar.startOfDay(for: end), today)) }
+    private var rangeTitle: String {
+        let first = startDay.formatted(date: .abbreviated, time: .omitted)
+        guard startDay != endDay else { return first }
+        return first + " – " + endDay.formatted(date: .abbreviated, time: .omitted)
+    }
+
     var body: some View {
-        NavigationStack {
-            Form {
-                DatePicker(singleDay ? String(localized: "日期") : String(localized: "开始日期"), selection: $start, in: ...Date(), displayedComponents: .date)
-                    .datePickerStyle(.graphical)
+        RecordSelectionSheet(title: singleDay ? String(localized: "选择日期") : String(localized: "日期范围")) {
+            VStack(alignment: .leading, spacing: 12) {
                 if !singleDay {
-                    DatePicker(String(localized: "结束日期"), selection: $end, in: start...max(start, Date()), displayedComponents: .date)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(rangeTitle)
+                            .font(Studio.Fonts.section).foregroundStyle(Studio.accent)
+                            .accessibilityIdentifier("record-date-range-preview")
+                        if choosingEnd {
+                            Text(String(localized: "选择结束日期"))
+                                .font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                        }
+                    }.fixedSize(horizontal: false, vertical: true)
                 }
-            }.recordListStyle()
-                .navigationTitle(singleDay ? String(localized: "选择日期") : String(localized: "日期范围"))
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button(String(localized: "取消")) { dismiss() } }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(String(localized: "完成")) { apply(start, singleDay ? start : max(start, end)); dismiss() }
+                calendarGrid
+            }
+        } actions: {
+            Spacer()
+            Button(String(localized: "完成")) { apply(startDay, singleDay ? startDay : endDay); dismiss() }
+                .buttonStyle(StudioPrimaryButton())
+                .accessibilityIdentifier("record-date-apply")
+        }
+        .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.height(460), .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private var calendarGrid: some View {
+        let gap = (calendar.component(.weekday, from: month.start) - calendar.firstWeekday + 7) % 7
+        let days = calendar.range(of: .day, in: .month, for: month.start)?.count ?? 0
+        let columns = Array(repeating: GridItem(.flexible(minimum: 0), spacing: 0), count: 7)
+        return VStack(spacing: 6) {
+            HStack(spacing: 0) {
+                Text(month.start, format: .dateTime.month(.wide).year())
+                    .font(Studio.Fonts.section).fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("record-calendar-month")
+                Spacer(minLength: 4)
+                monthButton(-1, symbol: "chevron.backward", label: String(localized: "上个月"))
+                monthButton(1, symbol: "chevron.forward", label: String(localized: "下个月"))
+                    .disabled(month.end > today)
+            }
+            LazyVGrid(columns: columns, spacing: 1) {
+                ForEach(dayLabels.indices, id: \.self) { index in
+                    Text(dayLabels[index]).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                        .accessibilityHidden(true)
+                }
+                ForEach(0..<(gap + days), id: \.self) { index in
+                    if index < gap {
+                        Color.clear.frame(height: Studio.controlHeight).accessibilityHidden(true)
+                    } else if let date = calendar.date(byAdding: .day, value: index - gap, to: month.start) {
+                        dayButton(date)
                     }
                 }
-                .onChange(of: start) { _, value in if end < value { end = value } }
-        }.tint(Studio.accent)
+            }
+        }
+    }
+
+    private func monthButton(_ offset: Int, symbol: String, label: String) -> some View {
+        Button {
+            visibleMonth = calendar.date(byAdding: .month, value: offset, to: month.start)
+        } label: {
+            Image(systemName: symbol)
+                .font(Studio.Fonts.control)
+                .frame(width: Studio.controlHeight, height: Studio.controlHeight)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(RecordPressStyle())
+        .accessibilityLabel(label)
+    }
+
+    private func dayButton(_ date: Date) -> some View {
+        let selected = date >= startDay && date <= endDay
+        let boundary = date == startDay || date == endDay
+        return Button { select(date) } label: {
+            Text(calendar.component(.day, from: date), format: .number.grouping(.never))
+                .font(Studio.Fonts.body.monospacedDigit().weight(boundary ? .semibold : .regular))
+                .lineLimit(1).minimumScaleFactor(0.65)
+                .foregroundStyle(boundary ? Studio.onAccent : Studio.ink)
+                .frame(maxWidth: .infinity, minHeight: Studio.controlHeight)
+                .background {
+                    if boundary {
+                        RoundedRectangle(cornerRadius: Studio.controlRadius).fill(Studio.accent)
+                    } else if selected {
+                        Rectangle().fill(Studio.accent.opacity(0.16))
+                    }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(RecordPressStyle())
+        .disabled(date > today)
+        .accessibilityLabel(date.formatted(.dateTime.weekday(.wide).year().month(.wide).day()))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("record-calendar-day-\(calendar.component(.day, from: date))")
+    }
+
+    private func select(_ date: Date) {
+        if singleDay || !choosingEnd {
+            start = date
+            end = date
+        } else {
+            let first = startDay
+            start = min(first, date)
+            end = max(first, date)
+        }
+        choosingEnd = !singleDay && !choosingEnd
     }
 }
 
 struct PhoneContentView: View {
+    #if GYMCOUNT_SYNC
+    let capture: PhoneCaptureStore
+    #endif
+    var body: some View {
+        #if GYMCOUNT_SYNC
+        RecordsWorkspace(capture: capture)
+        #else
+        RecordsWorkspace()
+        #endif
+    }
+}
+
+private struct RecordsWorkspace: View {
     @EnvironmentObject private var store: PhoneWorkoutStore
     #if GYMCOUNT_SYNC
-    @EnvironmentObject private var capture: PhoneCaptureStore
+    let capture: PhoneCaptureStore
+    @State private var watchSetupState = WatchSetupState.checking
     #endif
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -65,22 +189,46 @@ struct PhoneContentView: View {
     @AppStorage("records.watch-setup-dismissed") private var watchSetupDismissed = false
     #endif
 
-    @State private var filtered: [PhoneTrainingSession] = []
-    @State private var groups: [(Date, [PhoneTrainingSession])] = []
+    private struct HistoryRequest: Equatable {
+        let revision: Int
+        let filter: RecordFilter
+        let refresh: Int
+        let locale: Locale
+    }
+    @Environment(\.locale) private var locale
+    @State private var refresh = 0
+    private var historyRequest: HistoryRequest {
+        HistoryRequest(revision: store.historyRevision, filter: filter, refresh: refresh, locale: locale)
+    }
+    private struct HistoryPresentation {
+        let filter: RecordFilter
+        let records: [PhoneTrainingSession]
+        let days: [HistoryDay]
+        let currentStreak: Int
+    }
+    @State private var presentation: HistoryPresentation?
+    private var filtered: [PhoneTrainingSession] { presentation?.records ?? [] }
+    private var currentStreak: Int { presentation?.currentStreak ?? 0 }
+    private struct HistoryDay: Identifiable {
+        let id: Date
+        let records: [PhoneTrainingSession]
+    }
+
     var body: some View {
         TabView(selection: $tab) {
             #if GYMCOUNT_SYNC
-            PhoneLiveTrainingView(live: capture.liveTraining, subscribe: capture.subscribeToMotionPreview)
+            PhoneLiveTrainingView(live: capture.liveTraining, subscribe: capture.subscribeToMotionPreview,
+                                  reconnect: capture.requestLiveWorkout)
                 .tabItem { Label(String(localized: "训练"), systemImage: "dumbbell") }.tag(4)
             #endif
             history
                 .tabItem { Label(String(localized: "记录"), systemImage: "list.bullet.rectangle") }.tag(1)
-            RecordTrendsView { exercise, interval in
-                openRange(interval, exercise: exercise)
+            RecordTrendsView { trendFilter, interval in
+                openRange(interval, source: trendFilter)
                 selectedRecordID = nil; preferredHistoryColumn = .sidebar; tab = 1
             }
             .tabItem { Label(String(localized: "趋势"), systemImage: "chart.xyaxis.line") }.tag(3)
-            RecordSettingsView(records: filtered, filter: filter)
+            RecordSettingsView(records: filtered, filter: presentation?.filter ?? filter)
                 .tabItem { Label(String(localized: "设置"), systemImage: "gearshape") }.tag(2)
         }
         .toolbarBackground(Studio.background, for: .tabBar)
@@ -95,48 +243,37 @@ struct PhoneContentView: View {
             rangeOrigin = saved.previousFilter
             rangeDestination = saved.previousFilter == nil ? nil : saved.filter
             restoredHistory = true
-            refreshHistory()
         }
+        .task(id: historyRequest) { [historyRequest] in await refreshHistory(historyRequest) }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { refreshHistory() }
+            if phase == .active { refresh &+= 1 }
             #if GYMCOUNT_SYNC
             if phase == .active { capture.requestLiveWorkout(); capture.requestWorkoutHistory() }
             #endif
         }
-        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in refreshHistory() }
-        .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in refreshHistory() }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in refresh &+= 1 }
+        .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in refresh &+= 1 }
         .onChange(of: filter) { _, _ in
-            refreshHistory()
-            selected.formIntersection(filtered.map(\.id))
             if filter != rangeDestination { rangeOrigin = nil; rangeDestination = nil }
             if restoredHistory { savedHistory = RecordViewPreferences(filter: filter, previousFilter: rangeOrigin).data }
         }
-        .onChange(of: store.historyRevision) { _, _ in
-            refreshHistory()
-            let ids = Set(store.history.map(\.id))
-            selected.formIntersection(ids)
-            if let id = selectedRecordID, !ids.contains(id) { selectedRecordID = nil; preferredHistoryColumn = .sidebar }
-        }
         .sheet(item: $editor) { draft in RecordEditorView(initial: draft) { if draft.recordID == nil { filter = RecordFilter() } } }
         #if GYMCOUNT_SYNC
+        .onReceive(capture.$watchSetupState.removeDuplicates()) { watchSetupState = $0 }
         .onReceive(capture.liveTraining.started) { tab = 4 }
         .task {
             capture.requestLiveWorkout()
             if let workout = capture.liveTraining.workout, workout.phase != .finished { tab = 4 }
         }
-        .sheet(isPresented: $showingSync) {
-            NavigationStack {
-                RecordSyncView().toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(String(localized: "完成")) { showingSync = false }.accessibilityIdentifier("sync-close")
-                    }
-                }
-            }
-        }
+        .recordSyncDialog(isPresented: $showingSync)
         #endif
         .sheet(item: $dateRequest) { request in
             RecordDateSheet(singleDay: request.singleDay, apply: { start, end in
-                filter.start = start; filter.end = end; filter.period = .custom
+                var next = filter
+                next.start = start
+                next.end = end
+                next.period = .custom
+                filter = next
             }, start: request.start, end: request.end)
         }
         .alert(deletionIDs.count == 1 ? String(localized: "删除这条训练记录？") : String(localized: "删除所选记录？"), isPresented: $confirmingDelete) {
@@ -146,12 +283,29 @@ struct PhoneContentView: View {
             }
         } message: { Text(deletionDescription) }
     }
-    private func refreshHistory() {
-        filtered = store.history.filter(filter.includes)
-        groups = Dictionary(grouping: filtered, by: { Calendar.current.startOfDay(for: $0.startTime) })
-            .sorted { $0.key > $1.key }
+    private func refreshHistory(_ request: HistoryRequest) async {
+        let history = store.history
+        let work = Task.detached(priority: .userInitiated) { () -> HistoryPresentation? in
+            let calendar = Calendar.current, filter = request.filter
+            let filtered = filter.period == .all && !filter.hasExerciseSelection ? history
+                : history.filter(filter.predicate(calendar: calendar))
+            let groups = Dictionary(grouping: filtered) { calendar.startOfDay(for: $0.startTime) }
+            let days = groups.map { HistoryDay(id: $0.key, records: $0.value) }.sorted { $0.id > $1.id }
+            guard !Task.isCancelled else { return nil }
+            let dates = history.compactMap { $0.totalReps > 0 ? $0.startTime : nil }
+            return HistoryPresentation(filter: filter, records: filtered, days: days,
+                                       currentStreak: TrainingStreak(dates: dates, calendar: calendar).current)
+        }
+        let result = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+        guard !Task.isCancelled, historyRequest == request, let result else { return }
+        presentation = result
+        if !selected.isEmpty { selected.formIntersection(result.records.map(\.id)) }
+        if let id = selectedRecordID, !history.contains(where: { $0.id == id }) {
+            selectedRecordID = nil; preferredHistoryColumn = .sidebar
+        }
     }
     private var deletionDescription: String {
+        guard !deletionIDs.isEmpty else { return "" }
         let rows = store.history.filter { deletionIDs.contains($0.id) }.sorted { $0.startTime < $1.startTime }
         guard let first = rows.first, let last = rows.last else { return "" }
         if rows.count == 1 { return first.exercises.map(\.recordName).joined(separator: " · ") + " · " + first.startTime.formatted(date: .abbreviated, time: .shortened) }
@@ -189,19 +343,17 @@ struct PhoneContentView: View {
                                 .listRowSeparator(.hidden).listRowBackground(Color.clear)
                                 .id("record-filters")
                         }
-                        TimelineView(.periodic(from: .now, by: 60)) { context in
-                            ViewThatFits(in: .horizontal) {
-                                HStack {
-                                    Text(String(localized: "\(filtered.count) 条记录"))
-                                        .accessibilityIdentifier("record-summary")
-                                    Spacer(minLength: 12)
-                                    trainingStreak(at: context.date)
-                                }
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text(String(localized: "\(filtered.count) 条记录"))
-                                        .accessibilityIdentifier("record-summary")
-                                    trainingStreak(at: context.date)
-                                }
+                        ViewThatFits(in: .horizontal) {
+                            HStack {
+                                Text(String(localized: "\(filtered.count) 条记录"))
+                                    .accessibilityIdentifier("record-summary")
+                                Spacer(minLength: 12)
+                                trainingStreak
+                            }
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(String(localized: "\(filtered.count) 条记录"))
+                                    .accessibilityIdentifier("record-summary")
+                                trainingStreak
                             }
                         }.font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
                             .listRowSeparator(.hidden).listRowBackground(Color.clear)
@@ -216,7 +368,7 @@ struct PhoneContentView: View {
                         }
                         #if GYMCOUNT_SYNC
                         if !store.history.isEmpty, !watchSetupDismissed,
-                           capture.watchSetupState == .unpaired || capture.watchSetupState == .notInstalled {
+                           watchSetupState == .unpaired || watchSetupState == .notInstalled {
                             HStack(alignment: .top, spacing: 8) {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(String(localized: "自动计数需要 Apple Watch")).font(Studio.Fonts.section)
@@ -244,11 +396,11 @@ struct PhoneContentView: View {
                                 }
                             }.listRowBackground(Color.clear)
                         }
-                        if filtered.isEmpty && !store.requiresRecovery {
+                        if presentation != nil && filtered.isEmpty && !store.requiresRecovery {
                             VStack(spacing: 8) {
                                 if store.history.isEmpty {
                                 #if GYMCOUNT_SYNC
-                                    if capture.watchSetupState == .ready {
+                                    if watchSetupState == .ready {
                                         Text(String(localized: "暂无记录，在 Apple Watch 上开始训练"))
                                     } else {
                                         Button(String(localized: "暂无记录，设置 Apple Watch 后开始记录")) { showingSync = true }
@@ -266,34 +418,15 @@ struct PhoneContentView: View {
                                 .multilineTextAlignment(.center).frame(maxWidth: .infinity, minHeight: 120)
                                 .listRowBackground(Color.clear).listRowSeparator(.hidden)
                         }
-                        ForEach(groups, id: \.0) { day, rows in
-                            Text(recordDate(day)).font(Studio.Fonts.section).foregroundStyle(Studio.muted)
-                                .padding(.top, 14).padding(.bottom, 6).frame(minHeight: 36)
-                                .listRowInsets(EdgeInsets(top: 0, leading: Studio.inset, bottom: 0, trailing: Studio.inset))
-                                .listRowSeparator(.hidden).listRowBackground(Color.clear)
-                                .id(day)
-                            ForEach(rows) { item in
-                                Group {
-                                    if editMode.isEditing {
-                                        RecordRow(item: item, filter: filter)
-                                    } else {
-                                        Button {
-                                            selectedRecordID = item.id; preferredHistoryColumn = .detail
-                                        } label: {
-                                            HStack(spacing: 8) {
-                                                RecordRow(item: item, filter: filter).frame(maxWidth: .infinity)
-                                                Image(systemName: "chevron.right").font(Studio.Fonts.axis).foregroundStyle(Studio.muted)
-                                            }.contentShape(Rectangle())
-                                        }.buttonStyle(.plain)
-                                    }
-                                }
-                                    .accessibilityIdentifier("history-record").tag(item.id)
+                        ForEach(presentation?.days ?? []) { day in
+                            Section {
+                                Text(recordDate(day.id)).font(Studio.Fonts.section).foregroundStyle(Studio.muted)
+                                    .padding(.top, 14).padding(.bottom, 6).frame(minHeight: 36)
                                     .listRowInsets(EdgeInsets(top: 0, leading: Studio.inset, bottom: 0, trailing: Studio.inset))
-                                    .listRowBackground(widthClass == .regular && selectedRecordID == item.id && !editMode.isEditing ? Studio.accent.opacity(0.10) : Color.clear)
-                                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                        Button(String(localized: "删除"), role: .destructive) { askDelete([item.id]) }
-                                        Button(String(localized: "编辑")) { openEditor(item) }.tint(Studio.accent)
-                                    }
+                                    .listRowSeparator(.hidden).listRowBackground(Color.clear)
+                                ForEach(day.records) { item in
+                                    historyRow(item, filter: presentation?.filter ?? filter)
+                                }
                             }
                         }
                     }.listStyle(.plain).environment(\.editMode, $editMode)
@@ -312,12 +445,36 @@ struct PhoneContentView: View {
             .navigationTitle(String(localized: "记录"))
             .toolbar(.hidden, for: .navigationBar)
     }
-    private func trainingStreak(at date: Date) -> some View {
-        let streak = TrainingStreak(dates: store.trainingDates, now: date)
-        return Label(String(localized: "连续 \(streak.current) 天"), systemImage: "flame")
-            .foregroundStyle(streak.current > 0 ? Studio.accent : Studio.muted)
+    private func historyRow(_ item: PhoneTrainingSession, filter: RecordFilter) -> some View {
+        VStack(spacing: 0) {
+            if editMode.isEditing {
+                RecordRow(item: item, filter: filter)
+            } else {
+                Button {
+                    selectedRecordID = item.id; preferredHistoryColumn = .detail
+                } label: {
+                    HStack(spacing: 8) {
+                        RecordRow(item: item, filter: filter).frame(maxWidth: .infinity)
+                        Image(systemName: "chevron.right").font(Studio.Fonts.axis).foregroundStyle(Studio.muted).accessibilityHidden(true)
+                    }.contentShape(Rectangle())
+                }.buttonStyle(.plain)
+                    .accessibilityIdentifier("history-record")
+            }
+        }
+        .tag(item.id)
+        .listRowInsets(EdgeInsets(top: 0, leading: Studio.inset, bottom: 0, trailing: Studio.inset))
+        .listRowBackground(widthClass == .regular && selectedRecordID == item.id && !editMode.isEditing ? Studio.accent.opacity(0.10) : Color.clear)
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            Button(String(localized: "删除"), role: .destructive) { askDelete([item.id]) }
+            Button(String(localized: "编辑")) { openEditor(item) }.tint(Studio.accent)
+        }
+    }
+
+    private var trainingStreak: some View {
+        Label(String(localized: "连续 \(currentStreak) 天"), systemImage: "flame")
+            .foregroundStyle(currentStreak > 0 ? Studio.accent : Studio.muted)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(String(localized: "连续 \(streak.current) 天"))
+            .accessibilityLabel(String(localized: "连续 \(currentStreak) 天"))
             .accessibilityIdentifier("records-streak")
     }
     private var historyHeader: some View {
@@ -345,10 +502,7 @@ struct PhoneContentView: View {
         }
         #if GYMCOUNT_SYNC
         if !editMode.isEditing {
-            Button { showingSync = true } label: {
-                Image(systemName: "applewatch").font(.system(size: 20)).frame(width: Studio.controlHeight, height: Studio.controlHeight)
-            }.accessibilityLabel(String(localized: "手表同步")).accessibilityValue(capture.workoutSyncState.title)
-                .accessibilityIdentifier("history-sync-workouts")
+            RecordWatchSyncButton(capture: capture) { showingSync = true }
         }
         #endif
     }
@@ -383,18 +537,11 @@ struct PhoneContentView: View {
             } else {
                 let layout = typeSize >= .xxLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
                 layout {
-                    Menu {
-                        Picker(String(localized: "动作"), selection: $filter.exercise) {
-                            Text(String(localized: "全部动作")).tag(Optional<ExerciseType>.none)
-                            ForEach(ExerciseType.allCases, id: \.self) { Label($0.recordName, image: $0.icon).tag(Optional($0)) }
-                        }
-                    } label: { RecordFilterLabel(title: filter.exercise?.recordName ?? String(localized: "全部动作"), exercise: filter.exercise).frame(maxWidth: .infinity, alignment: .leading) }
+                    RecordExerciseFilterButton(filter: $filter, expand: true)
                         .accessibilityIdentifier("record-exercise-filter")
-                    Menu {
-                        ForEach([RecordFilter.Period.week, .month, .all], id: \.self) { period in Button(period.title) { filter.period = period } }
-                        Button(String(localized: "自定义日期")) { dateRequest = RecordDateRequest(singleDay: false, start: filter.start, end: filter.end) }
-                    } label: { RecordFilterLabel(title: filter.period.title).frame(maxWidth: .infinity, alignment: .leading) }
-                        .accessibilityIdentifier("record-period-filter")
+                    RecordDateFilterMenu(filter: $filter, expand: true) {
+                        dateRequest = RecordDateRequest(singleDay: false, start: filter.start, end: filter.end)
+                    }.accessibilityIdentifier("record-period-filter")
                     Button { dateRequest = RecordDateRequest(singleDay: true, start: filter.start, end: filter.end) } label: {
                         Image(systemName: "calendar").font(.system(size: 18)).frame(width: Studio.controlHeight, height: Studio.controlHeight)
                     }.accessibilityLabel(String(localized: "选择日期"))
@@ -404,9 +551,8 @@ struct PhoneContentView: View {
             .overlay(alignment: .bottom) { Rectangle().fill(Studio.line).frame(height: Studio.hairline) }
     }
     private func askDelete(_ ids: Set<UUID>) { deletionIDs = ids; confirmingDelete = !ids.isEmpty }
-    private func openRange(_ interval: DateInterval, exercise: ExerciseType?) {
-        var destination = filter
-        destination.exercise = exercise
+    private func openRange(_ interval: DateInterval, source: RecordFilter) {
+        var destination = source
         destination.select(interval)
         guard destination != filter else { return }
         if rangeOrigin == nil { rangeOrigin = filter }
@@ -415,7 +561,7 @@ struct PhoneContentView: View {
     }
     private func openEditor(_ record: PhoneTrainingSession? = nil) {
         if let saved = store.editorDrafts.first(where: { $0.recordID == record?.id }) { editor = saved; return }
-        let exercise = record?.exercise ?? filter.exercise ?? store.lastExercise
+        let exercise = record?.exercise ?? (filter.exercise ?? store.lastExercise).preferredForNewWorkout
         var draft = RecordEditorDraft(recordID: record?.id, date: record?.startTime ?? Date(), sets: record?.sets.map(RecordSetDraft.init) ?? [RecordSetDraft(exercise: exercise, weight: store.suggestedWeight(for: exercise).map { $0.formatted(.number.grouping(.never)) } ?? "")])
         draft.duration = record?.recordedDuration.map { ($0 / 60).formatted(.number.grouping(.never)) } ?? ""
         draft.summaryReps = record.map { String($0.totalReps) } ?? ""
@@ -424,37 +570,73 @@ struct PhoneContentView: View {
     }
 }
 
-struct RecordRow: View {
+#if GYMCOUNT_SYNC
+private struct RecordWatchSyncButton: View {
+    let capture: PhoneCaptureStore
+    let action: () -> Void
+    @State private var syncState = WorkoutSyncState.idle
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "applewatch").font(.system(size: 20))
+                .frame(width: Studio.controlHeight, height: Studio.controlHeight)
+        }
+        .accessibilityLabel(String(localized: "手表同步"))
+        .accessibilityValue(syncState.title)
+        .accessibilityIdentifier("history-sync-workouts")
+        .onReceive(capture.$workoutSyncState.removeDuplicates()) { syncState = $0 }
+    }
+}
+#endif
+
+private struct RecordRowValues {
+    let exercises: [ExerciseType]
+    let count: String
+    let hasNote: Bool
+    let metadata: [String]
+    let spokenLabel: String
+
+    init(item: PhoneTrainingSession, filter: RecordFilter) {
+        exercises = item.exercises.filter(filter.matchesExercise)
+        count = String(localized: "\(filter.reps(item)) 次")
+        let time = item.startTime.formatted(date: .omitted, time: .shortened)
+        let weight = item.hasKnownWeight ? String(localized: "\(filter.weight(item).formatted()) 公斤") : nil
+        let duration = filter.activeDuration(item).map(RecordTrendMetric.clock)
+        hasNote = !(item.note ?? "").isEmpty
+        metadata = [time, weight, duration].compactMap { $0 }
+        let spoken = exercises.map(\.recordName) + [count, time, weight,
+            duration.map { String(localized: "训练时长") + " " + $0 },
+            hasNote ? String(localized: "有备注") : nil].compactMap { $0 }
+        spokenLabel = spoken.joined(separator: ", ")
+    }
+}
+
+private struct RecordRow: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     let item: PhoneTrainingSession
-    var filter = RecordFilter()
+    let filter: RecordFilter
+
     var body: some View {
+        let values = RecordRowValues(item: item, filter: filter)
         VStack(alignment: .leading, spacing: 4) {
             (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))) {
                 VStack(alignment: .leading, spacing: 4) {
-                    ForEach(item.exercises.filter { filter.exercise == nil || $0 == filter.exercise }, id: \.self) { exercise in
+                    ForEach(values.exercises, id: \.self) { exercise in
                         RecordExerciseLabel(exercise: exercise, size: 30, color: Studio.ink)
                     }
                 }.font(Studio.Fonts.body.weight(.medium))
                 if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
-                RecordNumberText(value: String(localized: "\(filter.reps(item)) 次"), numberFont: Studio.Fonts.rowMetric, unitFont: Studio.Fonts.caption)
+                RecordNumberText(value: values.count, numberFont: Studio.Fonts.rowMetric, unitFont: Studio.Fonts.caption)
             }
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) { metadata }
-                VStack(alignment: .leading, spacing: 4) { metadata }
+            HStack(spacing: 8) {
+                Text(verbatim: values.metadata.joined(separator: typeSize.isAccessibilitySize ? "\n" : "   "))
+                    .monospacedDigit().fixedSize(horizontal: false, vertical: true)
+                if values.hasNote { Image(systemName: "text.alignleft") }
             }.font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
                 .padding(.leading, typeSize.isAccessibilitySize ? 0 : 38)
         }.frame(minHeight: Studio.rowHeight).foregroundStyle(Studio.ink)
-    }
-    @ViewBuilder private var metadata: some View {
-        Text(item.startTime.formatted(date: .omitted, time: .shortened))
-        if item.hasKnownWeight { Text(String(localized: "\(filter.weight(item).formatted()) 公斤")) }
-        if let duration = item.measuredActiveDuration(for: filter.exercise) {
-            Text(Duration.seconds(duration).formatted(.time(pattern: .minuteSecond))).monospacedDigit()
-                .accessibilityLabel(String(localized: "训练时长"))
-                .accessibilityValue(RecordTrendMetric.clock(duration)).accessibilityIdentifier("record-action-duration")
-        }
-        if !(item.note ?? "").isEmpty { Image(systemName: "text.alignleft").accessibilityLabel(String(localized: "有备注")) }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(values.spokenLabel)
     }
 }
 
@@ -481,7 +663,13 @@ struct RecordDetailView: View {
                         VStack(alignment: .leading, spacing: Studio.spacing) {
                             VStack(alignment: .leading, spacing: 6) {
                                 ForEach(item.exercises, id: \.self) { exercise in
-                                    RecordExerciseLabel(exercise: exercise, size: 28).font(Studio.Fonts.title)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        RecordExerciseLabel(exercise: exercise, size: 28).font(Studio.Fonts.title)
+                                        Text((exercise.muscles.map(\.title) + [exercise.equipment.title]).joined(separator: " · "))
+                                            .font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                            .accessibilityIdentifier("exercise-tags-\(exercise.rawValue)")
+                                    }
                                 }
                                 Text(item.startTime.formatted(date: .abbreviated, time: .shortened))
                                     .font(Studio.Fonts.caption).foregroundStyle(Studio.muted)

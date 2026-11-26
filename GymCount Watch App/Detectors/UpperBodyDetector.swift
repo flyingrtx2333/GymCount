@@ -6,7 +6,17 @@ extension ExerciseType {
         case .benchPress: BenchAnalysis.version
         case .squat: SquatStream.version
         case .deadlift: "rules-20261007"
-        case .overheadPress, .barbellRow, .bicepCurl: UpperBodyDetector.version
+        case .overheadPress, .barbellRow: UpperBodyDetector.version
+        case .dumbbellShoulderPress: DumbbellPressStream.version
+        case .bicepCurl: "curl-gravity-arc-20261121-v1"
+        case .lateralRaise: "lateral-raise-gravity-arc-20261122-v2"
+        case .hammerCurl: "hammer-curl-gravity-arc-20261122-v2"
+        }
+    }
+    var usesUpperBodyDetector: Bool {
+        switch self {
+        case .benchPress, .squat, .deadlift: false
+        case .overheadPress, .dumbbellShoulderPress, .barbellRow, .bicepCurl, .lateralRaise, .hammerCurl: true
         }
     }
     var completionFeedbackVersion: String? {
@@ -21,6 +31,183 @@ extension ExerciseType {
 struct UpperBodyCycle: Equatable {
     let start: Double
     let end: Double
+}
+
+private func dot(_ a: SIMD3<Double>, _ b: SIMD3<Double>) -> Double { a.x*b.x + a.y*b.y + a.z*b.z }
+private func norm(_ v: SIMD3<Double>) -> Double { sqrt(dot(v, v)) }
+private func angle(_ a: SIMD3<Double>, _ b: SIMD3<Double>) -> Double { acos(max(-1, min(1, dot(a, b)))) }
+
+private struct GravityArcStream {
+    private let minimumSwing: Double
+    private let returnSwing: Double
+    private let maximumRotationRatio: Double?
+
+    init(minimumSwing: Double, returnSwing: Double = 0.54, maximumRotationRatio: Double? = nil) {
+        self.minimumSwing = minimumSwing
+        self.returnSwing = returnSwing
+        self.maximumRotationRatio = maximumRotationRatio
+    }
+
+    mutating func reset() {
+        self = Self(minimumSwing: minimumSwing, returnSwing: returnSwing, maximumRotationRatio: maximumRotationRatio)
+    }
+    private enum Phase { case ready, lifting, returning }
+    private var phase = Phase.ready
+    private var filteredGravity: SIMD3<Double>?
+    private var bottom: SIMD3<Double>?
+    private var quietSince: Double?
+    private var start = 0.0
+    private var peakSwing = 0.0
+    private var rotationTravel = 0.0
+
+    mutating func append(gravity: SIMD3<Double>, rotationSpeed: Double, at time: Double, interval: Double) -> UpperBodyCycle? {
+        guard let previous = filteredGravity else {
+            filteredGravity = gravity
+            return nil
+        }
+        // Compare gravity vectors, which removes the dependency on a fixed watch axis.
+        let smoothed = previous + (gravity - previous) * min(1, interval / 0.065)
+        let length = norm(smoothed)
+        guard length > 0.5 else {
+            reset()
+            filteredGravity = gravity
+            return nil
+        }
+        let current = smoothed / length
+        filteredGravity = current
+        let gravityStep = angle(previous, current)
+        let speed = gravityStep / interval
+        if speed < 0.60 {
+            if quietSince == nil { quietSince = time }
+        } else {
+            quietSince = nil
+        }
+        let settled = time - (quietSince ?? time)
+        guard let bottom else {
+            if settled >= 0.18 { self.bottom = current }
+            return nil
+        }
+        let swing = angle(bottom, current)
+        switch phase {
+        case .ready:
+            if swing >= 0.28, speed >= 0.65, dot(bottom, current) < dot(bottom, previous) {
+                start = time
+                peakSwing = swing
+                rotationTravel = swing
+                phase = .lifting
+            } else if settled >= 0.18 {
+                self.bottom = current
+            }
+        case .lifting:
+            if maximumRotationRatio != nil { rotationTravel += max(gravityStep, rotationSpeed * interval) }
+            peakSwing = max(peakSwing, swing)
+            if time - start > 8 || (peakSwing < minimumSwing && (settled >= 0.23 || swing < 0.15)) {
+                phase = .ready
+                if settled >= 0.18 { self.bottom = current }
+                else if swing >= 0.15 { self.bottom = nil }
+            } else if peakSwing >= minimumSwing, time - start >= 0.28,
+                      peakSwing - swing >= 0.045 || (speed < 0.25 && settled >= 0.10) {
+                // Picking up or setting down the dumbbell can produce a large
+                // wrist turn with much less change in the direction of gravity.
+                if let maximumRotationRatio, rotationTravel > maximumRotationRatio * peakSwing {
+                    phase = .ready
+                    self.bottom = nil
+                    return nil
+                }
+                phase = .returning
+                return UpperBodyCycle(start: start, end: time)
+            }
+        case .returning:
+            if swing <= returnSwing { phase = .ready }
+        }
+        return nil
+    }
+}
+
+private struct DumbbellPressStream {
+    static let version = "dumbbell-press-vertical-20261122-v1"
+
+    private enum Phase { case ready, lifting, lowering }
+    private var phase = Phase.ready
+    private var home: SIMD3<Double>?
+    private var quietSince: Double?
+    private var bias = 0.0
+    private var acceleration = 0.0
+    private var liftStart = 0.0
+    private var liftGravity = SIMD3<Double>.zero
+    private var braked = false
+    private var topSince: Double?
+    private var previousEnd = 0.0
+    private var upwardImpulse = 0.0
+    private var downwardImpulse = 0.0
+
+    mutating func append(gravity: SIMD3<Double>, upward: Double, rotation: Double,
+                         at time: Double, interval: Double) -> UpperBodyCycle? {
+        // Express motion in world vertical. Discard a candidate when the wrist
+        // leaves the pressing orientation, such as lifting the weights to the shoulders.
+        if let home, rotation > 2.8 || angle(home, gravity) > 0.42 {
+            self = Self()
+        }
+        guard home != nil else {
+            guard rotation < 0.58, abs(upward) < 0.75 else {
+                quietSince = nil
+                return nil
+            }
+            if let quietSince {
+                bias += (upward - bias) * min(1, interval / 0.28)
+                if time - quietSince >= 0.42 { home = gravity }
+            } else {
+                quietSince = time
+                bias = upward
+            }
+            return nil
+        }
+
+        acceleration += (upward - bias - acceleration) * min(1, interval / 0.09)
+        switch phase {
+        case .ready:
+            if acceleration > 0.58 {
+                phase = .lifting
+                liftStart = time
+                liftGravity = gravity
+                braked = false
+                upwardImpulse = acceleration * interval
+                topSince = nil
+            }
+        case .lifting:
+            upwardImpulse += max(0, acceleration) * interval
+            if acceleration <= -0.06 { braked = true }
+            if acceleration > 0.45 {
+                topSince = nil
+            } else if topSince == nil {
+                topSince = time
+            }
+            if let topSince, time - topSince >= 0.09 {
+                // A vanished acceleration pulse can also be an aborted lift.
+                // Require braking or a measured wrist change to confirm the top.
+                if upwardImpulse >= 0.40, time - liftStart >= 0.18,
+                   braked || angle(liftGravity, gravity) >= 0.09 {
+                    beginLowering(at: time)
+                    return UpperBodyCycle(start: liftStart, end: time)
+                }
+                if upwardImpulse < 0.40 || time - topSince > 0.24 { phase = .ready }
+            } else if time - liftStart > 2.2 {
+                beginLowering(at: time)
+            }
+        case .lowering:
+            if time - previousEnd >= 0.20 {
+                downwardImpulse = downwardImpulse * exp(-interval / 0.9) + max(0, -acceleration) * interval
+                if downwardImpulse >= 0.30 { phase = .ready }
+            }
+        }
+        return nil
+    }
+
+    private mutating func beginLowering(at time: Double) {
+        phase = .lowering
+        previousEnd = time
+        downwardImpulse = 0
+    }
 }
 
 // Streaming rules for the selected movement, not exercise recognition. Only a
@@ -40,19 +227,29 @@ final class UpperBodyDetector {
     private var quietGravity: SIMD3<Double>?
     private var bias = 0.0
     private var acceleration = 0.0, velocity = 0.0, travel = 0.0
-    private var peakTravel = 0.0, peakSpeed = 0.0, peakAngle = 0.0
+    private var peakTravel = 0.0, peakSpeed = 0.0
     private var startedAt = 0.0, returnTravel = 0.0
     private var topSince: Double?
     private var followingCompletion = false
     private var nextStart: Double?
+    private var arc: GravityArcStream?
+    private var press: DumbbellPressStream?
 
     init?(exercise: ExerciseType) {
-        guard [.overheadPress, .barbellRow, .bicepCurl].contains(exercise) else { return nil }
+        guard exercise.usesUpperBodyDetector else { return nil }
         self.exercise = exercise
+        switch exercise {
+        case .bicepCurl: arc = GravityArcStream(minimumSwing: 1.65)
+        case .hammerCurl: arc = GravityArcStream(minimumSwing: 1.90)
+        case .dumbbellShoulderPress: press = DumbbellPressStream()
+        // A lateral raise starts with the arm hanging and ends near horizontal.
+        case .lateralRaise: arc = GravityArcStream(minimumSwing: 1.12, returnSwing: 0.42, maximumRotationRatio: 1.50)
+        default: break
+        }
     }
 
     // ponytail: initial physical thresholds need wrist/video calibration with
-    // these three movements; no accuracy claim is inferred from the old lifts.
+    // each movement; no accuracy claim is inferred from the old lifts.
     private var minimumTravel: Double {
         switch exercise {
         case .overheadPress: 0.14
@@ -60,7 +257,7 @@ final class UpperBodyDetector {
         default: 0.07
         }
     }
-    private var minimumLiftTime: Double { exercise == .overheadPress ? 0.35 : 0.25 }
+    private var minimumLiftTime: Double { exercise == .barbellRow ? 0.25 : 0.35 }
 
     func resetCount() {
         cycles = []; interrupted = false; lastTime = nil
@@ -75,13 +272,11 @@ final class UpperBodyDetector {
     private func clearPhase() {
         phase = .ready; home = nil; quietSince = nil; quietGravity = nil
         bias = 0; acceleration = 0; velocity = 0; travel = 0
-        peakTravel = 0; peakSpeed = 0; peakAngle = 0; returnTravel = 0; topSince = nil
+        peakTravel = 0; peakSpeed = 0; returnTravel = 0; topSince = nil
         followingCompletion = false; nextStart = nil
+        arc?.reset()
+        if press != nil { press = DumbbellPressStream() }
     }
-
-    private func dot(_ a: SIMD3<Double>, _ b: SIMD3<Double>) -> Double { a.x*b.x + a.y*b.y + a.z*b.z }
-    private func norm(_ v: SIMD3<Double>) -> Double { sqrt(dot(v, v)) }
-    private func angle(_ a: SIMD3<Double>, _ b: SIMD3<Double>) -> Double { acos(max(-1, min(1, dot(a, b)))) }
 
     func append(_ sample: BenchMotionSample) -> UpperBodyCycle? {
         let values = [sample.t, sample.gravity.x, sample.gravity.y, sample.gravity.z,
@@ -89,17 +284,32 @@ final class UpperBodyDetector {
                       sample.rotation_rate.x, sample.rotation_rate.y, sample.rotation_rate.z]
         guard values.allSatisfy(\.isFinite), (0.5...1.5).contains(norm(sample.gravity.value)),
               norm(sample.user_acceleration.value) <= 4 else { markInterrupted(); return nil }
-        guard let previous = lastTime else { lastTime = sample.t; return nil }
+        let gravity = sample.gravity.value / norm(sample.gravity.value)
+        guard let previous = lastTime else {
+            lastTime = sample.t
+            _ = arc?.append(gravity: gravity, rotationSpeed: 0, at: sample.t, interval: 0)
+            return nil
+        }
         guard sample.t > previous, sample.t - previous <= 0.25 else { markInterrupted(); return nil }
         let dt = sample.t - previous
         lastTime = sample.t
-        let gravity = sample.gravity.value / norm(sample.gravity.value)
         let rate = norm(sample.rotation_rate.value)
+        if arc != nil {
+            guard let cycle = arc?.append(gravity: gravity, rotationSpeed: rate, at: sample.t, interval: dt) else { return nil }
+            cycles.append(cycle)
+            return cycle
+        }
         // Gravity points downward. This projection is independent of crown side
         // and wrist rotation; raw device X/Y/Z are never treated as world up.
         let upward = -dot(sample.user_acceleration.value, gravity) * 9.80665
+        if press != nil {
+            guard let cycle = press?.append(gravity: gravity, upward: upward, rotation: rate,
+                                            at: sample.t, interval: dt) else { return nil }
+            cycles.append(cycle)
+            return cycle
+        }
 
-        guard let home else {
+        guard home != nil else {
             guard rate < 0.35, norm(sample.user_acceleration.value) < 0.065 else {
                 quietSince = nil; quietGravity = nil; return nil
             }
@@ -129,17 +339,15 @@ final class UpperBodyDetector {
                 followingCompletion = false; nextStart = nil
             } else if velocity > 0.07 {
                 phase = .lifting; startedAt = nextStart ?? sample.t; travel = 0; nextStart = nil
-                peakTravel = 0; peakSpeed = velocity; peakAngle = angle(home, gravity); topSince = nil
+                peakTravel = 0; peakSpeed = velocity; topSince = nil
             }
         case .lifting:
             travel += velocity * dt
             peakTravel = max(peakTravel, travel)
             peakSpeed = max(peakSpeed, velocity)
-            peakAngle = max(peakAngle, angle(home, gravity))
             guard sample.t - startedAt <= 8, abs(travel) <= 2 else { clearPhase(); return nil }
-            let curlRange = exercise != .bicepCurl || peakAngle >= 0.8
             let qualified = peakTravel >= minimumTravel && peakSpeed >= 0.10 &&
-                sample.t - startedAt >= minimumLiftTime && curlRange
+                sample.t - startedAt >= minimumLiftTime
             let atTop = velocity <= 0.035 && (velocity < -0.035 || (abs(acceleration) < 0.8 && rate < 1.2))
             if qualified && atTop {
                 if topSince == nil { topSince = sample.t }

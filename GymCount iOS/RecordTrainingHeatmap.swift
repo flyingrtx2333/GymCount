@@ -4,6 +4,9 @@ import SwiftUI
 // overlapping touch targets. Date selection also has a native calendar and VO.
 struct RecordTrainingHeatmap: View {
     private let days: [RecordTrainingInsights.TrainingDay]
+    private let daysByDate: [Date: RecordTrainingInsights.TrainingDay]
+    private let dayOrigin: Date
+    private let countsByOffset: [Int: Int]
     let filter: RecordFilter
     var openDay: (DateInterval) -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -22,6 +25,9 @@ struct RecordTrainingHeatmap: View {
 
     init(insights: RecordTrainingInsights, filter: RecordFilter, openDay: @escaping (DateInterval) -> Void) {
         days = insights.days
+        daysByDate = insights.daysByDate
+        dayOrigin = insights.calendarOrigin
+        countsByOffset = insights.countsByDayOffset
         self.filter = filter
         self.openDay = openDay
     }
@@ -62,9 +68,10 @@ struct RecordTrainingHeatmap: View {
     }
     private var selection: Date {
         if let selectedDate, selectedDate >= firstDay, selectedDate <= lastDay { return selectedDate }
-        return days.last(where: { $0.date >= firstDay && $0.date <= lastDay })?.date ?? lastDay
+        let first = firstDay, last = lastDay
+        return days.last(where: { $0.date >= first && $0.date <= last })?.date ?? last
     }
-    private var selected: RecordTrainingInsights.TrainingDay? { days.first { calendar.isDate($0.date, inSameDayAs: selection) } }
+    private var selected: RecordTrainingInsights.TrainingDay? { daysByDate[selection] }
     private var years: [Int] {
         let current = calendar.component(.year, from: today)
         let first = days.first.map { calendar.component(.year, from: $0.date) } ?? current
@@ -180,31 +187,39 @@ struct RecordTrainingHeatmap: View {
     private var grid: some View {
         let first = firstDay, last = lastDay, monday = firstMonday, columns = weekCount
         let pitch = self.pitch, side = cellSide
-        let highlightedDay = selectedDate == nil ? nil : selection
-        let lookup = Dictionary(uniqueKeysWithValues: days.map { ($0.date, $0) })
-        let maximum = max(1, days.filter { $0.date >= first && $0.date <= last }.map(\.recordCount).max() ?? 1)
+        let firstOffset = calendar.dateComponents([.day], from: monday, to: first).day ?? 0
+        let lastOffset = calendar.dateComponents([.day], from: monday, to: last).day ?? 0
+        let highlightedOffset = selectedDate.flatMap { calendar.dateComponents([.day], from: monday, to: $0).day }
+        let originOffset = calendar.dateComponents([.day], from: dayOrigin, to: monday).day ?? 0
+        let maximum = days.reduce(1) { peak, day in
+            day.date >= first && day.date <= last ? max(peak, day.recordCount) : peak
+        }
         let visibleRange = max(0, -contentOriginX)..<(max(0, -contentOriginX) + viewportWidth)
         let firstColumn = max(0, min(columns, Int(floor(visibleRange.lowerBound / pitch))))
         let lastColumn = viewportWidth > 0 ? max(firstColumn, min(columns, Int(ceil(visibleRange.upperBound / pitch)))) : columns
         let colors = (0...4).map { color(for: $0) }
         return Canvas { context, _ in
             drawMonths(in: &context, visibleRange: visibleRange, first: first, last: last, monday: monday, columns: columns, pitch: pitch)
+            var fills = Array(repeating: Path(), count: colors.count)
+            var outline: Path?
             for column in firstColumn..<lastColumn {
                 for row in 0..<7 {
-                    guard let day = calendar.date(byAdding: .day, value: column * 7 + row, to: monday),
-                          day >= first, day <= last else { continue }
-                    let count = lookup[day]?.recordCount ?? 0
-                    let level = count == 0 ? 0 : max(1, min(4, Int(ceil(Double(count) / Double(maximum) * 4))))
+                    let offset = column * 7 + row
+                    guard offset >= firstOffset, offset <= lastOffset else { continue }
+                    let count = countsByOffset[originOffset + offset] ?? 0
+                    let level = count == 0 ? 0 : min(4, Int(ceil(Double(count) / Double(maximum) * 4)))
                     let rect = CGRect(x: CGFloat(column) * pitch, y: monthHeight + CGFloat(row) * pitch,
                                       width: side, height: side)
-                    let shape = Path(roundedRect: rect, cornerRadius: 3)
-                    context.fill(shape, with: .color(colors[level]))
-                    if day == highlightedDay {
-                        context.stroke(Path(roundedRect: rect.insetBy(dx: 1, dy: 1), cornerRadius: 2),
-                                       with: .color(Studio.ink), lineWidth: 1.5)
+                    fills[level].addRoundedRect(in: rect, cornerSize: CGSize(width: 3, height: 3))
+                    if offset == highlightedOffset {
+                        outline = Path(roundedRect: rect.insetBy(dx: 1, dy: 1), cornerRadius: 2)
                     }
                 }
             }
+            for level in fills.indices where !fills[level].isEmpty {
+                context.fill(fills[level], with: .color(colors[level]))
+            }
+            if let outline { context.stroke(outline, with: .color(Studio.ink), lineWidth: 1.5) }
         }.dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .contentShape(Rectangle())
             .gesture(SpatialTapGesture().onEnded { event in
@@ -241,12 +256,16 @@ struct RecordTrainingHeatmap: View {
         let visibleStart = visibleRange.lowerBound
         let visibleEnd = visibleRange.upperBound
         var nextLabelX: CGFloat = 0
-        var previousMonth: Int?
-        for column in 0..<columns {
+        var previousMonth = calendar.date(byAdding: .day,
+            value: (Int(floor(visibleStart / pitch)) - 1) * 7, to: monday)
+            .map { calendar.component(.month, from: max(first, $0)) }
+        let firstVisible = min(columns, Int(floor(visibleStart / pitch)))
+        let lastVisible = min(columns, Int(ceil(visibleEnd / pitch)))
+        for column in firstVisible..<lastVisible {
             guard let week = calendar.date(byAdding: .day, value: column * 7, to: monday) else { continue }
             let day = max(first, week)
             let month = calendar.component(.month, from: day)
-            guard month != previousMonth else { continue }
+            guard column == 0 || month != previousMonth else { continue }
             previousMonth = month
             let isFirst = column == 0
             let format: Date.FormatStyle = month == 1 || isFirst ? .dateTime.year().month(.abbreviated) : .dateTime.month(.abbreviated)

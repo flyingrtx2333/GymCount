@@ -26,7 +26,7 @@
 
 ## 工程与验证边界
 
-- 开发者录像／原始采集只允许 `DEBUG`：iOS 开发者工具、采集记录和标注页面，Watch 高级采集页面及远程采集指令均不得进入 Release／TestFlight／App Store 的用户流程。Release 不声明相机权限。`GYMCOUNT_CAPTURE` 目前还承载配套 Watch 的普通训练同步，不能直接移除该标记而停掉记录、报告和传感器传输；采集 UI 与远程指令独立受 `DEBUG` 约束。保留历史采集文件，不因隐藏入口删除资料；正常训练的传感器时间轴与计数反馈继续提供。
+- 开发者录像与原始采集用于本地 Debug 和内部 TestFlight。通过 `GymCountSync.xcodeproj` 的 `GymCount Internal TestFlight` scheme（`InternalTestFlight` 配置）归档，导出须设置 `testFlightInternalTestingOnly=true`，并核查 App Store Connect 的受众为 `INTERNAL_ONLY`。iOS 开发者工具、相机用途、采集记录和标注，以及 Watch 高级采集和远程采集指令使用 `DEBUG` 或 `GYMCOUNT_INTERNAL_CAPTURE`。App Store 使用 `GymCount Capture` scheme 的 `Release` 配置。`GYMCOUNT_CAPTURE` 还承载普通训练记录、报告和传感器同步，两个发布配置均保留。隐藏入口时保留已有采集文件。
 
 - iOS 视觉以 [统一规范](docs/ios-design-system.md) 和 `GymCount iOS/RecordStyle.swift` 为准：同级字体、16 点正文边线、44 点触控高度、指标数字／单位、分区、按钮、局部空状态及按压反馈均复用共享入口。新增或修改页面不得另设相同角色的独立规格；系统导航、文件面板及具有任务依据的实时大计数保留明确的原生／功能例外。
 
@@ -78,7 +78,74 @@
 - CoreMotion 两路回调绑定启动代次，停止阶段的关闭错误不得污染检测器；真实运动中错误与实际采样缺口继续保留。共享代次与停止标记通过锁读写，诊断分类使用 `MotionLifecycle`。
 - 11 条真实卧推录制回放与配套 Release 构建通过；6 条迟收尾误报、2 条真实内部缺口及停止前尾部缺口分别验证。未取得用户本次 Watch 日志，不把检测器回放当作 CoreMotion 实机验收。见 [停止边界修复](docs/sampling-stop-fix-20261109.md)。已随双端 1.1.8 (58) 发布，57 版不包含本修复。
 
-## 最新 TestFlight：2026-11-19（65）
+## 最新 TestFlight：2026-11-22（74）
+
+- iPhone 和 Apple Watch 1.1.8 (74)。基于已验证的 73 版发布 iPhone 训练待机页 C 方案。手表连接后显示「在手表上开始训练」，断连时可从同一页面检查连接。
+- Apple 已回读 `BUILD-STATUS: VALID`，受众为 `INTERNAL_ONLY`，`flyingrtx` 内测组为 `IN_BETA_TESTING`，中英文测试说明核对通过。Delivery UUID `cc93f41e-04b1-48ea-92bd-32c62bd8ebbb`。
+- 544 个文件的源码快照已核验，双端签名、包内刻画素材及本地化通过。隔离 iPhone SE 模拟器通过中文已连接、英文已连接及等待连接三项测试。真机连接待实测。
+- Apple 回读的 IPA 大小及 MD5 与本地一致，正式 App Store 版本及关联构建回读一致。IPA SHA-256 `55004411b35fcb4794aa64ae04444343de641a4966e0f43a34b6402946f40355`。发布凭证、原生截图和 IPA 位于 `/Volumes/江波龙/GymCount-TestFlight-1.1.8-74/`。
+
+## 历史 TestFlight：2026-11-22（73）
+
+- iPhone 和 Apple Watch 1.1.8 (73)。基于已验证的 72 版加入实时训练、语音提示和 A 版「次数优先」无卡片布局。双端签名、配套关系、训练页标记及实时采样协议检查通过。
+- Apple 的 `BUILD-STATUS: VALID`、`INTERNAL_ONLY`、`flyingrtx` 组 `IN_BETA_TESTING` 及中英文测试说明均已回读。Delivery UUID `faa2b361-2286-4cc6-bca5-dc4c08b18455`。正式 App Store 版本关联核对一致。
+- 541 个文件的发布源码快照已核验。训练页和波形源码与两项已通过的原生模拟器测试对应。真机佩戴及实时传输待实测。
+- Apple 回读的 IPA 大小和 MD5 与本地一致。IPA SHA-256 `2c716e6cb8decf410389415f02a6968d187e1c1486a78c12a244777aaf98f4ac`。发布凭证和 IPA 位于 `/Volumes/江波龙/GymCount-TestFlight-1.1.8-73/`。
+
+## 历史 TestFlight：2026-11-22（72）
+
+- iPhone 和 Apple Watch 1.1.8 (72)。基于 71 版纳入同步采集布局、共用动作选择、灰色动作样式、哑铃推举和锤式弯举计数调优。
+- Apple 返回 `BUILD-STATUS: VALID`，内部组 `flyingrtx` 为 `IN_BETA_TESTING`，构建受众为 `INTERNAL_ONLY`，中英文测试说明已回读。Delivery UUID `33402f65-72cb-4a98-afd4-729ea4f8ccab`。
+- 537 个文件的源码快照、双端签名、配套关系及 Apple 安装包回读核验通过。IPA SHA-256 `0dcb0b3ec8023770e593625d962bf1e6103ef9cec8ce16b6dc8d22bec5da014b`。正式 App Store 版本和关联构建已回读一致。
+- 两组标注各 8 次，手表回放各识别 8 次。推举和锤式弯举的最大时间差分别为 0.193 秒和 0.098 秒。真机佩戴和震动待复核，云端候选算法本轮未部署。
+- 发布凭证和 IPA 位于 `/Volumes/江波龙/GymCount-TestFlight-1.1.8-72/`。
+
+## 历史 TestFlight：2026-11-22（71）
+
+- iPhone 和 Watch 1.1.8 (71)。基于 70 版发布哑铃推举、哑铃侧平举和哑铃锤式弯举，以及 iPhone 筛选、日期、同步、补记、拆组和备份恢复界面。旧杠铃推举历史继续使用原动作 ID。
+- 苹果处理结果为 BUILD-STATUS: VALID。内部组 flyingrtx 可安装，分发范围为 INTERNAL_ONLY，中英文测试说明已回读。Delivery UUID 14269483-b521-4bce-9f92-9d51dbc81616。Apple 读回的 IPA 大小与 MD5 均和本地一致，IPA SHA-256 6c0181dc9d894b1ab71ff94cf624602dc70d88b2bcb5ef5008664eed2f1ccd75。
+- 后端和采集看板均已部署 896aa5123cd1443925a2119f11033d979eb81be5。生产容器通过三个新动作的采集和震动时间校验，侧平举和锤式弯举通过构造信号复测，哑铃推举云端标为待核对。看板入口资源和动作过滤模块与部署文件一致。
+- 发布源码隔离复测了 iPhone 筛选、日期和中英文手表同步弹窗，也检验了三项 Watch 计数的构造信号。真实佩戴的计数和震动时机待采样复测。
+- 发布凭证和 IPA 位于 /Volumes/江波龙/GymCount-TestFlight-1.1.8-71/。
+
+## 历史 TestFlight：2026-11-21（70）
+
+- iPhone 和 Watch 1.1.8 (70)。基于 69 版，训练记录和趋势支持按器械与多个肌群组合筛选，训练详情显示动作标签。手表同步入口共用紧凑居中弹窗。
+- 苹果处理结果为 \`BUILD-STATUS: VALID\`。内部组 \`flyingrtx\` 为 \`IN_BETA_TESTING\`，分发范围为 \`INTERNAL_ONLY\`，中英文测试说明已回读。正式 App Store 版本和关联构建一致。
+- Delivery UUID \`734553d1-8e4d-4229-8949-af377cadba06\`。IPA SHA-256 \`de6c251b4b5db4581e331972dd5f41d7d571fb3f9165cedbe3b751ee5cf91d5b\`。
+- 537 个源码文件的发布范围、双端签名和配套关系均通过核对。现有 iPhone 模拟器用固定记录验证器械筛选、肌群多选、趋势次数与弹窗关闭，中英文安装引导通过。真机同步待实测。
+- 发布凭证与 IPA 位于 \`/Volumes/江波龙/GymCount-TestFlight-1.1.8-70/\`。
+
+## 历史 TestFlight：2026-11-21（69）
+
+- iPhone 和 Watch 1.1.8 (69)。以 68 版为基线，仅纳入 Watch 哑铃弯举算法和构建号。手表和云端共用 `curl-gravity-arc-20261121-v1` 的顶部完成判定，回到底部后重新判定下一次。
+- Delivery UUID `93dae390-9278-41e3-9686-8ca5d21bd513`。苹果 `BUILD-STATUS: VALID`、`INTERNAL_ONLY`，`flyingrtx` 内测组为 `IN_BETA_TESTING`，中英文测试说明已回读。正式 App Store 版本及关联构建一致。
+- 后端 `3ab7c536` 已上线。27 项后端回归通过，首轮拉取因磁盘空间不足，验证远端可恢复后移除了两份停用的本地旧镜像缓存，现行和最近回滚版本保留。
+- 发布用 Watch 源码和生产云端分别回放同一组 8 个视频标注，两端均识别 8 次，平均绝对时间差 0.101 秒，最大 0.191 秒。准备和放下片段无误计。真实佩戴的计数和震动时机待 69 版复验。
+- 发布凭证与 IPA 位于 `/Volumes/江波龙/GymCount-TestFlight-1.1.8-69/`。
+
+## 历史 TestFlight：2026-11-21（68）
+
+- iPhone 和 Watch 1.1.8 (68)。以 67 版为基线，录像核对页按原比例放大竖版播放区域，标记操作、上传按钮及进度与结果面板居中。检测到无线数据权限关闭时，在上传确认前提示并提供系统设置入口。
+- Delivery UUID `0967cb1e-9cee-414e-8237-ad0fe9a66170`。苹果 `BUILD-STATUS: VALID`、`INTERNAL_ONLY`；内部组 `flyingrtx` 为 `IN_BETA_TESTING`，中英文测试说明已回读。正式 App Store 版本及关联构建一致。
+- 537 个基线文件的范围核对、双端签名及配套关系通过；大小屏模拟器验证了权限提示、设置跳转和上传重试。生产后端 `e5c301353` 接受三种新增动作的合法震动反馈数据，用户已确认原哑铃弯举记录上传成功。
+- 发布凭证与 IPA 位于 `/Volumes/江波龙/GymCount-TestFlight-1.1.8-68/`。
+
+## 历史 TestFlight：2026-11-21（67）
+
+- iPhone 和 Watch 1.1.8 (67)。以 66 版为基线，纳入录像核对页紧凑布局、居中上传确认、短暂网络中断重试和分阶段报错。云端确认中断后的重试先检查原录像。
+- Delivery UUID `bf005f32-cbaf-4a53-b286-3e7c07f37c9b`。苹果 `BUILD-STATUS: VALID`、`INTERNAL_ONLY`，已确认 `flyingrtx` 内测组的 `IN_BETA_TESTING` 状态并回读中英文测试说明。正式 App Store 版本及关联构建核验一致。
+- 双端签名、版本、HealthKit 及配套关系核验通过。纳入的采集源码与大小屏模拟器回归一致，覆盖采样断网、手动重试、云端确认中断及恢复后仅一次录像传输。原哑铃弯举记录待用 67 版真机复验。
+- 发布凭证与 IPA 位于 `/Volumes/江波龙/GymCount-TestFlight-1.1.8-67/`。
+
+## 历史 TestFlight：2026-11-21（66）
+
+- iPhone 和 Watch 1.1.8 (66) 恢复内部测试采集。iPhone 从「设置 → 开发者工具」打开「同步录像与采样」「采集记录与标注」，Watch 提供配套采集入口与通信。
+- Delivery UUID `d3d8a425-2fff-4250-81dd-852b2aa18ae2`。苹果 `BUILD-STATUS: VALID`、`INTERNAL_ONLY`，已回读内部组 `flyingrtx` 的 `IN_BETA_TESTING` 状态与中英文测试说明。正式 App Store 版本及关联构建核验一致。
+- 双端签名与配套关系通过。内部配置的入口导航、采集启动超时、取消与迟到响应保护在 iPhone 模拟器通过。正式 Release 隐藏入口，安装包无相机用途声明。真机拍摄与跨设备采样待验。构建从 65 版发布基线纳入本轮采集改动。
+- 发布凭证与 IPA 位于 `/Volumes/江波龙/GymCount-TestFlight-1.1.8-66/`。
+
+## 历史 TestFlight：2026-11-19（65）
 
 - iPhone 和 Watch 1.1.8 (65)，发布源码 `7b2a875ea3bd41ade9c468e336239da0bb2b1e03`。Delivery UUID `c45d16f9-9fb1-410e-a205-10907d836718`，苹果 `BUILD-STATUS: VALID`，内部组 flyingrtx 为 `IN_BETA_TESTING`，中英文测试说明已回读。
 - 卧推实时检测以完整下降、推起、顶部姿态和新鲜采样触发反馈。两场真机采样回放由 7、4 次变为 6＋5、5 次；另两份旧手表记录均为 4 次。11 份旧采集的实时及 V8 完成时间与 64 版逐项相同，5 份有视频的共 25 次中 19 次在标注 ±0.5 秒内。手表时间轴回放使用采样时钟，不能替代实际佩戴的回调和震动验收。

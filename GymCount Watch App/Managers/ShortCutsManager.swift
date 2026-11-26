@@ -45,7 +45,7 @@ struct ExerciseTypeQuery: EntityQuery {
     }
     
     func suggestedEntities() async throws -> [ExerciseTypeEntity] {
-        return ExerciseType.allCases.map { ExerciseTypeEntity(from: $0) }
+        return ExerciseType.trainingOptions.map { ExerciseTypeEntity(from: $0) }
     }
     
     func defaultResult() async -> ExerciseTypeEntity? {
@@ -79,7 +79,7 @@ struct StartWorkoutIntent: AppIntent {
             throw StartWorkoutError.recoveryRequired
         }
         guard dataManager.currentSession == nil else { throw StartWorkoutError.alreadyActive }
-        #if DEBUG
+        #if DEBUG || GYMCOUNT_INTERNAL_CAPTURE
         guard !CollectionStore.shared.recording, CollectionStore.shared.draft == nil else {
             throw StartWorkoutError.captureActive
         }
@@ -94,7 +94,7 @@ struct StartWorkoutIntent: AppIntent {
             throw NSError(domain: "PowerReps.Siri", code: 1,
                 userInfo: [NSLocalizedDescriptionKey: dataManager.saveError ?? dataManager.wholeWorkoutError ?? String(localized: "计数未能开始，请在手表重试")])
         }
-        #if DEBUG
+        #if DEBUG || GYMCOUNT_INTERNAL_CAPTURE
         WatchCaptureLink.shared.showingCapture = false
         #endif
         return .result(dialog: "已开始\(exercise.displayName)计数")

@@ -466,7 +466,7 @@
 "结束训练" = "End Workout";
 "%lld 组" = "%lld Sets";
 "组间间隔" = "Between Sets";
-"活动热量（估计）" = "Active Energy (est.)";
+"动作热量（估计）" = "Movement energy (est.)";
 "结束当前训练并保存报告" = "End the current workout and save its report";
 "结束当前训练" = "End the current workout";
 "训练已保存，共%lld次" = "Workout saved, %lld reps";
@@ -497,7 +497,6 @@
 "训练已保存，健康记录未写入" = "Workout saved. Health record was not written.";
 "采样保存失败，请重试" = "Could not save sensor data. Try again.";
 "训练报告同步失败，请重试" = "Could not sync the workout report. Try again.";
-"已记录热量（估计）" = "Recorded Energy (est.)";
 
 "未保存的训练将被删除" = "The unsaved workout will be deleted.";
 
@@ -508,9 +507,9 @@
 "训练已放弃，采样清理失败" = "Workout discarded; sensor data could not be removed.";
 
 /* Additional strength movements */
-"overhead_press" = "Overhead Press";
+"overhead_press" = "Barbell Shoulder Press";
 "肩上推举" = "Overhead Press";
-"traditional_strength_training_overhead_press" = "Strength Training - Overhead Press";
+"traditional_strength_training_overhead_press" = "Strength Training - Barbell Shoulder Press";
 "barbell_row" = "Barbell Row";
 "杠铃划船" = "Barbell Row";
 "traditional_strength_training_barbell_row" = "Strength Training - Barbell Row";
@@ -526,3 +525,10 @@
 "放弃" = "Discard";
 "%lld 条" = "%lld records";
 "本周" = "This Week";
+"dumbbell_shoulder_press" = "Dumbbell Shoulder Press";
+"traditional_strength_training_dumbbell_shoulder_press" = "Strength Training - Dumbbell Shoulder Press";
+"lateral_raise" = "Dumbbell Lateral Raise";
+"traditional_strength_training_lateral_raise" = "Strength Training - Dumbbell Lateral Raise";
+"hammer_curl" = "Dumbbell Hammer Curl";
+"traditional_strength_training_hammer_curl" = "Strength Training - Dumbbell Hammer Curl";
+"手表计数仍在校准" = "Watch counting is still being calibrated";

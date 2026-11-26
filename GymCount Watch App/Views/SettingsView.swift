@@ -185,7 +185,7 @@ struct SettingsView: View {
                     }
                 }
 
-                #if DEBUG
+                #if DEBUG || GYMCOUNT_INTERNAL_CAPTURE
                 NavigationLink { WatchAdvancedSettingsView() } label: {
                     Label(String(localized: "高级"), systemImage: "gearshape.2")
                         .font(GymStyle.body).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -404,7 +404,7 @@ struct StatusRow: View {
         .environmentObject(NotificationManager.shared)
 }
 
-#if DEBUG
+#if DEBUG || GYMCOUNT_INTERNAL_CAPTURE
 private struct WatchAdvancedSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     var body: some View {

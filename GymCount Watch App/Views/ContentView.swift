@@ -292,7 +292,7 @@ struct MainMenuView: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(GymStyle.ink)
                 .frame(maxWidth: .infinity, minHeight: 44, maxHeight: 44)
-                ForEach(ExerciseType.allCases, id: \.self) { exercise in
+                ForEach(ExerciseType.trainingOptions, id: \.self) { exercise in
                     ExerciseCard(
                         exercise: exercise,
                         isSelected: selectedExercise == exercise
@@ -326,6 +326,8 @@ struct ExerciseCard: View {
     let isSelected: Bool
     let onTap: () -> Void
 
+    private var tint: Color { exercise.hasCalibratedCounting ? GymStyle.accent : GymStyle.muted }
+
     var body: some View {
         Button(action: onTap) {
             HStack(spacing: 6) {
@@ -335,13 +337,13 @@ struct ExerciseCard: View {
                     .resizable()
                     .aspectRatio(contentMode: .fit)
                     .frame(width: 36, height: 36)
-                    .foregroundStyle(GymStyle.accent)
+                    .foregroundStyle(tint)
                     .accessibilityHidden(true)
 
                 // 名称
                 Text(exercise.displayName)
                     .font(.system(size: 14, weight: .medium))
-                    .foregroundColor(GymStyle.ink)
+                    .foregroundStyle(exercise.hasCalibratedCounting ? GymStyle.ink : GymStyle.muted)
                     .lineLimit(2)
                     .minimumScaleFactor(0.8)
                     .layoutPriority(1)
@@ -351,19 +353,20 @@ struct ExerciseCard: View {
                 // 开始指示
                 Image(systemName: "play.fill")
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(GymStyle.accent)
+                    .foregroundStyle(tint)
                     .frame(width: 28, height: 28)
-                    .background(GymStyle.accent.opacity(0.10), in: Circle())
+                    .background(tint.opacity(0.10), in: Circle())
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .background(
                 RoundedRectangle(cornerRadius: 12)
-                    .fill(isSelected ? GymStyle.accent.opacity(0.07) : Color.clear)
+                    .fill(isSelected ? tint.opacity(0.07) : Color.clear)
             )
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityHint(exercise.hasCalibratedCounting ? "" : String(localized: "手表计数仍在校准"))
     }
 }
 

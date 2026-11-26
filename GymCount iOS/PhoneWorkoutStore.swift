@@ -53,7 +53,7 @@ struct PhoneTrainingSession: Codable, Identifiable, Equatable {
         try report.validate()
         return report
     }
-    var hasKnownWeight: Bool { correction != nil || (workoutReport?.hasKnownWeights ?? true) }
+    var hasKnownWeight: Bool { correction != nil || (sourceWorkoutReport?.hasKnownWeights ?? true) }
     var reportMatchesCorrection: Bool {
         guard let correction, let summary else { return true }
         return correction.reps == summary.totalReps && correction.weight == summary.maxWeight
@@ -71,7 +71,7 @@ struct PhoneTrainingSession: Codable, Identifiable, Equatable {
     }
     func repetitions(for exercise: ExerciseType?) -> Int {
         guard let exercise else { return totalReps }
-        if let report = workoutReport {
+        if let report = sourceWorkoutReport {
             guard reportMatchesCorrection else { return 0 }
             return report.sets.filter { $0.exercise == exercise }.reduce(0) { $0 + $1.totalReps }
         }
@@ -79,14 +79,14 @@ struct PhoneTrainingSession: Codable, Identifiable, Equatable {
     }
     func maximumWeight(for exercise: ExerciseType?) -> Double {
         guard let exercise else { return maxWeight }
-        if let report = workoutReport {
+        if let report = sourceWorkoutReport {
             guard reportMatchesCorrection else { return 0 }
             return report.sets.filter { $0.exercise == exercise }.map(\.maxWeight).max() ?? 0
         }
         return isSummary ? maxWeight : sets.filter { $0.exercise == exercise }.map(\.weight).max() ?? 0
     }
     func measuredActiveDuration(for exercise: ExerciseType?) -> TimeInterval? {
-        guard let exercise, let report = workoutReport else { return activeDuration }
+        guard let exercise, let report = sourceWorkoutReport else { return activeDuration }
         guard reportMatchesCorrection else { return nil }
         let sets = report.sets.filter { $0.exercise == exercise }
         let measured = sets.compactMap(\.activeDuration)
@@ -104,12 +104,12 @@ struct PhoneTrainingSession: Codable, Identifiable, Equatable {
         return summary.activeDuration ?? sourceWorkoutReport?.activeDuration
     }
     var exercises: [ExerciseType] {
-        if let report = workoutReport { return ExerciseType.allCases.filter { exercise in report.sets.contains { $0.exercise == exercise } } }
+        if let report = sourceWorkoutReport { return ExerciseType.allCases.filter { exercise in report.sets.contains { $0.exercise == exercise } } }
         if let summary { return [summary.exerciseType] }
         return ExerciseType.allCases.filter { exercise in sets.contains { $0.exercise == exercise } }
     }
     var volume: Double? {
-        if let report = workoutReport, !report.hasKnownWeights { return nil }
+        if let report = sourceWorkoutReport, !report.hasKnownWeights { return nil }
         if let summary {
             guard totalReps == summary.totalReps, maxWeight == summary.maxWeight else { return nil }
             return summary.totalWeight
@@ -132,6 +132,19 @@ struct RecordFilter: Equatable, Codable {
     var period = Period.all
     var start = Calendar.current.startOfDay(for: Date())
     var end = Date()
+    var tags: ExerciseTagFilter?
+
+    var hasExerciseSelection: Bool { exercise != nil || tags?.isEmpty == false }
+
+    func matchesExercise(_ candidate: ExerciseType) -> Bool {
+        (exercise == nil || exercise == candidate) && (tags?.matches(candidate) ?? true)
+    }
+
+    mutating func updateTags(_ value: ExerciseTagFilter) {
+        tags = value.isEmpty ? nil : value
+        if let exercise, !matchesExercise(exercise) { self.exercise = nil }
+    }
+
     mutating func select(_ interval: DateInterval) {
         start = interval.start; end = min(interval.end.addingTimeInterval(-1), Date()); period = .custom
     }
@@ -150,28 +163,65 @@ struct RecordFilter: Equatable, Codable {
         let a = max(lower, interval.start), b = min(upper, interval.end)
         return b > a ? DateInterval(start: a, end: b) : nil
     }
-    func includes(_ item: PhoneTrainingSession) -> Bool {
-        (exercise == nil || (item.exercises.contains(exercise!) && (item.workoutReport == nil || item.reportMatchesCorrection))) && includes(item.startTime)
-    }
-    func includes(_ date: Date) -> Bool {
-        let calendar = Calendar.current
+    func includes(_ item: PhoneTrainingSession) -> Bool { predicate()(item) }
+
+    // Resolve calendar boundaries once for the entire list. Trends also exclude
+    // future records when browsing all time or a custom range.
+    func predicate(now: Date = Date(), calendar: Calendar = .current,
+                   throughNow: Bool = false) -> (PhoneTrainingSession) -> Bool {
+        let lower: Date?
+        let endExclusive: Date?
+        let rolling = period == .week || period == .month || period == .quarter
         switch period {
-        case .all: return true
+        case .all:
+            lower = nil; endExclusive = nil
         case .custom:
-            return date >= calendar.startOfDay(for: start) && date < calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: end))!
-        default:
+            lower = calendar.startOfDay(for: start)
+            endExclusive = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: end))
+        case .week, .month, .quarter:
             let days = period == .week ? 6 : period == .month ? 29 : 89
-            return date >= calendar.date(byAdding: .day, value: -days, to: calendar.startOfDay(for: Date()))! && date <= Date()
+            lower = calendar.date(byAdding: .day, value: -days, to: calendar.startOfDay(for: now))
+            endExclusive = nil
+        }
+        let matching = hasExerciseSelection ? Set(ExerciseType.allCases.filter(matchesExercise)) : nil
+        return { item in
+            let date = item.startTime
+            if let lower, date < lower { return false }
+            if let endExclusive, date >= endExclusive { return false }
+            if (throughNow || rolling) && !(date <= now && date.timeIntervalSinceReferenceDate.isFinite) { return false }
+            guard let matching else { return true }
+            return item.exercises.contains(where: matching.contains) &&
+                (item.sourceWorkoutReport == nil || item.reportMatchesCorrection)
         }
     }
     var rangeTitle: String {
         period == .custom ? start.formatted(date: .abbreviated, time: .omitted) + " – " + end.formatted(date: .abbreviated, time: .omitted) : period.title
     }
     func reps(_ item: PhoneTrainingSession) -> Int {
-        item.repetitions(for: exercise)
+        guard exercise == nil, tags?.isEmpty == false else { return item.repetitions(for: exercise) }
+        return item.exercises.filter(matchesExercise).reduce(0) { $0 + item.repetitions(for: $1) }
     }
     func weight(_ item: PhoneTrainingSession) -> Double {
-        item.maximumWeight(for: exercise)
+        guard exercise == nil, tags?.isEmpty == false else { return item.maximumWeight(for: exercise) }
+        return item.exercises.filter(matchesExercise).map { item.maximumWeight(for: $0) }.max() ?? 0
+    }
+    func activeDuration(_ item: PhoneTrainingSession) -> TimeInterval? {
+        let value: TimeInterval?
+        if tags?.isEmpty == false {
+            let all = item.exercises
+            let selected = all.filter(matchesExercise)
+            if item.sourceWorkoutReport != nil {
+                let durations = selected.compactMap { item.measuredActiveDuration(for: $0) }
+                value = !selected.isEmpty && durations.count == selected.count ? durations.reduce(0, +) : nil
+            } else {
+                // A manually recorded duration belongs to the whole workout.
+                value = !selected.isEmpty && selected.count == all.count ? item.activeDuration : nil
+            }
+        } else {
+            value = item.measuredActiveDuration(for: exercise)
+        }
+        guard let value, value.isFinite, value >= 0 else { return nil }
+        return value
     }
 }
 
@@ -917,7 +967,7 @@ final class PhoneWorkoutStore: ObservableObject {
         } catch { /* A failed enrichment never overwrites a readable record. */ }
     }
 
-    func csv(records: [PhoneTrainingSession], sets: Bool, exercise: ExerciseType? = nil) -> String {
+    func csv(records: [PhoneTrainingSession], sets: Bool, filter: RecordFilter = .init()) -> String {
         func escaped(_ value: String) -> String {
             let safe = ["=", "+", "-", "@", "\t", "\r"].contains(where: value.hasPrefix) ? "'" + value : value
             return "\"" + safe.replacingOccurrences(of: "\"", with: "\"\"") + "\""
@@ -925,23 +975,24 @@ final class PhoneWorkoutStore: ObservableObject {
         let number: (Double) -> String = { String($0) }
         var rows = [sets ? ["record_id", "date", "exercise", "set", "reps", "weight_kg", "note"] : ["record_id", "date", "exercise", "reps", "max_weight_kg", "duration_seconds", "note"]]
         for item in records {
-            if exercise != nil, item.workoutReport != nil, !item.reportMatchesCorrection { continue }
+            let exercises = item.exercises.filter(filter.matchesExercise)
+            if filter.hasExerciseSelection && (exercises.isEmpty || (item.sourceWorkoutReport != nil && !item.reportMatchesCorrection)) { continue }
             let prefix = [item.id.uuidString, item.startTime.ISO8601Format()]
             if sets {
                 if let report = item.workoutReport, item.reportMatchesCorrection {
-                    for (index, set) in report.sets.enumerated() where exercise == nil || set.exercise == exercise {
+                    for (index, set) in report.sets.enumerated() where filter.matchesExercise(set.exercise) {
                         let weights = Set(set.repetitions.map(\.weight))
                         rows.append(prefix + [set.exercise.rawValue, String(index + 1), String(set.totalReps), report.hasKnownWeights && weights.count == 1 ? number(weights.first!) : "", item.note ?? ""])
                     }
                 } else {
-                    for (index, set) in item.measuredSets.enumerated() where exercise == nil || set.exercise == exercise {
+                    for (index, set) in item.measuredSets.enumerated() where filter.matchesExercise(set.exercise) {
                         rows.append(prefix + [set.exercise.rawValue, String(index + 1), String(set.reps), number(set.weight), item.note ?? ""])
                     }
                 }
             } else {
-                let reps = item.repetitions(for: exercise)
-                let weight = item.maximumWeight(for: exercise)
-                rows.append(prefix + [(exercise.map { [$0] } ?? item.exercises).map(\.rawValue).joined(separator: ";"), String(reps), item.hasKnownWeight ? number(weight) : "", item.measuredActiveDuration(for: exercise).map(number) ?? "", item.note ?? ""])
+                let reps = filter.reps(item)
+                let weight = filter.weight(item)
+                rows.append(prefix + [exercises.map(\.rawValue).joined(separator: ";"), String(reps), item.hasKnownWeight ? number(weight) : "", filter.activeDuration(item).map(number) ?? "", item.note ?? ""])
             }
         }
         return "\u{FEFF}" + rows.map { $0.map(escaped).joined(separator: ",") }.joined(separator: "\r\n") + "\r\n"

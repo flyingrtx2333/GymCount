@@ -6,6 +6,44 @@ final class NewExercisesTests: XCTestCase {
     @MainActor func testChineseNewMovements() { check(english: false) }
     @MainActor func testEnglishLargeNewMovements() { check(english: true) }
 
+    @MainActor func testFilterPanelDraftAndApply() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--isolated-ui-test", "--ui-test-storage-id=" + UUID().uuidString,
+                               "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN",
+                               "-records.appearance", "dark"]
+        app.launch()
+        let opener = app.buttons["record-exercise-filter"]
+        XCTAssertTrue(opener.waitForExistence(timeout: 12))
+        opener.tap()
+        let apply = app.buttons["exercise-filter-apply"]
+        XCTAssertTrue(apply.waitForExistence(timeout: 5))
+        choose("肩膀", in: app)
+        choose("杠铃", in: app)
+        XCTAssertTrue(app.buttons["肩膀"].isSelected)
+        XCTAssertTrue(app.buttons["杠铃"].isSelected)
+        capture(app, "filter-panel-selected")
+        apply.tap()
+        XCTAssertEqual(opener.value as? String, "肩膀 · 杠铃")
+
+        opener.tap()
+        choose("背部", in: app)
+        XCTAssertTrue(app.buttons["肩膀"].isSelected)
+        XCTAssertTrue(app.buttons["背部"].isSelected)
+        app.buttons["取消"].tap()
+        XCTAssertEqual(opener.value as? String, "肩膀 · 杠铃")
+
+        opener.tap()
+        app.buttons["exercise-filter-clear"].tap()
+        apply.tap()
+        XCTAssertEqual(opener.value as? String, "全部动作")
+
+        for movement in ["哑铃推举", "哑铃侧平举", "哑铃锤式弯举"] {
+            app.applyExerciseFilter(movement, in: "record")
+            XCTAssertEqual(opener.value as? String, movement)
+        }
+    }
+
     @MainActor private func check(english: Bool) {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -18,7 +56,7 @@ final class NewExercisesTests: XCTestCase {
         app.launch()
         let add = app.buttons["add-record"]
         XCTAssertTrue(add.waitForExistence(timeout: 15)); add.tap()
-        let names = english ? ["Overhead Press", "Barbell Row", "Dumbbell Curl"] : ["肩上推举", "杠铃划船", "哑铃弯举"]
+        let names = english ? ["Dumbbell Shoulder Press", "Barbell Row", "Dumbbell Curl"] : ["哑铃推举", "杠铃划船", "哑铃弯举"]
         for (index, name) in names.enumerated() {
             if index > 0 { app.buttons["add-record-set"].tap() }
             let picker = app.buttons["record-set-exercise-\(index)"]
@@ -40,12 +78,15 @@ final class NewExercisesTests: XCTestCase {
         let row = app.buttons["history-record"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 8)); row.tap()
         for name in names { XCTAssertTrue(app.staticTexts[name].firstMatch.waitForExistence(timeout: 5)) }
+        let curlTags = app.staticTexts["exercise-tags-bicep_curl"]
+        XCTAssertTrue(curlTags.exists)
+        XCTAssertEqual(curlTags.label, english ? "Arms · Dumbbell" : "手臂 · 哑铃")
         capture(app, english ? "new-movements-detail-en-large" : "new-movements-detail-zh")
         app.terminate(); app.launch()
         XCTAssertTrue(app.buttons["history-record"].firstMatch.waitForExistence(timeout: 12))
         let filter = app.buttons["record-exercise-filter"]
         for name in names {
-            filter.tap(); choose(name, in: app)
+            app.applyExerciseFilter(name, in: "record")
             XCTAssertTrue(filter.label.contains(name))
             XCTAssertTrue(app.buttons["history-record"].firstMatch.waitForExistence(timeout: 5))
         }
@@ -54,9 +95,8 @@ final class NewExercisesTests: XCTestCase {
         let metric = app.buttons["trend-metric"]
         XCTAssertTrue(metric.waitForExistence(timeout: 5)); metric.tap()
         app.buttons["trend-metric-reps"].tap()
-        let trendFilter = app.buttons["trend-exercise-filter"]
         for (name, reps) in zip(names, ["8", "10", "12"]) {
-            trendFilter.tap(); choose(name, in: app)
+            app.applyExerciseFilter(name, in: "trend")
             let value = app.descendants(matching: .any)["insights-reps"].firstMatch
             reveal(value, in: app, scrollID: "trends-scroll")
             let correct = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS %@", reps), object: value)
@@ -66,7 +106,32 @@ final class NewExercisesTests: XCTestCase {
         reveal(chart, in: app, scrollID: "trends-scroll")
         XCTAssertGreaterThan(chart.frame.height, 100)
         capture(app, english ? "new-movements-trends-en" : "new-movements-trends-zh")
+        if !english { checkTags(in: app, filter: app.buttons["trend-exercise-filter"]) }
         app.terminate()
+    }
+
+    @MainActor private func checkTags(in app: XCUIApplication, filter: XCUIElement) {
+        let value = app.descendants(matching: .any)["insights-reps"].firstMatch
+        func confirmReps(_ reps: String) {
+            let matches = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", reps + " 次"), object: value)
+            XCTAssertEqual(XCTWaiter.wait(for: [matches], timeout: 8), .completed)
+        }
+
+        filter.tap()
+        choose("哑铃", in: app)
+        choose("肩膀", in: app)
+        app.buttons["exercise-filter-apply"].tap()
+        confirmReps("8")
+
+        filter.tap()
+        choose("手臂", in: app)
+        app.buttons["exercise-filter-apply"].tap()
+        confirmReps("20")
+
+        filter.tap()
+        app.buttons["exercise-filter-clear"].tap()
+        app.buttons["取消"].tap()
+        confirmReps("20")
     }
 
     @MainActor private func fill(_ field: XCUIElement, with text: String) {
@@ -80,7 +145,7 @@ final class NewExercisesTests: XCTestCase {
         XCTAssertEqual(field.value as? String, text)
     }
     @MainActor private func reveal(_ element: XCUIElement, in app: XCUIApplication, scrollID: String = "record-editor-scroll") {
-        let scroll = app.scrollViews[scrollID]
+        let scroll = app.descendants(matching: .any)[scrollID].firstMatch
         for _ in 0..<10 {
             if element.exists && element.isHittable { return }
             if element.exists && element.frame.midY < scroll.frame.midY { scroll.swipeDown() }

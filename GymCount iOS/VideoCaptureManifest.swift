@@ -41,7 +41,7 @@ struct VideoCaptureManifest: Codable, Identifiable {
         case "rest": String(localized: "静止")
         case "walking": String(localized: "走动")
         case "other": String(localized: "非训练动作")
-        default: exercise
+        default: ExerciseType(rawValue: exercise)?.recordName ?? exercise
         }
     }
     var uploadStatusTitle: String {
@@ -55,9 +55,10 @@ struct VideoCaptureManifest: Codable, Identifiable {
 
 struct CaptureUploadStatus: Identifiable {
     enum Stage: Sendable {
-        case samples, preparingVideo, video, confirming, succeeded, failed
+        case networkPermission, samples, preparingVideo, video, confirming, succeeded, failed
         var title: String {
             switch self {
+            case .networkPermission: String(localized: "需要无线数据权限")
             case .samples: String(localized: "正在上传采样…")
             case .preparingVideo: String(localized: "正在准备录像…")
             case .video: String(localized: "正在上传录像…")
@@ -66,13 +67,23 @@ struct CaptureUploadStatus: Identifiable {
             case .failed: String(localized: "上传失败")
             }
         }
+        var failureContext: String {
+            switch self {
+            case .samples: String(localized: "提交采样")
+            case .preparingVideo: String(localized: "准备录像")
+            case .video: String(localized: "传输录像")
+            case .confirming: String(localized: "确认云端保存")
+            case .networkPermission, .succeeded, .failed: title
+            }
+        }
     }
     let id: UUID
     let attemptID = UUID()
     var stage: Stage
     var progress: Double?
     var detail = ""
-    var finished: Bool { stage == .succeeded || stage == .failed }
+    var offersNetworkSettings = false
+    var finished: Bool { stage == .networkPermission || stage == .succeeded || stage == .failed }
 }
 
 private final class CaptureUploadProgressDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
@@ -104,6 +115,7 @@ enum CaptureCloudUpload {
     }
     struct UploadError: LocalizedError {
         let text: String
+        var statusCode: Int? = nil
         var errorDescription: String? { text }
     }
     static let base = URL(string: "https://api.flyingrtx.com/api/v1/gymcount/")!
@@ -112,18 +124,40 @@ enum CaptureCloudUpload {
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == expected else {
             let detail = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["detail"] as? String
-            throw UploadError(text: detail ?? "\(fallback)（\(status)）")
+            throw UploadError(text: detail ?? "\(fallback)（\(status)）", statusCode: status)
         }
         return data
     }
-    static func post(_ path: String, body: Data? = nil, token: String? = nil) async throws -> Data {
+    // These API requests are safe to repeat. The server deduplicates sample
+    // submissions by capture ID and verifies the same bytes on retry.
+    static func post(_ path: String, body: Data? = nil, token: String? = nil, session: URLSession = .shared) async throws -> Data {
         var request = URLRequest(url: base.appendingPathComponent(path))
         request.httpMethod = "POST"; request.timeoutInterval = 60
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         request.httpBody = body
-        let (data, response) = try await URLSession.shared.data(for: request)
-        return try checkedJSON(data, response: response, expected: path == "sessions" ? 201 : 200, fallback: String(localized: "上传失败"))
+        let expected = path == "sessions" ? 201 : 200
+        let retryDeadline = ContinuousClock.now + .seconds(8)
+        for delay in [Duration.milliseconds(400), .milliseconds(1200)] {
+            do {
+                return try await responseBody(for: request, using: session, expected: expected)
+            } catch let error as URLError where isTransient(error.code) && ContinuousClock.now + delay < retryDeadline {
+                try await Task.sleep(for: delay)
+            }
+        }
+        return try await responseBody(for: request, using: session, expected: expected)
+    }
+    private static func responseBody(for request: URLRequest, using session: URLSession, expected: Int) async throws -> Data {
+        let (data, response) = try await session.data(for: request)
+        return try checkedJSON(data, response: response, expected: expected, fallback: String(localized: "上传失败"))
+    }
+    private static func isTransient(_ code: URLError.Code) -> Bool {
+        switch code {
+        case .notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed:
+            true
+        default:
+            false
+        }
     }
     static func descriptor(file: URL, manifest: VideoCaptureManifest) throws -> Data {
         let handle = try FileHandle(forReadingFrom: file)
@@ -141,29 +175,39 @@ enum CaptureCloudUpload {
         if let offset = manifest.sensorOffsetInVideo { body["sensor_offset_seconds"] = offset }
         return try JSONSerialization.data(withJSONObject: body)
     }
-    static func uploadVideo(file: URL, manifest: VideoCaptureManifest, sensor: SensorReply,
+    static func uploadVideo(file: URL, manifest: VideoCaptureManifest, sensor: SensorReply, checkExisting: Bool,
                             onStage: @escaping @MainActor @Sendable (CaptureUploadStatus.Stage) -> Void,
                             onProgress: @escaping @MainActor @Sendable (Double) -> Void) async throws {
         await onStage(.preparingVideo)
         let body = try await Task.detached(priority: .utility) { try descriptor(file: file, manifest: manifest) }.value
         let ticket = try JSONDecoder().decode(VideoTicket.self, from: await post("videos/prepare", body: body, token: sensor.video_upload_token))
-        // A previous PUT may have completed even if its response was lost.
-        await onStage(.confirming)
-        if let data = try? await post("videos/complete", token: ticket.receipt),
-           let completion = try? JSONDecoder().decode(Completion.self, from: data),
-           completion.id == sensor.id, completion.session_id == manifest.id, completion.video_complete { return }
+        func confirm() async throws {
+            await onStage(.confirming)
+            let data = try await post("videos/complete", token: ticket.receipt)
+            let completion = try JSONDecoder().decode(Completion.self, from: data)
+            guard completion.id == sensor.id, completion.session_id == manifest.id, completion.video_complete else {
+                throw UploadError(text: String(localized: "录像关联失败，请重试"))
+            }
+        }
+        if checkExisting {
+            // On retry, verify the remote object before sending the video again.
+            do {
+                try await confirm()
+                return
+            } catch let error as UploadError where error.statusCode == 409 {
+                // The server did not confirm a usable object. Send the same file again.
+            }
+        }
         var request = URLRequest(url: ticket.upload_url)
         request.httpMethod = "PUT"; request.timeoutInterval = 600
         for (key, value) in ticket.headers { request.setValue(value, forHTTPHeaderField: key) }
         await onStage(.video)
         let (_, response) = try await URLSession.shared.upload(for: request, fromFile: file,
                                                                delegate: CaptureUploadProgressDelegate(onProgress))
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw UploadError(text: String(localized: "录像上传失败，请重试")) }
-        await onStage(.confirming)
-        let data = try await post("videos/complete", token: ticket.receipt)
-        let completion = try JSONDecoder().decode(Completion.self, from: data)
-        guard completion.id == sensor.id, completion.session_id == manifest.id, completion.video_complete else {
-            throw UploadError(text: String(localized: "录像关联失败，请重试"))
+        let status = (response as? HTTPURLResponse)?.statusCode
+        guard status == 200 else {
+            throw UploadError(text: String(localized: "录像上传失败，请重试"), statusCode: status)
         }
+        try await confirm()
     }
 }
