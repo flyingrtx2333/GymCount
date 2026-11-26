@@ -24,7 +24,7 @@ struct VerifyLocalization {
             let tables = data["tables"] as? [String: [[String: Any]]] ?? [:]
             for item in tables["Localizable"] ?? [] {
                 let key = item["key"] as! String
-                if key.range(of: "\\p{Han}", options: .regularExpression) != nil {
+                if !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     keys[target, default: []].insert(key)
                 }
             }
@@ -32,28 +32,44 @@ struct VerifyLocalization {
         precondition(!(keys["iPhone"] ?? []).isEmpty && !(keys["Watch"] ?? []).isEmpty,
                      "No compiler-extracted UI strings were found")
         var result: [String: Any] = [:]
+        let names = ["en": "PowerReps", "zh-Hans": "健身计数器", "zh-Hant": "健身計數器", "ko": "운동 카운터"]
         for (target, app) in [("iPhone", phone), ("Watch", watch)] {
             let bundle = Bundle(url: app)!
             let languages = bundle.localizations
-            precondition(Set(languages).isSuperset(of: ["en", "zh-Hans"]))
-            for (preference, expected) in [("en-US", "en"), ("zh-Hans-CN", "zh-Hans")] {
+            precondition(Set(languages).isSuperset(of: names.keys))
+            for (preference, expected) in [("en-US", "en"), ("zh-Hans-CN", "zh-Hans"),
+                                           ("zh-TW", "zh-Hant"), ("zh-HK", "zh-Hant"), ("ko-KR", "ko")] {
                 precondition(Bundle.preferredLocalizations(from: languages, forPreferences: [preference]).first == expected)
             }
-            for language in ["en", "zh-Hans"] {
+            let tables = ["Localizable", "InfoPlist", target == "iPhone" ? "WholeWorkout" : "AppShortcuts"]
+            for (language, expectedName) in names {
                 let resources = app.appendingPathComponent(language + ".lproj")
                 let localized = Bundle(url: resources)!
-                let table = try PropertyListSerialization.propertyList(
-                    from: Data(contentsOf: resources.appendingPathComponent("Localizable.strings")),
-                    format: nil) as! [String: String]
-                let expectedName = language == "en" ? "PowerReps" : "健身计数器"
                 precondition(localized.localizedString(forKey: "CFBundleDisplayName", value: nil, table: "InfoPlist") == expectedName)
-                for key in keys[target]! {
-                    guard let translation = table[key] else { fatalError("Missing \(target)/\(language): \(key)") }
-                    precondition(localized.localizedString(forKey: key, value: nil, table: nil) == translation)
-                    precondition(placeholders(key) == placeholders(translation), "Format mismatch: \(key)")
-                    if language == "en" { precondition(translation != key, "Untranslated: \(key)") }
+                var checked = 0
+                for tableName in tables {
+                    let reference = try readTable(tableName, in: app.appendingPathComponent("en.lproj"))
+                    let table = try readTable(tableName, in: resources)
+                    precondition(Set(table.keys) == Set(reference.keys), "Keys differ for \(target)/\(language)/\(tableName)")
+                    if tableName == "Localizable" {
+                        let missing = keys[target]!.subtracting(table.keys)
+                        precondition(missing.isEmpty, "Missing \(target)/\(language): \(missing.sorted())")
+                    }
+                    for (key, translation) in table {
+                        let source = reference[key]!
+                        precondition(!translation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || source.isEmpty,
+                                     "Empty translation for \(target)/\(language): \(key)")
+                        precondition(localized.localizedString(forKey: key, value: nil, table: tableName) == translation)
+                        precondition(placeholders(source) == placeholders(translation), "Format mismatch: \(key)")
+                        if language == "en" || language == "ko",
+                           key.range(of: "\\p{Han}", options: .regularExpression) != nil {
+                            precondition(translation != key, "Untranslated: \(key)")
+                        }
+                        checked += 1
+                    }
                 }
-                var summary: [String: Any] = ["name": expectedName, "verifiedUIKeys": keys[target]!.count]
+                var summary: [String: Any] = ["name": expectedName, "verifiedUIKeys": keys[target]!.count,
+                                               "verifiedEntries": checked]
                 if target == "iPhone" {
                     summary["startTraining"] = localized.localizedString(forKey: "开始训练", value: nil, table: nil)
                 }
@@ -65,10 +81,17 @@ struct VerifyLocalization {
         print(String(decoding: json, as: UTF8.self))
     }
 
+    static func readTable(_ name: String, in folder: URL) throws -> [String: String] {
+        try PropertyListSerialization.propertyList(
+            from: Data(contentsOf: folder.appendingPathComponent(name + ".strings")),
+            format: nil) as! [String: String]
+    }
+
     static func placeholders(_ value: String) -> [String] {
-        let regex = try! NSRegularExpression(pattern: #"%(?:\d+\$)?(?:\.\d+)?(?:lld|ld|d|f|@)"#)
-        return regex.matches(in: value, range: NSRange(value.startIndex..., in: value)).map {
+        let regex = try! NSRegularExpression(pattern: #"%%|%(?:\d+\$)?(?:\.\d+)?(?:lld|ld|d|f|@)|\$\{\w+\}"#)
+        let tokens = regex.matches(in: value, range: NSRange(value.startIndex..., in: value)).map {
             String(value[Range($0.range, in: value)!])
         }
+        return tokens.filter { !$0.hasPrefix("${") } + tokens.filter { $0.hasPrefix("${") }.sorted()
     }
 }

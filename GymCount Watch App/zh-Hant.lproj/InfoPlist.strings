@@ -1,0 +1,6 @@
+"CFBundleDisplayName" = "健身計數器";
+"NSHealthShareUsageDescription" = "需要訪問您的健康資料來同步鍛鍊記錄到 Apple Watch 運動圓環，幫助您更好地跟蹤健身進度。";
+"NSHealthUpdateUsageDescription" = "需要寫入健康資料來將您的鍛鍊記錄同步到 Apple Watch 運動圓環，包括鍛鍊時長、消耗的卡路里等資訊。";
+"NSSiriUsageDescription" = "透過 Siri 語音控制開始、停止鍛鍊";
+"NSUserNotificationsUsageDescription" = "此應用需要傳送通知以提醒您鍛鍊進度和完成情況";
+"Power Reps" = "健身計數";
