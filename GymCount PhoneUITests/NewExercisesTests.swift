@@ -87,7 +87,8 @@ final class NewExercisesTests: XCTestCase {
         let filter = app.buttons["record-exercise-filter"]
         for name in names {
             app.applyExerciseFilter(name, in: "record")
-            XCTAssertTrue(filter.label.contains(name))
+            let activeFilter = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", name), object: filter)
+            XCTAssertEqual(XCTWaiter.wait(for: [activeFilter], timeout: 5), .completed)
             XCTAssertTrue(app.buttons["history-record"].firstMatch.waitForExistence(timeout: 5))
         }
         capture(app, english ? "new-movements-record-filter-en" : "new-movements-record-filter-zh")
