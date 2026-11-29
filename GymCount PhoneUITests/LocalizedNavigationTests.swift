@@ -42,8 +42,9 @@ final class LocalizedNavigationTests: XCTestCase {
         let applyButton = app.buttons["exercise-filter-apply"]
         XCTAssertTrue(applyButton.waitForExistence(timeout: 5))
         XCTAssertEqual(applyButton.label, apply)
-        XCTAssertTrue(app.staticTexts[muscle].exists)
         attach(app, name: language + "-filter")
+        app.buttons["exercise-filter-tags"].tap()
+        XCTAssertTrue(app.staticTexts[muscle].exists)
         applyButton.tap()
 
         app.buttons.matching(identifier: trends).firstMatch.tap()

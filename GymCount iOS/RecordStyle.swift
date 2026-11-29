@@ -197,9 +197,10 @@ struct RecordInlineState: View {
 struct RecordMetric: View {
     let title: String
     let value: String
+    var labelFont: Font = Studio.Fonts.caption
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+            Text(title).font(labelFont).foregroundStyle(Studio.muted)
             RecordNumberText(value: value).foregroundStyle(Studio.ink)
         }.frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
@@ -314,6 +315,8 @@ struct RecordExerciseFilterButton: View {
 
 private struct RecordExerciseFilterSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @State private var showTags = false
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State var draft: RecordFilter
     let apply: (RecordFilter) -> Void
 
@@ -322,30 +325,47 @@ private struct RecordExerciseFilterSheet: View {
     var body: some View {
         RecordSelectionSheet(title: String(localized: "筛选")) {
             VStack(alignment: .leading, spacing: 14) {
-                group(String(localized: "肌群")) {
-                    ForEach(ExerciseMuscle.allCases, id: \.self) { muscle in
-                        RecordChoiceButton(muscle.title, selected: tags.muscles.contains(muscle)) {
-                            var next = tags
-                            if !next.muscles.insert(muscle).inserted { next.muscles.remove(muscle) }
-                            draft.updateTags(next)
-                        }
-                    }
-                }
-                group(String(localized: "器械")) {
-                    RecordChoiceButton(String(localized: "全部器械"), selected: tags.equipment == nil) { selectEquipment(nil) }
-                    ForEach(ExerciseEquipment.allCases.filter { equipment in
-                        ExerciseType.allCases.contains { $0.equipment == equipment }
-                    }, id: \.self) { equipment in
-                        RecordChoiceButton(equipment.title, selected: tags.equipment == equipment) { selectEquipment(equipment) }
-                    }
-                }
-                group(String(localized: "动作")) {
+                group(String(localized: "动作"), minimumWidth: 144) {
                     RecordChoiceButton(String(localized: "全部动作"), selected: draft.exercise == nil) { draft.exercise = nil }
                     ForEach(ExerciseType.allCases.filter(tags.matches), id: \.self) { exercise in
                         RecordChoiceButton(exercise.recordName, selected: draft.exercise == exercise, exercise: exercise) {
                             draft.exercise = exercise
                         }
                     }
+                }
+                Divider()
+                Button { showTags.toggle() } label: {
+                    HStack {
+                        Text("按标签筛选").font(Studio.Fonts.control)
+                        Spacer(minLength: 6)
+                        Text(tags.titles.joined(separator: " · ")).font(Studio.Fonts.caption)
+                            .foregroundStyle(Studio.muted)
+                        Image(systemName: showTags ? "chevron.up" : "chevron.down")
+                            .font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                    }.frame(minHeight: Studio.controlHeight).contentShape(Rectangle())
+                }
+                .buttonStyle(RecordPressStyle())
+                .accessibilityIdentifier("exercise-filter-tags")
+                if showTags {
+                    VStack(alignment: .leading, spacing: 12) {
+                        group(String(localized: "肌群")) {
+                            ForEach(ExerciseMuscle.allCases, id: \.self) { muscle in
+                                RecordChoiceButton(muscle.title, selected: tags.muscles.contains(muscle)) {
+                                    var next = tags
+                                    if !next.muscles.insert(muscle).inserted { next.muscles.remove(muscle) }
+                                    draft.updateTags(next)
+                                }
+                            }
+                        }
+                        group(String(localized: "器械")) {
+                            RecordChoiceButton(String(localized: "全部器械"), selected: tags.equipment == nil) { selectEquipment(nil) }
+                            ForEach(ExerciseEquipment.allCases.filter { equipment in
+                                ExerciseType.allCases.contains { $0.equipment == equipment }
+                            }, id: \.self) { equipment in
+                                RecordChoiceButton(equipment.title, selected: tags.equipment == equipment) { selectEquipment(equipment) }
+                            }
+                        }
+                    }.padding(.top, 4)
                 }
             }
         } actions: {
@@ -358,7 +378,7 @@ private struct RecordExerciseFilterSheet: View {
                 .buttonStyle(StudioPrimaryButton())
                 .accessibilityIdentifier("exercise-filter-apply")
         }
-        .presentationDetents([.fraction(0.64), .large])
+        .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.fraction(0.80), .large])
         .presentationDragIndicator(.visible)
     }
 
@@ -368,25 +388,28 @@ private struct RecordExerciseFilterSheet: View {
         draft.updateTags(next)
     }
 
-    private func group<Content: View>(_ title: String, @ViewBuilder content: @escaping () -> Content) -> some View {
+    private func group<Content: View>(_ title: String, minimumWidth: CGFloat = 104, @ViewBuilder content: @escaping () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             RecordSectionTitle(title).accessibilityAddTraits(.isHeader)
-            RecordChoiceGrid(content: content)
+            RecordChoiceGrid(minimumWidth: minimumWidth, content: content)
         }
     }
 }
 
 struct RecordChoiceGrid<Content: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
+    var minimumWidth: CGFloat = 104
     @ViewBuilder var content: () -> Content
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 156 : 104), spacing: 6)],
+        let size: GridItem.Size = typeSize.isAccessibilitySize ? .flexible() : .adaptive(minimum: minimumWidth)
+        LazyVGrid(columns: [GridItem(size, spacing: 6)],
                   alignment: .leading, spacing: 6, content: content)
     }
 }
 
 struct RecordChoiceButton: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let title: String
     let selected: Bool
     let exercise: ExerciseType?
@@ -409,9 +432,9 @@ struct RecordChoiceButton: View {
             }
             .font(Studio.Fonts.control)
             .foregroundStyle(selected ? tint : calibrated ? Studio.ink : Studio.muted)
-            .padding(.horizontal, 5)
+            .padding(.horizontal, typeSize.isAccessibilitySize ? 12 : 5)
             .padding(.vertical, 4)
-            .frame(maxWidth: .infinity, minHeight: Studio.controlHeight)
+            .frame(maxWidth: .infinity, minHeight: Studio.controlHeight, alignment: typeSize.isAccessibilitySize ? .leading : .center)
             .background(selected ? tint.opacity(0.13) : Studio.surface,
                         in: RoundedRectangle(cornerRadius: Studio.controlRadius))
             .overlay {

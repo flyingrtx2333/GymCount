@@ -77,6 +77,7 @@ struct PhoneLiveTrainingView: View {
     @ObservedObject var live: PhoneLiveTraining
     let subscribe: (Bool) -> Void
     let reconnect: () -> Void
+    let openRecord: (UUID) -> Void
     @Environment(\.colorScheme) private var appearance
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var scenePhase
@@ -111,44 +112,11 @@ struct PhoneLiveTrainingView: View {
                     .accessibilityIdentifier("live-training-voice")
                 }
                 Divider().overlay(Studio.line)
-                ScrollView {
-                    Group {
-                        if let workout = live.workout {
-                            VStack(spacing: 12) {
-                                active(workout)
-                                if workout.phase != .finished {
-                                    PhoneLiveWaveform(motion: live.motion, streaming: needsMotionPreview)
-                                        .transition(.opacity)
-                                }
-                            }
-                        } else {
-                            waiting.transition(.opacity)
-                        }
-                    }
-                    .frame(maxWidth: 540)
-                    .padding(Studio.inset)
-                    .frame(maxWidth: .infinity)
-                    .animation(dataMotion, value: live.workout == nil)
-                    .animation(dataMotion, value: live.workout?.phase == .finished)
+                if let workout = live.workout, workout.phase == .finished {
+                    FinishedTrainingSummary(workout: workout, openRecord: openRecord)
+                } else {
+                    liveContent
                 }
-                .background {
-                    if appearance == .dark && live.workout == nil {
-                        LinearGradient(
-                            stops: [
-                                .init(color: .clear, location: 0),
-                                .init(color: .black.opacity(0.17), location: 0.13),
-                                .init(color: .black.opacity(0.17), location: 0.8),
-                                .init(color: .clear, location: 1)
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                        .transition(.opacity)
-                    }
-                }
-                .animation(dataMotion, value: live.workout == nil)
             }
             .recordCanvasSpacing()
             .background(Studio.background)
@@ -164,8 +132,46 @@ struct PhoneLiveTrainingView: View {
         .onDisappear { subscribe(false) }
     }
 
+    private var liveContent: some View {
+        ScrollView {
+            Group {
+                if let workout = live.workout {
+                    VStack(spacing: 12) {
+                        active(workout)
+                        PhoneLiveWaveform(motion: live.motion, streaming: needsMotionPreview)
+                            .transition(.opacity)
+                    }
+                } else {
+                    waiting.transition(.opacity)
+                }
+            }
+            .frame(maxWidth: 540)
+            .padding(Studio.inset)
+            .frame(maxWidth: .infinity)
+            .animation(dataMotion, value: live.workout == nil)
+        }
+        .background {
+            if appearance == .dark && live.workout == nil {
+                LinearGradient(
+                    stops: [
+                        .init(color: .clear, location: 0),
+                        .init(color: .black.opacity(0.17), location: 0.13),
+                        .init(color: .black.opacity(0.17), location: 0.8),
+                        .init(color: .clear, location: 1)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                .transition(.opacity)
+            }
+        }
+        .animation(dataMotion, value: live.workout == nil)
+    }
+
     private var waiting: some View {
-        let singleLineInstruction = live.connection == .connected && typeSize <= .large
+        let singleLineInstruction = [.connected, .checking, .waiting].contains(live.connection) && typeSize <= .large
         return VStack(spacing: 0) {
             connectionStatus
                 .padding(.bottom, 21)
@@ -218,7 +224,7 @@ struct PhoneLiveTrainingView: View {
                     .frame(width: 4, height: 4)
                     .accessibilityHidden(true)
             }
-            Text(idleStatus).font(Studio.Fonts.body)
+            Text(idleStatus).font(Studio.Fonts.caption)
         }
         .foregroundStyle(live.connection == .connected ? Studio.ink : Studio.muted)
         .multilineTextAlignment(.center)
@@ -235,8 +241,7 @@ struct PhoneLiveTrainingView: View {
 
     private var waitingTitle: String {
         switch live.connection {
-        case .connected: String(localized: "在手表上开始训练")
-        case .checking, .waiting: String(localized: "从手表开始")
+        case .connected, .checking, .waiting: String(localized: "在手表上开始训练")
         case .unpaired: String(localized: "配对 Apple Watch")
         case .notInstalled: String(localized: "安装手表版")
         case .updateRequired: String(localized: "更新手表版")
@@ -266,11 +271,11 @@ struct PhoneLiveTrainingView: View {
                 : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
             layout {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(workout.phase == .finished ? String(localized: "累计次数") : String(localized: "第 \(workout.group) 组"))
+                    Text(String(localized: "第 \(workout.group) 组"))
                         .font(Studio.Fonts.control).foregroundStyle(Studio.muted)
                         .contentTransition(.opacity)
                         .animation(dataMotion, value: workout.group)
-                    let reps = workout.phase == .finished ? workout.total : workout.repetitions
+                    let reps = workout.repetitions
                     HStack(alignment: .firstTextBaseline, spacing: 7) {
                         Text(reps, format: .number.grouping(.never))
                             .font(.system(size: min(countSize, 140), weight: .semibold)).monospacedDigit()
@@ -285,29 +290,27 @@ struct PhoneLiveTrainingView: View {
                     .padding(.bottom, typeSize > .large ? 0 : -18)
                 }
                 .frame(maxWidth: typeSize.isAccessibilitySize ? nil : .infinity, alignment: .leading)
-                if workout.phase != .finished {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(String(localized: "累计次数")).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
-                        Text(workout.total, format: .number.grouping(.never))
-                            .font(.system(size: min(totalSize, 68), weight: .semibold)).monospacedDigit()
-                            .foregroundStyle(Studio.accent)
-                            .contentTransition(.numericText(value: Double(workout.total)))
-                            .animation(dataMotion, value: workout.total)
-                            .accessibilityIdentifier("live-training-total")
-                        if live.connection == .connected && (workout.phase == .resting || workout.phase == .idle) {
-                            timer(since: workout.activityAt)
-                                .transition(.opacity)
-                        }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(String(localized: "累计次数")).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                    Text(workout.total, format: .number.grouping(.never))
+                        .font(.system(size: min(totalSize, 68), weight: .semibold)).monospacedDigit()
+                        .foregroundStyle(Studio.accent)
+                        .contentTransition(.numericText(value: Double(workout.total)))
+                        .animation(dataMotion, value: workout.total)
+                        .accessibilityIdentifier("live-training-total")
+                    if live.connection == .connected && (workout.phase == .resting || workout.phase == .idle) {
+                        timer(since: workout.activityAt)
+                            .transition(.opacity)
                     }
-                    .padding(.leading, typeSize.isAccessibilitySize ? 0 : 14)
-                    .overlay(alignment: .leading) {
-                        if !typeSize.isAccessibilitySize {
-                            Rectangle().fill(Studio.line).frame(width: Studio.hairline)
-                                .accessibilityHidden(true)
-                        }
-                    }
-                    .animation(dataMotion, value: workout.phase)
                 }
+                .padding(.leading, typeSize.isAccessibilitySize ? 0 : 14)
+                .overlay(alignment: .leading) {
+                    if !typeSize.isAccessibilitySize {
+                        Rectangle().fill(Studio.line).frame(width: Studio.hairline)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .animation(dataMotion, value: workout.phase)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -374,6 +377,128 @@ struct PhoneLiveTrainingView: View {
         case .review: return String(localized: "请在手表上核对计数")
         case .saving: return String(localized: "正在保存…")
         case .finished: return String(localized: "训练结束")
+        }
+    }
+}
+
+private struct FinishedTrainingSummary: View {
+    let workout: LiveWorkoutState
+    let openRecord: (UUID) -> Void
+    @EnvironmentObject private var store: PhoneWorkoutStore
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let record = store.history.first { $0.id == workout.id }
+        let report = record?.workoutReport
+        let sets = record?.reportMatchesCorrection == true ? report?.sets : nil
+        let exercises = record?.exercises ?? [workout.exercise]
+        let total = record?.totalReps ?? workout.total
+
+        VStack(spacing: 0) {
+            GeometryReader { viewport in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Studio.spacing) {
+                        ViewThatFits(in: .horizontal) {
+                            HStack {
+                                heading.fixedSize()
+                                Spacer(minLength: 8)
+                                startDate.fixedSize()
+                            }
+                            VStack(alignment: .leading, spacing: 4) { heading; startDate }
+                        }
+                        Divider().overlay(Studio.line)
+                        if !exercises.isEmpty {
+                            HStack(spacing: 10) {
+                                if exercises.count == 1, let exercise = exercises.first, !typeSize.isAccessibilitySize {
+                                    RecordExerciseIcon(exercise: exercise, size: 48)
+                                }
+                                Text(record == nil ? String(localized: "最后动作：\(workout.exercise.recordName)") : exercises.map(\.recordName).joined(separator: " · "))
+                                    .font(Studio.Fonts.section)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                            : AnyLayout(HStackLayout(alignment: .top, spacing: Studio.spacing))
+                        layout {
+                            RecordMetric(title: String(localized: "累计次数"), value: total.formatted(), labelFont: Studio.Fonts.body)
+                                .accessibilityIdentifier("live-training-count")
+                            if let sets {
+                                RecordMetric(title: String(localized: "组数"), value: sets.count.formatted(), labelFont: Studio.Fonts.body)
+                                    .accessibilityIdentifier("live-finished-sets")
+                            }
+                            if let duration = record?.displayDuration {
+                                RecordMetric(title: String(localized: "训练时长"), value: RecordTrendMetric.clock(duration), labelFont: Studio.Fonts.body)
+                                    .accessibilityIdentifier("live-finished-duration")
+                            }
+                        }
+                        if let sets, !sets.isEmpty {
+                            Divider().overlay(Studio.line)
+                            setPreview(sets)
+                        }
+                    }
+                    .padding(.vertical, Studio.spacing)
+                    .frame(maxWidth: 540)
+                    .padding(.horizontal, Studio.inset)
+                    .frame(maxWidth: .infinity, minHeight: viewport.size.height, alignment: .center)
+                }
+            }
+            VStack(spacing: 0) {
+                Divider().overlay(Studio.line)
+                if let record {
+                    Button { openRecord(record.id) } label: {
+                        HStack {
+                            Text(report == nil ? String(localized: "查看训练记录") : String(localized: "查看训练报告"))
+                            Spacer()
+                            Image(systemName: "chevron.forward").font(Studio.Fonts.body)
+                        }.font(Studio.Fonts.section).contentShape(Rectangle())
+                    }
+                    .buttonStyle(RecordPressStyle())
+                    .accessibilityIdentifier("live-finished-open")
+                } else {
+                    Text(store.wasDeleted(workout.id) ? String(localized: "记录已删除") : String(localized: "训练记录尚未同步"))
+                        .font(Studio.Fonts.body).foregroundStyle(Studio.muted)
+                        .frame(maxWidth: .infinity, minHeight: Studio.controlHeight, alignment: .leading)
+                        .accessibilityIdentifier("live-finished-status")
+                }
+            }
+            .frame(maxWidth: 540)
+            .padding(.horizontal, Studio.inset)
+        }
+    }
+
+    private var heading: some View {
+        Label(String(localized: "训练结束"), systemImage: "checkmark")
+            .font(Studio.Fonts.section).accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("live-training-status")
+    }
+
+    private var startDate: some View {
+        Text(workout.startedAt, format: .dateTime.month().day().hour().minute())
+            .font(Studio.Fonts.body).foregroundStyle(Studio.muted)
+    }
+
+    private func setPreview(_ sets: [WorkoutReport.SetRecord]) -> some View {
+        let visible = sets.prefix(4)
+        let maximum = visible.map(\.totalReps).max() ?? 0
+        return Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 9) {
+            ForEach(visible.indices, id: \.self) { index in
+                let reps = visible[index].totalReps
+                GridRow {
+                    Text(String(localized: "第 \(index + 1) 组")).font(Studio.Fonts.body).foregroundStyle(Studio.muted)
+                    if !typeSize.isAccessibilitySize {
+                        GeometryReader { proxy in
+                            Rectangle().fill(Studio.accent)
+                                .frame(width: proxy.size.width * CGFloat(reps) / CGFloat(max(1, maximum)))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(Studio.line)
+                        }
+                        .frame(height: 4).accessibilityHidden(true)
+                    }
+                    Text(String(localized: "\(reps) 次")).font(Studio.Fonts.body).monospacedDigit()
+                        .gridColumnAlignment(.trailing)
+                }
+                .accessibilityElement(children: .combine)
+            }
         }
     }
 }

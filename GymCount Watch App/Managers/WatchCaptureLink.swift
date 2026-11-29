@@ -129,12 +129,11 @@ final class WatchCaptureLink: NSObject, ObservableObject, WCSessionDelegate, HKW
         if state == nil, let previous = liveWorkoutUpdate.state {
             if previous.phase == .finished {
                 state = previous
-            } else if workouts.currentSession == nil {
-                let saved = workouts.workoutHistory.first { $0.id == previous.id }
+            } else if workouts.currentSession == nil, let saved = workouts.workoutHistory.first(where: { $0.id == previous.id }) {
                 state = LiveWorkoutState(id: previous.id, startedAt: previous.startedAt, exercise: previous.exercise,
-                    weight: previous.weight, group: max(1, saved?.workoutReport?.sets.count ?? previous.group),
-                    repetitions: min(saved?.workoutReport?.sets.last?.totalReps ?? previous.repetitions, saved?.totalReps ?? previous.total),
-                    total: saved?.totalReps ?? previous.total, activityAt: previous.activityAt, phase: .finished)
+                    weight: previous.weight, group: max(1, saved.workoutReport?.sets.count ?? previous.group),
+                    repetitions: min(saved.workoutReport?.sets.last?.totalReps ?? previous.repetitions, saved.totalReps),
+                    total: saved.totalReps, activityAt: previous.activityAt, phase: .finished)
             }
         }
         updateMotionPreview(for: state)

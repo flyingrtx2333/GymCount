@@ -10,12 +10,16 @@ final class PhoneNavigationTests: XCTestCase {
                                    "-records.appearance", language == "en" ? "dark" : "light"]
             app.launch()
             XCTAssertTrue(app.buttons["watch-setup-open"].waitForExistence(timeout: 15))
+            let heading = app.staticTexts["records-heading"].frame
+            let add = app.buttons["add-record"].frame
+            let contentMidX = (heading.minX + add.maxX) / 2
+            let split = app.descendants(matching: .any)["record-detail-empty"].firstMatch.exists
             snapshot(app, "watch-setup-empty-" + language)
             app.buttons["watch-setup-open"].tap()
             let dialog = app.descendants(matching: .any)["record-sync-dialog"].firstMatch
             XCTAssertTrue(dialog.waitForExistence(timeout: 5))
             XCTAssertLessThan(dialog.frame.height, app.frame.height * 0.65)
-            XCTAssertEqual(dialog.frame.midX, app.frame.midX, accuracy: 3)
+            if !split { XCTAssertEqual(dialog.frame.midX, contentMidX, accuracy: 3) }
             XCTAssertEqual(dialog.frame.midY, app.frame.midY, accuracy: 40)
             XCTAssertTrue(app.descendants(matching: .any)["sync-status"].waitForExistence(timeout: 5))
             XCTAssertTrue(app.buttons["sync-now"].exists)

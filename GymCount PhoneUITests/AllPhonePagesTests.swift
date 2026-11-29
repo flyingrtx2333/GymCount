@@ -119,18 +119,16 @@ final class AllPhonePagesTests: XCTestCase {
         XCTAssertTrue(exercise.waitForExistence(timeout: 5))
         exercise.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         shot(app, "capture-exercise-menu-" + suffix)
-        let option = app.descendants(matching: .any).matching(identifier: english ? "Bench Press" : "卧推").firstMatch
-        if option.waitForExistence(timeout: 3) {
-            option.tap()
-        } else if english, large, app.frame.width == 375 {
-            // iOS 26.5 exposes the menu window without children. The captured native
-            // screen places the second option here; assert the resulting selection.
-            print("ALL_PAGES_LEGACY_MENU_VISUAL_TAP")
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.51)).tap()
-        } else {
-            XCTFail("The exercise menu option is unavailable")
+        let name = english ? "Bench Press" : "卧推"
+        let option = app.buttons.matching(NSPredicate(format: "label == %@", name)).firstMatch
+        XCTAssertTrue(option.waitForExistence(timeout: 5))
+        if large {
+            let squat = app.buttons[english ? "Squat" : "深蹲"]
+            XCTAssertGreaterThanOrEqual(squat.frame.minY, option.frame.maxY)
         }
-        XCTAssertTrue(exercise.label.contains(english ? "Bench Press" : "卧推"))
+        option.tap()
+        app.buttons["capture-exercise-apply"].tap()
+        XCTAssertEqual(exercise.value as? String, name)
         shot(app, "capture-exercise-selected-" + suffix); back(app); back(app)
         XCTAssertTrue(app.staticTexts["settings-heading"].waitForExistence(timeout: 5))
     }

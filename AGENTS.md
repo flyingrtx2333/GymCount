@@ -78,7 +78,13 @@
 - CoreMotion 两路回调绑定启动代次，停止阶段的关闭错误不得污染检测器；真实运动中错误与实际采样缺口继续保留。共享代次与停止标记通过锁读写，诊断分类使用 `MotionLifecycle`。
 - 11 条真实卧推录制回放与配套 Release 构建通过；6 条迟收尾误报、2 条真实内部缺口及停止前尾部缺口分别验证。未取得用户本次 Watch 日志，不把检测器回放当作 CoreMotion 实机验收。见 [停止边界修复](docs/sampling-stop-fix-20261109.md)。已随双端 1.1.8 (58) 发布，57 版不包含本修复。
 
-## 最新 TestFlight：2026-11-26（75）
+## 最新 TestFlight：2026-11-28（76）
+
+- iPhone 与配套 Apple Watch 均为 `1.1.8 (76)`。本次包含原生训练结束页和报告入口，已通过报告入口、连续训练及英文大字号三个模拟器用例。
+- Apple 交付 ID `a21e4410-a4e2-45ab-bdf1-cec541668f02`，`BUILD-STATUS: VALID`，`INTERNAL_ONLY`。内部组 `flyingrtx` 已回读 `IN_BETA_TESTING`，英、简中、繁中、韩四份测试说明均已回读。
+- 343 个源码与资源输入及发布凭证归档于 `/Volumes/江波龙/GymCount-TestFlight-1.1.8-76`。Apple 接收包与本地 IPA 匹配，SHA-256 为 `fef25e015a65a6f220e884e71c84055d032071b9909627a0d4cfbe9bd0a33231`。真机安装待验证。
+
+## 历史 TestFlight：2026-11-26（75）
 
 - iPhone 和 Apple Watch 1.1.8 (75)。发布源码 `11418bf`，归档前核对 561 个 Git 文件。包含 iPhone MiniMax 普通话女声、趋势按日选点、Watch 哑铃侧平举调整，以及双端繁体中文与韩文。韩文报数使用系统韩语语音。
 - Apple 回读 `BUILD-STATUS: VALID`。受众为 `INTERNAL_ONLY`，`flyingrtx` 内测组为 `IN_BETA_TESTING`。英文、简体中文、繁体中文和韩文测试说明均已回读。Delivery UUID `ac79f567-e7b9-4563-8955-7d9fdfb43938`。

@@ -616,3 +616,15 @@
 "从手表开始" = "Start on your watch";
 "已连接" = "Connected";
 "等待连接" = "Waiting to connect";
+
+"按标签筛选" = "Filter by tags";
+
+"当前筛选无记录" = "No matching workouts";
+
+"暂无训练记录" = "No workouts yet";
+"详情" = "Details";
+"查看训练记录" = "View workout record";
+"查看训练报告" = "View workout report";
+"记录已删除" = "Record deleted";
+"训练记录尚未同步" = "Workout record hasn’t synced yet";
+"最后动作：%@" = "Last exercise: %@";

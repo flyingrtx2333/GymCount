@@ -104,6 +104,10 @@ struct RecordTrendChartSection: View {
                 }
             }
             Divider()
+            if selectedDate != nil {
+                Button(String(localized: "清除选择")) { selectedDate = nil }
+                    .accessibilityIdentifier("trend-clear-selection")
+            }
             Button(collapsed ? String(localized: "展开图表") : String(localized: "收起图表"), action: toggleChart)
                 .accessibilityIdentifier("trend-toggle-chart")
         } label: {
@@ -118,7 +122,7 @@ struct RecordTrendChartSection: View {
     }
 
     private var summaryValue: some View {
-        RecordNumberText(value: metric.compactFormatted(displayedValue), numberFont: Studio.Fonts.metric, unitFont: Studio.Fonts.caption)
+        RecordNumberText(value: metric.compactFormatted(displayedValue), numberFont: .title.weight(.semibold), unitFont: Studio.Fonts.caption)
             .contentTransition(.numericText())
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .ignore).accessibilityLabel(metric.title)
@@ -126,52 +130,30 @@ struct RecordTrendChartSection: View {
     }
 
     private var summary: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .center, spacing: 12) {
-                    metricMenu.fixedSize()
-                    Spacer(minLength: 12)
-                    if selected != nil || metric == .active || metric == .weight { summaryValue.fixedSize() }
-                    chartDisclosure
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack { metricMenu; Spacer(minLength: 8); chartDisclosure }
-                    if selected != nil || metric == .active || metric == .weight { summaryValue }
-                }
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 12) {
+                metricMenu.fixedSize()
+                selectedSummaryValue.fixedSize()
             }
-            if let selected {
-                let title = recordChartRangeTitle(selected.range, granularity: grouping)
-                HStack(spacing: 4) {
-                    if selected.recordCount > 0 {
-                        Button { open(selected.range) } label: {
-                            HStack(spacing: 6) {
-                                Text(title).fixedSize(horizontal: false, vertical: true)
-                                Image(systemName: "chevron.right").font(Studio.Fonts.caption)
-                            }.frame(minHeight: Studio.controlHeight).contentShape(Rectangle())
-                        }.accessibilityHint(String(localized: "查看此范围记录")).accessibilityIdentifier("trend-open-day")
-                    } else {
-                        Text(title).fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("trend-selected-date")
-                        Text(String(localized: "暂无记录")).foregroundStyle(Studio.muted)
-                    }
-                    Spacer(minLength: 0)
-                    Button {
-                        withAnimation(RecordMotion.animation(reduced: reduceMotion)) { selectedDate = nil }
-                    } label: {
-                        Image(systemName: "xmark").font(.system(size: 13, weight: .semibold)).frame(width: Studio.controlHeight, height: Studio.controlHeight)
-                    }.accessibilityLabel(String(localized: "清除选择")).accessibilityIdentifier("trend-clear-selection")
-                }.buttonStyle(RecordPressStyle()).font(Studio.Fonts.caption).foregroundStyle(Studio.accent)
+            VStack(alignment: .leading, spacing: 0) {
+                metricMenu
+                selectedSummaryValue
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var chartDisclosure: some View {
-        Button(action: toggleChart) {
-            Image(systemName: collapsed ? "chevron.down" : "chevron.up")
-                .font(.system(size: 13, weight: .semibold)).frame(width: Studio.controlHeight, height: Studio.controlHeight)
-        }.buttonStyle(RecordPressStyle())
-            .accessibilityLabel(collapsed ? String(localized: "展开图表") : String(localized: "收起图表"))
-            .accessibilityIdentifier("trend-chart-disclosure")
+    @ViewBuilder private var selectedSummaryValue: some View {
+        if let selected, selected.recordCount > 0 {
+            Button { open(selected.range) } label: { summaryValue }
+                .buttonStyle(.plain)
+                .accessibilityLabel(recordChartRangeTitle(selected.range, granularity: grouping))
+                .accessibilityValue(metric.formatted(displayedValue))
+                .accessibilityHint(String(localized: "查看此范围记录"))
+                .accessibilityIdentifier("trend-open-day")
+        } else {
+            summaryValue
+        }
     }
 
     private func toggleChart() {
@@ -204,10 +186,15 @@ struct RecordTrendChartSection: View {
                         .accessibilityLabel(series.labels[point.id] ?? "")
                         .accessibilityValue(series.values[point.id] ?? "")
                 } else {
-                    BarMark(x: .value(String(localized: "日期"), position(point.range), unit: grouping.component), y: .value(unit, value), width: points.count <= 1 ? .fixed(14) : .ratio(0.7))
-                        .cornerRadius(3).opacity(selectedID == nil || selectedID == point.id ? 1 : 0.4)
-                        .accessibilityLabel(series.labels[point.id] ?? "")
-                        .accessibilityValue(series.values[point.id] ?? "")
+                    ForEach(point.segments) { segment in
+                        BarMark(x: .value(String(localized: "日期"), position(point.range), unit: grouping.component),
+                                y: .value(unit, segment.value / scale),
+                                width: points.count <= 1 ? .fixed(14) : .ratio(0.7), stacking: .standard)
+                            .foregroundStyle(segment.exercise?.trendColor ?? Studio.muted)
+                            .opacity(selectedID == nil || selectedID == point.id ? 1 : 0.4)
+                            .accessibilityLabel([series.labels[point.id], segment.exercise?.recordName].compactMap { $0 }.joined(separator: " "))
+                            .accessibilityValue(metric.formatted(segment.value))
+                    }
                     if value == 0 {
                         PointMark(x: .value(String(localized: "日期"), position(point.range)), y: .value(unit, 0)).symbolSize(16)
                     }

@@ -1,30 +1,51 @@
 import SwiftUI
 import Charts
 
+extension ExerciseType {
+    var trendColor: Color {
+        switch self {
+        case .benchPress: Studio.adaptive(0x806124, 0xD5BE86)
+        case .squat: Studio.adaptive(0x1D7A72, 0x66C9BA)
+        case .deadlift: Studio.adaptive(0x426BAE, 0x7AA8E5)
+        case .overheadPress: Studio.adaptive(0xB35A36, 0xECA47F)
+        case .barbellRow: Studio.adaptive(0x8058A5, 0xBB9ADA)
+        case .bicepCurl: Studio.adaptive(0xB04972, 0xE994BA)
+        case .dumbbellShoulderPress: Studio.adaptive(0x946021, 0xE9B66C)
+        case .lateralRaise: Studio.adaptive(0x317E88, 0x7ED1DA)
+        case .hammerCurl: Studio.adaptive(0x645291, 0xB8A1F0)
+        }
+    }
+}
+
 // One restrained overview, followed by distributions and the existing time series.
 // All sections consume the same filtered snapshot.
 struct RecordTrainingOverview: View {
     let insights: RecordTrainingInsights
-    @Environment(\.dynamicTypeSize) private var typeSize
+    let metric: RecordTrendMetric
 
     var body: some View {
-        let columns = typeSize.isAccessibilitySize ? 1 : typeSize >= .xLarge ? 2 : 4
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .leading), count: columns), alignment: .leading, spacing: 12) {
-            value(String(localized: "记录"), String(localized: "\(insights.sessionCount) 条"), displayValue: insights.sessionCount.formatted(), id: "insights-records")
-            value(String(localized: "次数"), String(localized: "\(insights.totalReps) 次"), displayValue: insights.totalReps.formatted(), id: "insights-reps")
-            value(String(localized: "天数"), String(localized: "\(insights.trainingDays) 天"), displayValue: insights.trainingDays.formatted(), id: "insights-days")
-            value(String(localized: "训练时长"), insights.knownDuration.map(RecordTrendMetric.clock) ?? "—", id: "insights-duration")
-        }.foregroundStyle(Studio.ink).accessibilityElement(children: .contain).accessibilityIdentifier("training-overview")
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 14) { figures }
+            VStack(alignment: .leading, spacing: 4) { figures }
+        }
+        .font(Studio.Fonts.control).foregroundStyle(Studio.muted)
+        .accessibilityElement(children: .contain).accessibilityIdentifier("training-overview")
     }
-    private func value(_ title: String, _ value: String, displayValue: String? = nil, id: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
-            RecordNumberText(value: displayValue ?? value, numberFont: Studio.Fonts.metric, unitFont: Studio.Fonts.caption)
-                .lineLimit(typeSize.isAccessibilitySize ? nil : 1).minimumScaleFactor(0.75)
-                .fixedSize(horizontal: false, vertical: true)
-        }.frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .ignore).accessibilityLabel(title).accessibilityValue(value)
-            .accessibilityIdentifier(id)
+
+    @ViewBuilder private var figures: some View {
+        Text("\(insights.sessionCount) 条记录").accessibilityValue(String(localized: "\(insights.sessionCount) 条"))
+            .accessibilityIdentifier("insights-records")
+        if metric != .reps {
+            Text("\(insights.totalReps) 次").accessibilityValue(String(localized: "\(insights.totalReps) 次"))
+                .accessibilityIdentifier("insights-reps")
+        }
+        Text("\(insights.trainingDays) 天").accessibilityValue(String(localized: "\(insights.trainingDays) 天"))
+            .accessibilityIdentifier("insights-days")
+        if metric != .active, let seconds = insights.knownDuration {
+            Label(RecordTrendMetric.clock(seconds), systemImage: "clock")
+                .accessibilityLabel(String(localized: "训练时长"))
+                .accessibilityValue(RecordTrendMetric.clock(seconds)).accessibilityIdentifier("insights-duration")
+        }
     }
 }
 
@@ -58,13 +79,13 @@ struct RecordExerciseDistribution: View {
                             HStack(spacing: 8) {
                                 ViewThatFits(in: .horizontal) {
                                     HStack(spacing: 8) {
-                                        RecordExerciseLabel(exercise: row.exercise, size: 24, color: color(for: row.exercise))
+                                        RecordExerciseLabel(exercise: row.exercise, size: 24, color: row.exercise.trendColor)
                                             .font(Studio.Fonts.body.weight(.medium)).foregroundStyle(Studio.ink)
                                         Spacer(minLength: 8)
                                         frequency(row)
                                     }
                                     VStack(alignment: .leading, spacing: 2) {
-                                        RecordExerciseLabel(exercise: row.exercise, size: 24, color: color(for: row.exercise))
+                                        RecordExerciseLabel(exercise: row.exercise, size: 24, color: row.exercise.trendColor)
                                             .font(Studio.Fonts.body.weight(.medium)).foregroundStyle(Studio.ink)
                                         frequency(row)
                                     }
@@ -90,7 +111,7 @@ struct RecordExerciseDistribution: View {
                     SectorMark(angle: .value(showReps ? String(localized: "次数") : String(localized: "记录数"), count(row)),
                                innerRadius: .ratio(0.83), outerRadius: .ratio(1),
                                angularInset: sectors.count > 1 ? 2 : 0)
-                        .foregroundStyle(color(for: row.exercise))
+                        .foregroundStyle(row.exercise.trendColor)
                         .cornerRadius(1.5)
                 }.chartLegend(.hidden)
                     // Replacing sectors must not interpolate removed slices
@@ -106,19 +127,6 @@ struct RecordExerciseDistribution: View {
         showReps ? row.reps : row.recordCount
     }
 
-    private func color(for exercise: ExerciseType) -> Color {
-        switch exercise {
-        case .benchPress: Studio.adaptive(0x806124, 0xD5BE86)
-        case .squat: Studio.adaptive(0x1D7A72, 0x66C9BA)
-        case .deadlift: Studio.adaptive(0x426BAE, 0x7AA8E5)
-        case .overheadPress: Studio.adaptive(0xB35A36, 0xECA47F)
-        case .barbellRow: Studio.adaptive(0x8058A5, 0xBB9ADA)
-        case .bicepCurl: Studio.adaptive(0xB04972, 0xE994BA)
-        case .dumbbellShoulderPress: Studio.adaptive(0x946021, 0xE9B66C)
-        case .lateralRaise: Studio.adaptive(0x317E88, 0x7ED1DA)
-        case .hammerCurl: Studio.adaptive(0x645291, 0xB8A1F0)
-        }
-    }
     private func frequency(_ row: RecordTrainingInsights.ExerciseBreakdown) -> some View {
         Text(showReps ? String(localized: "\(row.reps) 次") : String(localized: "\(row.recordCount) 条"))
             .font(Studio.Fonts.caption.monospacedDigit()).foregroundStyle(Studio.muted)

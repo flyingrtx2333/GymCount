@@ -218,12 +218,16 @@ private struct RecordsWorkspace: View {
         TabView(selection: $tab) {
             #if GYMCOUNT_SYNC
             PhoneLiveTrainingView(live: capture.liveTraining, subscribe: capture.subscribeToMotionPreview,
-                                  reconnect: capture.requestLiveWorkout)
+                                  reconnect: capture.requestLiveWorkout) { id in
+                selectedRecordID = id
+                preferredHistoryColumn = .detail
+                tab = 1
+            }
                 .tabItem { Label(String(localized: "训练"), systemImage: "dumbbell") }.tag(4)
             #endif
             history
                 .tabItem { Label(String(localized: "记录"), systemImage: "list.bullet.rectangle") }.tag(1)
-            RecordTrendsView { trendFilter, interval in
+            RecordTrendsView(addRecord: { openEditor() }) { trendFilter, interval in
                 openRange(interval, source: trendFilter)
                 selectedRecordID = nil; preferredHistoryColumn = .sidebar; tab = 1
             }
@@ -657,18 +661,21 @@ struct RecordDetailView: View {
     var body: some View {
         Group {
             if let item = store.history.first(where: { $0.id == id }) {
+                let groupedDetail = !item.isSummary && item.exercises.count > 1
                 List {
                     if let error = store.storageError { Text(error).foregroundStyle(.red) }
                     Section {
                         VStack(alignment: .leading, spacing: Studio.spacing) {
                             VStack(alignment: .leading, spacing: 6) {
-                                ForEach(item.exercises, id: \.self) { exercise in
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        RecordExerciseLabel(exercise: exercise, size: 28).font(Studio.Fonts.title)
-                                        Text((exercise.muscles.map(\.title) + [exercise.equipment.title]).joined(separator: " · "))
-                                            .font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
-                                            .fixedSize(horizontal: false, vertical: true)
-                                            .accessibilityIdentifier("exercise-tags-\(exercise.rawValue)")
+                                if !groupedDetail {
+                                    ForEach(item.exercises, id: \.self) { exercise in
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            RecordExerciseLabel(exercise: exercise, size: 28).font(Studio.Fonts.title)
+                                            Text((exercise.muscles.map(\.title) + [exercise.equipment.title]).joined(separator: " · "))
+                                                .font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                                                .fixedSize(horizontal: false, vertical: true)
+                                                .accessibilityIdentifier("exercise-tags-\(exercise.rawValue)")
+                                        }
                                     }
                                 }
                                 Text(item.startTime.formatted(date: .abbreviated, time: .shortened))
@@ -685,6 +692,9 @@ struct RecordDetailView: View {
                                     RecordMetric(title: String(localized: "总次数"), value: String(localized: "\(item.totalReps) 次"))
                                         .accessibilityElement(children: .ignore).accessibilityLabel(String(localized: "总次数"))
                                         .accessibilityValue(String(localized: "\(item.totalReps) 次")).accessibilityIdentifier("record-total-reps")
+                                    if groupedDetail, let volume = item.volume {
+                                        RecordMetric(title: String(localized: "总训练量"), value: String(localized: "\(volume.formatted()) 公斤"))
+                                    }
                                     if item.hasKnownWeight {
                                         RecordMetric(title: String(localized: "最大重量"), value: String(localized: "\(item.maxWeight.formatted()) 公斤"))
                                     }
@@ -721,13 +731,13 @@ struct RecordDetailView: View {
                         }.listRowInsets(EdgeInsets(top: 8, leading: Studio.inset, bottom: 8, trailing: Studio.inset))
                             .listRowBackground(Color.clear).listRowSeparator(.hidden)
                     }
-                    if item.workoutReport == nil && (item.displayDuration != nil || item.volume != nil) {
+                    if item.workoutReport == nil && (item.displayDuration != nil || (!groupedDetail && item.volume != nil)) {
                         Section {
                             if let duration = item.displayDuration {
                                 LabeledContent(String(localized: "训练时长"), value: RecordTrendMetric.clock(duration))
                                     .accessibilityIdentifier("record-training-duration")
                             }
-                            if let volume = item.volume { LabeledContent(String(localized: "总训练量"), value: String(localized: "\(volume.formatted()) 公斤")) }
+                            if !groupedDetail, let volume = item.volume { LabeledContent(String(localized: "总训练量"), value: String(localized: "\(volume.formatted()) 公斤")) }
                         }.font(Studio.Fonts.body)
                             .listRowInsets(EdgeInsets(top: 12, leading: Studio.inset, bottom: 12, trailing: Studio.inset))
                             .listRowBackground(Color.clear)
@@ -771,7 +781,7 @@ struct RecordDetailView: View {
                         }
                     }
             } else { ContentUnavailableView(String(localized: "记录不存在"), systemImage: "clock") }
-        }.recordListStyle().navigationTitle(String(localized: "训练详情")).navigationBarTitleDisplayMode(.inline)
+        }.recordListStyle().navigationTitle(typeSize.isAccessibilitySize ? String(localized: "详情") : String(localized: "训练详情")).navigationBarTitleDisplayMode(.inline)
             .task(id: "\(id)/\(store.timelineRevision)/\(timelineLoadID)") {
                 guard store.history.first(where: { $0.id == id })?.workoutReport == nil else { return }
                 await loadTimeline()

@@ -403,6 +403,7 @@ final class PhoneWorkoutStore: ObservableObject {
     private let defaults: UserDefaults
     private let reminderID: String
     var history: [PhoneTrainingSession] { state.history }
+    func wasDeleted(_ id: UUID) -> Bool { state.deletedIDs.contains(id) }
     var trainingDates: [Date] { state.history.filter { $0.totalReps > 0 }.map(\.startTime) }
     var onTrainingDatesChanged: (([Date]) -> Void)?
     var session: PhoneTrainingSession? { state.session }
