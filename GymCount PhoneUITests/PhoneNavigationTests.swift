@@ -233,7 +233,7 @@ final class PhoneNavigationTests: XCTestCase {
         app.recordTab(3).tap()
         XCTAssertTrue(app.buttons["trend-metric"].waitForExistence(timeout: 5))
         app.buttons["trend-metric"].tap(); app.buttons["trend-metric-reps"].tap()
-        app.buttons["trend-metric"].tap(); app.buttons["trend-granularity-day"].tap()
+        app.buttons["trend-metric"].tap(); app.buttons["trend-grouping"].tap(); app.buttons["trend-granularity-day"].tap()
         let chart = app.descendants(matching: .any)["trend-chart"].firstMatch
         XCTAssertTrue(chart.waitForExistence(timeout: 5))
         let neededScroll = chart.frame.maxY > app.frame.height - 110
@@ -248,7 +248,7 @@ final class PhoneNavigationTests: XCTestCase {
         XCTAssertTrue(app.cells.containing(.staticText, identifier: "卧推").firstMatch.exists)
         snapshot(app, "pro-chart-day-records")
         app.recordTab(3).tap()
-        app.buttons["trend-period-filter"].tap()
+        app.buttons["trend-metric"].tap(); app.buttons["trend-period-filter"].tap()
         app.buttons["全部时间"].tap()
         snapshot(app, "pro-trend-all-years")
     }

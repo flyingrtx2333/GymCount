@@ -45,6 +45,9 @@ struct RecordWholeWorkoutReport: View {
             timeSummary
             if hasSecondarySummary { secondarySummary }
             if sourceMatches, exercises.count > 1 { exerciseTotals }
+            if sourceMatches, let bins = SessionHeatBins(report: report) {
+                RecordSessionHeatmap(bins: bins)
+            }
             Divider().overlay(Studio.line)
             VStack(alignment: .leading, spacing: 8) {
                 if !sourceMatches {

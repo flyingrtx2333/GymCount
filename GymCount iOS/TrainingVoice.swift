@@ -3,6 +3,13 @@ import Foundation
 import Combine
 @preconcurrency import AVFoundation
 
+extension LiveWorkoutState.ExerciseTotal {
+    var completionText: String {
+        let name = exercise.recordName
+        return reps == 1 ? String(localized: "完成，\(name) 1 次。") : String(localized: "完成，\(name) \(reps) 次。")
+    }
+}
+
 @MainActor
 final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDelegate {
     private struct Prompt {
@@ -42,6 +49,7 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
     private var player: AVAudioPlayer?
     private var currentSpeech: ObjectIdentifier?
     private var pending: (prompt: Prompt, date: ContinuousClock.Instant)?
+    private var remaining: ArraySlice<Prompt> = []
     private var audioActive = false
     private var interruptions: AnyCancellable?
 
@@ -57,7 +65,8 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
     }
 
     func speak(_ cue: LiveWorkoutCue) {
-        let next = prompt(for: cue)
+        let prompts = prompts(for: cue)
+        guard let next = prompts.first else { return }
         if next.isCount && (player != nil || currentSpeech != nil) {
             // Keep the last live count responsive when two repetitions arrive close together.
             pending = (next, .now)
@@ -65,6 +74,7 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
         }
         pending = nil
         cancelPlayback()
+        remaining = prompts.dropFirst()
         play(next)
     }
 
@@ -98,6 +108,7 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
     }
 
     private func cancelPlayback() {
+        remaining = []
         player?.stop()
         player = nil
         if currentSpeech != nil {
@@ -113,6 +124,7 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
     }
 
     private func playPendingOrRelease() {
+        if let next = remaining.popFirst() { play(next); return }
         let next = pending
         pending = nil
         if let next, next.date.duration(to: .now) < .seconds(1) { play(next.prompt) }
@@ -155,6 +167,20 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
         Prompt("count-\(reps)", reps.formatted(.number.grouping(.never)), isCount: true)
     }
 
+    private func prompts(for cue: LiveWorkoutCue) -> [Prompt] {
+        if case .finish(let exercises?, _) = cue {
+            return exercises.flatMap { item -> [Prompt] in
+                let intro = "completed-\(item.exercise.rawValue)"
+                let quantity = "reps-\(item.reps)"
+                guard clips[intro] != nil, clips[quantity] != nil else {
+                    return [Prompt("", item.completionText)]
+                }
+                return [Prompt(intro, item.exercise.recordName), Prompt(quantity, String(localized: "\(item.reps) 次"))]
+            }
+        }
+        return [prompt(for: cue)]
+    }
+
     private func prompt(for cue: LiveWorkoutCue) -> Prompt {
         switch cue {
         case .begin(let exercise): .init("begin-\(exercise.rawValue)", String(localized: "开始。\(exercise.recordName)。"))
@@ -167,7 +193,7 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
         case .pause: .init("pause", String(localized: "已暂停。"))
         case .resume: .init("resume", String(localized: "继续。"))
         case .review: .init("review", String(localized: "看一下手表上的次数。"))
-        case .finish(let total): .init("finish-\(total)", String(localized: "训练结束，共 \(total) 次。"))
+        case .finish(_, let total): .init("finish-\(total)", String(localized: "训练结束，共 \(total) 次。"))
         }
     }
 }

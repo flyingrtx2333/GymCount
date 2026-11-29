@@ -509,9 +509,34 @@ struct LiveWorkoutState: Codable, Equatable, Sendable {
     let activityAt: Date
     let phase: Phase
     var liveRepetition: UUID? = nil
+    var completedExercises: [ExerciseTotal]? = nil
+
+    struct ExerciseTotal: Codable, Equatable, Sendable {
+        let exercise: ExerciseType
+        var reps: Int
+
+        static func from(_ saved: WorkoutHistory) -> [Self] {
+            var totals: [Self] = []
+            for set in saved.workoutReport?.sets ?? [] {
+                if let index = totals.firstIndex(where: { $0.exercise == set.exercise }) {
+                    totals[index].reps += set.totalReps
+                } else {
+                    totals.append(Self(exercise: set.exercise, reps: set.totalReps))
+                }
+            }
+            return totals.isEmpty ? [Self(exercise: saved.exerciseType, reps: saved.totalReps)] : totals
+        }
+    }
 
     var isValid: Bool {
-        startedAt.timeIntervalSinceReferenceDate.isFinite && activityAt.timeIntervalSinceReferenceDate.isFinite &&
+        if let completedExercises {
+            guard phase == .finished, !completedExercises.isEmpty,
+                  Set(completedExercises.map(\.exercise)).count == completedExercises.count,
+                  completedExercises.count <= ExerciseType.allCases.count,
+                  completedExercises.allSatisfy({ (0...10_000).contains($0.reps) }),
+                  completedExercises.reduce(0, { $0 + $1.reps }) == total else { return false }
+        }
+        return startedAt.timeIntervalSinceReferenceDate.isFinite && activityAt.timeIntervalSinceReferenceDate.isFinite &&
             activityAt >= startedAt && weight.isFinite && weight >= 0 &&
             (1...10_001).contains(group) && (0...10_000).contains(total) && (0...total).contains(repetitions)
     }
@@ -537,7 +562,7 @@ struct LiveWorkoutUpdate: Codable, Sendable {
 
 enum LiveWorkoutCue: Equatable {
     case begin(ExerciseType), exercise(ExerciseType), count(Int), group(Int, Int?)
-    case rest, idle, pause, resume, review, finish(Int)
+    case rest, idle, pause, resume, review, finish([LiveWorkoutState.ExerciseTotal]?, Int)
 
     static func transition(from previous: LiveWorkoutState?, to current: LiveWorkoutState) -> Self? {
         guard let previous, previous.id == current.id else {
@@ -546,7 +571,7 @@ enum LiveWorkoutCue: Equatable {
         guard previous.phase != .finished else { return nil }
         if previous.phase != current.phase {
             switch current.phase {
-            case .finished: return .finish(current.total)
+            case .finished: return .finish(current.completedExercises, current.total)
             case .resting: return .rest
             case .idle: return .idle
             case .paused: return .pause

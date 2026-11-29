@@ -91,6 +91,7 @@ final class DuoLayoutTests: XCTestCase {
 // Native tab buttons move to a vertical rail on Duo; identify them independently of placement.
 extension XCUIApplication {
     @MainActor func applyExerciseFilter(_ name: String, in page: String) {
+        if page == "trend" { buttons["trend-metric"].tap() }
         buttons[page + "-exercise-filter"].tap()
         let apply = buttons["exercise-filter-apply"]
         XCTAssertTrue(apply.waitForExistence(timeout: 5))

@@ -69,9 +69,9 @@ final class RecordPerformanceTests: XCTestCase {
         let expected = String((records.value as? String ?? "").prefix(while: { $0.isNumber })) + " 条"
         app.recordTab(3).tap()
         app.applyExerciseFilter("卧推", in: "trend")
-        app.buttons["trend-period-filter"].tap()
+        app.buttons["trend-metric"].tap(); app.buttons["trend-period-filter"].tap()
         app.buttons["近30天"].tap()
-        app.buttons["trend-period-filter"].tap()
+        app.buttons["trend-metric"].tap(); app.buttons["trend-period-filter"].tap()
         app.buttons["全部时间"].tap()
         let overview = app.descendants(matching: .any)["insights-records"].firstMatch
         let matches = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", expected), object: overview)
@@ -82,7 +82,7 @@ final class RecordPerformanceTests: XCTestCase {
         let app = launch(tab: 3)
         let menu = app.buttons["trend-metric"]
         XCTAssertTrue(menu.waitForExistence(timeout: 8))
-        menu.tap(); app.buttons["trend-granularity-day"].tap()
+        menu.tap(); app.buttons["trend-grouping"].tap(); app.buttons["trend-granularity-day"].tap()
         let chart = app.descendants(matching: .any)["trend-chart"].firstMatch
         XCTAssertTrue(chart.waitForExistence(timeout: 8))
         let left = chart.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5))

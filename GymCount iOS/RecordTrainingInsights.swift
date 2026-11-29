@@ -46,7 +46,6 @@ struct RecordTrainingInsights {
     let days: [TrainingDay]
     let daysByDate: [Date: TrainingDay]
     let calendarOrigin: Date
-    let countsByDayOffset: [Int: Int]
     let longestStreak: Int
     let currentStreak: Int
 
@@ -133,11 +132,6 @@ struct RecordTrainingInsights {
         trainingDays = days.count
         let origin = days.first?.date ?? calendar.startOfDay(for: now)
         calendarOrigin = origin
-        countsByDayOffset = days.reduce(into: [:]) { counts, day in
-            if let offset = calendar.dateComponents([.day], from: origin, to: day.date).day {
-                counts[offset] = day.recordCount
-            }
-        }
 
         let streak = TrainingStreak(dates: selected.filter { filter.reps($0) > 0 }.map(\.startTime), now: now, calendar: calendar)
         longestStreak = streak.longest

@@ -20,17 +20,15 @@ func recordChartAxisFormat(_ granularity: RecordChartGranularity, first: Date?, 
 
 // One metric model for the trends screen; workout storage remains unchanged.
 enum RecordTrendMetric: String, CaseIterable {
-    case active, reps, weight
+    case active, reps, records, weight
 
     var title: String {
         switch self {
+        case .records: String(localized: "记录数")
         case .reps: String(localized: "次数")
         case .weight: String(localized: "最高重量")
         case .active: RecordTimeMetric.active.title
         }
-    }
-    var compactTitle: String {
-        title
     }
     var timeMetric: RecordTimeMetric? {
         switch self {
@@ -43,6 +41,7 @@ enum RecordTrendMetric: String, CaseIterable {
         if timeMetric != nil {
             return Duration.seconds(value).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .abbreviated, maximumUnitCount: 2))
         }
+        if self == .records { return String(localized: "\(Int(value)) 条") }
         return self == .reps ? String(localized: "\(Int(value)) 次") : String(localized: "\(value.formatted()) 公斤")
     }
     func compactFormatted(_ value: Double?) -> String {
@@ -88,6 +87,16 @@ struct RecordTrendPoint: Identifiable, Equatable {
                 let weights = rows.compactMap { $0.hasKnownWeight ? filter.weight($0) : nil }
                 value = weights.max()
                 measured = weights.count
+            case .records:
+                value = Double(rows.count)
+                measured = rows.count
+                let groups = Dictionary(grouping: rows) { row -> ExerciseType? in
+                    let matched = row.exercises.filter(filter.matchesExercise)
+                    return matched.count == 1 ? matched.first : nil
+                }
+                segments = (ExerciseType.allCases.map(Optional.some) + [nil]).compactMap { exercise in
+                    groups[exercise].map { Segment(exercise: exercise, value: Double($0.count)) }
+                }
             case .active, .reps:
                 var totals: [ExerciseType: Double] = [:]
                 var unattributed = 0.0
@@ -152,18 +161,14 @@ struct RecordTrendSeries {
          filter: RecordFilter, now: Date, calendar: Calendar) {
         self.points = points
         pointsByDate = Dictionary(uniqueKeysWithValues: points.map { ($0.id, $0) })
-        if metric == .weight, let first = points.first, let last = points.last {
-            domain = first.range.start...last.range.end
-        } else {
-            let today = RecordChartGranularity.day.interval(containing: now, calendar: calendar)
-            let first = points.first?.range.start
-                ?? calendar.date(byAdding: .day, value: -29, to: today.start) ?? today.start
-            let dates = filter.period == .all ? DateInterval(start: first, end: today.end)
-                : filter.intersection(with: DateInterval(start: .distantPast, end: today.end), now: now, calendar: calendar) ?? today
-            let lower = grouping.interval(containing: dates.start, calendar: calendar).start
-            let upper = grouping.interval(containing: dates.end.addingTimeInterval(-1), calendar: calendar).end
-            domain = lower...upper
-        }
+        let today = RecordChartGranularity.day.interval(containing: now, calendar: calendar)
+        let first = points.first?.range.start
+            ?? calendar.date(byAdding: .day, value: -29, to: today.start) ?? today.start
+        let dates = filter.period == .all ? DateInterval(start: first, end: today.end)
+            : filter.intersection(with: DateInterval(start: .distantPast, end: today.end), now: now, calendar: calendar) ?? today
+        let lower = grouping.interval(containing: dates.start, calendar: calendar).start
+        let upper = grouping.interval(containing: dates.end.addingTimeInterval(-1), calendar: calendar).end
+        domain = lower...upper
         plotted = points.filter { $0.value != nil }
         let numbers = plotted.compactMap(\.value)
         maximum = numbers.max() ?? 0
@@ -191,5 +196,61 @@ struct RecordTrendSeries {
         let lower = max(plotted.startIndex, insertionIndex(range.lowerBound) - 2)
         let upper = min(plotted.endIndex, insertionIndex(range.upperBound) + 2)
         return plotted[lower..<upper]
+    }
+}
+
+// Built on the same background request as the main chart. A multi-exercise
+// record counts once, and a whole-session duration stays unassigned when its split is unknown.
+struct TrendBreakdowns {
+    struct Load: Identifiable {
+        let weight: Double
+        let value: Double
+        var id: Double { weight }
+        var label: String { weight.formatted(.number.grouping(.never).precision(.significantDigits(1...16))) }
+    }
+    let exercises: [RecordTrendPoint.Segment]
+    let weights: [Load]
+    let days: [Int: Double]
+    let maximumDay: Double
+
+    init(insights: RecordTrainingInsights, daily: [RecordTrendPoint], metric: RecordTrendMetric,
+         filter: RecordFilter, calendar: Calendar) {
+        var dayValues: [Int: Double] = [:]
+        var totals: [ExerciseType?: Double] = [:]
+        for point in daily {
+            if let value = point.value, let offset = calendar.dateComponents([.day], from: insights.calendarOrigin, to: point.id).day {
+                dayValues[offset] = value
+            }
+            for segment in point.segments { totals[segment.exercise, default: 0] += segment.value }
+        }
+        days = dayValues
+        maximumDay = dayValues.values.max() ?? 0
+        var loads: [Double: Double] = [:]
+        for record in insights.filteredRecords where record.hasKnownWeight {
+            let load = filter.weight(record)
+            guard load.isFinite, load >= 0 else { continue }
+            switch metric {
+            case .active:
+                if let duration = filter.activeDuration(record) { loads[load, default: 0] += duration }
+            case .reps: loads[load, default: 0] += Double(filter.reps(record))
+            case .records, .weight: loads[load, default: 0] += 1
+            }
+            if metric == .weight {
+                for exercise in record.exercises where filter.matchesExercise(exercise) {
+                    let value = record.maximumWeight(for: exercise)
+                    totals[exercise] = max(totals[exercise] ?? 0, value)
+                }
+            }
+        }
+        if metric == .reps {
+            for entry in insights.exerciseBreakdown where totals[entry.exercise] == nil && entry.reps == 0 {
+                totals[entry.exercise] = 0
+            }
+        }
+        exercises = (ExerciseType.allCases.map(Optional.some) + [nil]).compactMap { exercise in
+            totals[exercise].map { RecordTrendPoint.Segment(exercise: exercise, value: $0) }
+        }.sorted { $0.value > $1.value }
+        weights = loads.map { Load(weight: $0.key, value: $0.value) }
+            .sorted { $0.value == $1.value ? $0.weight < $1.weight : $0.value > $1.value }
     }
 }

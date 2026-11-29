@@ -122,7 +122,7 @@ final class NewExercisesTests: XCTestCase {
         reveal(chart, in: app, scrollID: "trends-scroll")
         XCTAssertGreaterThan(chart.frame.height, 100)
         capture(app, english ? "new-movements-trends-en" : "new-movements-trends-zh")
-        if !english { checkTags(in: app, filter: app.buttons["trend-exercise-filter"]) }
+        if !english { app.buttons["trend-metric"].tap(); checkTags(in: app, filter: app.buttons["trend-exercise-filter"]) }
         app.terminate()
     }
 
