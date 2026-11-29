@@ -84,6 +84,44 @@ final class PhoneLiveTraining: ObservableObject {
     }
 }
 
+private struct TrainingWelcome: View {
+    @EnvironmentObject private var store: PhoneWorkoutStore
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var daysSinceTraining: Int?
+
+    var body: some View {
+        Text(message)
+            .font(Studio.Fonts.section)
+            .foregroundStyle(Studio.ink)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("live-training-welcome")
+            .onChange(of: store.historyRevision, initial: true) { refresh() }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { refresh() }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in refresh() }
+    }
+
+    private var message: String {
+        switch daysSinceTraining {
+        case nil: String(localized: "欢迎来训练，从第一组开始吧。")
+        case 0: String(localized: "今天已经练过了，给自己一点掌声。")
+        case 1: String(localized: "昨天练得不错，今天也按自己的节奏来。")
+        case let days?: String(localized: "上次训练是 \(days) 天前，今天轻松来一组？")
+        }
+    }
+
+    private func refresh() {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        guard let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) else { return }
+        daysSinceTraining = store.trainingDates.lazy.filter { $0 < tomorrow }.max().flatMap {
+            calendar.dateComponents([.day], from: calendar.startOfDay(for: $0), to: today).day
+        }
+    }
+}
+
 struct PhoneLiveTrainingView: View {
     @ObservedObject var live: PhoneLiveTraining
     let subscribe: (Bool) -> Void
@@ -184,6 +222,8 @@ struct PhoneLiveTrainingView: View {
     private var waiting: some View {
         let singleLineInstruction = [.connected, .checking, .waiting].contains(live.connection) && typeSize <= .large
         return VStack(spacing: 0) {
+            TrainingWelcome()
+                .padding(.bottom, 8)
             connectionStatus
                 .padding(.bottom, 21)
                 .contentTransition(.opacity)
@@ -221,7 +261,7 @@ struct PhoneLiveTrainingView: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, typeSize.isAccessibilitySize ? 16 : 33)
+        .padding(.top, typeSize.isAccessibilitySize ? 12 : 16)
         .animation(dataMotion, value: canCheckConnection)
     }
 
