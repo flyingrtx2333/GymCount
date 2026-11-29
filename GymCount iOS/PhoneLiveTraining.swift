@@ -11,8 +11,7 @@ final class PhoneLiveTraining: ObservableObject {
             switch self {
             case .checking: String(localized: "正在连接手表…")
             case .unpaired: String(localized: "尚未配对手表")
-            case .notInstalled: String(localized: "请安装手表应用")
-            case .waiting: String(localized: "等待手表连接")
+            case .notInstalled, .waiting: String(localized: "等待手表连接")
             case .connected: String(localized: "手表已连接")
             case .updateRequired: String(localized: "请更新手表上的健身计数器")
             }
@@ -221,7 +220,7 @@ struct PhoneLiveTrainingView: View {
     }
 
     private var waiting: some View {
-        let singleLineInstruction = [.connected, .checking, .waiting].contains(live.connection) && typeSize <= .large
+        let singleLineInstruction = [.connected, .checking, .waiting, .notInstalled].contains(live.connection) && typeSize <= .large
         return VStack(spacing: 0) {
             TrainingWelcome()
                 .padding(.bottom, 8)
@@ -286,16 +285,15 @@ struct PhoneLiveTrainingView: View {
 
     private var idleStatus: String {
         switch live.connection {
-        case .waiting: String(localized: "等待连接")
+        case .waiting, .notInstalled: String(localized: "等待连接")
         default: live.connection.title
         }
     }
 
     private var waitingTitle: String {
         switch live.connection {
-        case .connected, .checking, .waiting: String(localized: "在手表上开始训练")
+        case .connected, .checking, .waiting, .notInstalled: String(localized: "在手表上开始训练")
         case .unpaired: String(localized: "配对 Apple Watch")
-        case .notInstalled: String(localized: "安装手表版")
         case .updateRequired: String(localized: "更新手表版")
         }
     }
@@ -305,7 +303,8 @@ struct PhoneLiveTrainingView: View {
         case .connected, .checking: nil
         case .waiting: String(localized: "打开手表上的健身计数器。")
         case .unpaired: String(localized: "打开 iPhone 上的 Watch App 完成配对。")
-        case .notInstalled, .updateRequired: String(localized: "在手表的 App Store 搜索「健身计数器」。")
+        case .notInstalled: String(localized: "若手表上没有健身计数器，可在手表 App Store 安装。")
+        case .updateRequired: String(localized: "在手表的 App Store 搜索「健身计数器」。")
         }
     }
 
