@@ -95,7 +95,7 @@ struct RecordTrendsView: View {
                                     .accessibilityIdentifier("trend-empty")
                                 RecordMuscleHeatmap(activity: snapshot.details.muscleActivity, metric: snapshot.request.metric)
                                 sectionDivider
-                                trainingCalendar(focus?.details ?? snapshot.details, metric: snapshot.request.metric)
+                                trainingCalendar(snapshot)
                             }
                         } else if let snapshot {
                             let details = focus?.details ?? snapshot.details
@@ -113,7 +113,7 @@ struct RecordTrendsView: View {
                                         sectionDivider
                                     }
                                     VStack(alignment: .leading, spacing: Studio.spacing) {
-                                        trainingCalendar(details, metric: snapshot.request.metric)
+                                        trainingCalendar(snapshot)
                                         sectionDivider
                                         RecordWeightDistribution(rows: details.breakdowns.weights, metric: snapshot.request.metric)
                                         sectionDivider
@@ -213,9 +213,10 @@ struct RecordTrendsView: View {
     }
 
     private var sectionDivider: some View { Rectangle().fill(Studio.line).frame(height: Studio.hairline) }
-    private func trainingCalendar(_ details: Details, metric: RecordTrendMetric) -> some View {
-        RecordTrainingHeatmap(insights: details.insights, filter: details.filter, breakdowns: details.breakdowns,
-                              metric: metric) { open($0, filter: details.filter) }
+    private func trainingCalendar(_ snapshot: Snapshot) -> some View {
+        let details = snapshot.details
+        return RecordTrainingHeatmap(insights: details.insights, filter: details.filter, breakdowns: details.breakdowns,
+                              metric: snapshot.request.metric) { open($0, filter: details.filter) }
     }
 
     private func trendChart(_ snapshot: Snapshot) -> some View {

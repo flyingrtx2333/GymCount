@@ -368,6 +368,11 @@ private struct RecordSyncDialog: View {
         switch capture.watchSetupState {
         case .unpaired: .unpaired
         case .notInstalled: .notInstalled
+        case .waiting:
+            switch capture.workoutSyncState {
+            case .receiving, .succeeded, .failed: capture.workoutSyncState
+            default: .waiting
+            }
         case .ready:
             switch capture.workoutSyncState {
             case .unpaired, .notInstalled: .idle

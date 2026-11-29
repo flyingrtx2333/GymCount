@@ -334,7 +334,7 @@ final class TrainingInsightsTests: XCTestCase {
         }
     }
 
-    @MainActor func testTapDayFiltersDetailsAndTapAgainRestoresThem() {
+    @MainActor func testTapDayFiltersDetailsAndTapAgainRestoresThem() throws {
         let app = launch(dark: true)
         let menu = app.buttons["trend-metric"]
         menu.tap()
@@ -349,12 +349,14 @@ final class TrainingInsightsTests: XCTestCase {
         func tapSlot(_ index: Int) {
             chart.coordinate(withNormalizedOffset: CGVector(dx: (CGFloat(index) + 0.5) / 30, dy: 0.5)).tap()
         }
+        let calendar = element("trend-training-heatmap", app)
+        let calendarDay = try XCTUnwrap(calendar.value as? String)
+        XCTAssertFalse(calendarDay.isEmpty)
         tapSlot(0)
         assertValue("trend-open-day", "1 条", app)
         assertValue("insights-exercise-bench_press", "1 条", app)
         assertValue("insights-weight-50", "1 条", app)
-        XCTAssertTrue(element("trend-training-calendar", app).buttons.matching(
-            NSPredicate(format: "label CONTAINS %@", "10月13日")).firstMatch.exists)
+        XCTAssertEqual(calendar.value as? String, calendarDay)
         tapSlot(0)
         assertValue("trend-summary-value", "82 条", app)
         assertValue("insights-exercise-bench_press", "78 条", app)
@@ -371,7 +373,9 @@ final class TrainingInsightsTests: XCTestCase {
         assertValue("trend-muscle-chest", "未训练", app)
         XCTAssertFalse(element("insights-exercise-bench_press", app).exists)
         XCTAssertFalse(element("insights-weight-50", app).exists)
+        XCTAssertEqual(calendar.value as? String, calendarDay)
         tapSlot(5)
+        XCTAssertEqual(calendar.value as? String, calendarDay)
         XCTAssertFalse(app.buttons["trend-clear-selection"].exists)
         assertValue("trend-summary-value", "82 条", app)
         assertValue("insights-exercise-bench_press", "78 条", app)
