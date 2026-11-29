@@ -48,6 +48,7 @@ final class PhoneLiveTraining: ObservableObject {
     }
 
     func receive(_ update: LiveWorkoutUpdate, announce: Bool, now: Date = Date()) {
+        let wasConnected = connection == .connected
         setConnection(.connected)
         guard update.sentAt > lastUpdate else { return }
         lastUpdate = update.sentAt
@@ -61,9 +62,19 @@ final class PhoneLiveTraining: ObservableObject {
         if previous != current { workout = current }
         if previous?.id != current.id, current.phase != .finished { started.send() }
         let age = now.timeIntervalSince1970 - update.sentAt
-        if announce, voiceEnabled, (-5...4).contains(age), let cue = LiveWorkoutCue.transition(from: previous, to: current) {
-            voice.speak(cue)
+        guard voiceEnabled, (-5...4).contains(age),
+              let cue = LiveWorkoutCue.transition(from: previous, to: current) else { return }
+        if !announce {
+            // A status reply can carry a new rep before (or instead of) the push.
+            // Only announce a fresh count in a session we were already following.
+            guard wasConnected, previous?.phase == .training,
+                  (-5...4).contains(now.timeIntervalSince(current.activityAt)) else { return }
+            switch cue {
+            case .count, .group(_, .some): break
+            default: return
+            }
         }
+        voice.speak(cue)
     }
 
     func toggleVoice() {
