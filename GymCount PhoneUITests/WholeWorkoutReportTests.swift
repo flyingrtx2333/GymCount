@@ -45,6 +45,27 @@ final class WholeWorkoutReportPhoneTests: XCTestCase {
     }
 
     @MainActor
+    func testSessionHeatmapShowsMeasuredIntervals() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--isolated-ui-test", "--ui-test-storage-id=whole-report-real",
+                               "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-records.appearance", "dark"]
+        app.launch()
+        app.recordTab(1).tap()
+        let row = app.buttons["history-record"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        let heatmap = app.descendants(matching: .any)["record-session-heatmap"].firstMatch
+        XCTAssertTrue(heatmap.waitForExistence(timeout: 5))
+        reveal(heatmap, in: app)
+        XCTAssertEqual(heatmap.label, "训练节奏")
+        let first = heatmap.value as? String
+        heatmap.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.53)).tap()
+        XCTAssertNotEqual(heatmap.value as? String, first)
+        XCTAssertTrue((heatmap.value as? String)?.contains("%") == true)
+        saveEvidence(app, "session-heatmap-measured")
+    }
+
+    @MainActor
     func testRealReportGroupingAndPersistence() {
         let app = launch()
         let initialReps = app.descendants(matching: .any)["record-total-reps"].firstMatch.value as? String

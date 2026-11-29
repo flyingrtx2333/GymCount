@@ -9,8 +9,7 @@ struct RecordTrendChartSection: View {
     private var points: [RecordTrendPoint] { series.points }
     let grouping: RecordChartGranularity
     let filter: RecordFilter
-    @Binding var metric: RecordTrendMetric
-    @Binding var granularity: RecordChartGranularity
+    let metric: RecordTrendMetric
     @Binding var collapsed: Bool
     var open: (DateInterval) -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -44,6 +43,7 @@ struct RecordTrendChartSection: View {
     private var unit: String {
         switch metric {
         case .active: scale == 60 ? String(localized: "分钟") : String(localized: "秒")
+        case .records: String(localized: "记录数")
         case .reps: String(localized: "次数")
         case .weight: String(localized: "公斤")
         }
@@ -86,40 +86,6 @@ struct RecordTrendChartSection: View {
     }
     private func position(_ range: DateInterval) -> Date { range.start.addingTimeInterval(range.duration / 2) }
 
-    private var metricMenu: some View {
-        Menu {
-            ForEach(RecordTrendMetric.allCases, id: \.self) { value in
-                Button { metric = value } label: {
-                    if metric == value { Label(value.title, systemImage: "checkmark") }
-                    else { Text(value.title) }
-                }.accessibilityIdentifier("trend-metric-\(value.rawValue)")
-            }
-            Section(String(localized: "汇总方式")) {
-                ForEach(RecordChartGranularity.allCases, id: \.self) { value in
-                    Button { granularity = value } label: {
-                        if granularity == value { Label(value.title, systemImage: "checkmark") }
-                        else { Text(value.title) }
-                    }.accessibilityIdentifier("trend-granularity-\(value.rawValue)")
-                }
-            }
-            Divider()
-            if selectedDate != nil {
-                Button(String(localized: "清除选择")) { selectedDate = nil }
-                    .accessibilityIdentifier("trend-clear-selection")
-            }
-            Button(collapsed ? String(localized: "展开图表") : String(localized: "收起图表"), action: toggleChart)
-                .accessibilityIdentifier("trend-toggle-chart")
-        } label: {
-            HStack(spacing: 6) {
-                Text(metric.compactTitle).font(Studio.Fonts.body.weight(.medium)).foregroundStyle(Studio.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-                Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(Studio.accent)
-            }.frame(minHeight: Studio.controlHeight).contentShape(Rectangle())
-        }.buttonStyle(RecordPressStyle()).foregroundStyle(Studio.ink)
-            .accessibilityLabel(metric.title)
-            .accessibilityValue(grouping.title).accessibilityIdentifier("trend-metric")
-    }
-
     private var summaryValue: some View {
         RecordNumberText(value: metric.compactFormatted(displayedValue), numberFont: .title.weight(.semibold), unitFont: Studio.Fonts.caption)
             .contentTransition(.numericText())
@@ -129,18 +95,19 @@ struct RecordTrendChartSection: View {
     }
 
     private var summary: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .center, spacing: 12) {
-                metricMenu.fixedSize()
-                Spacer(minLength: 0)
-                selectedSummaryValue.fixedSize()
+        HStack(spacing: 8) {
+            selectedSummaryValue
+            Spacer()
+            if selectedDate != nil {
+                Button { selectedDate = nil } label: { Image(systemName: "xmark").frame(width: Studio.controlHeight, height: Studio.controlHeight) }
+                    .accessibilityLabel(String(localized: "清除选择")).accessibilityIdentifier("trend-clear-selection")
             }
-            VStack(alignment: .leading, spacing: 0) {
-                metricMenu
-                selectedSummaryValue
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
+            Button(action: toggleChart) {
+                Image(systemName: collapsed ? "chevron.down" : "chevron.up")
+                    .frame(width: Studio.controlHeight, height: Studio.controlHeight)
+            }.accessibilityLabel(collapsed ? String(localized: "展开图表") : String(localized: "收起图表"))
+                .accessibilityIdentifier("trend-toggle-chart")
+        }.buttonStyle(RecordPressStyle())
     }
 
     @ViewBuilder private var selectedSummaryValue: some View {

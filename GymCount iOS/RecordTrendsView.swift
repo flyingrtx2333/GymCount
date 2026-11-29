@@ -25,6 +25,7 @@ struct RecordTrendsView: View {
         let request: Request
         let insights: RecordTrainingInsights
         let grouping: RecordChartGranularity
+        let breakdowns: TrendBreakdowns
         let series: RecordTrendSeries
         let hasHistory: Bool
     }
@@ -38,6 +39,7 @@ struct RecordTrendsView: View {
     @State private var granularity = RecordChartGranularity.automatic
     @State private var collapsed = false
     @State private var restoredPreferences = false
+    @State private var showExercises = false
     @State private var showDates = false
     @State private var showBreakdown = false
     @State private var supportingSpacing = SupportingSpacing()
@@ -49,11 +51,6 @@ struct RecordTrendsView: View {
         guard widthClass == .regular && typeSize < .xxLarge else { return [GridItem(.flexible())] }
         return [GridItem(supportingSpacing.leadingWidth.map { .fixed($0) } ?? .flexible(), spacing: supportingSpacing.gap, alignment: .top),
                 GridItem(.flexible(), alignment: .top)]
-    }
-
-    private var clearFilters: some View {
-        Button(String(localized: "清除筛选")) { filter = RecordFilter(period: .all) }
-            .buttonStyle(StudioSecondaryButton()).accessibilityIdentifier("trend-clear-filters")
     }
 
     private func breakdownTitle(_ grouping: RecordChartGranularity) -> String {
@@ -73,13 +70,14 @@ struct RecordTrendsView: View {
                         if snapshot == nil {
                             ProgressView().frame(maxWidth: .infinity)
                         } else if let snapshot, snapshot.insights.filteredRecords.isEmpty {
-                            if snapshot.hasHistory && snapshot.request.metric != .weight {
+                            if snapshot.hasHistory {
                                 trendChart(snapshot)
-                                clearFilters
+                                RecordInlineState(title: String(localized: "当前筛选无记录"), systemImage: "line.3.horizontal.decrease")
+                                    .accessibilityIdentifier("trend-empty")
+                                trainingCalendar(snapshot)
                             }
                         } else if let snapshot {
                             let insights = snapshot.insights
-                            let appliedFilter = snapshot.request.dataset.filter
                             VStack(alignment: .leading, spacing: 6) {
                                 trendChart(snapshot)
                                 RecordTrainingOverview(insights: insights, metric: snapshot.request.metric)
@@ -87,13 +85,13 @@ struct RecordTrendsView: View {
                                 LazyVGrid(columns: supportingColumns, alignment: .leading,
                                           spacing: widthClass == .regular ? Studio.wideInset : Studio.spacing) {
                                     VStack(alignment: .leading, spacing: Studio.spacing) {
-                                        RecordExerciseDistribution(insights: insights) { filter.exercise = $0 }
+                                        RecordExerciseDistribution(rows: snapshot.breakdowns.exercises, metric: snapshot.request.metric) { filter.exercise = $0 }
                                         sectionDivider
                                     }
                                     VStack(alignment: .leading, spacing: Studio.spacing) {
-                                        RecordTrainingHeatmap(insights: insights, filter: appliedFilter) { range in open(range, filter: appliedFilter) }
+                                        trainingCalendar(snapshot)
                                         sectionDivider
-                                        RecordWeightDistribution(insights: insights)
+                                        RecordWeightDistribution(rows: snapshot.breakdowns.weights, metric: snapshot.request.metric)
                                         sectionDivider
                                     }
                                 }
@@ -143,19 +141,14 @@ struct RecordTrendsView: View {
                 .environment(\.defaultMinListRowHeight, 0)
                 .accessibilityIdentifier("trends-scroll")
                 .overlay {
-                    if let snapshot, snapshot.insights.filteredRecords.isEmpty,
-                       !snapshot.hasHistory || snapshot.request.metric == .weight {
+                    if let snapshot, !snapshot.hasHistory {
                         VStack(spacing: 12) {
                             Image(systemName: "chart.xyaxis.line").font(.title).foregroundStyle(Studio.muted)
                                 .accessibilityHidden(true)
-                            Text(snapshot.hasHistory ? String(localized: "当前筛选无记录") : String(localized: "暂无训练记录"))
+                            Text(String(localized: "暂无训练记录"))
                                 .font(Studio.Fonts.section).accessibilityIdentifier("trend-empty")
-                            if snapshot.hasHistory {
-                                clearFilters
-                            } else {
-                                Button(String(localized: "补记训练"), action: addRecord)
-                                    .buttonStyle(StudioSecondaryButton()).accessibilityIdentifier("trend-add-record")
-                            }
+                            Button(String(localized: "补记训练"), action: addRecord)
+                                .buttonStyle(StudioSecondaryButton()).accessibilityIdentifier("trend-add-record")
                         }
                     }
                 }
@@ -170,6 +163,12 @@ struct RecordTrendsView: View {
                 .onChange(of: metric) { _, _ in persistPreferences() }
                 .onChange(of: granularity) { _, _ in persistPreferences() }
                 .onChange(of: collapsed) { _, _ in persistPreferences() }
+                .sheet(isPresented: $showExercises) {
+                    RecordExerciseFilterSheet(draft: filter) { next in
+                        filter.exercise = next.exercise
+                        filter.tags = next.tags
+                    }
+                }
                 .sheet(isPresented: $showDates) {
                     RecordDateSheet(singleDay: false, apply: { start, end in
                         var next = filter
@@ -183,11 +182,16 @@ struct RecordTrendsView: View {
     }
 
     private var sectionDivider: some View { Rectangle().fill(Studio.line).frame(height: Studio.hairline) }
+    private func trainingCalendar(_ snapshot: Snapshot) -> some View {
+        let applied = snapshot.request.dataset.filter
+        return RecordTrainingHeatmap(insights: snapshot.insights, filter: applied, breakdowns: snapshot.breakdowns,
+                                     metric: snapshot.request.metric) { open($0, filter: applied) }
+    }
+
     private func trendChart(_ snapshot: Snapshot) -> some View {
         let appliedFilter = snapshot.request.dataset.filter
         return RecordTrendChartSection(series: snapshot.series, grouping: snapshot.grouping, filter: appliedFilter,
-            metric: Binding(get: { snapshot.request.metric }, set: { metric = $0 }),
-            granularity: $granularity, collapsed: $collapsed) { open($0, filter: appliedFilter) }
+            metric: snapshot.request.metric, collapsed: $collapsed) { open($0, filter: appliedFilter) }
     }
     @ViewBuilder private func streaks(_ insights: RecordTrainingInsights) -> some View {
         Text(String(localized: "最长连续 \(insights.longestStreak) 天"))
@@ -212,7 +216,11 @@ struct RecordTrendsView: View {
                 ? .day : request.granularity.resolved(for: records.map(\.startTime), calendar: calendar)
             let points = RecordTrendPoint.summarize(records, metric: request.metric, granularity: grouping,
                                                     filter: request.dataset.filter, calendar: calendar)
-            return Snapshot(request: request, insights: insights, grouping: grouping,
+            let daily = grouping == .day ? points : RecordTrendPoint.summarize(records, metric: request.metric,
+                granularity: .day, filter: request.dataset.filter, calendar: calendar)
+            let breakdowns = TrendBreakdowns(insights: insights, daily: daily, metric: request.metric,
+                                            filter: request.dataset.filter, calendar: calendar)
+            return Snapshot(request: request, insights: insights, grouping: grouping, breakdowns: breakdowns,
                 series: RecordTrendSeries(points: points, metric: request.metric, grouping: grouping,
                                           filter: request.dataset.filter, now: now, calendar: calendar),
                 hasHistory: !history.isEmpty)
@@ -239,17 +247,57 @@ struct RecordTrendsView: View {
     }
 
     private var filters: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) { filterMenus }
-            VStack(alignment: .trailing, spacing: 0) { filterMenus }
-        }.buttonStyle(RecordPressStyle())
-    }
-
-    @ViewBuilder private var filterMenus: some View {
-        RecordExerciseFilterButton(filter: $filter)
-            .accessibilityIdentifier("trend-exercise-filter")
-        RecordDateFilterMenu(filter: $filter) { showDates = true }
-            .accessibilityIdentifier("trend-period-filter")
+        Menu {
+            Section(String(localized: "统计指标")) {
+                ForEach(RecordTrendMetric.allCases, id: \.self) { value in
+                    Button { metric = value } label: {
+                        if metric == value { Label(value.title, systemImage: "checkmark") } else { Text(value.title) }
+                    }.accessibilityIdentifier("trend-metric-\(value.rawValue)")
+                }
+            }
+            Menu {
+                ForEach([RecordFilter.Period.week, .month, .quarter, .all], id: \.self) { value in
+                    Button { filter.period = value } label: {
+                        if filter.period == value { Label(value.title, systemImage: "checkmark") } else { Text(value.title) }
+                    }
+                }
+                Button(String(localized: "近一年")) {
+                    let calendar = Calendar.current
+                    if let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: .now)),
+                       let start = calendar.date(byAdding: .year, value: -1, to: tomorrow) {
+                        filter.select(DateInterval(start: start, end: tomorrow))
+                    }
+                }
+                Button(String(localized: "自定义日期")) { showDates = true }
+            } label: { Label(filter.period.title, systemImage: "calendar") }
+                .accessibilityIdentifier("trend-period-filter")
+            Button { showExercises = true } label: {
+                Label(filter.exerciseSelectionTitle, systemImage: "figure.strengthtraining.traditional")
+            }.accessibilityIdentifier("trend-exercise-filter")
+            Menu {
+                ForEach(RecordChartGranularity.allCases, id: \.self) { value in
+                    Button { granularity = value } label: {
+                        if granularity == value { Label(value.title, systemImage: "checkmark") } else { Text(value.title) }
+                    }.accessibilityIdentifier("trend-granularity-\(value.rawValue)")
+                }
+            } label: { Label(String(localized: "汇总方式"), systemImage: "chart.bar") }
+                .accessibilityIdentifier("trend-grouping")
+            if filter.hasExerciseSelection || filter.period != .all {
+                Button(String(localized: "清除筛选")) { filter = RecordFilter(period: .all) }
+                    .accessibilityIdentifier("trend-clear-filters")
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Text(metric.title)
+                Text("·")
+                Text(filter.period.title)
+                Image(systemName: "line.3.horizontal.decrease")
+            }.font(Studio.Fonts.control)
+                .foregroundStyle(filter.hasExerciseSelection ? Studio.accent : Studio.ink)
+                .frame(minHeight: Studio.controlHeight)
+        }.accessibilityLabel(String(localized: "筛选"))
+            .accessibilityValue([metric.title, filter.rangeTitle, filter.exerciseSelectionTitle, granularity.title].joined(separator: " · "))
+            .accessibilityIdentifier("trend-metric")
     }
 
     private func breakdown(_ point: RecordTrendPoint, snapshot: Snapshot) -> some View {

@@ -35,8 +35,8 @@ struct RecordTrainingOverview: View {
     @ViewBuilder private var figures: some View {
         Text("训练 \(insights.trainingDays) 天").accessibilityValue(String(localized: "\(insights.trainingDays) 天"))
             .accessibilityIdentifier("insights-days")
-        Text("\(insights.sessionCount) 条记录").accessibilityValue(String(localized: "\(insights.sessionCount) 条"))
-            .accessibilityIdentifier("insights-records")
+        if metric != .records { Text("\(insights.sessionCount) 条记录").accessibilityValue(String(localized: "\(insights.sessionCount) 条"))
+            .accessibilityIdentifier("insights-records") }
         if metric != .reps {
             Text("\(insights.totalReps) 次").accessibilityValue(String(localized: "\(insights.totalReps) 次"))
                 .accessibilityIdentifier("insights-reps")
@@ -50,55 +50,43 @@ struct RecordTrainingOverview: View {
 }
 
 struct RecordExerciseDistribution: View {
-    let insights: RecordTrainingInsights
+    let rows: [RecordTrendPoint.Segment]
+    let metric: RecordTrendMetric
     let selectExercise: (ExerciseType) -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var showReps = false
-    private var sectors: [RecordTrainingInsights.ExerciseBreakdown] {
-        insights.exerciseBreakdown.filter { count($0) > 0 }
-    }
+    private var sectors: [RecordTrendPoint.Segment] { rows.filter { $0.value > 0 } }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout())) {
-                Text(String(localized: "动作占比")).font(Studio.Fonts.section)
-                if !typeSize.isAccessibilitySize { Spacer() }
-                Menu {
-                    Button(String(localized: "按记录数")) { showReps = false }
-                    Button(String(localized: "按动作次数")) { showReps = true }
-                } label: {
-                    HStack(spacing: 5) { Text(showReps ? String(localized: "按动作次数") : String(localized: "按记录数")); Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)) }
-                        .font(Studio.Fonts.control).frame(minHeight: Studio.controlHeight)
-                }.accessibilityIdentifier("insights-exercise-metric")
-            }
-            (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .center, spacing: 16))) {
-                donut
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(insights.exerciseBreakdown) { row in
-                        Button { selectExercise(row.exercise) } label: {
-                            HStack(spacing: 8) {
-                                ViewThatFits(in: .horizontal) {
-                                    HStack(spacing: 8) {
-                                        RecordExerciseLabel(exercise: row.exercise, size: 24, color: row.exercise.trendColor)
-                                            .font(Studio.Fonts.body.weight(.medium)).foregroundStyle(Studio.ink)
-                                        Spacer(minLength: 8)
-                                        frequency(row)
-                                    }
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        RecordExerciseLabel(exercise: row.exercise, size: 24, color: row.exercise.trendColor)
-                                            .font(Studio.Fonts.body.weight(.medium)).foregroundStyle(Studio.ink)
-                                        frequency(row)
-                                    }
-                                }.frame(maxWidth: .infinity, alignment: .leading)
-                            }.padding(.vertical, 4).frame(maxWidth: .infinity, minHeight: Studio.controlHeight, alignment: .leading).contentShape(Rectangle())
-                        }.buttonStyle(RecordPressStyle())
-                            .accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton)
-                            .accessibilityLabel(row.exercise.recordName)
-                            .accessibilityValue(String(localized: "\(row.recordCount) 条 · \(row.reps) 次"))
-                            .accessibilityHint(String(localized: "筛选此动作"))
-                            .accessibilityIdentifier("insights-exercise-\(row.exercise.rawValue)")
+        VStack(alignment: .leading, spacing: 4) {
+            Text(metric == .weight ? String(localized: "各动作最高重量") : String(localized: "动作占比")).font(Studio.Fonts.section)
+            if rows.isEmpty {
+                Text("暂无数据").font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+            } else {
+                (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) :
+                    AnyLayout(HStackLayout(alignment: .center, spacing: 16))) {
+                    if metric != .weight { donut }
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(rows) { row in
+                            if let exercise = row.exercise {
+                                Button { selectExercise(exercise) } label: {
+                                    HStack {
+                                        RecordExerciseLabel(exercise: exercise, size: 24, color: exercise.trendColor)
+                                        Spacer()
+                                        Text(metric.compactFormatted(row.value)).monospacedDigit().foregroundStyle(Studio.muted)
+                                    }.font(Studio.Fonts.body).frame(minHeight: Studio.controlHeight).contentShape(Rectangle())
+                                }.buttonStyle(RecordPressStyle()).accessibilityLabel(exercise.recordName)
+                                    .accessibilityValue(metric.formatted(row.value))
+                                    .accessibilityHint(String(localized: "筛选此动作"))
+                                    .accessibilityIdentifier("insights-exercise-\(exercise.rawValue)")
+                            } else {
+                                HStack {
+                                    Text(String(localized: "多动作合计")); Spacer()
+                                    Text(metric.compactFormatted(row.value)).monospacedDigit()
+                                }.font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                            }
+                        }
                     }
-                }.frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
         }.accessibilityElement(children: .contain).accessibilityIdentifier("exercise-distribution")
     }
@@ -108,57 +96,38 @@ struct RecordExerciseDistribution: View {
             Circle().stroke(Studio.line, lineWidth: 9).padding(4.5)
             if !sectors.isEmpty {
                 Chart(sectors) { row in
-                    SectorMark(angle: .value(showReps ? String(localized: "次数") : String(localized: "记录数"), count(row)),
+                    SectorMark(angle: .value(metric.title, row.value),
                                innerRadius: .ratio(0.83), outerRadius: .ratio(1),
                                angularInset: sectors.count > 1 ? 2 : 0)
-                        .foregroundStyle(row.exercise.trendColor)
+                        .foregroundStyle(row.exercise?.trendColor ?? Studio.muted)
                         .cornerRadius(1.5)
                 }.chartLegend(.hidden)
                     // Replacing sectors must not interpolate removed slices
                     // through an invalid zero-total pie inside Swift Charts.
-                    .id(sectors.map { "\($0.exercise.rawValue):\(count($0))" }.joined(separator: ","))
+                    .id(sectors.map { "\($0.exercise?.rawValue ?? "-"):\($0.value)" })
                     .transaction { $0.animation = nil; $0.disablesAnimations = true }
             }
         }.frame(width: 84, height: 84)
             .allowsHitTesting(false).accessibilityHidden(true)
     }
 
-    private func count(_ row: RecordTrainingInsights.ExerciseBreakdown) -> Int {
-        showReps ? row.reps : row.recordCount
-    }
-
-    private func frequency(_ row: RecordTrainingInsights.ExerciseBreakdown) -> some View {
-        Text(showReps ? String(localized: "\(row.reps) 次") : String(localized: "\(row.recordCount) 条"))
-            .font(Studio.Fonts.caption.monospacedDigit()).foregroundStyle(Studio.muted)
-    }
 }
 
 struct RecordWeightDistribution: View {
-    let insights: RecordTrainingInsights
+    let rows: [TrendBreakdowns.Load]
+    let metric: RecordTrendMetric
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var selectedWeight: Double?
     @State private var selectedLabel: String?
-    private struct Point: Identifiable {
-        let weight: Double
-        let count: Int
-        var id: Double { weight }
-        var category: String { String(weight) }
-        var label: String { weight.formatted(.number.grouping(.never).precision(.significantDigits(1...16))) }
-    }
-    private var bySets: Bool { !insights.weightBreakdown.isEmpty }
-    private var points: [Point] {
-        let input = bySets
-            ? insights.weightBreakdown.map { Point(weight: $0.weight, count: $0.sets) }
-            : insights.maximumWeightBreakdown.filter { $0.weight > 0 }.map { Point(weight: $0.weight, count: $0.recordCount) }
-        // Show the most frequent eight loads, ordered by load on the chart.
-        return Array(input.prefix(8)).sorted { $0.weight < $1.weight }
-    }
+    private typealias Point = TrendBreakdowns.Load
+    private var valueMetric: RecordTrendMetric { metric == .weight ? .records : metric }
+    private var points: [Point] { rows.prefix(8).sorted { $0.weight < $1.weight } }
     private var selected: Point? { points.first { $0.weight == selectedWeight } }
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if points.count == 1, let point = points.first {
                 let load = String(localized: "\(point.weight.formatted()) 公斤")
-                let frequency = bySets ? String(localized: "\(point.count) 组") : String(localized: "\(point.count) 条")
+                let frequency = valueMetric.formatted(point.value)
                 Button {
                     selectedWeight = selectedWeight == point.weight ? nil : point.weight
                 } label: {
@@ -181,13 +150,13 @@ struct RecordWeightDistribution: View {
                 weightHeader
             }
             if points.isEmpty {
-                RecordInlineState(title: String(localized: "暂无重量记录"), systemImage: "scalemass")
+                RecordInlineState(title: String(localized: "暂无数据"), systemImage: "scalemass")
             } else if points.count > 1 {
                 Chart(points) { point in
-                    BarMark(x: .value(String(localized: "重量"), point.category), y: .value(bySets ? String(localized: "组数") : String(localized: "记录数"), point.count))
+                    BarMark(x: .value(String(localized: "重量"), point.label), y: .value(valueMetric.title, point.value))
                         .cornerRadius(3).foregroundStyle(Studio.accent.opacity(selected == nil || selected?.id == point.id ? 0.9 : 0.3))
                         .accessibilityLabel(String(localized: "\(point.weight.formatted()) 公斤"))
-                        .accessibilityValue(bySets ? String(localized: "\(point.count) 组") : String(localized: "\(point.count) 条"))
+                        .accessibilityValue(valueMetric.formatted(point.value))
                 }.chartXSelection(value: $selectedLabel)
                     .chartGesture { proxy in
                         SpatialTapGesture().onEnded { event in proxy.selectXValue(at: event.location.x) }
@@ -195,12 +164,12 @@ struct RecordWeightDistribution: View {
                     .chartYAxis {
                     AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { value in
                         AxisGridLine(stroke: StrokeStyle(lineWidth: Studio.hairline)).foregroundStyle(Studio.line.opacity(0.65))
-                        AxisValueLabel { if let value = value.as(Int.self) { Text(value.formatted()) } }
+                        AxisValueLabel { if let value = value.as(Double.self) { Text(valueMetric == .active ? RecordTrendMetric.clock(value) : value.formatted()) } }
                     }
                 }.chartXAxis {
                     AxisMarks { value in
                         AxisValueLabel {
-                            if let category = value.as(String.self), let point = points.first(where: { $0.category == category }) {
+                            if let category = value.as(String.self), let point = points.first(where: { $0.label == category }) {
                                 Text(point.weight, format: .number.precision(.fractionLength(0...2))).foregroundStyle(Studio.muted)
                             }
                         }
@@ -212,7 +181,7 @@ struct RecordWeightDistribution: View {
                     HStack {
                         Text(String(localized: "\(selected.weight.formatted()) 公斤"))
                         Spacer(minLength: 8)
-                        Text(bySets ? String(localized: "\(selected.count) 组") : String(localized: "\(selected.count) 条"))
+                        Text(valueMetric.formatted(selected.value))
                         Button { selectedWeight = nil; selectedLabel = nil } label: { Image(systemName: "xmark").frame(width: Studio.controlHeight, height: Studio.controlHeight) }
                             .accessibilityLabel(String(localized: "清除选择"))
                     }.font(Studio.Fonts.body.monospacedDigit()).foregroundStyle(Studio.muted)
@@ -224,26 +193,27 @@ struct RecordWeightDistribution: View {
                     ScrollView(.horizontal) { HStack(spacing: 12) { weightButtons } }.scrollIndicators(.hidden)
                 }
             }
-        }.onChange(of: points.map(\.id)) { _, _ in selectedWeight = nil; selectedLabel = nil }
+        }.onChange(of: metric) { _, _ in selectedWeight = nil; selectedLabel = nil }
+            .onChange(of: points.map(\.id)) { _, _ in selectedWeight = nil; selectedLabel = nil }
             .onChange(of: selectedLabel) { _, label in
-                if let label { selectedWeight = points.first { $0.category == label }?.weight }
+                if let label { selectedWeight = points.first { $0.label == label }?.weight }
             }
             .accessibilityElement(children: .contain).accessibilityIdentifier("weight-distribution")
     }
     private var weightHeader: some View {
         LabeledContent {
-            Text(String(localized: "公斤")).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+            Text(valueMetric.title).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
         } label: { heading }
     }
-    private var heading: some View { Text(bySets ? String(localized: "常用重量") : String(localized: "最大重量")).font(Studio.Fonts.section) }
+    private var heading: some View { Text(String(localized: "按最高重量分布")).font(Studio.Fonts.section) }
     @ViewBuilder private var weightButtons: some View {
         ForEach(points) { point in
-            Button { selectedWeight = point.weight; selectedLabel = point.category } label: {
+            Button { selectedWeight = point.weight; selectedLabel = point.label } label: {
                 Text(String(localized: "\(point.weight.formatted()) 公斤"))
                     .font(Studio.Fonts.caption.monospacedDigit()).padding(.horizontal, 4).frame(minHeight: Studio.controlHeight)
                     .foregroundStyle(selectedWeight == point.weight ? Studio.accent : Studio.muted)
             }.buttonStyle(RecordPressStyle()).fixedSize(horizontal: true, vertical: false)
-                .accessibilityValue(bySets ? String(localized: "\(point.count) 组") : String(localized: "\(point.count) 条"))
+                .accessibilityValue(valueMetric.formatted(point.value))
                 .accessibilityAddTraits(selectedWeight == point.weight ? .isSelected : [])
                 .accessibilityIdentifier("insights-weight-\(point.label)")
         }

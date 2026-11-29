@@ -54,7 +54,17 @@ def words(number, chinese):
     return decade + (" " + small[units] if units else "")
 
 
+def completion_phrases(chinese):
+    for key, names in EXERCISES.items():
+        name = "哑铃锤式弯举" if key == "hammer_curl" else names[0]
+        yield f"completed-{key}", f"完成，{name}。" if chinese else f"{names[1]} complete."
+    for total in range(61):
+        number = words(total, chinese)
+        yield f"reps-{total}", f"{number}次。" if chinese else f"{number} {'rep' if total == 1 else 'reps'}."
+
+
 def phrases(chinese):
+    yield from completion_phrases(chinese)
     index = 0 if chinese else 1
     for key, options in KEYS.items():
         yield key, options[index]

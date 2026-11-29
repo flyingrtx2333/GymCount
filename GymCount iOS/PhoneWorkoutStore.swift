@@ -207,7 +207,7 @@ struct RecordFilter: Equatable, Codable {
     }
     func activeDuration(_ item: PhoneTrainingSession) -> TimeInterval? {
         let value: TimeInterval?
-        if tags?.isEmpty == false {
+        if hasExerciseSelection {
             let all = item.exercises
             let selected = all.filter(matchesExercise)
             if item.sourceWorkoutReport != nil {

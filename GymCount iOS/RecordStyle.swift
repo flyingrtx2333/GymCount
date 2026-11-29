@@ -317,7 +317,7 @@ struct RecordExerciseFilterButton: View {
     }
 }
 
-private struct RecordExerciseFilterSheet: View {
+struct RecordExerciseFilterSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showTags = false
     @Environment(\.dynamicTypeSize) private var typeSize

@@ -703,8 +703,12 @@ struct RecordDetailView: View {
                             RecordReportSensors(id: item.id, startedAt: item.startTime, sets: report.sets)
                         }.listRowInsets(EdgeInsets(top: 4, leading: Studio.inset, bottom: 12, trailing: Studio.inset))
                             .listRowBackground(Color.clear).listRowSeparator(.hidden)
-                    } else if let timeline {
+                    } else if let timeline, timeline.id == item.id {
                         Section {
+                            if item.reportMatchesCorrection, !timeline.isPartial,
+                               let bins = SessionHeatBins(duration: timeline.duration, completions: timeline.detectedEvents) {
+                                RecordSessionHeatmap(bins: bins)
+                            }
                             RecordWorkoutTimeline(timeline: timeline)
                         }.listRowInsets(EdgeInsets(top: 4, leading: Studio.inset, bottom: 12, trailing: Studio.inset))
                             .listRowBackground(Color.clear).listRowSeparator(.hidden)

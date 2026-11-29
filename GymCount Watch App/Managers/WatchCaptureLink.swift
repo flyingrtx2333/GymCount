@@ -133,7 +133,8 @@ final class WatchCaptureLink: NSObject, ObservableObject, WCSessionDelegate, HKW
                 state = LiveWorkoutState(id: previous.id, startedAt: previous.startedAt, exercise: previous.exercise,
                     weight: previous.weight, group: max(1, saved.workoutReport?.sets.count ?? previous.group),
                     repetitions: min(saved.workoutReport?.sets.last?.totalReps ?? previous.repetitions, saved.totalReps),
-                    total: saved.totalReps, activityAt: previous.activityAt, phase: .finished)
+                    total: saved.totalReps, activityAt: previous.activityAt, phase: .finished,
+                    completedExercises: LiveWorkoutState.ExerciseTotal.from(saved))
             }
         }
         updateMotionPreview(for: state)

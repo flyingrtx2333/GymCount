@@ -6,29 +6,26 @@ struct RecordTrainingHeatmap: View {
     private let days: [RecordTrainingInsights.TrainingDay]
     private let daysByDate: [Date: RecordTrainingInsights.TrainingDay]
     private let dayOrigin: Date
-    private let countsByOffset: [Int: Int]
+    let breakdowns: TrendBreakdowns
+    let metric: RecordTrendMetric
     let filter: RecordFilter
     var openDay: (DateInterval) -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selectedDate: Date?
     @State private var scrollTarget: Date?
-    @State private var selectedYear: Int?
-    @State private var showCalendar = false
     @State private var contentOriginX: CGFloat = 0
     @State private var viewportWidth: CGFloat = 0
     @ScaledMetric(relativeTo: .caption2) private var referenceWidth: CGFloat = 34
     @Namespace private var viewportSpace
 
-    init(records: [PhoneTrainingSession], filter: RecordFilter, openDay: @escaping (DateInterval) -> Void) {
-        self.init(insights: RecordTrainingInsights(records: records, filter: filter), filter: filter, openDay: openDay)
-    }
-
-    init(insights: RecordTrainingInsights, filter: RecordFilter, openDay: @escaping (DateInterval) -> Void) {
+    init(insights: RecordTrainingInsights, filter: RecordFilter, breakdowns: TrendBreakdowns, metric: RecordTrendMetric,
+         openDay: @escaping (DateInterval) -> Void) {
+        self.breakdowns = breakdowns
+        self.metric = metric
         days = insights.days
         daysByDate = insights.daysByDate
         dayOrigin = insights.calendarOrigin
-        countsByOffset = insights.countsByDayOffset
         self.filter = filter
         self.openDay = openDay
     }
@@ -43,24 +40,12 @@ struct RecordTrainingHeatmap: View {
     private var pitch: CGFloat { cellSide + cellGap }
     private var today: Date { calendar.startOfDay(for: Date()) }
     private var lastDay: Date {
-        if filter.period == .all, let selectedYear,
-           let start = calendar.date(from: DateComponents(year: selectedYear + 1, month: 1, day: 1)),
-           let end = calendar.date(byAdding: .day, value: -1, to: start) { return min(end, today) }
         return filter.period == .custom ? min(calendar.startOfDay(for: filter.end), today) : today
     }
     private var firstDay: Date {
-        if filter.period == .all, let selectedYear {
-            return calendar.date(from: DateComponents(year: selectedYear, month: 1, day: 1)) ?? lastDay
-        }
-        if filter.period == .custom { return min(calendar.startOfDay(for: filter.start), lastDay) }
-        let count: Int = switch filter.period {
-        case .week: 6
-        case .month: 29
-        case .quarter: 89
-        case .all: 363
-        case .custom: 0
-        }
-        return calendar.date(byAdding: .day, value: -count, to: lastDay) ?? lastDay
+        if filter.period == .all { return days.first?.date ?? lastDay }
+        let interval = DateInterval(start: .distantPast, end: calendar.date(byAdding: .day, value: 1, to: today) ?? today)
+        return filter.intersection(with: interval, calendar: calendar)?.start ?? lastDay
     }
     private var firstMonday: Date {
         let offset = (calendar.component(.weekday, from: firstDay) + 5) % 7
@@ -76,11 +61,6 @@ struct RecordTrainingHeatmap: View {
         return days.last(where: { $0.date >= first && $0.date <= last })?.date ?? last
     }
     private var selected: RecordTrainingInsights.TrainingDay? { daysByDate[selection] }
-    private var years: [Int] {
-        let current = calendar.component(.year, from: today)
-        let first = days.first.map { calendar.component(.year, from: $0.date) } ?? current
-        return Array((min(first, current)...current).reversed())
-    }
     private var rangeIdentity: String { "\(firstDay.timeIntervalSinceReferenceDate)-\(lastDay.timeIntervalSinceReferenceDate)" }
 
     var body: some View {
@@ -102,8 +82,7 @@ struct RecordTrainingHeatmap: View {
         }.foregroundStyle(Studio.ink)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("trend-training-calendar")
-            .onChange(of: filter) { _, _ in selectedYear = nil; selectedDate = nil; scrollTarget = nil }
-            .sheet(isPresented: $showCalendar) { calendarSheet }
+            .onChange(of: filter) { _, _ in selectedDate = nil; scrollTarget = nil }
     }
 
     private var shortRangeCalendar: some View {
@@ -112,9 +91,6 @@ struct RecordTrainingHeatmap: View {
         let start = dayCount <= 7 ? first : firstMonday
         let leadingDays = calendar.dateComponents([.day], from: start, to: first).day ?? 0
         let columns = min(7, dayCount)
-        let peak = days.reduce(1) { peak, day in
-            day.date >= first && day.date <= last ? max(peak, day.recordCount) : peak
-        }
         let singleWeek = dayCount <= 7
         let rows = (leadingDays + dayCount + 6) / 7
         let gutter = singleWeek ? [] : [GridItem(.fixed(min(referenceWidth, 50)), spacing: cellGap, alignment: .leading)]
@@ -143,7 +119,7 @@ struct RecordTrainingHeatmap: View {
                         let offset = row * 7 + column
                         if offset >= leadingDays, offset < leadingDays + dayCount,
                            let date = calendar.date(byAdding: .day, value: offset, to: start) {
-                            dayCell(date, peak: peak)
+                            dayCell(date)
                         } else {
                             Color.clear.frame(height: 1).accessibilityHidden(true)
                         }
@@ -160,8 +136,9 @@ struct RecordTrainingHeatmap: View {
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
-    private func dayCell(_ date: Date, peak: Int) -> some View {
+    private func dayCell(_ date: Date) -> some View {
         let count = daysByDate[date]?.recordCount ?? 0
+        let amount = metricValue(on: date) ?? 0
         let selected = selectedDate == date
         return Button { choose(date) } label: {
             Text(count, format: .number)
@@ -169,9 +146,9 @@ struct RecordTrainingHeatmap: View {
                 .monospacedDigit()
                 .foregroundStyle(count == 0 ? Studio.muted : Studio.ink)
                 .overlay(alignment: .bottom) {
-                    if count > 0 {
+                    if amount > 0 {
                         Capsule().fill(Studio.accent)
-                            .frame(width: max(3, 24 * CGFloat(count) / CGFloat(peak)), height: 2)
+                            .frame(width: max(3, 24 * amount / breakdowns.maximumDay), height: 2)
                             .offset(y: 4)
                     }
                 }
@@ -181,7 +158,7 @@ struct RecordTrainingHeatmap: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(date.formatted(date: .complete, time: .omitted))
-        .accessibilityValue(String(localized: "\(count) 条记录"))
+        .accessibilityValue(dayDescription(date))
         .accessibilityAddTraits(selectedDate == date ? .isSelected : [])
     }
 
@@ -227,43 +204,9 @@ struct RecordTrainingHeatmap: View {
         }
     }
 
-    private var dateRangeTitle: String {
-        let currentYear = calendar.component(.year, from: today)
-        let includeYear = [firstDay, lastDay].contains { calendar.component(.year, from: $0) != currentYear }
-        let format: Date.FormatStyle = includeYear ? .dateTime.year(.twoDigits).month(.twoDigits).day(.twoDigits) : .dateTime.month(.twoDigits).day(.twoDigits)
-        let start = firstDay.formatted(format)
-        return firstDay == lastDay ? start : start + "–" + lastDay.formatted(format)
-    }
-
     private var header: some View {
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
-            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
-        return layout {
-            Text(String(localized: "训练日历")).font(Studio.Fonts.section)
-                .fixedSize(horizontal: false, vertical: true)
-            if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
-            HStack(spacing: 4) {
-                if filter.period == .all {
-                    Menu {
-                        Button(String(localized: "近一年")) { changeYear(nil) }
-                        ForEach(years, id: \.self) { year in
-                            Button(year.formatted(.number.grouping(.never))) { changeYear(year) }
-                        }
-                    } label: {
-                        HStack(spacing: 5) {
-                            Text(selectedYear.map { $0.formatted(.number.grouping(.never)) } ?? String(localized: "近一年"))
-                                .fixedSize(horizontal: false, vertical: true)
-                            Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
-                        }.font(Studio.Fonts.caption).foregroundStyle(Studio.muted).frame(minHeight: Studio.controlHeight)
-                    }.buttonStyle(RecordPressStyle()).accessibilityIdentifier("trend-heatmap-range")
-                } else {
-                    Text(dateRangeTitle).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                dateButton
-            }
-        }
+        Text(String(localized: "训练日历")).font(Studio.Fonts.section)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var weekdayLabels: some View {
@@ -283,9 +226,6 @@ struct RecordTrainingHeatmap: View {
         let lastOffset = calendar.dateComponents([.day], from: monday, to: last).day ?? 0
         let highlightedOffset = selectedDate.flatMap { calendar.dateComponents([.day], from: monday, to: $0).day }
         let originOffset = calendar.dateComponents([.day], from: dayOrigin, to: monday).day ?? 0
-        let maximum = days.reduce(1) { peak, day in
-            day.date >= first && day.date <= last ? max(peak, day.recordCount) : peak
-        }
         let visibleRange = max(0, -contentOriginX)..<(max(0, -contentOriginX) + viewportWidth)
         let firstColumn = max(0, min(columns, Int(floor(visibleRange.lowerBound / pitch))))
         let lastColumn = viewportWidth > 0 ? max(firstColumn, min(columns, Int(ceil(visibleRange.upperBound / pitch)))) : columns
@@ -298,8 +238,8 @@ struct RecordTrainingHeatmap: View {
                 for row in 0..<7 {
                     let offset = column * 7 + row
                     guard offset >= firstOffset, offset <= lastOffset else { continue }
-                    let count = countsByOffset[originOffset + offset] ?? 0
-                    let level = intensity(count, peak: maximum)
+                    let amount = breakdowns.days[originOffset + offset] ?? 0
+                    let level = amount > 0 ? min(4, Int(ceil(amount / breakdowns.maximumDay * 4))) : 0
                     let rect = CGRect(x: CGFloat(column) * pitch, y: monthHeight + CGFloat(row) * pitch,
                                       width: side, height: side)
                     fills[level].addRoundedRect(in: rect, cornerSize: CGSize(width: 3, height: 3))
@@ -419,20 +359,10 @@ struct RecordTrainingHeatmap: View {
         }.foregroundStyle(Studio.muted).accessibilityLabel(String(localized: "清除选择"))
     }
 
-    private var dateButton: some View {
-        Button { selectedDate = selection; showCalendar = true } label: {
-            Image(systemName: "calendar").frame(width: Studio.controlHeight, height: Studio.controlHeight).contentShape(Rectangle())
-        }.font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
-            .accessibilityLabel(String(localized: "选择日期"))
-            .accessibilityValue(selection.formatted(date: .complete, time: .omitted))
-            .accessibilityIdentifier("trend-heatmap-date")
-    }
-
     private var openDayButton: some View {
         Button(action: openSelection) {
             HStack(spacing: 5) {
-                (Text(String(localized: "\(selected?.recordCount ?? 0) 条"))
-                 + Text(" · ") + Text(String(localized: "\(selected?.reps ?? 0) 次")))
+                Text(dayDescription(selection))
                     .fixedSize(horizontal: false, vertical: true)
                 if selected != nil { Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)) }
             }.font(Studio.Fonts.caption).frame(minHeight: Studio.controlHeight).contentShape(Rectangle())
@@ -443,37 +373,20 @@ struct RecordTrainingHeatmap: View {
             .accessibilityIdentifier("trend-heatmap-open-day")
     }
 
-    private var calendarSheet: some View {
-        NavigationStack {
-            Form {
-                if typeSize.isAccessibilitySize {
-                    datePicker.datePickerStyle(.compact)
-                } else {
-                    datePicker.datePickerStyle(.graphical)
-                }
-            }.recordListStyle().navigationTitle(String(localized: "选择日期"))
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(String(localized: "完成")) { showCalendar = false }
-                    }
-                }.tint(Studio.accent)
-        }.presentationDetents([.large])
+    private func metricValue(on date: Date) -> Double? {
+        guard let offset = calendar.dateComponents([.day], from: dayOrigin, to: date).day else { return nil }
+        return breakdowns.days[offset]
     }
 
-    private var datePicker: some View {
-        DatePicker(String(localized: "日期"), selection: Binding(get: { selection }, set: { choose($0, reveal: true) }),
-                   in: firstDay...lastDay, displayedComponents: .date)
+    private func dayDescription(_ date: Date) -> String {
+        let count = daysByDate[date]?.recordCount ?? 0
+        let records = String(localized: "\(count) 条记录")
+        guard metric != .records, count > 0 else { return records }
+        return records + " · " + metric.compactFormatted(metricValue(on: date))
     }
 
     private var selectionDescription: String {
-        selection.formatted(date: .complete, time: .omitted) + ", "
-            + String(localized: "\(selected?.recordCount ?? 0) 条记录") + ", "
-            + String(localized: "\(selected?.reps ?? 0) 次")
-    }
-
-    private func intensity(_ count: Int, peak: Int) -> Int {
-        count == 0 ? 0 : min(4, Int(ceil(Double(count) / Double(peak) * 4)))
+        selection.formatted(date: .complete, time: .omitted) + ", " + dayDescription(selection)
     }
 
     private func color(for level: Int) -> Color {
@@ -485,12 +398,6 @@ struct RecordTrainingHeatmap: View {
             selectedDate = calendar.startOfDay(for: date)
             if reveal { scrollTarget = selectedDate }
         }
-    }
-
-    private func changeYear(_ year: Int?) {
-        selectedYear = year
-        selectedDate = nil
-        scrollTarget = nil
     }
 
     private func openSelection() {

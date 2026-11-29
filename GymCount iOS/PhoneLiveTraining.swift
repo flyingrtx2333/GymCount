@@ -65,12 +65,13 @@ final class PhoneLiveTraining: ObservableObject {
         guard voiceEnabled, (-5...4).contains(age),
               let cue = LiveWorkoutCue.transition(from: previous, to: current) else { return }
         if !announce {
-            // A status reply can carry a new rep before (or instead of) the push.
-            // Only announce a fresh count in a session we were already following.
-            guard wasConnected, previous?.phase == .training,
-                  (-5...4).contains(now.timeIntervalSince(current.activityAt)) else { return }
+            // A status reply may deliver the final result or the latest rep ahead of the push.
+            guard wasConnected else { return }
             switch cue {
-            case .count, .group(_, .some): break
+            case .finish: break
+            case .count, .group(_, .some):
+                guard previous?.phase == .training,
+                      (-5...4).contains(now.timeIntervalSince(current.activityAt)) else { return }
             default: return
             }
         }
@@ -451,14 +452,14 @@ private struct FinishedTrainingSummary: View {
                     VStack(alignment: .leading, spacing: Studio.spacing) {
                         ViewThatFits(in: .horizontal) {
                             HStack {
-                                heading.fixedSize()
+                                heading.fixedSize(horizontal: true, vertical: false)
                                 Spacer(minLength: 8)
                                 startDate.fixedSize()
                             }
                             VStack(alignment: .leading, spacing: 4) { heading; startDate }
                         }
                         Divider().overlay(Studio.line)
-                        if !exercises.isEmpty {
+                        if workout.completedExercises == nil, !exercises.isEmpty {
                             HStack(spacing: 10) {
                                 if exercises.count == 1, let exercise = exercises.first, !typeSize.isAccessibilitySize {
                                     RecordExerciseIcon(exercise: exercise, size: 48)
@@ -518,7 +519,8 @@ private struct FinishedTrainingSummary: View {
     }
 
     private var heading: some View {
-        Label(String(localized: "训练结束"), systemImage: "checkmark")
+        let title = workout.completedExercises?.map(\.completionText).joined(separator: " ") ?? String(localized: "训练结束")
+        return Label(title, systemImage: "checkmark")
             .font(Studio.Fonts.section).accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier("live-training-status")
     }
