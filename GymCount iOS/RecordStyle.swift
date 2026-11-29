@@ -278,6 +278,7 @@ extension RecordFilter {
 struct RecordExerciseFilterButton: View {
     @Binding var filter: RecordFilter
     var expand = false
+    var showRange = false
     @State private var presented = false
 
     private var title: String {
@@ -290,7 +291,10 @@ struct RecordExerciseFilterButton: View {
 
     var body: some View {
         Button { presented = true } label: {
-            Label(title, systemImage: "line.3.horizontal.decrease")
+            Group {
+                if showRange { RecordFilterLabel(title: filter.exerciseSelectionTitle) }
+                else { Label(title, systemImage: "line.3.horizontal.decrease") }
+            }
                 .font(Studio.Fonts.control)
                 .foregroundStyle(filter.hasExerciseSelection ? Studio.accent : Studio.ink)
                 .fixedSize(horizontal: false, vertical: true)

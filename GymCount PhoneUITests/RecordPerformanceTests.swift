@@ -56,17 +56,17 @@ final class RecordPerformanceTests: XCTestCase {
 
     @MainActor func testFiltersAgreeAcrossTabs() {
         let app = launch(tab: 1)
-        let records = app.staticTexts["record-summary"]
-        let loaded = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label BEGINSWITH %@", "127 "), object: records)
+        let records = app.buttons["record-more-menu"]
+        let loaded = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value BEGINSWITH %@", "127 "), object: records)
         XCTAssertEqual(XCTWaiter.wait(for: [loaded], timeout: 5), .completed)
         let count = 127
         app.applyExerciseFilter("卧推", in: "record")
         let filtered = NSPredicate { _, _ in
-            guard let value = Int(records.label.prefix(while: { $0.isNumber })) else { return false }
+            guard let value = Int((records.value as? String ?? "").prefix(while: { $0.isNumber })) else { return false }
             return value > 0 && value < count
         }
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: filtered, object: nil)], timeout: 5), .completed)
-        let expected = String(records.label.prefix(while: { $0.isNumber })) + " 条"
+        let expected = String((records.value as? String ?? "").prefix(while: { $0.isNumber })) + " 条"
         app.recordTab(3).tap()
         app.applyExerciseFilter("卧推", in: "trend")
         app.buttons["trend-period-filter"].tap()
@@ -103,7 +103,7 @@ final class RecordPerformanceTests: XCTestCase {
             app.applyExerciseFilter("卧推", in: "record")
         }
         func rowCount(_ app: XCUIApplication) -> Int {
-            let text = app.staticTexts["record-summary"].label
+            let text = (app.buttons["record-more-menu"].value as? String ?? "")
             return Int(text.prefix(while: { $0.isNumber }))!
         }
         selectBench(app)

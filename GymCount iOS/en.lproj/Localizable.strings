@@ -628,3 +628,5 @@
 "记录已删除" = "Record deleted";
 "训练记录尚未同步" = "Workout record hasn’t synced yet";
 "最后动作：%@" = "Last exercise: %@";
+
+"补记" = "Log";
