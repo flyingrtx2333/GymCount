@@ -311,6 +311,72 @@ final class TrainingInsightsTests: XCTestCase {
         shot(app, "global-filter-menu")
     }
 
+    @MainActor func testMuscleMapUsesCompletedExercisesAndGlobalFilters() {
+        let app = launch(dark: true)
+        let map = element("trend-muscle-heatmap", app)
+        reveal(map, app)
+        for group in ["chest", "shoulders", "arms"] {
+            assertValue("trend-muscle-" + group, "已训练", app)
+        }
+        for group in ["back", "legs"] {
+            assertValue("trend-muscle-" + group, "未训练", app)
+        }
+        app.buttons["trend-metric"].tap()
+        app.buttons["trend-metric-reps"].tap()
+        reveal(map, app)
+        assertValue("trend-muscle-chest", "323 次", app)
+        shot(app, "muscle-map-bench")
+        app.applyExerciseFilter("深蹲", in: "trend")
+        reveal(map, app)
+        // These four historical squat entries all have zero repetitions.
+        for group in ["chest", "back", "shoulders", "arms", "legs"] {
+            assertValue("trend-muscle-" + group, "未训练", app)
+        }
+    }
+
+    @MainActor func testTapDayFiltersDetailsAndTapAgainRestoresThem() {
+        let app = launch(dark: true)
+        let menu = app.buttons["trend-metric"]
+        menu.tap()
+        app.buttons["trend-metric-records"].tap()
+        let chart = element("trend-chart", app)
+        XCTAssertTrue(chart.waitForExistence(timeout: 5))
+        for _ in 0..<35 {
+            if (chart.value as? String ?? "").hasPrefix("2025年10月13日") { break }
+            chart.swipeRight(velocity: .fast)
+        }
+        XCTAssertTrue((chart.value as? String ?? "").hasPrefix("2025年10月13日"))
+        func tapSlot(_ index: Int) {
+            chart.coordinate(withNormalizedOffset: CGVector(dx: (CGFloat(index) + 0.5) / 30, dy: 0.5)).tap()
+        }
+        tapSlot(0)
+        assertValue("trend-open-day", "1 条", app)
+        assertValue("insights-exercise-bench_press", "1 条", app)
+        assertValue("insights-weight-50", "1 条", app)
+        XCTAssertTrue(element("trend-training-calendar", app).buttons.matching(
+            NSPredicate(format: "label CONTAINS %@", "10月13日")).firstMatch.exists)
+        tapSlot(0)
+        assertValue("trend-summary-value", "82 条", app)
+        assertValue("insights-exercise-bench_press", "78 条", app)
+        tapSlot(0)
+        tapSlot(1)
+        assertValue("trend-open-day", "16 条", app)
+        assertValue("insights-exercise-bench_press", "16 条", app)
+        // One of the sixteen bench records has no completed repetitions.
+        assertValue("trend-muscle-chest", "15 条", app)
+        assertValue("trend-muscle-legs", "未训练", app)
+        shot(app, "trend-selected-day")
+        tapSlot(5)
+        assertValue("trend-summary-value", "0 条", app)
+        assertValue("trend-muscle-chest", "未训练", app)
+        XCTAssertFalse(element("insights-exercise-bench_press", app).exists)
+        XCTAssertFalse(element("insights-weight-50", app).exists)
+        tapSlot(5)
+        XCTAssertFalse(app.buttons["trend-clear-selection"].exists)
+        assertValue("trend-summary-value", "82 条", app)
+        assertValue("insights-exercise-bench_press", "78 条", app)
+    }
+
     @MainActor func testDailyChartPanAndScrollToBottom() {
         let app = launch(dark: true)
         let menu = app.buttons["trend-metric"]

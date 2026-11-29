@@ -21,15 +21,34 @@ struct RecordTrendsView: View {
         let metric: RecordTrendMetric
         let granularity: RecordChartGranularity
     }
+    private struct Details {
+        let filter: RecordFilter
+        let insights: RecordTrainingInsights
+        let breakdowns: TrendBreakdowns
+        let muscleActivity: RecordMuscleActivity
+
+        init(filter: RecordFilter, insights: RecordTrainingInsights, daily: [RecordTrendPoint],
+             metric: RecordTrendMetric, calendar: Calendar) {
+            self.filter = filter
+            self.insights = insights
+            breakdowns = TrendBreakdowns(insights: insights, daily: daily, metric: metric, filter: filter, calendar: calendar)
+            muscleActivity = RecordMuscleActivity(records: insights.filteredRecords, filter: filter, metric: metric)
+        }
+    }
+    private struct Focus {
+        let date: Date
+        let details: Details
+    }
     private struct Snapshot {
         let request: Request
-        let insights: RecordTrainingInsights
+        let details: Details
         let grouping: RecordChartGranularity
-        let breakdowns: TrendBreakdowns
+        let recordsByBucket: [Date: [PhoneTrainingSession]]
         let series: RecordTrendSeries
         let hasHistory: Bool
     }
     @State private var snapshot: Snapshot?
+    @State private var focus: Focus?
     @State private var refresh = 0
     private var request: Request {
         Request(dataset: DatasetKey(historyRevision: store.historyRevision, filter: filter, refresh: refresh),
@@ -69,15 +88,18 @@ struct RecordTrendsView: View {
                     VStack(alignment: .leading, spacing: Studio.spacing) {
                         if snapshot == nil {
                             ProgressView().frame(maxWidth: .infinity)
-                        } else if let snapshot, snapshot.insights.filteredRecords.isEmpty {
+                        } else if let snapshot, snapshot.details.insights.filteredRecords.isEmpty {
                             if snapshot.hasHistory {
                                 trendChart(snapshot)
                                 RecordInlineState(title: String(localized: "当前筛选无记录"), systemImage: "line.3.horizontal.decrease")
                                     .accessibilityIdentifier("trend-empty")
-                                trainingCalendar(snapshot)
+                                RecordMuscleHeatmap(activity: snapshot.details.muscleActivity, metric: snapshot.request.metric)
+                                sectionDivider
+                                trainingCalendar(focus?.details ?? snapshot.details, metric: snapshot.request.metric)
                             }
                         } else if let snapshot {
-                            let insights = snapshot.insights
+                            let details = focus?.details ?? snapshot.details
+                            let insights = details.insights
                             VStack(alignment: .leading, spacing: 6) {
                                 trendChart(snapshot)
                                 RecordTrainingOverview(insights: insights, metric: snapshot.request.metric)
@@ -85,13 +107,15 @@ struct RecordTrendsView: View {
                                 LazyVGrid(columns: supportingColumns, alignment: .leading,
                                           spacing: widthClass == .regular ? Studio.wideInset : Studio.spacing) {
                                     VStack(alignment: .leading, spacing: Studio.spacing) {
-                                        RecordExerciseDistribution(rows: snapshot.breakdowns.exercises, metric: snapshot.request.metric) { filter.exercise = $0 }
+                                        RecordExerciseDistribution(rows: details.breakdowns.exercises, metric: snapshot.request.metric) { filter.exercise = $0 }
+                                        sectionDivider
+                                        RecordMuscleHeatmap(activity: details.muscleActivity, metric: snapshot.request.metric)
                                         sectionDivider
                                     }
                                     VStack(alignment: .leading, spacing: Studio.spacing) {
-                                        trainingCalendar(snapshot)
+                                        trainingCalendar(details, metric: snapshot.request.metric)
                                         sectionDivider
-                                        RecordWeightDistribution(rows: snapshot.breakdowns.weights, metric: snapshot.request.metric)
+                                        RecordWeightDistribution(rows: details.breakdowns.weights, metric: snapshot.request.metric)
                                         sectionDivider
                                     }
                                 }
@@ -129,8 +153,15 @@ struct RecordTrendsView: View {
                     .listRowBackground(Color.clear).listRowSeparator(.hidden)
                     .listRowInsets(EdgeInsets())
                     if showBreakdown, let snapshot {
-                        ForEach(snapshot.series.points.reversed()) { point in
-                            breakdown(point, snapshot: snapshot)
+                        Group {
+                            if let focus {
+                                let range = snapshot.grouping.interval(containing: focus.date)
+                                breakdown(snapshot.series.point(in: range, metric: snapshot.request.metric), snapshot: snapshot)
+                            } else {
+                                ForEach(snapshot.series.points.reversed()) { point in
+                                    breakdown(point, snapshot: snapshot)
+                                }
+                            }
                         }
                         .listRowBackground(Color.clear).listRowSeparator(.hidden)
                         .listRowInsets(EdgeInsets(top: 0, leading: Studio.inset, bottom: 0, trailing: Studio.inset))
@@ -182,16 +213,33 @@ struct RecordTrendsView: View {
     }
 
     private var sectionDivider: some View { Rectangle().fill(Studio.line).frame(height: Studio.hairline) }
-    private func trainingCalendar(_ snapshot: Snapshot) -> some View {
-        let applied = snapshot.request.dataset.filter
-        return RecordTrainingHeatmap(insights: snapshot.insights, filter: applied, breakdowns: snapshot.breakdowns,
-                                     metric: snapshot.request.metric) { open($0, filter: applied) }
+    private func trainingCalendar(_ details: Details, metric: RecordTrendMetric) -> some View {
+        RecordTrainingHeatmap(insights: details.insights, filter: details.filter, breakdowns: details.breakdowns,
+                              metric: metric) { open($0, filter: details.filter) }
     }
 
     private func trendChart(_ snapshot: Snapshot) -> some View {
-        let appliedFilter = snapshot.request.dataset.filter
-        return RecordTrendChartSection(series: snapshot.series, grouping: snapshot.grouping, filter: appliedFilter,
-            metric: snapshot.request.metric, collapsed: $collapsed) { open($0, filter: appliedFilter) }
+        let selection = Binding<Date?>(get: { focus?.date }, set: { select($0, in: snapshot) })
+        return RecordTrendChartSection(series: snapshot.series, grouping: snapshot.grouping,
+            metric: snapshot.request.metric, collapsed: $collapsed, open: { open($0, filter: snapshot.details.filter) },
+            selectedDate: selection)
+    }
+
+    private func select(_ date: Date?, in snapshot: Snapshot) {
+        guard let date else { focus = nil; return }
+        guard focus?.date != date, snapshot.request == request else { return }
+        let calendar = Calendar.current
+        let bucket = snapshot.grouping.interval(containing: date, calendar: calendar)
+        var filter = snapshot.details.filter
+        guard let range = filter.intersection(with: bucket, calendar: calendar) else { return }
+        filter.select(range)
+        let insights = RecordTrainingInsights(records: snapshot.recordsByBucket[date] ?? [], filter: filter,
+                                             calendar: calendar)
+        let metric = snapshot.request.metric
+        let daily = RecordTrendPoint.summarize(insights.filteredRecords, metric: metric, granularity: .day,
+                                               filter: filter, calendar: calendar)
+        focus = Focus(date: date, details: Details(filter: filter, insights: insights, daily: daily,
+                                                  metric: metric, calendar: calendar))
     }
     @ViewBuilder private func streaks(_ insights: RecordTrainingInsights) -> some View {
         Text(String(localized: "最长连续 \(insights.longestStreak) 天"))
@@ -206,7 +254,7 @@ struct RecordTrendsView: View {
             guard !Task.isCancelled else { return nil }
             let insights: RecordTrainingInsights
             if let previous, previous.request.dataset == request.dataset {
-                insights = previous.insights
+                insights = previous.details.insights
             } else {
                 insights = RecordTrainingInsights(records: history, filter: request.dataset.filter, now: now, calendar: calendar)
             }
@@ -218,15 +266,16 @@ struct RecordTrendsView: View {
                                                     filter: request.dataset.filter, calendar: calendar)
             let daily = grouping == .day ? points : RecordTrendPoint.summarize(records, metric: request.metric,
                 granularity: .day, filter: request.dataset.filter, calendar: calendar)
-            let breakdowns = TrendBreakdowns(insights: insights, daily: daily, metric: request.metric,
-                                            filter: request.dataset.filter, calendar: calendar)
-            return Snapshot(request: request, insights: insights, grouping: grouping, breakdowns: breakdowns,
+            let buckets = Dictionary(grouping: records) { grouping.interval(containing: $0.startTime, calendar: calendar).start }
+            return Snapshot(request: request, details: Details(filter: request.dataset.filter, insights: insights,
+                daily: daily, metric: request.metric, calendar: calendar), grouping: grouping, recordsByBucket: buckets,
                 series: RecordTrendSeries(points: points, metric: request.metric, grouping: grouping,
                                           filter: request.dataset.filter, now: now, calendar: calendar),
                 hasHistory: !history.isEmpty)
         }
         let result = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
         guard !Task.isCancelled, self.request == request, let result else { return }
+        focus = nil
         snapshot = result
     }
 

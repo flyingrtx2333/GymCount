@@ -2,20 +2,18 @@ import SwiftUI
 import Charts
 import UIKit
 
-// Keep per-frame chart scrolling/selection local; the calendar and distributions
-// only receive new inputs when their records or filters actually change.
+// Panning stays local. Only a change of the selected bucket updates the other charts.
 struct RecordTrendChartSection: View {
     let series: RecordTrendSeries
     private var points: [RecordTrendPoint] { series.points }
     let grouping: RecordChartGranularity
-    let filter: RecordFilter
     let metric: RecordTrendMetric
     @Binding var collapsed: Bool
     var open: (DateInterval) -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.horizontalSizeClass) private var widthClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var selectedDate: Date?
+    @Binding var selectedDate: Date?
     // Charts owns continuous panning. Publish only calendar-day changes to
     // the SwiftUI axis labels, which have no sub-day precision.
     private final class ScrollCursor {
@@ -79,10 +77,7 @@ struct RecordTrendChartSection: View {
                 }
                 if metric != .weight || !series.plotted.isEmpty { chart }
             }
-        }.onChange(of: points) { _, _ in selectedDate = nil }
-            .onChange(of: metric) { _, _ in selectedDate = nil }
-            .onChange(of: filter) { _, _ in selectedDate = nil }
-            .onChange(of: grouping) { _, _ in selectedDate = nil }
+        }
     }
     private func position(_ range: DateInterval) -> Date { range.start.addingTimeInterval(range.duration / 2) }
 
@@ -127,12 +122,13 @@ struct RecordTrendChartSection: View {
         withAnimation(RecordMotion.animation(reduced: reduceMotion)) { collapsed.toggle(); selectedDate = nil }
     }
 
-    private func select(_ date: Date?) {
+    private func select(_ date: Date?, toggle: Bool = false) {
         guard let date else { return }
         // The upper chart edge is the start of the next day, outside the axis.
         let inside = min(max(domain.lowerBound, date), domain.upperBound.addingTimeInterval(-1))
         let day = grouping.interval(containing: inside).start
         if day != selectedDate { selectedDate = day }
+        else if toggle { selectedDate = nil }
     }
 
     private var chart: some View {
@@ -179,7 +175,7 @@ struct RecordTrendChartSection: View {
                     .accessibilityHidden(true)
             }
         }.foregroundStyle(Studio.accent)
-            .chartXSelection(value: Binding(get: { selectedDate }, set: select))
+            .chartXSelection(value: Binding(get: { selectedDate }, set: { select($0, toggle: true) }))
             .chartGesture { proxy in
                 SpatialTapGesture().onEnded { event in
                     withAnimation(RecordMotion.animation(reduced: reduceMotion)) { proxy.selectXValue(at: event.location.x) }
