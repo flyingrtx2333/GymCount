@@ -630,3 +630,7 @@
 "最后动作：%@" = "Last exercise: %@";
 
 "补记" = "Log";
+"欢迎来训练，从第一组开始吧。" = "Welcome! Start with one set.";
+"今天已经练过了，给自己一点掌声。" = "You trained today. Give yourself some credit.";
+"昨天练得不错，今天也按自己的节奏来。" = "You trained yesterday. Go at your own pace today.";
+"上次训练是 %lld 天前，今天轻松来一组？" = "Your last workout was %lld days ago. How about an easy set?";

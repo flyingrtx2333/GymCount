@@ -33,7 +33,10 @@ struct RecordTrainingHeatmap: View {
     }
 
     private let calendar = Calendar.current
-    private var cellSide: CGFloat { typeSize >= .xxLarge ? 18 : 14 }
+    private var cellSide: CGFloat {
+        let minimum: CGFloat = typeSize >= .xxLarge ? 18 : 14
+        return max(minimum, (viewportWidth + cellGap) / CGFloat(weekCount) - cellGap)
+    }
     private let cellGap: CGFloat = 4
     private let monthHeight: CGFloat = 22
     private var pitch: CGFloat { cellSide + cellGap }
@@ -82,44 +85,10 @@ struct RecordTrainingHeatmap: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             header
-            HStack(alignment: .top, spacing: 6) {
-                weekdayLabels.accessibilityHidden(true)
-                ScrollViewReader { scroll in
-                    ScrollView(.horizontal) {
-                        grid
-                            .frame(width: CGFloat(weekCount) * pitch - cellGap,
-                                   height: monthHeight + 7 * pitch - cellGap)
-                            .background {
-                                GeometryReader { geometry in
-                                    let origin = geometry.frame(in: .named(viewportSpace)).minX
-                                    Color.clear
-                                        .onAppear { contentOriginX = origin }
-                                        .onChange(of: origin) { _, value in contentOriginX = value }
-                                }
-                            }
-                            .overlay(alignment: .topLeading) {
-                                HStack(spacing: 0) {
-                                    ForEach(0..<weekCount, id: \.self) { week in
-                                        Color.clear.frame(width: pitch, height: 1).id(week)
-                                    }
-                                }.allowsHitTesting(false).accessibilityHidden(true)
-                            }
-                    }.scrollIndicators(.hidden).defaultScrollAnchor(.trailing)
-                        .background {
-                            GeometryReader { geometry in
-                                Color.clear
-                                    .onAppear { viewportWidth = geometry.size.width }
-                                    .onChange(of: geometry.size.width) { _, value in viewportWidth = value }
-                            }
-                        }
-                        .onChange(of: scrollTarget) { _, date in
-                            guard let date else { return }
-                            let offset = calendar.dateComponents([.day], from: firstMonday, to: date).day ?? 0
-                            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) {
-                                scroll.scrollTo(offset / 7, anchor: .center)
-                            }
-                        }
-                }.coordinateSpace(name: viewportSpace).id(rangeIdentity)
+            if weekCount <= 6 {
+                shortRangeCalendar
+            } else {
+                scrollingHeatmap
             }
             HStack(spacing: 5) {
                 Spacer(minLength: 0)
@@ -134,6 +103,91 @@ struct RecordTrainingHeatmap: View {
             .accessibilityIdentifier("trend-training-calendar")
             .onChange(of: filter) { _, _ in selectedYear = nil; selectedDate = nil; scrollTarget = nil }
             .sheet(isPresented: $showCalendar) { calendarSheet }
+    }
+
+    private var shortRangeCalendar: some View {
+        let first = firstDay, last = lastDay
+        let dayCount = (calendar.dateComponents([.day], from: first, to: last).day ?? 0) + 1
+        let start = dayCount <= 7 ? first : firstMonday
+        let leadingDays = calendar.dateComponents([.day], from: start, to: first).day ?? 0
+        let columns = min(7, dayCount)
+        let peak = days.reduce(1) { peak, day in
+            day.date >= first && day.date <= last ? max(peak, day.recordCount) : peak
+        }
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: cellGap), count: columns),
+                         spacing: cellGap) {
+            ForEach(0..<columns, id: \.self) { column in
+                let weekday = (calendar.component(.weekday, from: start) - 1 + column) % 7
+                Text(calendar.veryShortStandaloneWeekdaySymbols[weekday])
+                    .font(Studio.Fonts.axis).foregroundStyle(Studio.muted).accessibilityHidden(true)
+            }
+            ForEach(0..<(leadingDays + dayCount), id: \.self) { offset in
+                if offset < leadingDays {
+                    Color.clear.accessibilityHidden(true)
+                } else if let date = calendar.date(byAdding: .day, value: offset, to: start) {
+                    let count = daysByDate[date]?.recordCount ?? 0
+                    let level = intensity(count, peak: peak)
+                    Button { choose(date) } label: {
+                        Text(count, format: .number)
+                            .font(Studio.Fonts.caption).monospacedDigit()
+                            .foregroundStyle(level >= 3 ? Studio.background : Studio.ink)
+                            .frame(maxWidth: .infinity, minHeight: Studio.controlHeight)
+                            .background(color(for: level), in: RoundedRectangle(cornerRadius: 5))
+                            .overlay {
+                                if selectedDate == date {
+                                    RoundedRectangle(cornerRadius: 5).strokeBorder(Studio.ink, lineWidth: 1.5)
+                                }
+                            }
+                    }
+                    .buttonStyle(RecordPressStyle())
+                    .accessibilityLabel(date.formatted(date: .complete, time: .omitted))
+                    .accessibilityValue(String(localized: "\(count) 条记录"))
+                    .accessibilityAddTraits(selectedDate == date ? .isSelected : [])
+                }
+            }
+        }.accessibilityIdentifier("trend-training-heatmap")
+    }
+
+    private var scrollingHeatmap: some View {
+        HStack(alignment: .top, spacing: 6) {
+            weekdayLabels.accessibilityHidden(true)
+            ScrollViewReader { scroll in
+                ScrollView(.horizontal) {
+                    grid
+                        .frame(width: CGFloat(weekCount) * pitch - cellGap,
+                               height: monthHeight + 7 * pitch - cellGap)
+                        .background {
+                            GeometryReader { geometry in
+                                let origin = geometry.frame(in: .named(viewportSpace)).minX
+                                Color.clear
+                                    .onAppear { contentOriginX = origin }
+                                    .onChange(of: origin) { _, value in contentOriginX = value }
+                            }
+                        }
+                        .overlay(alignment: .topLeading) {
+                            HStack(spacing: 0) {
+                                ForEach(0..<weekCount, id: \.self) { week in
+                                    Color.clear.frame(width: pitch, height: 1).id(week)
+                                }
+                            }.allowsHitTesting(false).accessibilityHidden(true)
+                        }
+                }.scrollIndicators(.hidden).defaultScrollAnchor(.trailing)
+                    .background {
+                        GeometryReader { geometry in
+                            Color.clear
+                                .onAppear { viewportWidth = geometry.size.width }
+                                .onChange(of: geometry.size.width) { _, value in viewportWidth = value }
+                        }
+                    }
+                    .onChange(of: scrollTarget) { _, date in
+                        guard let date else { return }
+                        let offset = calendar.dateComponents([.day], from: firstMonday, to: date).day ?? 0
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) {
+                            scroll.scrollTo(offset / 7, anchor: .center)
+                        }
+                    }
+            }.coordinateSpace(name: viewportSpace).id(rangeIdentity)
+        }
     }
 
     private var yearRangeTitle: String {
@@ -207,7 +261,7 @@ struct RecordTrainingHeatmap: View {
                     let offset = column * 7 + row
                     guard offset >= firstOffset, offset <= lastOffset else { continue }
                     let count = countsByOffset[originOffset + offset] ?? 0
-                    let level = count == 0 ? 0 : min(4, Int(ceil(Double(count) / Double(maximum) * 4)))
+                    let level = intensity(count, peak: maximum)
                     let rect = CGRect(x: CGFloat(column) * pitch, y: monthHeight + CGFloat(row) * pitch,
                                       width: side, height: side)
                     fills[level].addRoundedRect(in: rect, cornerSize: CGSize(width: 3, height: 3))
@@ -378,6 +432,10 @@ struct RecordTrainingHeatmap: View {
         selection.formatted(date: .complete, time: .omitted) + ", "
             + String(localized: "\(selected?.recordCount ?? 0) 条记录") + ", "
             + String(localized: "\(selected?.reps ?? 0) 次")
+    }
+
+    private func intensity(_ count: Int, peak: Int) -> Int {
+        count == 0 ? 0 : min(4, Int(ceil(Double(count) / Double(peak) * 4)))
     }
 
     private func color(for level: Int) -> Color {
