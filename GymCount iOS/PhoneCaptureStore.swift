@@ -71,6 +71,7 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
     #if GYMCOUNT_SYNC
     let liveTraining: PhoneLiveTraining
     #endif
+    private var watchAppPresence = WatchAppPresence()
     private let connectivityEnabled: Bool
     private let workoutActivity = WorkoutSyncActivity()
     private var workoutRequestGeneration = UUID()
@@ -123,13 +124,13 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
         let session = WCSession.default
         guard session.activationState == .activated else { liveTraining.setConnection(.checking); return }
         guard session.isPaired else { liveTraining.setConnection(.unpaired); return }
-        guard session.isWatchAppInstalled else { liveTraining.setConnection(.notInstalled); return }
+        guard watchAppAvailable(session) else { liveTraining.setConnection(.notInstalled); return }
         guard session.isReachable else { liveTraining.setConnection(.waiting); return }
         session.sendMessage(["kind": LiveWorkoutUpdate.requestKind], replyHandler: { [weak self] reply in
             let update = LiveWorkoutUpdate.decode(reply)
             Task { @MainActor in
                 guard let self, session.activationState == .activated, session.isReachable else { return }
-                if let update { self.liveTraining.receive(update, announce: false) }
+                if let update { self.receiveLiveWorkout(update, from: session, announce: false) }
                 else { self.liveTraining.setConnection(.updateRequired) }
             }
         }, errorHandler: { [weak self] _ in
@@ -152,7 +153,7 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
             session.activate(); scheduleWorkoutTimeout(generation); return
         }
         guard session.isPaired else { workoutSyncState = .unpaired; workoutSyncMessage = workoutSyncState.title; return }
-        guard session.isWatchAppInstalled else { workoutSyncState = .notInstalled; workoutSyncMessage = workoutSyncState.title; return }
+        guard watchAppAvailable(session) else { workoutSyncState = .notInstalled; workoutSyncMessage = workoutSyncState.title; return }
         guard workoutActivity.beginRequest(force: force || timelineID != nil) else { return }
         let generation = UUID(); workoutRequestGeneration = generation
         var payload: [String: Any] = ["kind": WorkoutSync.requestKind, "receiver_id": workoutReceiverID,
@@ -200,10 +201,24 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
         }
     }
 
+    private func watchAppAvailable(_ session: WCSession) -> Bool {
+        watchAppPresence.isAvailable(installed: session.isWatchAppInstalled, reachable: session.isReachable,
+                                     directory: session.watchDirectoryURL)
+    }
+
+    #if GYMCOUNT_SYNC
+    private func receiveLiveWorkout(_ update: LiveWorkoutUpdate, from session: WCSession, announce: Bool) {
+        guard session.activationState == .activated, session.isPaired else { return }
+        watchAppPresence.confirm(directory: session.watchDirectoryURL)
+        if watchSetupState != .ready { watchSetupState = .ready }
+        liveTraining.receive(update, announce: announce)
+    }
+    #endif
+
     private func refreshWatchSetup() {
         let session = WCSession.default
         guard session.activationState == .activated else { watchSetupState = .checking; return }
-        watchSetupState = !session.isPaired ? .unpaired : !session.isWatchAppInstalled ? .notInstalled : .ready
+        watchSetupState = !session.isPaired ? .unpaired : !watchAppAvailable(session) ? .notInstalled : .ready
     }
     private func scheduleWorkoutTimeout(_ generation: UUID) {
         guard workoutSyncState == .receiving || workoutSyncState == .connecting else { return }
@@ -857,7 +872,11 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
     }
     nonisolated func sessionDidBecomeInactive(_ session: WCSession) {
     #if GYMCOUNT_SYNC
-        Task { @MainActor in self.liveTraining.setConnection(.checking); self.liveTraining.reset() }
+        Task { @MainActor in
+            self.watchAppPresence = WatchAppPresence()
+            self.liveTraining.setConnection(.checking)
+            self.liveTraining.reset()
+        }
     #endif
     }
     nonisolated func sessionDidDeactivate(_ session: WCSession) { session.activate() }
@@ -865,7 +884,7 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
         Task { @MainActor in
     #if GYMCOUNT_SYNC
             if message["kind"] as? String == LiveWorkoutUpdate.kind {
-                if let update = LiveWorkoutUpdate.decode(message) { self.liveTraining.receive(update, announce: true) }
+                if let update = LiveWorkoutUpdate.decode(message) { self.receiveLiveWorkout(update, from: session, announce: true) }
                 return
             }
     #endif
