@@ -33,14 +33,14 @@ struct RecordTrainingOverview: View {
     }
 
     @ViewBuilder private var figures: some View {
+        Text("训练 \(insights.trainingDays) 天").accessibilityValue(String(localized: "\(insights.trainingDays) 天"))
+            .accessibilityIdentifier("insights-days")
         Text("\(insights.sessionCount) 条记录").accessibilityValue(String(localized: "\(insights.sessionCount) 条"))
             .accessibilityIdentifier("insights-records")
         if metric != .reps {
             Text("\(insights.totalReps) 次").accessibilityValue(String(localized: "\(insights.totalReps) 次"))
                 .accessibilityIdentifier("insights-reps")
         }
-        Text("\(insights.trainingDays) 天").accessibilityValue(String(localized: "\(insights.trainingDays) 天"))
-            .accessibilityIdentifier("insights-days")
         if metric != .active, let seconds = insights.knownDuration {
             Label(RecordTrendMetric.clock(seconds), systemImage: "clock")
                 .accessibilityLabel(String(localized: "训练时长"))
@@ -59,19 +59,19 @@ struct RecordExerciseDistribution: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 0) {
             (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout())) {
-                Text(String(localized: "动作")).font(Studio.Fonts.section)
+                Text(String(localized: "动作占比")).font(Studio.Fonts.section)
                 if !typeSize.isAccessibilitySize { Spacer() }
                 Menu {
                     Button(String(localized: "按记录数")) { showReps = false }
                     Button(String(localized: "按动作次数")) { showReps = true }
                 } label: {
-                    HStack(spacing: 5) { Text(showReps ? String(localized: "次数") : String(localized: "记录")); Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)) }
+                    HStack(spacing: 5) { Text(showReps ? String(localized: "按动作次数") : String(localized: "按记录数")); Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)) }
                         .font(Studio.Fonts.control).frame(minHeight: Studio.controlHeight)
                 }.accessibilityIdentifier("insights-exercise-metric")
             }
-            (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .center, spacing: 24))) {
+            (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .center, spacing: 16))) {
                 donut
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(insights.exerciseBreakdown) { row in
@@ -119,7 +119,7 @@ struct RecordExerciseDistribution: View {
                     .id(sectors.map { "\($0.exercise.rawValue):\(count($0))" }.joined(separator: ","))
                     .transaction { $0.animation = nil; $0.disablesAnimations = true }
             }
-        }.frame(width: 104, height: 104)
+        }.frame(width: 84, height: 84)
             .allowsHitTesting(false).accessibilityHidden(true)
     }
 
@@ -156,13 +156,33 @@ struct RecordWeightDistribution: View {
     private var selected: Point? { points.first { $0.weight == selectedWeight } }
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline) { heading; Spacer(minLength: 12); Text(String(localized: "公斤")).font(Studio.Fonts.caption).foregroundStyle(Studio.muted) }
-                VStack(alignment: .leading, spacing: 4) { heading; Text(String(localized: "公斤")).font(Studio.Fonts.caption).foregroundStyle(Studio.muted) }
+            if points.count == 1, let point = points.first {
+                let load = String(localized: "\(point.weight.formatted()) 公斤")
+                let frequency = bySets ? String(localized: "\(point.count) 组") : String(localized: "\(point.count) 条")
+                Button {
+                    selectedWeight = selectedWeight == point.weight ? nil : point.weight
+                } label: {
+                    LabeledContent {
+                        HStack(spacing: 6) {
+                            if selectedWeight == point.weight {
+                                Text(frequency).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                            }
+                            Text(load).font(Studio.Fonts.body.weight(.medium)).monospacedDigit()
+                        }
+                    } label: { heading }
+                    .foregroundStyle(Studio.ink)
+                    .frame(minHeight: Studio.controlHeight).contentShape(Rectangle())
+                }
+                .buttonStyle(RecordPressStyle())
+                .accessibilityValue(frequency)
+                .accessibilityAddTraits(selectedWeight == point.weight ? .isSelected : [])
+                .accessibilityIdentifier("insights-weight-\(point.label)")
+            } else {
+                weightHeader
             }
             if points.isEmpty {
                 RecordInlineState(title: String(localized: "暂无重量记录"), systemImage: "scalemass")
-            } else {
+            } else if points.count > 1 {
                 Chart(points) { point in
                     BarMark(x: .value(String(localized: "重量"), point.category), y: .value(bySets ? String(localized: "组数") : String(localized: "记录数"), point.count))
                         .cornerRadius(3).foregroundStyle(Studio.accent.opacity(selected == nil || selected?.id == point.id ? 0.9 : 0.3))
@@ -209,6 +229,11 @@ struct RecordWeightDistribution: View {
                 if let label { selectedWeight = points.first { $0.category == label }?.weight }
             }
             .accessibilityElement(children: .contain).accessibilityIdentifier("weight-distribution")
+    }
+    private var weightHeader: some View {
+        LabeledContent {
+            Text(String(localized: "公斤")).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+        } label: { heading }
     }
     private var heading: some View { Text(bySets ? String(localized: "常用重量") : String(localized: "最大重量")).font(Studio.Fonts.section) }
     @ViewBuilder private var weightButtons: some View {

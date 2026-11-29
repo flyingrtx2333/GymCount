@@ -80,33 +80,35 @@ struct RecordTrendsView: View {
                         } else if let snapshot {
                             let insights = snapshot.insights
                             let appliedFilter = snapshot.request.dataset.filter
-                            trendChart(snapshot)
-                            RecordTrainingOverview(insights: insights, metric: snapshot.request.metric)
-                            sectionDivider
-                            LazyVGrid(columns: supportingColumns, alignment: .leading,
-                                      spacing: widthClass == .regular ? Studio.wideInset : Studio.spacing) {
-                                VStack(alignment: .leading, spacing: Studio.spacing) {
-                                    RecordTrainingHeatmap(insights: insights, filter: appliedFilter) { range in open(range, filter: appliedFilter) }
-                                    sectionDivider
+                            VStack(alignment: .leading, spacing: 6) {
+                                trendChart(snapshot)
+                                RecordTrainingOverview(insights: insights, metric: snapshot.request.metric)
+                                sectionDivider
+                                LazyVGrid(columns: supportingColumns, alignment: .leading,
+                                          spacing: widthClass == .regular ? Studio.wideInset : Studio.spacing) {
+                                    VStack(alignment: .leading, spacing: Studio.spacing) {
+                                        RecordExerciseDistribution(insights: insights) { filter.exercise = $0 }
+                                        sectionDivider
+                                    }
+                                    VStack(alignment: .leading, spacing: Studio.spacing) {
+                                        RecordTrainingHeatmap(insights: insights, filter: appliedFilter) { range in open(range, filter: appliedFilter) }
+                                        sectionDivider
+                                        RecordWeightDistribution(insights: insights)
+                                        sectionDivider
+                                    }
                                 }
-                                VStack(alignment: .leading, spacing: Studio.spacing) {
-                                    RecordExerciseDistribution(insights: insights) { filter.exercise = $0 }
-                                    sectionDivider
-                                    RecordWeightDistribution(insights: insights)
-                                    sectionDivider
-                                }
+                                .onGeometryChange(for: SupportingSpacing.self) { geometry in
+                                    var spacing = SupportingSpacing()
+                                    if #available(iOS 27.1, *), let fold = geometry.reservedRegions(kind: .division).first(where: { $0.frame.height > $0.frame.width }) {
+                                        spacing.gap = max(Studio.wideInset, fold.frame.width + fold.margins.leading + fold.margins.trailing)
+                                        let leading = fold.frame.midX - spacing.gap / 2
+                                        if leading >= 240 && geometry.size.width - leading - spacing.gap >= 240 {
+                                            spacing.leadingWidth = leading
+                                        } else { spacing = SupportingSpacing() }
+                                    }
+                                    return spacing
+                                } action: { supportingSpacing = $0 }
                             }
-                            .onGeometryChange(for: SupportingSpacing.self) { geometry in
-                                var spacing = SupportingSpacing()
-                                if #available(iOS 27.1, *), let fold = geometry.reservedRegions(kind: .division).first(where: { $0.frame.height > $0.frame.width }) {
-                                    spacing.gap = max(Studio.wideInset, fold.frame.width + fold.margins.leading + fold.margins.trailing)
-                                    let leading = fold.frame.midX - spacing.gap / 2
-                                    if leading >= 240 && geometry.size.width - leading - spacing.gap >= 240 {
-                                        spacing.leadingWidth = leading
-                                    } else { spacing = SupportingSpacing() }
-                                }
-                                return spacing
-                            } action: { supportingSpacing = $0 }
                             VStack(alignment: .leading, spacing: 0) {
                                 Button {
                                     withAnimation(RecordMotion.animation(reduced: reduceMotion)) { showBreakdown.toggle() }
