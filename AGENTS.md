@@ -78,7 +78,13 @@
 - CoreMotion 两路回调绑定启动代次，停止阶段的关闭错误不得污染检测器；真实运动中错误与实际采样缺口继续保留。共享代次与停止标记通过锁读写，诊断分类使用 `MotionLifecycle`。
 - 11 条真实卧推录制回放与配套 Release 构建通过；6 条迟收尾误报、2 条真实内部缺口及停止前尾部缺口分别验证。未取得用户本次 Watch 日志，不把检测器回放当作 CoreMotion 实机验收。见 [停止边界修复](docs/sampling-stop-fix-20261109.md)。已随双端 1.1.8 (58) 发布，57 版不包含本修复。
 
-## 最新 TestFlight：2026-11-29（79）
+## 最新 TestFlight：2026-11-29（80）
+
+- iPhone 和配套 Apple Watch 均为 1.1.8 (80)，源码提交 `e5579b2`。iPhone 训练首页按最近训练时间显示问候，趋势日历按时间范围调整格子大小，近 7 天和近 30 天显示每日训练记录条数。
+- 模拟器已检查四种问候、趋势页和日期选择，独立 iPhone Release 构建通过。已核对双端签名、四语资源、Apple 接收包 `ARTIFACT_MATCH`、`BUILD-STATUS: VALID`、`INTERNAL_ONLY`、内部组 `flyingrtx` 的 `IN_BETA_TESTING` 和四语测试说明。
+- Apple 交付 ID `8ac29c7e-be34-4150-86ed-4dd508b22566`。凭证位于 `/Volumes/江波龙/GymCount-TestFlight-1.1.8-80`。
+
+## 历史 TestFlight：2026-11-29（79）
 
 - iPhone 和配套 Apple Watch 均为 1.1.8 (79)，源码提交 `5b6c55e`。修复实时训练查询与推送竞态漏报次数，以及成功通信后被安装状态覆盖的问题。两组卧推的计数消息顺序回放和手表安装状态回归检查通过，真机训练与外放待复测。
 - Apple 交付 ID `18bd7d76-2bd1-4e69-a9b8-c7f88e444612`。已核对 `ARTIFACT_MATCH`、`BUILD-STATUS: VALID`、`INTERNAL_ONLY`、内部测试组 `flyingrtx` 的 `IN_BETA_TESTING` 和四种语言的测试说明。凭证位于 `/Volumes/江波龙/GymCount-TestFlight-1.1.8-79`。
