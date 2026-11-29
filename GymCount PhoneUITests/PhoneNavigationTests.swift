@@ -2,6 +2,25 @@ import XCTest
 
 final class PhoneNavigationTests: XCTestCase {
     @MainActor
+    func testCompactHistoryHeaderActions() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--isolated-ui-test", "--ui-test-storage-id=" + UUID().uuidString,
+                               "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN",
+                               "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"]
+        app.launch()
+        let menu = app.buttons["record-more-menu"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["record-exercise-filter"].isHittable)
+        XCTAssertTrue(app.buttons["record-period-filter"].isHittable)
+        menu.tap()
+        app.buttons["history-sync-workouts"].tap()
+        XCTAssertTrue(app.buttons["sync-close"].waitForExistence(timeout: 5))
+        app.buttons["sync-close"].tap()
+        app.buttons["选择日期"].tap()
+        XCTAssertTrue(app.buttons["record-date-apply"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
     func testWatchSetupGuide() {
         for (language, locale) in [("zh-Hans", "zh_CN"), ("en", "en_US")] {
             let app = XCUIApplication()
@@ -49,7 +68,7 @@ final class PhoneNavigationTests: XCTestCase {
         app.buttons["完成"].tap()
         snapshot(app, "pro-multiple-set-entry")
         app.buttons["save-record"].tap()
-        XCTAssertTrue(app.buttons["record-select"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["record-more-menu"].waitForExistence(timeout: 5))
         let row = app.cells.containing(.staticText, identifier: "卧推").firstMatch
         row.tap()
         XCTAssertEqual(app.descendants(matching: .any)["record-total-reps"].value as? String, "14 次")
@@ -79,8 +98,8 @@ final class PhoneNavigationTests: XCTestCase {
         snapshot(app, "pro-trend-detail")
         app.recordTab(1).tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(app.buttons["record-select"].waitForExistence(timeout: 5))
-        app.buttons["record-select"].tap(); app.buttons["全选"].tap()
+        XCTAssertTrue(app.buttons["record-more-menu"].waitForExistence(timeout: 5))
+        app.buttons["record-more-menu"].tap(); app.buttons["record-select"].tap(); app.buttons["全选"].tap()
         app.buttons["删除所选记录"].tap()
         app.alerts.buttons["取消"].tap()
         XCTAssertTrue(app.cells.containing(.staticText, identifier: "卧推").firstMatch.exists)
@@ -200,8 +219,8 @@ final class PhoneNavigationTests: XCTestCase {
         wait(for: [dismissed], timeout: 5)
         XCTAssertEqual(app.descendants(matching: .any)["record-total-reps"].value as? String, before)
         app.navigationBars["训练详情"].buttons["BackButton"].tap()
-        XCTAssertTrue(app.buttons["record-select"].waitForExistence(timeout: 5))
-        app.buttons["record-select"].tap(); app.buttons["全选"].tap()
+        XCTAssertTrue(app.buttons["record-more-menu"].waitForExistence(timeout: 5))
+        app.buttons["record-more-menu"].tap(); app.buttons["record-select"].tap(); app.buttons["全选"].tap()
         app.buttons["删除所选记录"].tap()
         snapshot(app, "pro-filtered-deletion-confirmation")
         app.alerts.buttons["取消"].tap(); app.buttons["record-select"].tap()
@@ -362,11 +381,12 @@ final class PhoneNavigationTests: XCTestCase {
         app.launchArguments = ["--isolated-ui-test", "--ui-test-storage-id=" + UUID().uuidString,
                                "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
         app.launch()
-        XCTAssertTrue(app.buttons["record-select"].waitForExistence(timeout: 15))
-        XCTAssertTrue(app.buttons["history-sync-workouts"].exists)
+        XCTAssertTrue(app.buttons["record-more-menu"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["record-more-menu"].exists)
         XCTAssertFalse(app.buttons["tab-0"].exists)
         XCTAssertFalse(app.buttons["开始训练"].exists)
         snapshot(app, "watch-history-empty-viewer")
+        app.buttons["record-more-menu"].tap()
         app.buttons["history-sync-workouts"].tap()
         XCTAssertTrue(app.buttons["sync-now"].waitForExistence(timeout: 5))
         app.buttons["sync-close"].tap()
@@ -376,7 +396,7 @@ final class PhoneNavigationTests: XCTestCase {
         app.buttons["采集记录与标注"].tap()
         XCTAssertTrue(app.navigationBars["采集记录"].waitForExistence(timeout: 5))
         app.recordTab(1).tap()
-        XCTAssertTrue(app.buttons["record-select"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["record-more-menu"].waitForExistence(timeout: 5))
     }
 
     @MainActor

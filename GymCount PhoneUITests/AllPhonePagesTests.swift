@@ -135,6 +135,7 @@ final class AllPhonePagesTests: XCTestCase {
 
     @MainActor func testRecordSheetsAndSelection() {
         let app = launch()
+        app.buttons["record-more-menu"].tap()
         app.buttons["record-select"].tap()
         app.buttons["全选"].tap()
         app.buttons["删除所选记录"].tap()

@@ -205,6 +205,7 @@ private struct RecordsWorkspace: View {
         let records: [PhoneTrainingSession]
         let days: [HistoryDay]
         let currentStreak: Int
+        let recentReps: Int
     }
     @State private var presentation: HistoryPresentation?
     private var filtered: [PhoneTrainingSession] { presentation?.records ?? [] }
@@ -297,8 +298,11 @@ private struct RecordsWorkspace: View {
             let days = groups.map { HistoryDay(id: $0.key, records: $0.value) }.sorted { $0.id > $1.id }
             guard !Task.isCancelled else { return nil }
             let dates = history.compactMap { $0.totalReps > 0 ? $0.startTime : nil }
+            let now = Date()
+            let start = calendar.date(byAdding: .day, value: -6, to: calendar.startOfDay(for: now)) ?? now
+            let recentReps = history.reduce(0) { $0 + ((start...now).contains($1.startTime) ? $1.totalReps : 0) }
             return HistoryPresentation(filter: filter, records: filtered, days: days,
-                                       currentStreak: TrainingStreak(dates: dates, calendar: calendar).current)
+                                       currentStreak: TrainingStreak(dates: dates, calendar: calendar).current, recentReps: recentReps)
         }
         let result = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
         guard !Task.isCancelled, historyRequest == request, let result else { return }
@@ -347,19 +351,14 @@ private struct RecordsWorkspace: View {
                                 .listRowSeparator(.hidden).listRowBackground(Color.clear)
                                 .id("record-filters")
                         }
-                        ViewThatFits(in: .horizontal) {
-                            HStack {
-                                Text(String(localized: "\(filtered.count) 条记录"))
-                                    .accessibilityIdentifier("record-summary")
-                                Spacer(minLength: 12)
-                                trainingStreak
+                        (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))) {
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text("近7天").font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                                RecordNumberText(value: String(localized: "\(presentation?.recentReps ?? 0) 次"), numberFont: .title3.weight(.semibold), unitFont: Studio.Fonts.caption)
                             }
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(String(localized: "\(filtered.count) 条记录"))
-                                    .accessibilityIdentifier("record-summary")
-                                trainingStreak
-                            }
-                        }.font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                            if !typeSize.isAccessibilitySize { Spacer() }
+                            trainingStreak.font(Studio.Fonts.caption)
+                        }.padding(.vertical, 5)
                             .listRowSeparator(.hidden).listRowBackground(Color.clear)
                             .listRowInsets(EdgeInsets(top: 6, leading: Studio.inset, bottom: 2, trailing: Studio.inset))
                             .id("record-overview")
@@ -484,11 +483,23 @@ private struct RecordsWorkspace: View {
     private var historyHeader: some View {
         RecordPageHeader(title: String(localized: "训练记录"), identifier: "records-heading") {
             HStack(spacing: 8) {
-                historyActions
+                if editMode.isEditing { historyActions }
                 if !editMode.isEditing {
-                    Button { openEditor() } label: {
-                        Image(systemName: "plus").font(.system(size: 20, weight: .medium))
+                    Menu {
+                        historyActions
+                        #if GYMCOUNT_SYNC
+                        Button { showingSync = true } label: {
+                            Label(String(localized: "手表同步"), systemImage: "applewatch")
+                        }.accessibilityIdentifier("history-sync-workouts")
+                        #endif
+                    } label: {
+                        Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(Studio.muted)
                             .frame(width: Studio.controlHeight, height: Studio.controlHeight)
+                    }.accessibilityLabel("更多").accessibilityIdentifier("record-more-menu")
+                    .accessibilityValue(String(localized: "\(filtered.count) 条记录"))
+                    Button { openEditor() } label: {
+                        Label("补记", systemImage: "plus").font(Studio.Fonts.control.weight(.semibold))
+                            .frame(minWidth: Studio.controlHeight, minHeight: Studio.controlHeight)
                     }.accessibilityLabel(String(localized: "补记训练")).accessibilityIdentifier("add-record")
                         .disabled(store.requiresRecovery)
                 }
@@ -504,11 +515,7 @@ private struct RecordsWorkspace: View {
             }.frame(minHeight: Studio.controlHeight).foregroundStyle(editMode.isEditing ? Studio.accent : Studio.muted)
                 .accessibilityIdentifier("record-select")
         }
-        #if GYMCOUNT_SYNC
-        if !editMode.isEditing {
-            RecordWatchSyncButton(capture: capture) { showingSync = true }
-        }
-        #endif
+
     }
     private var filters: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -539,15 +546,20 @@ private struct RecordsWorkspace: View {
                     }.disabled(selected.isEmpty).accessibilityLabel(String(localized: "删除所选记录"))
                 }.padding(.horizontal, Studio.inset)
             } else {
-                let layout = typeSize >= .xxLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+                let layout = typeSize >= .xxLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 16))
                 layout {
-                    RecordExerciseFilterButton(filter: $filter, expand: true)
+                    RecordExerciseFilterButton(filter: $filter, showRange: true)
                         .accessibilityIdentifier("record-exercise-filter")
-                    RecordDateFilterMenu(filter: $filter, expand: true) {
+                    RecordDateFilterMenu(filter: $filter) {
                         dateRequest = RecordDateRequest(singleDay: false, start: filter.start, end: filter.end)
-                    }.accessibilityIdentifier("record-period-filter")
-                    Button { dateRequest = RecordDateRequest(singleDay: true, start: filter.start, end: filter.end) } label: {
-                        Image(systemName: "calendar").font(.system(size: 18)).frame(width: Studio.controlHeight, height: Studio.controlHeight)
+                    }
+                    .accessibilityIdentifier("record-period-filter")
+                    if typeSize < .xxLarge { Spacer(minLength: 0) }
+                    Button {
+                        dateRequest = RecordDateRequest(singleDay: true, start: filter.start, end: filter.end)
+                    } label: {
+                        Image(systemName: "calendar").font(.body).foregroundStyle(Studio.muted)
+                            .frame(width: Studio.controlHeight, height: Studio.controlHeight)
                     }.accessibilityLabel(String(localized: "选择日期"))
                 }.padding(.horizontal, Studio.inset)
             }
@@ -574,24 +586,7 @@ private struct RecordsWorkspace: View {
     }
 }
 
-#if GYMCOUNT_SYNC
-private struct RecordWatchSyncButton: View {
-    let capture: PhoneCaptureStore
-    let action: () -> Void
-    @State private var syncState = WorkoutSyncState.idle
 
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: "applewatch").font(.system(size: 20))
-                .frame(width: Studio.controlHeight, height: Studio.controlHeight)
-        }
-        .accessibilityLabel(String(localized: "手表同步"))
-        .accessibilityValue(syncState.title)
-        .accessibilityIdentifier("history-sync-workouts")
-        .onReceive(capture.$workoutSyncState.removeDuplicates()) { syncState = $0 }
-    }
-}
-#endif
 
 private struct RecordRowValues {
     let exercises: [ExerciseType]

@@ -141,7 +141,7 @@ final class TrainingInsightsTests: XCTestCase {
         app.buttons["sync-close"].tap()
         XCTAssertTrue(app.staticTexts["settings-heading"].waitForExistence(timeout: 5))
         app.recordTab(1).tap()
-        app.buttons["record-select"].tap(); app.buttons["record-select"].tap()
+        app.buttons["record-more-menu"].tap(); app.buttons["record-select"].tap(); app.buttons["record-select"].tap()
         XCTAssertTrue(app.buttons["add-record"].isHittable)
         app.buttons["add-record"].tap()
         XCTAssertTrue(app.navigationBars["补记训练"].waitForExistence(timeout: 5))

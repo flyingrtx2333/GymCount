@@ -23,7 +23,7 @@ final class DuoLayoutTests: XCTestCase {
         let back = app.buttons["BackButton"].firstMatch
         if back.exists {
             back.tap()
-            XCTAssertTrue(app.buttons["record-select"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.buttons["record-more-menu"].waitForExistence(timeout: 5))
         }
         app.recordTab(3).tap()
         XCTAssertTrue(app.buttons["trend-metric"].waitForExistence(timeout: 5))
