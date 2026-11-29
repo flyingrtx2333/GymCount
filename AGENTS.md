@@ -78,7 +78,14 @@
 - CoreMotion 两路回调绑定启动代次，停止阶段的关闭错误不得污染检测器；真实运动中错误与实际采样缺口继续保留。共享代次与停止标记通过锁读写，诊断分类使用 `MotionLifecycle`。
 - 11 条真实卧推录制回放与配套 Release 构建通过；6 条迟收尾误报、2 条真实内部缺口及停止前尾部缺口分别验证。未取得用户本次 Watch 日志，不把检测器回放当作 CoreMotion 实机验收。见 [停止边界修复](docs/sampling-stop-fix-20261109.md)。已随双端 1.1.8 (58) 发布，57 版不包含本修复。
 
-## 最新 TestFlight：2026-11-29（81）
+## 最新 TestFlight：2026-11-29（82）
+
+- iPhone 和配套 Apple Watch 均为 1.1.8 (82)，源码提交 `c63da27`。趋势页右上角统一设置指标、时间和动作。日历保留每日记录条数，着色跟随指标。训练结束支持播报动作和次数，整场训练详情新增训练与休息时间热力图。
+- 已通过两项趋势页模拟器测试和一项训练详情模拟器测试。双端签名、四种语言资源、中英文语音及安装包校验通过。尚待佩戴手表实练验证。
+- 苹果返回 `BUILD-STATUS: VALID`，上传文件与本地 IPA 匹配。已确认 `INTERNAL_ONLY`、`IN_BETA_TESTING`、内部组 `flyingrtx` 和四种语言测试说明。
+- Delivery UUID 为 `ac0e3b9f-194f-4468-9a19-3ef48d58c709`。完整产物位于 `/Volumes/江波龙/GymCount-TestFlight-1.1.8-82/`。
+
+## 历史 TestFlight：2026-11-29（81）
 
 - iPhone 和配套 Apple Watch 均为 1.1.8 (81)，源码提交 `4c1058a`。趋势页将动作圆环紧接在柱状图下方，只有一种重量时压成一行。周、月日历增加日期参照，格内数字显示当天记录条数。
 - iPhone SE 模拟器两项界面测试通过，独立 iPhone Release 构建通过。Apple 接收包核对结果为 `ARTIFACT_MATCH`，构建为 `VALID`、`INTERNAL_ONLY`，内部组 `flyingrtx` 已进入 `IN_BETA_TESTING`，四语测试说明已回读。
