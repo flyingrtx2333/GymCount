@@ -46,10 +46,14 @@ enum RecordTrendMetric: String, CaseIterable {
         return self == .reps ? String(localized: "\(Int(value)) 次") : String(localized: "\(value.formatted()) 公斤")
     }
     func compactFormatted(_ value: Double?) -> String {
-        guard let value else { return "—" }
-        guard timeMetric != nil else { return formatted(value) }
-        return Self.clock(value)
+        guard self == .active, let value else { return formatted(value) }
+        let seconds = Int(value.rounded())
+        let units: Set<Duration.UnitsFormatStyle.Unit> = seconds >= 3600 ? [.hours, .minutes, .seconds]
+            : seconds >= 60 ? [.minutes, .seconds] : [.seconds]
+        return Duration.seconds(seconds).formatted(.units(allowed: units, width: .narrow,
+                                                         zeroValueUnits: .show(length: 1)))
     }
+
     static func clock(_ seconds: TimeInterval) -> String {
         Duration.seconds(seconds).formatted(.time(pattern: seconds >= 3600 ? .hourMinuteSecond : .minuteSecond))
     }

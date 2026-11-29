@@ -79,7 +79,6 @@ struct RecordTrendChartSection: View {
                 }
                 if metric != .weight || !series.plotted.isEmpty { chart }
             }
-            Rectangle().fill(Studio.line).frame(height: Studio.hairline)
         }.onChange(of: points) { _, _ in selectedDate = nil }
             .onChange(of: metric) { _, _ in selectedDate = nil }
             .onChange(of: filter) { _, _ in selectedDate = nil }
@@ -133,6 +132,7 @@ struct RecordTrendChartSection: View {
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .center, spacing: 12) {
                 metricMenu.fixedSize()
+                Spacer(minLength: 0)
                 selectedSummaryValue.fixedSize()
             }
             VStack(alignment: .leading, spacing: 0) {
@@ -203,6 +203,11 @@ struct RecordTrendChartSection: View {
             if let selected {
                 RuleMark(x: .value(String(localized: "日期"), position(selected.range)))
                     .foregroundStyle(Studio.ink.opacity(0.65)).lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 4]))
+                    .annotation(position: .overlay, alignment: .top, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
+                        Text(recordChartRangeTitle(selected.range, granularity: grouping))
+                            .font(Studio.Fonts.axis).padding(.horizontal, 4)
+                            .foregroundStyle(Studio.ink).background(Studio.background)
+                    }
                     .zIndex(1)
                     .accessibilityHidden(true)
             }

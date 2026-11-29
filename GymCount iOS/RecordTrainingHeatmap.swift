@@ -17,6 +17,7 @@ struct RecordTrainingHeatmap: View {
     @State private var showCalendar = false
     @State private var contentOriginX: CGFloat = 0
     @State private var viewportWidth: CGFloat = 0
+    @ScaledMetric(relativeTo: .caption2) private var referenceWidth: CGFloat = 34
     @Namespace private var viewportSpace
 
     init(records: [PhoneTrainingSession], filter: RecordFilter, openDay: @escaping (DateInterval) -> Void) {
@@ -89,14 +90,14 @@ struct RecordTrainingHeatmap: View {
                 shortRangeCalendar
             } else {
                 scrollingHeatmap
+                HStack(spacing: 5) {
+                    Spacer(minLength: 0)
+                    ForEach(0..<5) { level in
+                        RoundedRectangle(cornerRadius: 2).fill(color(for: level))
+                            .frame(width: 10, height: 10).accessibilityHidden(true)
+                    }
+                }.font(Studio.Fonts.axis).foregroundStyle(Studio.muted).accessibilityHidden(true)
             }
-            HStack(spacing: 5) {
-                Spacer(minLength: 0)
-                ForEach(0..<5) { level in
-                    RoundedRectangle(cornerRadius: 2).fill(color(for: level))
-                        .frame(width: 10, height: 10).accessibilityHidden(true)
-                }
-            }.font(Studio.Fonts.axis).foregroundStyle(Studio.muted).accessibilityHidden(true)
             if selectedDate != nil { selectionRow }
         }.foregroundStyle(Studio.ink)
             .accessibilityElement(children: .contain)
@@ -114,38 +115,74 @@ struct RecordTrainingHeatmap: View {
         let peak = days.reduce(1) { peak, day in
             day.date >= first && day.date <= last ? max(peak, day.recordCount) : peak
         }
-        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: cellGap), count: columns),
-                         spacing: cellGap) {
-            ForEach(0..<columns, id: \.self) { column in
-                let weekday = (calendar.component(.weekday, from: start) - 1 + column) % 7
-                Text(calendar.veryShortStandaloneWeekdaySymbols[weekday])
-                    .font(Studio.Fonts.axis).foregroundStyle(Studio.muted).accessibilityHidden(true)
+        let singleWeek = dayCount <= 7
+        let rows = (leadingDays + dayCount + 6) / 7
+        let gutter = singleWeek ? [] : [GridItem(.fixed(min(referenceWidth, 50)), spacing: cellGap, alignment: .leading)]
+        let dayColumns = Array(repeating: GridItem(.flexible(minimum: 0), spacing: cellGap), count: columns)
+        let layout = gutter + dayColumns
+        return VStack(spacing: 4) {
+            LazyVGrid(columns: layout) {
+                if !singleWeek { Color.clear.frame(height: 1).accessibilityHidden(true) }
+                ForEach(0..<columns, id: \.self) { column in
+                    let weekday = (calendar.component(.weekday, from: start) - 1 + column) % 7
+                    VStack(spacing: 2) {
+                        Text(calendar.veryShortStandaloneWeekdaySymbols[weekday])
+                        if singleWeek, let date = calendar.date(byAdding: .day, value: column, to: start) {
+                            dateReference(date)
+                        }
+                    }.font(Studio.Fonts.axis).foregroundStyle(Studio.muted).accessibilityHidden(true)
+                }
             }
-            ForEach(0..<(leadingDays + dayCount), id: \.self) { offset in
-                if offset < leadingDays {
-                    Color.clear.accessibilityHidden(true)
-                } else if let date = calendar.date(byAdding: .day, value: offset, to: start) {
-                    let count = daysByDate[date]?.recordCount ?? 0
-                    let level = intensity(count, peak: peak)
-                    Button { choose(date) } label: {
-                        Text(count, format: .number)
-                            .font(Studio.Fonts.caption).monospacedDigit()
-                            .foregroundStyle(level >= 3 ? Studio.background : Studio.ink)
-                            .frame(maxWidth: .infinity, minHeight: Studio.controlHeight)
-                            .background(color(for: level), in: RoundedRectangle(cornerRadius: 5))
-                            .overlay {
-                                if selectedDate == date {
-                                    RoundedRectangle(cornerRadius: 5).strokeBorder(Studio.ink, lineWidth: 1.5)
-                                }
-                            }
+            Rectangle().fill(Studio.line).frame(height: Studio.hairline).accessibilityHidden(true)
+            LazyVGrid(columns: layout, spacing: 0) {
+                ForEach(0..<rows, id: \.self) { row in
+                    if !singleWeek, let week = calendar.date(byAdding: .day, value: row * 7, to: start) {
+                        dateReference(max(first, week)).accessibilityHidden(true)
                     }
-                    .buttonStyle(RecordPressStyle())
-                    .accessibilityLabel(date.formatted(date: .complete, time: .omitted))
-                    .accessibilityValue(String(localized: "\(count) 条记录"))
-                    .accessibilityAddTraits(selectedDate == date ? .isSelected : [])
+                    ForEach(0..<columns, id: \.self) { column in
+                        let offset = row * 7 + column
+                        if offset >= leadingDays, offset < leadingDays + dayCount,
+                           let date = calendar.date(byAdding: .day, value: offset, to: start) {
+                            dayCell(date, peak: peak)
+                        } else {
+                            Color.clear.frame(height: 1).accessibilityHidden(true)
+                        }
+                    }
                 }
             }
         }.accessibilityIdentifier("trend-training-heatmap")
+    }
+
+    private func dateReference(_ date: Date) -> some View {
+        Text(date, format: .dateTime.month(.twoDigits).day(.twoDigits))
+            .font(Studio.Fonts.axis.monospacedDigit()).foregroundStyle(Studio.muted)
+            .lineLimit(1).minimumScaleFactor(0.7)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+
+    private func dayCell(_ date: Date, peak: Int) -> some View {
+        let count = daysByDate[date]?.recordCount ?? 0
+        let selected = selectedDate == date
+        return Button { choose(date) } label: {
+            Text(count, format: .number)
+                .font(Studio.Fonts.body.weight(count == 0 ? .regular : .semibold))
+                .monospacedDigit()
+                .foregroundStyle(count == 0 ? Studio.muted : Studio.ink)
+                .overlay(alignment: .bottom) {
+                    if count > 0 {
+                        Capsule().fill(Studio.accent)
+                            .frame(width: max(3, 24 * CGFloat(count) / CGFloat(peak)), height: 2)
+                            .offset(y: 4)
+                    }
+                }
+                .frame(maxWidth: .infinity, minHeight: Studio.controlHeight)
+                .background(selected ? Studio.accent.opacity(0.14) : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(date.formatted(date: .complete, time: .omitted))
+        .accessibilityValue(String(localized: "\(count) 条记录"))
+        .accessibilityAddTraits(selectedDate == date ? .isSelected : [])
     }
 
     private var scrollingHeatmap: some View {
@@ -190,11 +227,12 @@ struct RecordTrainingHeatmap: View {
         }
     }
 
-    private var yearRangeTitle: String {
-        let first = calendar.component(.year, from: firstDay)
-        let last = calendar.component(.year, from: lastDay)
-        return first == last ? first.formatted(.number.grouping(.never))
-            : "\(first.formatted(.number.grouping(.never)))–\(last.formatted(.number.grouping(.never)))"
+    private var dateRangeTitle: String {
+        let currentYear = calendar.component(.year, from: today)
+        let includeYear = [firstDay, lastDay].contains { calendar.component(.year, from: $0) != currentYear }
+        let format: Date.FormatStyle = includeYear ? .dateTime.year(.twoDigits).month(.twoDigits).day(.twoDigits) : .dateTime.month(.twoDigits).day(.twoDigits)
+        let start = firstDay.formatted(format)
+        return firstDay == lastDay ? start : start + "–" + lastDay.formatted(format)
     }
 
     private var header: some View {
@@ -202,7 +240,7 @@ struct RecordTrainingHeatmap: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
             : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
         return layout {
-            Text(String(localized: "日历")).font(Studio.Fonts.section)
+            Text(String(localized: "训练日历")).font(Studio.Fonts.section)
                 .fixedSize(horizontal: false, vertical: true)
             if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
             HStack(spacing: 4) {
@@ -220,7 +258,7 @@ struct RecordTrainingHeatmap: View {
                         }.font(Studio.Fonts.caption).foregroundStyle(Studio.muted).frame(minHeight: Studio.controlHeight)
                     }.buttonStyle(RecordPressStyle()).accessibilityIdentifier("trend-heatmap-range")
                 } else {
-                    Text(yearRangeTitle).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                    Text(dateRangeTitle).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 dateButton
