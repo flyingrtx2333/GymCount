@@ -39,6 +39,7 @@ extension View {
     func gymNavigationTitle(_ title: String, back: (() -> Void)? = nil,
                             backIdentifier: String = "watch.back") -> some View {
         frame(maxWidth: .infinity)
+            .clipped()
             .padding(.top, back == nil ? 32 : GymStyle.buttonHeight)
             .overlay(alignment: .topLeading) {
                 Group {
@@ -46,7 +47,11 @@ extension View {
                         Button(action: back) {
                             HStack(spacing: 4) {
                                 Image(systemName: "chevron.left").font(.caption.weight(.semibold))
-                                Text(title).font(.body).lineLimit(1).minimumScaleFactor(0.75)
+                                ViewThatFits(in: .horizontal) {
+                                    Text(title).font(.body).fixedSize()
+                                    Text(title).font(.footnote).lineLimit(2)
+                                        .minimumScaleFactor(0.8).multilineTextAlignment(.leading)
+                                }
                             }
                             .frame(width: max(60, WKInterfaceDevice.current().screenBounds.width - 76),
                                    height: GymStyle.buttonHeight, alignment: .leading)

@@ -169,7 +169,6 @@ final class AllWatchPagesTests: XCTestCase {
         XCTAssertTrue(back(app).waitForExistence(timeout: 5))
         shot(app, "all-advanced-" + language)
         app.buttons["settings.capture"].tap()
-        XCTAssertTrue(app.buttons["capture.exercise"].waitForExistence(timeout: 5))
         // The unsigned native preview truthfully reports unavailable HealthKit.
         // Inspect and dismiss that real system alert before operating the page.
         let permission = app.buttons[english ? "Got It" : "知道了"]
@@ -177,6 +176,7 @@ final class AllWatchPagesTests: XCTestCase {
             shot(app, "all-capture-permission-" + language)
             permission.tap()
         }
+        XCTAssertTrue(app.buttons["capture.exercise"].waitForExistence(timeout: 5))
         shot(app, "all-capture-" + language)
         app.buttons["capture.exercise"].tap()
         XCTAssertTrue(back(app).waitForExistence(timeout: 5))

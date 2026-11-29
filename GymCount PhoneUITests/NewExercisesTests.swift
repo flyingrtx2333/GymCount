@@ -18,6 +18,7 @@ final class NewExercisesTests: XCTestCase {
         opener.tap()
         let apply = app.buttons["exercise-filter-apply"]
         XCTAssertTrue(apply.waitForExistence(timeout: 5))
+        app.buttons["exercise-filter-tags"].tap()
         choose("肩膀", in: app)
         choose("杠铃", in: app)
         XCTAssertTrue(app.buttons["肩膀"].isSelected)
@@ -27,6 +28,7 @@ final class NewExercisesTests: XCTestCase {
         XCTAssertEqual(opener.value as? String, "肩膀 · 杠铃")
 
         opener.tap()
+        app.buttons["exercise-filter-tags"].tap()
         choose("背部", in: app)
         XCTAssertTrue(app.buttons["肩膀"].isSelected)
         XCTAssertTrue(app.buttons["背部"].isSelected)
@@ -58,7 +60,13 @@ final class NewExercisesTests: XCTestCase {
         XCTAssertTrue(add.waitForExistence(timeout: 15)); add.tap()
         let names = english ? ["Dumbbell Shoulder Press", "Barbell Row", "Dumbbell Curl"] : ["哑铃推举", "杠铃划船", "哑铃弯举"]
         for (index, name) in names.enumerated() {
-            if index > 0 { app.buttons["add-record-set"].tap() }
+            if index > 0 {
+                app.buttons["add-record-set"].tap()
+                // Adding a set focuses reps. Dismiss the number pad before
+                // choosing a different exercise from the native menu.
+                let done = app.buttons[english ? "Done" : "完成"].firstMatch
+                if done.exists && done.isHittable { done.tap() }
+            }
             let picker = app.buttons["record-set-exercise-\(index)"]
             reveal(picker, in: app); picker.tap()
             choose(name, in: app)
@@ -77,11 +85,18 @@ final class NewExercisesTests: XCTestCase {
         save.tap()
         let row = app.buttons["history-record"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 8)); row.tap()
-        for name in names { XCTAssertTrue(app.staticTexts[name].firstMatch.waitForExistence(timeout: 5)) }
-        let curlTags = app.staticTexts["exercise-tags-bicep_curl"]
-        XCTAssertTrue(curlTags.exists)
-        XCTAssertEqual(curlTags.label, english ? "Arms · Dumbbell" : "手臂 · 哑铃")
+        XCTAssertTrue(app.descendants(matching: .any)["record-total-reps"].firstMatch.waitForExistence(timeout: 5))
         capture(app, english ? "new-movements-detail-en-large" : "new-movements-detail-zh")
+        XCTAssertFalse(app.staticTexts["exercise-tags-bicep_curl"].exists)
+        var remaining = Set(names)
+        for _ in 0..<7 {
+            remaining = remaining.filter { name in
+                !app.descendants(matching: .any).matching(NSPredicate(format: "label ==[c] %@", name)).firstMatch.exists
+            }
+            if remaining.isEmpty { break }
+            app.swipeUp()
+        }
+        XCTAssertTrue(remaining.isEmpty, "Missing exercise sections: \(remaining)")
         app.terminate(); app.launch()
         XCTAssertTrue(app.buttons["history-record"].firstMatch.waitForExistence(timeout: 12))
         let filter = app.buttons["record-exercise-filter"]
@@ -98,7 +113,7 @@ final class NewExercisesTests: XCTestCase {
         app.buttons["trend-metric-reps"].tap()
         for (name, reps) in zip(names, ["8", "10", "12"]) {
             app.applyExerciseFilter(name, in: "trend")
-            let value = app.descendants(matching: .any)["insights-reps"].firstMatch
+            let value = app.descendants(matching: .any)["trend-summary-value"].firstMatch
             reveal(value, in: app, scrollID: "trends-scroll")
             let correct = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS %@", reps), object: value)
             XCTAssertEqual(XCTWaiter.wait(for: [correct], timeout: 8), .completed)
@@ -112,19 +127,21 @@ final class NewExercisesTests: XCTestCase {
     }
 
     @MainActor private func checkTags(in app: XCUIApplication, filter: XCUIElement) {
-        let value = app.descendants(matching: .any)["insights-reps"].firstMatch
+        let value = app.descendants(matching: .any)["trend-summary-value"].firstMatch
         func confirmReps(_ reps: String) {
             let matches = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", reps + " 次"), object: value)
             XCTAssertEqual(XCTWaiter.wait(for: [matches], timeout: 8), .completed)
         }
 
         filter.tap()
+        app.buttons["exercise-filter-tags"].tap()
         choose("哑铃", in: app)
         choose("肩膀", in: app)
         app.buttons["exercise-filter-apply"].tap()
         confirmReps("8")
 
         filter.tap()
+        app.buttons["exercise-filter-tags"].tap()
         choose("手臂", in: app)
         app.buttons["exercise-filter-apply"].tap()
         confirmReps("20")
@@ -147,9 +164,17 @@ final class NewExercisesTests: XCTestCase {
     @MainActor private func reveal(_ element: XCUIElement, in app: XCUIApplication, scrollID: String = "record-editor-scroll") {
         let scroll = app.descendants(matching: .any)[scrollID].firstMatch
         for _ in 0..<10 {
-            if element.exists && element.isHittable { return }
-            if element.exists && element.frame.midY < scroll.frame.midY { scroll.swipeDown() }
-            else { scroll.swipeUp() }
+            // The system can report a partially visible input as hittable while
+            // its center is under the pinned command bar.
+            let viewport = scroll.frame.intersection(app.frame)
+            let bottom = scrollID == "record-editor-scroll"
+                ? min(viewport.maxY, app.buttons["save-record"].frame.minY) : viewport.maxY
+            if element.exists && element.isHittable &&
+                element.frame.midY >= viewport.minY + 8 && element.frame.midY < bottom - 12 { return }
+            let above = element.exists && element.frame.midY < viewport.minY + 8
+            let start = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: above ? 0.35 : 0.60))
+            let end = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: above ? 0.60 : 0.35))
+            start.press(forDuration: 0.1, thenDragTo: end)
         }
         XCTAssertTrue(element.isHittable)
     }

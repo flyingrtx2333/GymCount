@@ -39,10 +39,15 @@ struct HistoryView: View {
                     ForEach(weeklyWorkouts) { workout in
                         Button { feedbackWorkout = workout } label: {
                             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                Text(workout.date, format: .dateTime.month().day().hour().minute())
-                                    .font(GymStyle.caption).monospacedDigit()
-                                    .foregroundStyle(GymStyle.ink)
-                                    .lineLimit(1).minimumScaleFactor(0.8)
+                                ViewThatFits(in: .horizontal) {
+                                    Text(workout.date, format: .dateTime.month().day().hour().minute()).fixedSize()
+                                    HStack(spacing: 4) {
+                                        Text(workout.date, format: .dateTime.month(.defaultDigits).day())
+                                        Text(workout.date, style: .time)
+                                    }.lineLimit(1).minimumScaleFactor(0.8)
+                                }
+                                .font(GymStyle.caption).monospacedDigit()
+                                .foregroundStyle(GymStyle.ink)
                                 Spacer(minLength: 0)
                                 HStack(alignment: .firstTextBaseline, spacing: 2) {
                                     Text(repetitions(in: workout).formatted()).font(GymStyle.body.weight(.semibold))

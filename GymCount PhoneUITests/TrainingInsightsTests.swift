@@ -203,7 +203,7 @@ final class TrainingInsightsTests: XCTestCase {
         assertValue("insights-records", "82 条", app)
         assertValue("insights-reps", "323 次", app)
         assertValue("insights-days", "12 天", app)
-        XCTAssertEqual(element("insights-duration", app).value as? String, "—", "Elapsed session time must not stand in for missing action timing")
+        XCTAssertEqual(element("trend-summary-value", app).value as? String, "—", "Elapsed session time must not stand in for missing action timing")
         shot(app, "insights-overview-real82-light")
 
         let heatmap = element("trend-training-heatmap", app)

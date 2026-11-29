@@ -16,12 +16,18 @@ private extension XCTestCase {
         let chart = app.descendants(matching: .any)["trend-chart"].firstMatch
         XCTAssertTrue(chart.waitForExistence(timeout: 5))
         for _ in 0..<3 { if chart.isHittable { break }; app.swipeUp() }
-        chart.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
-        XCTAssertTrue(app.buttons["trend-open-day"].waitForExistence(timeout: 5))
+        let open = app.buttons["trend-open-day"]
+        // The rightmost weeks or months can have no workouts.
+        for x in stride(from: 0.97, through: 0.08, by: -0.04) {
+            chart.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.5)).press(forDuration: 0.65)
+            if open.waitForExistence(timeout: 0.5) { return }
+        }
+        XCTFail("No training period in the visible chart")
     }
 
     func trendSummary(_ app: XCUIApplication) -> String {
-        let summary = app.descendants(matching: .any)["trend-summary-value"].firstMatch
+        let selected = app.buttons["trend-open-day"]
+        let summary = selected.exists ? selected : app.descendants(matching: .any)["trend-summary-value"].firstMatch
         XCTAssertTrue(summary.waitForExistence(timeout: 5))
         return summary.value as? String ?? summary.label
     }
@@ -78,13 +84,16 @@ final class VisualRefinementPhoneTests: XCTestCase {
         shot(app, "refined-trends-weight-light")
         selectTrendMetric(app, "elapsed")
         selectLatestTrendPoint(app)
-        XCTAssertTrue(app.buttons["trend-clear-selection"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["trend-open-day"].waitForExistence(timeout: 5))
         shot(app, "refined-trends-selected-elapsed")
+        app.buttons["trend-metric"].tap()
         app.buttons["trend-clear-selection"].tap()
         XCTAssertFalse(app.buttons["trend-clear-selection"].exists)
-        app.buttons["trend-chart-disclosure"].tap()
+        app.buttons["trend-metric"].tap()
+        app.buttons["trend-toggle-chart"].tap()
         XCTAssertFalse(chart.exists)
-        app.buttons["trend-chart-disclosure"].tap()
+        app.buttons["trend-metric"].tap()
+        app.buttons["trend-toggle-chart"].tap()
         XCTAssertTrue(chart.exists)
         for _ in 0..<3 { app.recordTab(1).tap(); app.recordTab(3).tap() }
         XCTAssertTrue(chart.isHittable)
@@ -258,7 +267,7 @@ final class M2RecordsTests: XCTestCase {
         app.buttons["trend-open-day"].tap()
         XCTAssertTrue(app.staticTexts["4 条记录"].waitForExistence(timeout: 5))
         app.buttons["选择日期"].tap()
-        XCTAssertTrue(app.navigationBars["选择日期"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["record-date-apply"].waitForExistence(timeout: 5))
         app.buttons["取消"].tap()
         // Repeated explicit taps retarget page transitions without queuing navigation.
         for _ in 0..<3 { app.recordTab(3).tap(); app.recordTab(1).tap() }
@@ -421,8 +430,9 @@ final class M2RecordsTests: XCTestCase {
         selectTrendMetric(app, "elapsed")
         selectLatestTrendPoint(app)
         XCTAssertNotEqual(trendSummary(app), elapsed)
-        XCTAssertTrue(app.buttons["trend-clear-selection"].exists)
+        XCTAssertFalse(app.buttons["trend-clear-selection"].exists)
         shot(app, "unified-trends-selected-month")
+        app.buttons["trend-metric"].tap()
         app.buttons["trend-clear-selection"].tap()
         XCTAssertEqual(trendSummary(app), elapsed)
         XCTAssertFalse(app.buttons["trend-open-day"].exists)
@@ -439,7 +449,8 @@ final class M2RecordsTests: XCTestCase {
         app.recordTab(3).tap()
         selectTrendMetric(app, "reps")
         app.buttons["trend-metric"].tap(); app.buttons["trend-granularity-week"].tap()
-        app.buttons["trend-chart-disclosure"].tap()
+        app.buttons["trend-metric"].tap()
+        app.buttons["trend-toggle-chart"].tap()
         app.terminate(); app.launch()
         XCTAssertTrue(app.staticTexts["78 条记录"].waitForExistence(timeout: 10))
         assertRecordsHaveNoCharts(app)
@@ -450,7 +461,8 @@ final class M2RecordsTests: XCTestCase {
         XCTAssertEqual(app.buttons["trend-metric"].value as? String, "按周")
         XCTAssertEqual(trendSummary(app), "323 次")
         XCTAssertFalse(app.descendants(matching: .any)["trend-chart"].firstMatch.exists)
-        app.buttons["trend-chart-disclosure"].tap()
+        app.buttons["trend-metric"].tap()
+        app.buttons["trend-toggle-chart"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["trend-chart"].firstMatch.exists)
         shot(app, "unified-trends-preferences-restored")
     }
@@ -478,14 +490,15 @@ final class M2RecordsTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["82 条记录"].exists)
         assertRecordsHaveNoCharts(app)
         app.recordTab(3).tap()
-        app.buttons["trend-period-filter"].tap(); app.buttons["全部时间"].tap()
+        app.buttons["trend-period-filter"].tap()
+        app.collectionViews.buttons["全部时间"].firstMatch.tap()
         app.buttons["trend-metric"].tap(); app.buttons["trend-granularity-month"].tap()
         selectLatestTrendPoint(app)
         shot(app, "workflow-unified-trends-monthly")
         app.buttons["trend-open-day"].tap()
         XCTAssertTrue(app.staticTexts["6 条记录"].waitForExistence(timeout: 5), "A month opens every record in the month")
         app.buttons["选择日期"].tap()
-        XCTAssertTrue(app.navigationBars["选择日期"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["record-date-apply"].waitForExistence(timeout: 5))
         app.buttons["取消"].tap()
         app.recordTab(3).tap()
         app.applyExerciseFilter("卧推", in: "trend")
@@ -512,7 +525,8 @@ final class M2RecordsTests: XCTestCase {
         app.buttons["trend-period-filter"].tap(); app.buttons["全部时间"].tap()
         selectTrendMetric(app, "reps")
         app.buttons["trend-metric"].tap(); app.buttons["trend-granularity-month"].tap()
-        app.buttons["trend-chart-disclosure"].tap()
+        app.buttons["trend-metric"].tap()
+        app.buttons["trend-toggle-chart"].tap()
         app.terminate(); app.launch()
         XCTAssertTrue(app.staticTexts["5 条记录"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["record-exercise-filter"].label.contains("卧推"))
@@ -525,7 +539,8 @@ final class M2RecordsTests: XCTestCase {
         XCTAssertTrue(app.buttons["trend-metric"].label.contains("次数"))
         XCTAssertEqual(app.buttons["trend-metric"].value as? String, "按月")
         XCTAssertFalse(app.descendants(matching: .any)["trend-chart"].firstMatch.exists)
-        app.buttons["trend-chart-disclosure"].tap()
+        app.buttons["trend-metric"].tap()
+        app.buttons["trend-toggle-chart"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["trend-chart"].firstMatch.exists)
         shot(app, "workflow-preferences-restored")
     }
@@ -537,9 +552,10 @@ final class M2RecordsTests: XCTestCase {
         app.buttons["trend-metric"].tap(); app.buttons["trend-granularity-month"].tap()
         let total = trendSummary(app)
         selectLatestTrendPoint(app)
-        XCTAssertTrue(app.buttons["trend-clear-selection"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["trend-open-day"].waitForExistence(timeout: 5))
         XCTAssertNotEqual(trendSummary(app), total)
         shot(app, "interactions-clear-selection")
+        app.buttons["trend-metric"].tap()
         app.buttons["trend-clear-selection"].tap()
         XCTAssertEqual(trendSummary(app), total)
         XCTAssertFalse(app.buttons["trend-open-day"].exists)

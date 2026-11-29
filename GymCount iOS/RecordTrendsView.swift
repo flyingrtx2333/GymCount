@@ -6,6 +6,7 @@ struct RecordTrendsView: View {
     @Environment(\.horizontalSizeClass) private var widthClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    var addRecord: () -> Void
     var openRange: (RecordFilter, DateInterval) -> Void
     @AppStorage("records.trends") private var savedPreferences = Data()
     @AppStorage("records.time-chart") private var legacyTimePreferences = Data()
@@ -50,6 +51,11 @@ struct RecordTrendsView: View {
                 GridItem(.flexible(), alignment: .top)]
     }
 
+    private var clearFilters: some View {
+        Button(String(localized: "清除筛选")) { filter = RecordFilter(period: .all) }
+            .buttonStyle(StudioSecondaryButton()).accessibilityIdentifier("trend-clear-filters")
+    }
+
     private func breakdownTitle(_ grouping: RecordChartGranularity) -> String {
         switch grouping {
         case .automatic, .day: String(localized: "每日汇总")
@@ -69,16 +75,14 @@ struct RecordTrendsView: View {
                         } else if let snapshot, snapshot.insights.filteredRecords.isEmpty {
                             if snapshot.hasHistory && snapshot.request.metric != .weight {
                                 trendChart(snapshot)
-                            } else {
-                                ContentUnavailableView(String(localized: "暂无记录"), systemImage: "chart.xyaxis.line")
-                                    .frame(maxWidth: .infinity).accessibilityIdentifier("trend-empty")
+                                clearFilters
                             }
                         } else if let snapshot {
                             let insights = snapshot.insights
                             let appliedFilter = snapshot.request.dataset.filter
-                            RecordTrainingOverview(insights: insights)
-                            sectionDivider
                             trendChart(snapshot)
+                            RecordTrainingOverview(insights: insights, metric: snapshot.request.metric)
+                            sectionDivider
                             LazyVGrid(columns: supportingColumns, alignment: .leading,
                                       spacing: widthClass == .regular ? Studio.wideInset : Studio.spacing) {
                                 VStack(alignment: .leading, spacing: Studio.spacing) {
@@ -136,6 +140,23 @@ struct RecordTrendsView: View {
                 .contentMargins(.bottom, 20, for: .scrollContent)
                 .environment(\.defaultMinListRowHeight, 0)
                 .accessibilityIdentifier("trends-scroll")
+                .overlay {
+                    if let snapshot, snapshot.insights.filteredRecords.isEmpty,
+                       !snapshot.hasHistory || snapshot.request.metric == .weight {
+                        VStack(spacing: 12) {
+                            Image(systemName: "chart.xyaxis.line").font(.title).foregroundStyle(Studio.muted)
+                                .accessibilityHidden(true)
+                            Text(snapshot.hasHistory ? String(localized: "当前筛选无记录") : String(localized: "暂无训练记录"))
+                                .font(Studio.Fonts.section).accessibilityIdentifier("trend-empty")
+                            if snapshot.hasHistory {
+                                clearFilters
+                            } else {
+                                Button(String(localized: "补记训练"), action: addRecord)
+                                    .buttonStyle(StudioSecondaryButton()).accessibilityIdentifier("trend-add-record")
+                            }
+                        }
+                    }
+                }
             }.recordCanvasSpacing().background(Studio.background)
                 .toolbar(.hidden, for: .navigationBar)
                 .onAppear { restorePreferences() }

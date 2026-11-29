@@ -62,6 +62,13 @@ struct RecordTrendPoint: Identifiable, Equatable {
     let measuredRecords: Int
     let recordCount: Int
 
+    struct Segment: Equatable, Identifiable {
+        let exercise: ExerciseType?
+        let value: Double
+        var id: ExerciseType? { exercise }
+    }
+    var segments: [Segment] = []
+
     static func summarize(_ records: [PhoneTrainingSession], metric: RecordTrendMetric,
                           granularity: RecordChartGranularity, filter: RecordFilter, calendar: Calendar) -> [Self] {
         let grouping = granularity.resolved(for: records.map(\.startTime), calendar: calendar)
@@ -71,20 +78,56 @@ struct RecordTrendPoint: Identifiable, Equatable {
         return buckets.map { range, rows in
             let value: Double?
             let measured: Int
+            var segments: [Segment] = []
             switch metric {
-            case .reps:
-                value = Double(rows.reduce(0) { $0 + filter.reps($1) })
-                measured = rows.count
             case .weight:
                 let weights = rows.compactMap { $0.hasKnownWeight ? filter.weight($0) : nil }
                 value = weights.max()
                 measured = weights.count
-            case .active:
-                let durations = rows.compactMap(filter.activeDuration)
-                value = durations.isEmpty ? nil : durations.reduce(0, +)
-                measured = durations.count
+            case .active, .reps:
+                var totals: [ExerciseType: Double] = [:]
+                var unattributed = 0.0
+                var sum = 0.0
+                var count = 0
+                for row in rows {
+                    let amount = metric == .reps ? Double(filter.reps(row)) : filter.activeDuration(row)
+                    guard let amount else { continue }
+                    count += 1
+                    sum += amount
+                    guard amount > 0 else { continue }
+                    let exercises = row.exercises
+                    if exercises.count == 1, let exercise = exercises.first {
+                        totals[exercise, default: 0] += amount
+                        continue
+                    }
+                    // Manual multi-exercise sessions only have a whole-session duration.
+                    if metric == .active && row.sourceWorkoutReport == nil {
+                        unattributed += amount
+                        continue
+                    }
+                    let parts = exercises.filter(filter.matchesExercise).compactMap { exercise -> Segment? in
+                        let part = metric == .reps ? Double(row.repetitions(for: exercise)) : row.measuredActiveDuration(for: exercise)
+                        guard let part, part > 0 else { return nil }
+                        return Segment(exercise: exercise, value: part)
+                    }
+                    let known = parts.reduce(0) { $0 + $1.value }
+                    guard known <= amount + 0.000001 else {
+                        unattributed += amount
+                        continue
+                    }
+                    for part in parts {
+                        if let exercise = part.exercise { totals[exercise, default: 0] += part.value }
+                    }
+                    unattributed += max(0, amount - known)
+                }
+                measured = count
+                value = count > 0 ? sum : nil
+                segments = ExerciseType.allCases.compactMap { exercise in
+                    totals[exercise].map { Segment(exercise: exercise, value: $0) }
+                }
+                if unattributed > 0 { segments.append(Segment(exercise: nil, value: unattributed)) }
             }
-            return Self(id: range.start, range: range, value: value, measuredRecords: measured, recordCount: rows.count)
+            return Self(id: range.start, range: range, value: value, measuredRecords: measured, recordCount: rows.count, segments: segments)
         }.sorted { $0.id < $1.id }
     }
 }

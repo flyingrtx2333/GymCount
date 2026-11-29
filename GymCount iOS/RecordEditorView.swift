@@ -17,6 +17,7 @@ struct RecordEditorView: View {
     @State private var attempted = false
     @State private var saveAttempt = 0
     @State private var finishing = false
+    @State private var choosingSet: RecordSetDraft?
     @FocusState private var focus: String?
     @Namespace private var fieldSpace
     @ScaledMetric(relativeTo: .subheadline) private var weightWidth: CGFloat = 66
@@ -150,6 +151,30 @@ struct RecordEditorView: View {
                                 else { dismiss() }
                             }
                         }
+                    }
+                    .sheet(item: $choosingSet) { set in
+                        NavigationStack {
+                            List(exerciseOptions(for: set.exercise), id: \.self) { choice in
+                                Button {
+                                    if let index = draft.sets.firstIndex(where: { $0.id == set.id }) {
+                                        draft.sets[index].exercise = choice
+                                    }
+                                    choosingSet = nil
+                                } label: {
+                                    HStack {
+                                        RecordExerciseLabel(exercise: choice)
+                                        Spacer()
+                                        if choice == set.exercise { Image(systemName: "checkmark") }
+                                    }.frame(minHeight: Studio.controlHeight)
+                                }.accessibilityLabel(choice.recordName)
+                            }
+                            .navigationTitle(String(localized: "选择动作")).navigationBarTitleDisplayMode(.inline)
+                            .toolbar {
+                                ToolbarItem(placement: .cancellationAction) {
+                                    Button(String(localized: "取消")) { choosingSet = nil }
+                                }
+                            }
+                        }.tint(Studio.accent)
                     }
                     .confirmationDialog(String(localized: "保留这次编辑？"), isPresented: $confirmingExit, titleVisibility: .visible) {
                         Button(String(localized: "保留草稿")) {
@@ -309,26 +334,37 @@ struct RecordEditorView: View {
     }
     private func setNumber(_ set: RecordSetDraft) -> some View {
         Text("\((draft.sets.firstIndex { $0.id == set.id } ?? 0) + 1)")
-            .font(Studio.Fonts.caption.monospacedDigit()).foregroundStyle(Studio.muted).frame(width: 18)
+            .font(Studio.Fonts.caption.monospacedDigit()).foregroundStyle(Studio.muted).fixedSize(horizontal: true, vertical: false).frame(minWidth: 18)
     }
+    private func exerciseOptions(for selected: ExerciseType) -> [ExerciseType] {
+        selected == .overheadPress ? [.overheadPress] + ExerciseType.trainingOptions : ExerciseType.trainingOptions
+    }
+
     private func exercisePicker(_ set: Binding<RecordSetDraft>) -> some View {
         let selected = set.wrappedValue.exercise
-        let options = selected == .overheadPress
-            ? [.overheadPress] + ExerciseType.trainingOptions : ExerciseType.trainingOptions
         let tint = selected.hasCalibratedCounting ? Studio.accent : Studio.muted
-        return Menu {
-            Picker(String(localized: "动作"), selection: set.exercise) {
-                ForEach(options, id: \.self) {
-                    Label($0.recordName, image: $0.icon).tag($0)
-                }
+        let label = HStack(spacing: 4) {
+            RecordExerciseIcon(exercise: selected, size: 22, color: tint)
+            Text(selected.recordName).font(Studio.Fonts.body.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+            Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold)).foregroundStyle(Studio.muted)
+        }.frame(maxWidth: .infinity, minHeight: Studio.controlHeight, alignment: .leading).contentShape(Rectangle())
+        return Group {
+            if typeSize.isAccessibilitySize {
+                Button {
+                    focus = nil
+                    choosingSet = set.wrappedValue
+                } label: { label }
+            } else {
+                Menu {
+                    Picker(String(localized: "动作"), selection: set.exercise) {
+                        ForEach(exerciseOptions(for: selected), id: \.self) {
+                            Label($0.recordName, image: $0.icon).tag($0)
+                        }
+                    }
+                } label: { label }
             }
-        } label: {
-            HStack(spacing: 4) {
-                RecordExerciseIcon(exercise: selected, size: 22, color: tint)
-                Text(selected.recordName).font(Studio.Fonts.body.weight(.medium)).fixedSize(horizontal: false, vertical: true)
-                Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold)).foregroundStyle(Studio.muted)
-            }.frame(maxWidth: .infinity, minHeight: Studio.controlHeight, alignment: .leading).contentShape(Rectangle())
-        }.buttonStyle(.borderless).foregroundStyle(selected.hasCalibratedCounting ? Studio.ink : Studio.muted)
+        }.buttonStyle(RecordPressStyle()).fixedSize(horizontal: false, vertical: true)
+            .foregroundStyle(selected.hasCalibratedCounting ? Studio.ink : Studio.muted)
             .accessibilityLabel(String(localized: "动作")).accessibilityValue(set.wrappedValue.exercise.recordName)
             .accessibilityIdentifier("record-set-exercise-\(draft.sets.firstIndex { $0.id == set.wrappedValue.id } ?? 0)")
     }
