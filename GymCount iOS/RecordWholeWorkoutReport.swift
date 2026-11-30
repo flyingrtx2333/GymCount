@@ -41,15 +41,16 @@ struct RecordWholeWorkoutReport: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Studio.spacing) {
-            timeSummary
-            if hasSecondarySummary { secondarySummary }
+        VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 10) {
+                timeSummary
+                if hasSecondarySummary { secondarySummary }
+            }
             if sourceMatches, exercises.count > 1 { exerciseTotals }
             if sourceMatches, let bins = SessionHeatBins(report: report) {
                 RecordSessionHeatmap(bins: bins)
             }
-            Divider().overlay(Studio.line)
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
                 if !sourceMatches {
                     Text(reportText("Original set details")).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
                 }
@@ -65,7 +66,7 @@ struct RecordWholeWorkoutReport: View {
                 Divider().overlay(Studio.line)
                 comparison
             }
-        }.padding(.vertical, 8).accessibilityElement(children: .contain)
+        }.accessibilityElement(children: .contain)
             .fullScreenCover(item: $splittingSet) { set in
                 ReportSplitSheet(set: set) { position in
                     split(set, after: position)
@@ -275,11 +276,11 @@ struct RecordWholeWorkoutReport: View {
                     } else {
                         Color.clear.frame(width: Studio.controlHeight, height: Studio.controlHeight).accessibilityHidden(true)
                     }
-                    }.padding(.vertical, 6)
+                    }.padding(.vertical, 2)
                         .background(selectedSet == set.id ? Studio.accent.opacity(0.08) : Color.clear,
                                     in: RoundedRectangle(cornerRadius: Studio.controlRadius))
                 }
-        }.padding(.top, 4).tint(Studio.accent)
+        }.tint(Studio.accent)
     }
 
     private func setName(_ index: Int) -> String {

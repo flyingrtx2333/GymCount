@@ -162,6 +162,7 @@ private struct RecordsWorkspace: View {
     @EnvironmentObject private var store: PhoneWorkoutStore
     #if GYMCOUNT_SYNC
     let capture: PhoneCaptureStore
+    @State private var pendingFinishedRecord: UUID?
     @State private var watchSetupState = WatchSetupState.checking
     #endif
     @Environment(\.scenePhase) private var scenePhase
@@ -219,11 +220,7 @@ private struct RecordsWorkspace: View {
         TabView(selection: $tab) {
             #if GYMCOUNT_SYNC
             PhoneLiveTrainingView(live: capture.liveTraining, subscribe: capture.subscribeToMotionPreview,
-                                  reconnect: capture.requestLiveWorkout) { id in
-                selectedRecordID = id
-                preferredHistoryColumn = .detail
-                tab = 1
-            }
+                                  reconnect: capture.requestLiveWorkout, openRecord: openFinishedRecord)
                 .tabItem { Label(String(localized: "训练"), systemImage: "dumbbell") }.tag(4)
             #endif
             history
@@ -265,7 +262,16 @@ private struct RecordsWorkspace: View {
         .sheet(item: $editor) { draft in RecordEditorView(initial: draft) { if draft.recordID == nil { filter = RecordFilter() } } }
         #if GYMCOUNT_SYNC
         .onReceive(capture.$watchSetupState.removeDuplicates()) { watchSetupState = $0 }
-        .onReceive(capture.liveTraining.started) { tab = 4 }
+        .onReceive(capture.liveTraining.started) { pendingFinishedRecord = nil; tab = 4 }
+        .onReceive(capture.liveTraining.finished) { id in
+            guard tab == 4 else { return }
+            pendingFinishedRecord = id
+            openPendingFinishedRecord()
+        }
+        .onChange(of: store.historyRevision) { _, _ in openPendingFinishedRecord() }
+        .onChange(of: tab) { _, destination in
+            if destination != 4 { pendingFinishedRecord = nil }
+        }
         .task {
             capture.requestLiveWorkout()
             if let workout = capture.liveTraining.workout, workout.phase != .finished { tab = 4 }
@@ -288,6 +294,21 @@ private struct RecordsWorkspace: View {
             }
         } message: { Text(deletionDescription) }
     }
+    #if GYMCOUNT_SYNC
+    private func openPendingFinishedRecord() {
+        guard tab == 4, let id = pendingFinishedRecord else { return }
+        if store.wasDeleted(id) { pendingFinishedRecord = nil; return }
+        if store.history.contains(where: { $0.id == id }) { openFinishedRecord(id) }
+    }
+
+    private func openFinishedRecord(_ id: UUID) {
+        pendingFinishedRecord = nil
+        selectedRecordID = id
+        preferredHistoryColumn = .detail
+        tab = 1
+    }
+    #endif
+
     private func refreshHistory(_ request: HistoryRequest) async {
         let history = store.history
         let work = Task.detached(priority: .userInitiated) { () -> HistoryPresentation? in
@@ -664,17 +685,21 @@ struct RecordDetailView: View {
                             VStack(alignment: .leading, spacing: 6) {
                                 if !groupedDetail {
                                     ForEach(item.exercises, id: \.self) { exercise in
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            RecordExerciseLabel(exercise: exercise, size: 28).font(Studio.Fonts.title)
-                                            Text((exercise.muscles.map(\.title) + [exercise.equipment.title]).joined(separator: " · "))
-                                                .font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
-                                                .fixedSize(horizontal: false, vertical: true)
-                                                .accessibilityIdentifier("exercise-tags-\(exercise.rawValue)")
+                                        HStack(alignment: .center, spacing: 12) {
+                                            RecordExerciseIcon(exercise: exercise, size: 40)
+                                            VStack(alignment: .leading, spacing: 3) {
+                                                Text(exercise.recordName).font(Studio.Fonts.title)
+                                                Text((exercise.muscles.map(\.title) + [exercise.equipment.title]).joined(separator: " · "))
+                                                    .font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                                                    .fixedSize(horizontal: false, vertical: true)
+                                                    .accessibilityIdentifier("exercise-tags-\(exercise.rawValue)")
+                                            }
                                         }
                                     }
                                 }
                                 Text(item.startTime.formatted(date: .abbreviated, time: .shortened))
                                     .font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                                    .padding(.leading, groupedDetail || item.exercises.isEmpty ? 0 : 52)
                             }
                             if let report = item.workoutReport {
                                 RecordWholeWorkoutReport(report: report, totalReps: item.totalReps,
@@ -766,6 +791,7 @@ struct RecordDetailView: View {
                             .listRowBackground(Color.clear)
                     }
                 }.listStyle(.plain)
+                    .listSectionSpacing(8)
                     .contentMargins(.top, 0, for: .scrollContent)
                     .toolbar {
                         ToolbarItem(placement: .topBarTrailing) {
