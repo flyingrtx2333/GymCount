@@ -48,8 +48,8 @@ struct GymCountPhoneApp: App {
         let workoutStore = PhoneWorkoutStore(defaults: defaults, reminderID: reminderID, watchArchiveURL: watchArchiveURL)
         _store = StateObject(wrappedValue: workoutStore)
         let reminders = PhoneTrainingReminder(defaults: defaults, prefix: reminderID + ".daily")
-        workoutStore.onTrainingDatesChanged = { [weak reminders] dates in reminders?.recordsChanged(dates: dates) }
-        reminders.recordsChanged(dates: workoutStore.trainingDates)
+        workoutStore.onTrainingDurationsChanged = { [weak reminders] durations in reminders?.recordsChanged(durations: durations) }
+        reminders.recordsChanged(durations: workoutStore.trainingDurations)
         _trainingReminder = StateObject(wrappedValue: reminders)
         #if GYMCOUNT_SYNC
         _capture = State(initialValue: PhoneCaptureStore(workoutStore: workoutStore, defaults: defaults,
@@ -65,17 +65,17 @@ struct GymCountPhoneApp: App {
                 .defaultAppStorage(trainingDefaults)
                 .task { await store.enrichRetainedDurations() }
                 .task {
-                    await trainingReminder.refresh(dates: store.trainingDates,
+                    await trainingReminder.refresh(
                         requestPermission: !ProcessInfo.processInfo.arguments.contains("--isolated-ui-test"))
                 }
                 .onChange(of: scenePhase) { _, phase in
-                    if phase == .active { Task { await trainingReminder.refresh(dates: store.trainingDates) } }
+                    if phase == .active { Task { await trainingReminder.refresh() } }
                 }
                 .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
-                    Task { await trainingReminder.refresh(dates: store.trainingDates) }
+                    Task { await trainingReminder.refresh() }
                 }
                 .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
-                    Task { await trainingReminder.refresh(dates: store.trainingDates) }
+                    Task { await trainingReminder.refresh() }
                 }
                 #if GYMCOUNT_SYNC
                 .environmentObject(capture)

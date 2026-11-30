@@ -248,7 +248,7 @@ final class PhoneNavigationTests: XCTestCase {
         XCTAssertTrue(app.cells.containing(.staticText, identifier: "卧推").firstMatch.exists)
         snapshot(app, "pro-chart-day-records")
         app.recordTab(3).tap()
-        app.buttons["trend-metric"].tap(); app.buttons["trend-period-filter"].tap()
+        app.buttons["trend-period-filter"].tap()
         app.buttons["全部时间"].tap()
         snapshot(app, "pro-trend-all-years")
     }

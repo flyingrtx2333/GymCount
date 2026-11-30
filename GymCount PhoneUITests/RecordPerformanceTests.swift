@@ -69,11 +69,12 @@ final class RecordPerformanceTests: XCTestCase {
         let expected = String((records.value as? String ?? "").prefix(while: { $0.isNumber })) + " 条"
         app.recordTab(3).tap()
         app.applyExerciseFilter("卧推", in: "trend")
-        app.buttons["trend-metric"].tap(); app.buttons["trend-period-filter"].tap()
+        app.buttons["trend-period-filter"].tap()
         app.buttons["近30天"].tap()
-        app.buttons["trend-metric"].tap(); app.buttons["trend-period-filter"].tap()
+        app.buttons["trend-period-filter"].tap()
         app.buttons["全部时间"].tap()
-        let overview = app.descendants(matching: .any)["insights-records"].firstMatch
+        app.buttons["trend-metric"].tap(); app.buttons["trend-metric-records"].tap()
+        let overview = app.descendants(matching: .any)["trend-summary-value"].firstMatch
         let matches = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", expected), object: overview)
         XCTAssertEqual(XCTWaiter.wait(for: [matches], timeout: 5), .completed)
     }

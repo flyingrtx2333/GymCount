@@ -30,6 +30,17 @@ struct TrainingStreak {
     }
 }
 
+enum DailyTrainingGoal {
+    static func completedDays(durations: [Date: TimeInterval], minutes: Int,
+                              now: Date = Date(), calendar: Calendar = .current) -> [Date] {
+        var totals: [Date: TimeInterval] = [:]
+        for (date, seconds) in durations where date <= now && seconds.isFinite && seconds > 0 {
+            totals[calendar.startOfDay(for: date), default: 0] += seconds
+        }
+        return totals.compactMap { $0.value >= Double(minutes) * 60 ? $0.key : nil }
+    }
+}
+
 struct TrainingReminderPlan {
     struct Entry {
         let id: String
@@ -80,7 +91,7 @@ final class TrainingReminderScheduler {
     }
 
     func replace(dates: [Date], enabled: Bool, hour: Int = 20, minute: Int = 0,
-                 prefix: String, legacyIDs: [String] = []) async throws {
+                 prefix: String, legacyIDs: [String] = [], goalMinutes: Int? = nil) async throws {
         revision &+= 1
         let version = revision
         if busy { await withCheckedContinuation { waiters.append($0) } }
@@ -114,7 +125,9 @@ final class TrainingReminderScheduler {
                 guard version == revision else { return }
                 let content = UNMutableNotificationContent()
                 content.title = String(localized: "训练提醒")
-                content.body = entry.body
+                if let goalMinutes {
+                    content.body = String(localized: "今天的训练还未达到 \(goalMinutes) 分钟目标。")
+                } else { content.body = entry.body }
                 content.sound = .default
                 let components = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: entry.date)
                 try await center.add(UNNotificationRequest(identifier: entry.id, content: content,

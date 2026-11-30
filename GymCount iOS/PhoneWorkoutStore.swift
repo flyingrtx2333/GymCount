@@ -405,7 +405,14 @@ final class PhoneWorkoutStore: ObservableObject {
     var history: [PhoneTrainingSession] { state.history }
     func wasDeleted(_ id: UUID) -> Bool { state.deletedIDs.contains(id) }
     var trainingDates: [Date] { state.history.filter { $0.totalReps > 0 }.map(\.startTime) }
-    var onTrainingDatesChanged: (([Date]) -> Void)?
+    var trainingDurations: [Date: TimeInterval] {
+        state.history.reduce(into: [:]) { durations, record in
+            if let seconds = record.activeDuration, seconds.isFinite, seconds > 0 {
+                durations[record.startTime, default: 0] += seconds
+            }
+        }
+    }
+    var onTrainingDurationsChanged: (([Date: TimeInterval]) -> Void)?
     var session: PhoneTrainingSession? { state.session }
     var editorDrafts: [RecordEditorDraft] { state.editorDrafts }
     var lastExercise: ExerciseType { state.lastExercise }
@@ -429,11 +436,14 @@ final class PhoneWorkoutStore: ObservableObject {
             return
         }
         let historyChanged = state.history != next.history
-        let oldDates = historyChanged ? trainingDates : []
+        let oldDurations = historyChanged ? trainingDurations : [:]
         if historyChanged { historyRevision &+= 1 }
         state = next
         if storageError != nil { storageError = nil }
-        if historyChanged, trainingDates != oldDates { onTrainingDatesChanged?(trainingDates) }
+        if historyChanged {
+            let durations = trainingDurations
+            if durations != oldDurations { onTrainingDurationsChanged?(durations) }
+        }
     }
 
     private struct LegacyState: Codable {
