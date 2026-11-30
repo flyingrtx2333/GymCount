@@ -12,31 +12,46 @@ final class PhoneTrainingReminder: NSObject, ObservableObject, UNUserNotificatio
     private let prefix: String
     private let scheduler = TrainingReminderScheduler()
     private var refreshCount = 0
-    private var trainingDates: [Date] = []
+    @Published private(set) var goalMinutes: Int
+    private var durations: [Date: TimeInterval] = [:]
+    private var completedDays: [Date] {
+        DailyTrainingGoal.completedDays(durations: durations, minutes: goalMinutes)
+    }
 
     init(defaults: UserDefaults, prefix: String) {
         self.defaults = defaults
         self.prefix = prefix
         enabled = defaults.object(forKey: "records.training-reminder.enabled") as? Bool ?? true
+        goalMinutes = defaults.object(forKey: "records.training-goal.minutes") as? Int ?? 5
         super.init()
         UNUserNotificationCenter.current().delegate = self
     }
 
-    func recordsChanged(dates: [Date]) {
-        trainingDates = dates
-        if TrainingStreak(dates: dates).trainedToday { scheduler.cancelToday(prefix: prefix) }
-        Task { await refresh(dates: dates) }
+    func recordsChanged(durations: [Date: TimeInterval]) {
+        self.durations = durations
+        reschedule()
     }
 
-    func setEnabled(_ value: Bool, dates: [Date]) async {
+    func setGoalMinutes(_ minutes: Int) {
+        guard minutes != goalMinutes, (1...240).contains(minutes) else { return }
+        goalMinutes = minutes
+        defaults.set(minutes, forKey: "records.training-goal.minutes")
+        reschedule()
+    }
+
+    private func reschedule() {
+        if completedDays.contains(Calendar.current.startOfDay(for: Date())) { scheduler.cancelToday(prefix: prefix) }
+        Task { await refresh() }
+    }
+
+    func setEnabled(_ value: Bool) async {
         guard !updating else { return }
         enabled = value
         defaults.set(value, forKey: "records.training-reminder.enabled")
-        await refresh(dates: dates, requestPermission: value)
+        await refresh(requestPermission: value)
     }
 
-    func refresh(dates: [Date], requestPermission: Bool = false) async {
-        trainingDates = dates
+    func refresh(requestPermission: Bool = false) async {
         refreshCount += 1
         updating = true
         defer { refreshCount -= 1; updating = refreshCount > 0 }
@@ -49,7 +64,7 @@ final class PhoneTrainingReminder: NSObject, ObservableObject, UNUserNotificatio
         }
         authorized = [.authorized, .provisional].contains(settings.authorizationStatus)
         do {
-            try await scheduler.replace(dates: dates, enabled: enabled, prefix: prefix)
+            try await scheduler.replace(dates: completedDays, enabled: enabled, prefix: prefix, goalMinutes: goalMinutes)
             error = nil
         } catch { self.error = error.localizedDescription }
         #if GYMCOUNT_SYNC
@@ -74,7 +89,7 @@ final class PhoneTrainingReminder: NSObject, ObservableObject, UNUserNotificatio
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         Task { @MainActor in
             let isTraining = notification.request.identifier.hasPrefix(prefix + ".")
-            let suppressed = isTraining && (!enabled || TrainingStreak(dates: trainingDates).trainedToday)
+            let suppressed = isTraining && (!enabled || completedDays.contains(Calendar.current.startOfDay(for: Date())))
             completionHandler(suppressed ? [] : [.banner, .sound])
         }
     }

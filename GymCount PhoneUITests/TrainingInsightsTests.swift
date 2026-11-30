@@ -14,7 +14,7 @@ final class TrainingInsightsTests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.recordTab(3).waitForExistence(timeout: 15))
         app.recordTab(3).tap()
-        XCTAssertTrue(element("insights-records", app).waitForExistence(timeout: 8))
+        XCTAssertTrue(element("trend-summary-value", app).waitForExistence(timeout: 8))
         return app
     }
 
@@ -56,7 +56,7 @@ final class TrainingInsightsTests: XCTestCase {
         let menu = app.buttons["trend-metric"]
         XCTAssertTrue(title.isHittable && menu.isHittable)
         XCTAssertEqual(title.frame.minX, 16, accuracy: 2)
-        XCTAssertEqual(menu.frame.maxX, app.frame.maxX - 16, accuracy: 2)
+        XCTAssertEqual(app.buttons["trend-period-filter"].frame.maxX, app.frame.maxX - 16, accuracy: 2)
         XCTAssertGreaterThanOrEqual(menu.frame.height, 44)
         if inline {
             XCTAssertEqual(title.frame.midY, menu.frame.midY, accuracy: 2)
@@ -77,9 +77,9 @@ final class TrainingInsightsTests: XCTestCase {
             XCTAssertEqual(app.buttons["trend-metric"].frame.maxX, right, accuracy: 1)
             shot(app, "trend-header-selected-" + exercise)
         }
-        app.buttons["trend-metric"].tap(); app.buttons["trend-period-filter"].tap(); app.buttons["近30天"].tap()
+        app.buttons["trend-period-filter"].tap(); app.buttons["近30天"].tap()
         assertHeader(app, inline: true)
-        XCTAssertTrue((app.buttons["trend-metric"].value as? String ?? "").contains("30"))
+        XCTAssertTrue((app.buttons["trend-period-filter"].value as? String ?? "").contains("30"))
         shot(app, "trend-header-30days")
     }
 
@@ -89,7 +89,7 @@ final class TrainingInsightsTests: XCTestCase {
         app.applyExerciseFilter("Bench Press", in: "trend")
         assertHeader(app, inline: true)
         shot(app, "trend-header-compact-english")
-        app.buttons["trend-metric"].tap(); app.buttons["trend-period-filter"].tap(); app.buttons["Custom dates"].tap()
+        app.buttons["trend-period-filter"].tap(); app.buttons["Custom dates"].tap()
         XCTAssertTrue(app.datePickers.firstMatch.waitForExistence(timeout: 5))
         app.buttons["Done"].tap()
         XCTAssertTrue(element("trend-custom-range", app).waitForExistence(timeout: 5))
@@ -192,9 +192,7 @@ final class TrainingInsightsTests: XCTestCase {
 
     @MainActor func testAllActivityCalendarAndFilter() {
         let app = launch()
-        assertValue("insights-records", "82 条", app)
-        assertValue("insights-reps", "323 次", app)
-        assertValue("insights-days", "12 天", app)
+        XCTAssertFalse(element("training-overview", app).exists)
         assertValue("trend-summary-value", "—", app)
         app.buttons["trend-metric"].tap()
         app.buttons["trend-metric-reps"].tap()
@@ -204,9 +202,8 @@ final class TrainingInsightsTests: XCTestCase {
         shot(app, "insights-calendar-real")
         let squat = element("insights-exercise-squat", app)
         reveal(squat, app); squat.tap()
-        let overview = element("insights-records", app)
+        let overview = element("trend-summary-value", app)
         reveal(overview, app, fromBelow: true)
-        assertValue("insights-records", "4 条", app)
         assertValue("trend-summary-value", "0 次", app)
         XCTAssertTrue((app.buttons["trend-metric"].value as? String ?? "").contains("深蹲"))
         shot(app, "insights-squat-filter-linked")
@@ -214,19 +211,18 @@ final class TrainingInsightsTests: XCTestCase {
         shot(app, "insights-zero-rep-squat-distribution")
         app.terminate()
         let relaunched = launch(reset: false)
-        assertValue("insights-records", "82 条", relaunched)
         XCTAssertTrue((relaunched.buttons["trend-metric"].value as? String ?? "").contains("全部动作"))
     }
 
     @MainActor func testDarkAndEnglishAccessibility() {
         var app = launch(dark: true)
-        assertValue("insights-records", "82 条", app)
+        XCTAssertTrue(element("trend-chart", app).exists)
         shot(app, "insights-overview-dark")
         reveal(element("trend-training-calendar", app), app)
         shot(app, "insights-calendar-dark")
         app.terminate()
         app = launch(english: true, large: true)
-        XCTAssertTrue((element("insights-records", app).value as? String ?? "").contains("82"))
+        XCTAssertTrue(element("trend-chart", app).exists)
         shot(app, "insights-overview-english-accessibility")
         reveal(element("trend-training-calendar", app), app)
         shot(app, "insights-calendar-english-accessibility")
@@ -252,11 +248,13 @@ final class TrainingInsightsTests: XCTestCase {
         shot(app, "insights-weights-small-selected")
         reveal(element("insights-exercise-bench_press", app), app)
         element("insights-exercise-bench_press", app).tap()
-        reveal(element("insights-records", app), app, fromBelow: true)
-        XCTAssertTrue((element("insights-records", app).value as? String ?? "").contains("78"))
-        app.buttons["trend-metric"].tap(); app.buttons["trend-period-filter"].tap(); app.buttons["Last 30 days"].tap()
-        XCTAssertTrue((element("insights-records", app).value as? String ?? "").contains("5"))
-        XCTAssertTrue((element("insights-reps", app).value as? String ?? "").contains("15"))
+        reveal(element("trend-summary-value", app), app, fromBelow: true)
+        app.buttons["trend-metric"].tap(); app.buttons["trend-metric-records"].tap()
+        XCTAssertTrue((element("trend-summary-value", app).value as? String ?? "").contains("78"))
+        app.buttons["trend-period-filter"].tap(); app.buttons["Last 30 days"].tap()
+        XCTAssertTrue((element("trend-summary-value", app).value as? String ?? "").contains("5"))
+        app.buttons["trend-metric"].tap(); app.buttons["trend-metric-reps"].tap()
+        XCTAssertTrue((element("trend-summary-value", app).value as? String ?? "").contains("15"))
         shot(app, "insights-small-filtered-period")
     }
 
@@ -266,14 +264,13 @@ final class TrainingInsightsTests: XCTestCase {
         let calendar = element("trend-training-calendar", app)
         reveal(calendar, app)
         XCTAssertFalse(app.buttons["trend-heatmap-range"].exists)
-        app.buttons["trend-metric"].tap()
         app.buttons["trend-period-filter"].tap()
         app.buttons["近7天"].tap()
         XCTAssertTrue(calendar.exists)
         shot(app, "insights-calendar-global-week")
         app.buttons["trend-metric"].tap()
         app.buttons["trend-clear-filters"].tap()
-        assertValue("insights-records", "82 条", app)
+        XCTAssertTrue(element("trend-chart", app).exists)
     }
 
     @MainActor func testTrendFilterSwitching() {
@@ -298,10 +295,9 @@ final class TrainingInsightsTests: XCTestCase {
         change("records")
         app.applyExerciseFilter("卧推", in: "trend")
         assertValue("trend-summary-value", "78 条", app)
-        menu.tap()
         app.buttons["trend-period-filter"].tap()
         app.buttons["近7天"].tap()
-        XCTAssertTrue((menu.value as? String ?? "").contains("近7天"))
+        XCTAssertTrue((app.buttons["trend-period-filter"].value as? String ?? "").contains("近7天"))
         XCTAssertFalse(element("insights-exercise-bench_press", app).exists)
         menu.tap()
         app.buttons["trend-clear-filters"].tap()

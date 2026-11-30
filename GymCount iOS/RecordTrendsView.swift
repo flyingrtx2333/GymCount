@@ -102,7 +102,6 @@ struct RecordTrendsView: View {
                             let insights = details.insights
                             VStack(alignment: .leading, spacing: 6) {
                                 trendChart(snapshot)
-                                RecordTrainingOverview(insights: insights, metric: snapshot.request.metric)
                                 sectionDivider
                                 LazyVGrid(columns: supportingColumns, alignment: .leading,
                                           spacing: widthClass == .regular ? Studio.wideInset : Studio.spacing) {
@@ -222,7 +221,8 @@ struct RecordTrendsView: View {
     private func trendChart(_ snapshot: Snapshot) -> some View {
         let selection = Binding<Date?>(get: { focus?.date }, set: { select($0, in: snapshot) })
         return RecordTrendChartSection(series: snapshot.series, grouping: snapshot.grouping,
-            metric: snapshot.request.metric, collapsed: $collapsed, open: { open($0, filter: snapshot.details.filter) },
+            metric: snapshot.request.metric,
+            collapsed: $collapsed, open: { open($0, filter: snapshot.details.filter) },
             selectedDate: selection)
     }
 
@@ -297,6 +297,14 @@ struct RecordTrendsView: View {
     }
 
     private var filters: some View {
+        HStack(spacing: 14) {
+            metricMenu
+            periodMenu
+        }
+        .font(Studio.Fonts.control)
+    }
+
+    private var metricMenu: some View {
         Menu {
             Section(String(localized: "统计指标")) {
                 ForEach(RecordTrendMetric.allCases, id: \.self) { value in
@@ -305,22 +313,6 @@ struct RecordTrendsView: View {
                     }.accessibilityIdentifier("trend-metric-\(value.rawValue)")
                 }
             }
-            Menu {
-                ForEach([RecordFilter.Period.week, .month, .quarter, .all], id: \.self) { value in
-                    Button { filter.period = value } label: {
-                        if filter.period == value { Label(value.title, systemImage: "checkmark") } else { Text(value.title) }
-                    }
-                }
-                Button(String(localized: "近一年")) {
-                    let calendar = Calendar.current
-                    if let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: .now)),
-                       let start = calendar.date(byAdding: .year, value: -1, to: tomorrow) {
-                        filter.select(DateInterval(start: start, end: tomorrow))
-                    }
-                }
-                Button(String(localized: "自定义日期")) { showDates = true }
-            } label: { Label(filter.period.title, systemImage: "calendar") }
-                .accessibilityIdentifier("trend-period-filter")
             Button { showExercises = true } label: {
                 Label(filter.exerciseSelectionTitle, systemImage: "figure.strengthtraining.traditional")
             }.accessibilityIdentifier("trend-exercise-filter")
@@ -339,15 +331,40 @@ struct RecordTrendsView: View {
         } label: {
             HStack(spacing: 5) {
                 Text(metric.title)
-                Text("·")
-                Text(filter.period.title)
                 Image(systemName: "line.3.horizontal.decrease")
             }.font(Studio.Fonts.control)
                 .foregroundStyle(filter.hasExerciseSelection ? Studio.accent : Studio.ink)
                 .frame(minHeight: Studio.controlHeight)
-        }.accessibilityLabel(String(localized: "筛选"))
-            .accessibilityValue([metric.title, filter.rangeTitle, filter.exerciseSelectionTitle, granularity.title].joined(separator: " · "))
+        }.accessibilityLabel(String(localized: "统计指标"))
+            .accessibilityValue([metric.title, filter.exerciseSelectionTitle, granularity.title].joined(separator: " · "))
             .accessibilityIdentifier("trend-metric")
+    }
+
+    private var periodMenu: some View {
+        Menu {
+            ForEach([RecordFilter.Period.week, .month, .quarter, .all], id: \.self) { value in
+                Button { filter.period = value } label: {
+                    if filter.period == value { Label(value.title, systemImage: "checkmark") } else { Text(value.title) }
+                }
+            }
+            Button(String(localized: "近一年")) {
+                let calendar = Calendar.current
+                if let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: .now)),
+                   let start = calendar.date(byAdding: .year, value: -1, to: tomorrow) {
+                    filter.select(DateInterval(start: start, end: tomorrow))
+                }
+            }
+            Button(String(localized: "自定义日期")) { showDates = true }
+        } label: {
+            HStack(spacing: 5) {
+                Text(filter.period.title)
+                Image(systemName: "chevron.down").font(Studio.Fonts.caption)
+            }
+            .foregroundStyle(filter.period == .all ? Studio.ink : Studio.accent)
+            .frame(minHeight: Studio.controlHeight)
+        }
+        .accessibilityValue(filter.rangeTitle)
+        .accessibilityIdentifier("trend-period-filter")
     }
 
     private func breakdown(_ point: RecordTrendPoint, snapshot: Snapshot) -> some View {

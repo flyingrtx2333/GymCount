@@ -66,25 +66,29 @@ enum VerifyTrainingStreak {
             watchArchiveURL: folder.appendingPathComponent("history.json"), snapshotURL: snapshot)
         precondition(!store.requiresRecovery && store.history.count == records.count)
         var callbacks = 0
-        store.onTrainingDatesChanged = { dates in
+        store.onTrainingDurationsChanged = { durations in
             let saved = try! JSONDecoder().decode(RecordSnapshot.self, from: Data(contentsOf: snapshot))
-            precondition(dates == saved.history.filter { $0.totalReps > 0 }.map(\.startTime))
+            let persisted = saved.history.reduce(into: [Date: TimeInterval]()) { sums, row in
+                if let seconds = row.activeDuration, seconds > 0 { sums[row.startTime, default: 0] += seconds }
+            }
+            precondition(durations == persisted)
             callbacks += 1
         }
         let target = store.history.first { $0.totalReps > 0 }!
-        precondition(store.deleteRecords(ids: [target.id]) && callbacks == 1)
+        let expectedCallbacks = (target.activeDuration ?? 0) > 0 ? 1 : 0
+        precondition(store.deleteRecords(ids: [target.id]) && callbacks == expectedCallbacks)
         let duplicate = store.history.map { row in
             WorkoutSync.Record(id: row.id, date: row.startTime, exercise: row.exercise.rawValue,
                 totalReps: row.totalReps, maxWeight: row.maxWeight, duration: row.duration,
                 activeDuration: row.activeDuration, totalWeight: row.volume)
         }
         try store.acceptWatchHistory(duplicate)
-        precondition(callbacks == 1, "Duplicate sync must not reschedule notifications")
+        precondition(callbacks == expectedCallbacks, "Duplicate sync must not reschedule notifications")
         // A failed write must never cancel a reminder as if the edit succeeded.
         try FileManager.default.removeItem(at: snapshot)
         try FileManager.default.createDirectory(at: snapshot, withIntermediateDirectories: false)
         precondition(!store.deleteRecords(ids: [store.history.first { $0.totalReps > 0 }!.id]))
-        precondition(callbacks == 1)
+        precondition(callbacks == expectedCallbacks)
         let after = try Data(contentsOf: input)
         precondition(after == bytes)
         print("{\"realRecords\":\(records.count),\"positiveRepRecords\":\(dates.count),\"calendarAndPlanChecks\":\(checks),\"timeZones\":3,\"postPersistenceCallbackChecks\":3,\"sourceUnchanged\":true}")

@@ -17,38 +17,6 @@ extension ExerciseType {
     }
 }
 
-// One restrained overview, followed by distributions and the existing time series.
-// All sections consume the same filtered snapshot.
-struct RecordTrainingOverview: View {
-    let insights: RecordTrainingInsights
-    let metric: RecordTrendMetric
-
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 14) { figures }
-            VStack(alignment: .leading, spacing: 4) { figures }
-        }
-        .font(Studio.Fonts.control).foregroundStyle(Studio.muted)
-        .accessibilityElement(children: .contain).accessibilityIdentifier("training-overview")
-    }
-
-    @ViewBuilder private var figures: some View {
-        Text("训练 \(insights.trainingDays) 天").accessibilityValue(String(localized: "\(insights.trainingDays) 天"))
-            .accessibilityIdentifier("insights-days")
-        if metric != .records { Text("\(insights.sessionCount) 条记录").accessibilityValue(String(localized: "\(insights.sessionCount) 条"))
-            .accessibilityIdentifier("insights-records") }
-        if metric != .reps {
-            Text("\(insights.totalReps) 次").accessibilityValue(String(localized: "\(insights.totalReps) 次"))
-                .accessibilityIdentifier("insights-reps")
-        }
-        if metric != .active, let seconds = insights.knownDuration {
-            Label(RecordTrendMetric.clock(seconds), systemImage: "clock")
-                .accessibilityLabel(String(localized: "训练时长"))
-                .accessibilityValue(RecordTrendMetric.clock(seconds)).accessibilityIdentifier("insights-duration")
-        }
-    }
-}
-
 struct RecordExerciseDistribution: View {
     let rows: [RecordTrendPoint.Segment]
     let metric: RecordTrendMetric
