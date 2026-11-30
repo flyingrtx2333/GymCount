@@ -22,6 +22,7 @@ final class PhoneLiveTraining: ObservableObject {
     @Published private(set) var workout: LiveWorkoutState?
     @Published private(set) var voiceEnabled: Bool
     let started = PassthroughSubject<Void, Never>()
+    let finished = PassthroughSubject<UUID, Never>()
     let motion = PhoneLiveMotion()
     private let defaults: UserDefaults
     private let voice = TrainingVoice()
@@ -60,6 +61,7 @@ final class PhoneLiveTraining: ObservableObject {
         }
         if previous != current { workout = current }
         if previous?.id != current.id, current.phase != .finished { started.send() }
+        if current.phase == .finished, previous?.phase != .finished { finished.send(current.id) }
         let age = now.timeIntervalSince1970 - update.sentAt
         guard voiceEnabled, (-5...4).contains(age),
               let cue = LiveWorkoutCue.transition(from: previous, to: current) else { return }
@@ -224,10 +226,6 @@ struct PhoneLiveTrainingView: View {
         return VStack(spacing: 0) {
             TrainingWelcome()
                 .padding(.bottom, 8)
-            connectionStatus
-                .padding(.bottom, 21)
-                .contentTransition(.opacity)
-                .animation(dataMotion, value: live.connection)
             TrainingReadyArtwork(connected: live.connection == .connected)
                 .containerRelativeFrame(.vertical) { height, _ in
                     if typeSize.isAccessibilitySize { return min(230, max(140, height * 0.37)) }
@@ -242,6 +240,7 @@ struct PhoneLiveTrainingView: View {
                     .minimumScaleFactor(singleLineInstruction ? 0.6 : 1)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("live-training-idle-title")
+                connectionStatus
                 if let detail = waitingDetail {
                     Text(detail).font(.body).foregroundStyle(Studio.ink.opacity(0.88))
                 }
@@ -591,9 +590,17 @@ private struct TrainingReadyArtwork: View {
                                 .init(color: .clear, location: 1)
                             ], startPoint: .top, endPoint: .bottom)
                         }
-                        .offset(x: 2, y: cos(phase) * 1.6 - 1.6)
                         .brightness(appearance == .dark ? 0.028 : 0)
                         .saturation(connected ? 1 : 0.55)
+                        .overlay {
+                            Image("TrainingWatchAppIcon")
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: height * 0.22)
+                                .clipShape(Circle())
+                                .offset(x: -height * 0.01)
+                        }
+                        .offset(x: 2, y: cos(phase) * 1.6 - 1.6)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
