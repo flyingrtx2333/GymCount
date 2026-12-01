@@ -21,4 +21,4 @@
 2. 在 `ending-review/` 运行 `./refresh-pages.sh 模拟器UDID`。脚本从当前 Git 提交创建临时预览副本，安装独立包，写入按当天生成的演示记录，并从实际 App 拍摄简体中文深色界面。产物为 `records.png`、`trends.png`、真实标签切换录屏 `switch.mp4` 以及 `capture-revision.txt`。
 3. 运行 `"$FILM_PYTHON" compose-ending.py`，将页面贴回现有原片并重混整段配乐。换拿手机的镜头时，重新标注 `anchors.json`，运行 `track.py` 后再合成。
 4. 检查手指和屏幕边缘、记录与趋势的顺序、列表和图表是否为同一组演示数据，以及网站宽屏和手机上的可读性。
-5. 官网交付物是完整的 400 帧。用制作目录中的 `full-brand/picture.ffconcat` 顺序拼合力量海报版（180 帧）和双页品牌版（220 帧），用 `full-brand/score.py` 按全长 400/24 秒生成连续配乐和报数音轨，合成为 `full-brand/官网完整版.mp4`。逐帧核对前后两段，再用完整版及其首帧更新 FlyingrtxFast 中 `frontend/src/pages/Home/media/gymcount-cinema.mp4`，按网站现行发布流程构建并核对线上首页实际加载的视频。
+5. 官网完整版使用 `full-brand/counted-opening.py` 给弯举与卧推第一次到顶的手腕添加漫画「+1」。同步从 App 的 `TrainingAudio-zh.json` 提取实际中文报数 `count-1`，用 `score-counted.py 17.125` 混音。卧推顶点留 11 帧定格，后续声音同步后移。用 `counted.ffconcat` 依次拼合 191 帧开场和 220 帧双页品牌片尾，配上 `score-counted.m4a`，导出 `官网完整版-首次数反馈.mp4`。发布前核对两个计数点及片尾品牌同框，再更新网站视频及封面。
