@@ -305,7 +305,9 @@ final class WatchCaptureLink: NSObject, ObservableObject, WCSessionDelegate, HKW
         Task { @MainActor in
             if message["kind"] as? String == LiveWorkoutUpdate.requestKind {
                 self.publishLiveWorkout(send: false)
-                replyHandler(self.liveWorkoutUpdate.message)
+                var reply = self.liveWorkoutUpdate.message
+                reply["supportsStart"] = true
+                replyHandler(reply)
                 return
             }
             if self.handleWorkoutSync(message) {
@@ -827,6 +829,25 @@ final class WatchCaptureLink: NSObject, ObservableObject, WCSessionDelegate, HKW
     }
 
     func handle(_ message: [String: Any], reply: @escaping ([String: Any]) -> Void) async {
+        if message["kind"] as? String == LiveWorkoutUpdate.startKind {
+            let workouts = DataManager.shared
+            guard let name = message["exercise"] as? String, let exercise = ExerciseType(rawValue: name),
+                  ExerciseType.trainingOptions.contains(exercise) else {
+                reply(["error": String(localized: "无效指令")]); return
+            }
+            guard !CollectionStore.shared.recording, CollectionStore.shared.draft == nil,
+                  activeID == nil, !startingCapture, pendingStandaloneStart == nil, !requestingPhone else {
+                reply(["error": String(localized: "请先结束或保存当前采集")]); return
+            }
+            guard workouts.canStartWorkout(), !workouts.isSavingWorkout,
+                  await workouts.startWholeWorkout(exerciseType: exercise, weight: workouts.settings.defaultWeight) else {
+                reply(["error": workouts.wholeWorkoutError ?? String(localized: "请先结束手表上的当前训练")]); return
+            }
+            showingCapture = false
+            publishLiveWorkout()
+            reply(liveWorkoutUpdate.message)
+            return
+        }
         #if DEBUG || GYMCOUNT_INTERNAL_CAPTURE
         let received = Date().timeIntervalSince1970
         guard let command = message["command"] as? String else { reply(["error": String(localized: "无效指令")]); return }

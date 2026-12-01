@@ -70,6 +70,26 @@ struct GymCount_Watch_AppTests {
         #expect(link.needsAuthorization)
         #expect(link.showingAuthorizationHelp)
     }
+    @Test func phoneStartsSelectedExerciseOnce() async throws {
+        let workouts = DataManager.shared
+        try #require(workouts.canStartWorkout())
+        let healthEnabled = workouts.settings.healthKitSyncEnabled
+        workouts.settings.healthKitSyncEnabled = false
+        defer { workouts.settings.healthKitSyncEnabled = healthEnabled }
+        let link = WatchCaptureLink(activateConnectivity: false)
+        let command = ["kind": LiveWorkoutUpdate.startKind, "exercise": ExerciseType.squat.rawValue]
+        var response: [String: Any] = [:]
+        await link.handle(command) { response = $0 }
+        let state = try #require(LiveWorkoutUpdate.decode(response)?.state)
+        defer { if workouts.currentSession?.id == state.id { workouts.resetCurrentWorkout() } }
+        #expect(state.exercise == .squat)
+        #expect(state.weight == workouts.settings.defaultWeight)
+        #expect(workouts.currentSession?.id == state.id)
+        await link.handle(command) { response = $0 }
+        #expect(response["error"] != nil)
+        #expect(workouts.currentSession?.id == state.id)
+    }
+
     @Test func phonePreparationOpensMatchingPageBeforeStartingSensors() async {
         let link = WatchCaptureLink(activateConnectivity: false)
         var response: [String: Any] = [:]

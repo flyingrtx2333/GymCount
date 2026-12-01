@@ -545,6 +545,7 @@ struct LiveWorkoutState: Codable, Equatable, Sendable {
 struct LiveWorkoutUpdate: Codable, Sendable {
     static let kind = "gymcount.workout.live.v1"
     static let requestKind = "gymcount.workout.live.request.v1"
+    static let startKind = "gymcount.workout.live.start.v1"
     let sentAt: TimeInterval
     let state: LiveWorkoutState?
 
