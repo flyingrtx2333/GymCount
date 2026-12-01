@@ -52,6 +52,10 @@ final class WatchCaptureLink: NSObject, ObservableObject, WCSessionDelegate, HKW
     private var liveWorkoutDeadline: Date?
     private var liveWorkoutTimer: Task<Void, Never>?
     private var liveWorkoutUpdate = LiveWorkoutUpdate(sentAt: 0, state: nil)
+    private enum MirrorStatus { case starting, active, unavailable }
+    private weak var mirroredWorkout: HKWorkoutSession?
+    private var mirroredWorkoutID: UUID?
+    private var mirrorStatus = MirrorStatus.unavailable
     private var motionPreviewUntil: ContinuousClock.Instant?
     private var motionPreviewTask: Task<Void, Never>?
     private var motionInFlight: UUID?
@@ -107,6 +111,39 @@ final class WatchCaptureLink: NSObject, ObservableObject, WCSessionDelegate, HKW
             .sink { [weak self] _ in self?.publishLiveWorkout() }
     }
 
+    func mirrorWorkout(_ session: HKWorkoutSession, id: UUID) {
+        mirroredWorkout = session
+        mirroredWorkoutID = id
+        mirrorStatus = .starting
+        observeLiveWorkout()
+        session.startMirroringToCompanionDevice { [weak self] started, error in
+            Task { @MainActor in
+                guard let self, self.mirroredWorkout === session else { return }
+                guard started else {
+                    guard self.mirrorStatus == .starting else { return }
+                    self.captureLog.info("Workout mirroring unavailable: \(error?.localizedDescription ?? "", privacy: .public)")
+                    self.mirrorStatus = .unavailable
+                    return
+                }
+                self.replyToMirror(session)
+            }
+        }
+    }
+
+    func replyToMirror(_ session: HKWorkoutSession) {
+        guard mirroredWorkout === session else { return }
+        mirrorStatus = .active
+        publishLiveWorkout(send: false)
+        sendMirroredUpdate()
+    }
+
+    private func sendMirroredUpdate() {
+        guard mirrorStatus == .active, let session = mirroredWorkout, session.state != .ended, session.state != .stopped,
+              let id = liveWorkoutUpdate.state?.id, id == mirroredWorkoutID,
+              let data = try? JSONEncoder().encode(liveWorkoutUpdate) else { return }
+        session.sendToRemoteWorkoutSession(data: data) { _, _ in }
+    }
+
     private func publishLiveWorkout(send: Bool = true) {
         let workouts = DataManager.shared
         let now = Date()
@@ -141,6 +178,7 @@ final class WatchCaptureLink: NSObject, ObservableObject, WCSessionDelegate, HKW
         let changed = liveWorkoutUpdate.state != state
         guard changed || liveWorkoutUpdate.sentAt == 0 else { return }
         liveWorkoutUpdate = LiveWorkoutUpdate(sentAt: max(now.timeIntervalSince1970, liveWorkoutUpdate.sentAt + 0.0001), state: state)
+        if send && changed { sendMirroredUpdate() }
         let session = WCSession.default
         if send, changed, session.activationState == .activated, session.isReachable {
             session.sendMessage(liveWorkoutUpdate.message, replyHandler: nil, errorHandler: nil)
@@ -188,8 +226,17 @@ final class WatchCaptureLink: NSObject, ObservableObject, WCSessionDelegate, HKW
 
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
         Task { @MainActor in
-            self.updateMotionPreview(for: self.liveWorkoutUpdate.state)
-            if session.isReachable { self.syncWorkouts(retry: true) }
+            guard session.isReachable else {
+                self.updateMotionPreview(for: self.liveWorkoutUpdate.state)
+                return
+            }
+            if self.mirrorStatus == .unavailable, let workout = self.mirroredWorkout,
+               let id = self.mirroredWorkoutID, workout.state == .running || workout.state == .paused {
+                self.mirrorWorkout(workout, id: id)
+            }
+            self.publishLiveWorkout(send: false)
+            session.sendMessage(self.liveWorkoutUpdate.message, replyHandler: nil, errorHandler: nil)
+            self.syncWorkouts(retry: true)
         }
     }
     nonisolated func session(_ session: WCSession, didFinish userInfoTransfer: WCSessionUserInfoTransfer, error: Error?) {

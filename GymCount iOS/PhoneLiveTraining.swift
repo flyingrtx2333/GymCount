@@ -25,12 +25,14 @@ final class PhoneLiveTraining: ObservableObject {
     let started = PassthroughSubject<Void, Never>()
     let finished = PassthroughSubject<UUID, Never>()
     let motion = PhoneLiveMotion()
+    let liveActivity: WorkoutLiveActivity
     private let defaults: UserDefaults
     private let voice = TrainingVoice()
     private var lastUpdate: TimeInterval = 0
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
+        liveActivity = WorkoutLiveActivity(defaults: defaults)
         voiceEnabled = defaults.object(forKey: "training.live.voice") as? Bool ?? true
         voice.onCaption = { [weak self] text in self?.caption = text }
     }
@@ -40,11 +42,13 @@ final class PhoneLiveTraining: ObservableObject {
         self.connection = connection
         if connection != .connected { voice.stop() }
         if connection == .unpaired || connection == .notInstalled { reset() }
+        else if connection != .connected { liveActivity.connectionLost() }
     }
 
     func reset() {
         lastUpdate = 0
         workout = nil
+        liveActivity.clear()
         motion.selectWorkout(nil)
         voice.stop()
     }
@@ -52,11 +56,19 @@ final class PhoneLiveTraining: ObservableObject {
     func receive(_ update: LiveWorkoutUpdate, announce: Bool, now: Date = Date()) {
         let wasConnected = connection == .connected
         setConnection(.connected)
-        guard update.sentAt > lastUpdate else { return }
+        guard update.sentAt > lastUpdate else {
+            // The Watch reuses the timestamp when a status reply confirms an unchanged workout.
+            if !wasConnected, update.sentAt == lastUpdate, let state = update.state, state == workout {
+                liveActivity.receive(state, at: now)
+            }
+            return
+        }
         lastUpdate = update.sentAt
         let previous = workout
         guard let current = update.state else { reset(); lastUpdate = update.sentAt; return }
+        liveActivity.receive(current, at: now)
         guard current.phase != .finished || previous?.id == current.id else { return }
+        voice.updateWorkout(from: previous, to: current)
         motion.selectWorkout(current.id)
         if let rep = current.liveRepetition, previous?.liveRepetition != rep {
             motion.mark(id: rep, at: current.activityAt.timeIntervalSince1970)
@@ -78,7 +90,7 @@ final class PhoneLiveTraining: ObservableObject {
             default: return
             }
         }
-        voice.speak(cue, audible: voiceEnabled)
+        voice.speak(cue, audible: voiceEnabled, duringTraining: current.phase == .training)
     }
 
     func dismissFinishedWorkout() {
@@ -282,7 +294,8 @@ struct PhoneLiveTrainingView: View {
                 }
                 .buttonStyle(StudioPrimaryButton())
                 .fixedSize(horizontal: true, vertical: false)
-                .disabled(starting || [.unpaired, .notInstalled, .updateRequired].contains(live.connection))
+                .disabled(starting || !selectedExercise.hasCalibratedCounting
+                          || [.unpaired, .notInstalled, .updateRequired].contains(live.connection))
                 .accessibilityLabel(String(localized: "开始训练"))
                 .accessibilityIdentifier("live-training-start")
             }
@@ -480,15 +493,7 @@ struct PhoneLiveTrainingView: View {
 
     private func status(_ workout: LiveWorkoutState) -> String {
         guard live.connection == .connected || workout.phase == .finished else { return live.connection.title }
-        switch workout.phase {
-        case .training: return String(localized: "训练中")
-        case .resting: return String(localized: "组间休息")
-        case .idle: return String(localized: "久未检测到动作")
-        case .paused: return String(localized: "训练已暂停")
-        case .review: return String(localized: "请在手表上核对计数")
-        case .saving: return String(localized: "正在保存…")
-        case .finished: return String(localized: "训练结束")
-        }
+        return workout.phase.title
     }
 }
 

@@ -347,6 +347,13 @@ final class PhoneNavigationTests: XCTestCase {
         snapshot(app, "capture-preview")
         let picker = app.buttons["capture-exercise-picker"]
         picker.tap()
+        let barbellRow = app.buttons["杠铃划船"]
+        XCTAssertTrue(barbellRow.waitForExistence(timeout: 5))
+        XCTAssertTrue(barbellRow.isEnabled)
+        barbellRow.tap()
+        app.buttons["capture-exercise-apply"].tap()
+        XCTAssertEqual(picker.value as? String, "杠铃划船")
+        picker.tap()
         let nonTraining = app.buttons["非训练动作"]
         XCTAssertTrue(nonTraining.waitForExistence(timeout: 5))
         nonTraining.tap()

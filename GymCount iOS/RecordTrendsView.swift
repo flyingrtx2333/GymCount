@@ -107,7 +107,8 @@ struct RecordTrendsView: View {
                                 LazyVGrid(columns: supportingColumns, alignment: .leading,
                                           spacing: widthClass == .regular ? Studio.wideInset : Studio.spacing) {
                                     VStack(alignment: .leading, spacing: Studio.spacing) {
-                                        RecordExerciseDistribution(rows: details.breakdowns.exercises, metric: snapshot.request.metric) { filter.exercise = $0 }
+                                        RecordExerciseDistribution(rows: details.breakdowns.exercises,
+                                                                   metric: snapshot.request.metric, filter: details.filter)
                                         sectionDivider
                                         RecordMuscleHeatmap(activity: details.muscleActivity, metric: snapshot.request.metric)
                                         sectionDivider
@@ -270,7 +271,7 @@ struct RecordTrendsView: View {
                 daily: daily, metric: request.metric, calendar: calendar), grouping: grouping, recordsByBucket: buckets,
                 series: RecordTrendSeries(points: points, metric: request.metric, grouping: grouping,
                                           filter: request.dataset.filter, now: now, calendar: calendar),
-                hasHistory: !history.isEmpty)
+                hasHistory: history.contains { $0.totalReps > 0 })
         }
         let result = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
         guard !Task.isCancelled, self.request == request, let result else { return }

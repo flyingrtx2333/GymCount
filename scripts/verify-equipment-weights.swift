@@ -89,6 +89,27 @@ import Foundation
         precondition(restored.updateRecord(id: source.id, date: date, sets: [], duration: nil, summaryReps: 3, summaryWeight: 99))
         precondition(restored.suggestedWeight(for: .bicepCurl) == 5 && restored.suggestedWeight(for: .benchPress) == nil)
 
+        let rowStore = store("empty-row")
+        let empty = WorkoutReport(startedAt: date, endedAt: date.addingTimeInterval(4), sets: [])
+        let rowSource = WorkoutSync.Record(id: UUID(), date: date, exercise: ExerciseType.barbellRow.rawValue,
+                                           totalReps: 0, maxWeight: 0, duration: empty.duration, workoutReport: empty)
+        try rowStore.acceptWatchHistory([rowSource])
+        let rowFilter = RecordFilter(exercise: .barbellRow)
+        let initial = rowStore.history[0]
+        precondition(initial.exercises == [.barbellRow] && !RecordFilter().includes(initial) && !rowFilter.includes(initial))
+        precondition(RecordTrainingInsights(records: rowStore.history, filter: RecordFilter()).trainingDays == 0)
+        precondition(rowStore.updateRecord(id: initial.id, date: date, sets: [], duration: nil, summaryReps: 4, summaryWeight: 30))
+        try rowStore.acceptWatchHistory([rowSource])
+        let savedRows = store("empty-row").history
+        precondition(savedRows.count == 1 && savedRows[0].sourceWorkoutReport == empty && rowFilter.includes(savedRows[0]))
+        precondition(savedRows[0].exercises == [.barbellRow] && !RecordFilter(exercise: .benchPress).includes(savedRows[0]))
+        let rowStats = RecordTrainingInsights(records: savedRows, filter: rowFilter)
+        precondition(rowStats.totalReps == 4 && rowStats.maximumWeightBreakdown.first?.weight == 30)
+        precondition(rowStats.exerciseBreakdown.first?.exercise == .barbellRow && rowStats.weightBreakdown.isEmpty)
+        let mixed = PhoneTrainingSession(sets: [.init(exercise: .barbellRow, weight: 30, reps: 0),
+                                              .init(exercise: .benchPress, weight: 70, reps: 5)], exercise: .barbellRow, weight: 30)
+        precondition(RecordFilter().includes(mixed) && mixed.exercises == [.benchPress] && !rowFilter.includes(mixed))
+
         var unknown = report
         unknown.weightsRecorded = false
         let unweighed = store("unweighed")

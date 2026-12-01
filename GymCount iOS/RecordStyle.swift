@@ -315,6 +315,10 @@ struct ExerciseSelectionSheet: View {
     enum Purpose {
         case records, training, capture
 
+        func allows(_ exercise: ExerciseType) -> Bool {
+            self != .training || exercise.hasCalibratedCounting
+        }
+
         var applyIdentifier: String {
             switch self {
             case .records: "exercise-filter-apply"
@@ -344,7 +348,8 @@ struct ExerciseSelectionSheet: View {
         let matches = catalog.filter { tags.matches($0) && matchesName($0.recordName) }
         let nonTraining = String(localized: "非训练动作")
         let showNonTraining = purpose == .capture && tags.isEmpty && matchesName(nonTraining)
-        let canApply = selected.map(matches.contains) ?? (purpose == .records ? term.isEmpty : showNonTraining)
+        let canApply = selected.map { matches.contains($0) && purpose.allows($0) }
+            ?? (purpose == .records ? term.isEmpty : showNonTraining)
 
         RecordSelectionSheet(title: purpose == .records ? String(localized: "筛选") : String(localized: "选择动作")) {
             VStack(alignment: .leading, spacing: 8) {
@@ -366,6 +371,7 @@ struct ExerciseSelectionSheet: View {
                             RecordChoiceButton(exercise.recordName, selected: selected == exercise, exercise: exercise) {
                                 select(exercise)
                             }
+                            .disabled(!purpose.allows(exercise))
                         }
                         if showNonTraining {
                             RecordChoiceButton(nonTraining, selected: selected == nil) { select(nil) }

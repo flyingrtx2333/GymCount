@@ -113,7 +113,9 @@ final class NewExercisesTests: XCTestCase {
         capture(app, english ? "new-movements-editor-en-large" : "new-movements-editor-zh")
         save.tap()
         let row = app.buttons["history-record"].firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 8)); row.tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        XCTAssertTrue(row.label.contains(names[1]))
+        row.tap()
         XCTAssertTrue(app.descendants(matching: .any)["record-total-reps"].firstMatch.waitForExistence(timeout: 5))
         capture(app, english ? "new-movements-detail-en-large" : "new-movements-detail-zh")
         XCTAssertFalse(app.staticTexts["exercise-tags-bicep_curl"].exists)
@@ -140,6 +142,7 @@ final class NewExercisesTests: XCTestCase {
         let metric = app.buttons["trend-metric"]
         XCTAssertTrue(metric.waitForExistence(timeout: 5)); metric.tap()
         app.buttons["trend-metric-reps"].tap()
+        checkExerciseHighlight(in: app, english: english)
         for (name, reps) in zip(names, ["8", "10", "12"]) {
             app.applyExerciseFilter(name, in: "trend")
             let value = app.descendants(matching: .any)["trend-summary-value"].firstMatch
@@ -153,6 +156,41 @@ final class NewExercisesTests: XCTestCase {
         capture(app, english ? "new-movements-trends-en" : "new-movements-trends-zh")
         if !english { checkTags(in: app) }
         app.terminate()
+    }
+
+    @MainActor private func checkExerciseHighlight(in app: XCUIApplication, english: Bool) {
+        let curl = app.buttons["insights-exercise-bicep_curl"]
+        let row = app.buttons["insights-exercise-barbell_row"]
+        let press = app.buttons["insights-exercise-dumbbell_shoulder_press"]
+        let total = app.descendants(matching: .any)["trend-summary-value"].firstMatch
+        let clear = app.buttons["exercise-distribution-clear"]
+        reveal(curl, in: app, scrollID: "trends-scroll")
+        curl.tap()
+        XCTAssertTrue(curl.isSelected)
+        XCTAssertTrue(row.exists && press.exists)
+        XCTAssertTrue((total.value as? String ?? "").contains("30"))
+        capture(app, english ? "trend-highlight-curl-en-large" : "trend-highlight-curl-zh")
+        reveal(row, in: app, scrollID: "trends-scroll")
+        row.tap()
+        XCTAssertTrue(row.isSelected)
+        XCTAssertFalse(curl.isSelected)
+        row.tap()
+        XCTAssertFalse(row.isSelected)
+        XCTAssertFalse(clear.exists)
+
+        reveal(curl, in: app, scrollID: "trends-scroll")
+        curl.tap()
+        reveal(clear, in: app, scrollID: "trends-scroll")
+        let center = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(
+            dx: clear.frame.midX - app.frame.minX, dy: clear.frame.midY - app.frame.minY))
+        clear.tap()
+        XCTAssertFalse(curl.isSelected)
+        // The 12-rep curl occupies the first 40% of the ring, including its rightmost point.
+        center.withOffset(CGVector(dx: 38, dy: 0)).tap()
+        XCTAssertTrue(curl.isSelected)
+        center.withOffset(CGVector(dx: -38, dy: -38)).tap()
+        XCTAssertFalse(curl.isSelected)
+        XCTAssertTrue(row.exists && press.exists)
     }
 
     @MainActor private func checkTags(in app: XCUIApplication) {
