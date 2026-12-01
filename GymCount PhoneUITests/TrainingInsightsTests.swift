@@ -273,6 +273,36 @@ final class TrainingInsightsTests: XCTestCase {
         XCTAssertTrue(element("trend-chart", app).exists)
     }
 
+    @MainActor func testMuscleAndEquipmentFiltersAgreeWithRecordHistory() {
+        let app = launch(dark: true)
+        func applyTags(using button: XCUIElement) {
+            button.tap()
+            let choices = app.scrollViews["record-selection-content"]
+            choices.buttons["exercise-filter-tags"].tap()
+            let chest = choices.buttons["胸部"]
+            let barbell = choices.buttons["杠铃"]
+            chest.tap()
+            barbell.tap()
+            XCTAssertTrue(chest.isSelected && barbell.isSelected)
+            XCTAssertTrue(choices.buttons["卧推"].exists)
+            XCTAssertFalse(choices.buttons["深蹲"].exists)
+            app.buttons["exercise-filter-apply"].tap()
+        }
+        app.recordTab(1).tap()
+        applyTags(using: app.buttons["record-exercise-filter"])
+        let listCount = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value BEGINSWITH %@", "78 "),
+                                                   object: app.buttons["record-more-menu"])
+        XCTAssertEqual(XCTWaiter.wait(for: [listCount], timeout: 5), .completed)
+
+        app.recordTab(3).tap()
+        app.buttons["trend-metric"].tap()
+        app.buttons["trend-metric-records"].tap()
+        assertValue("trend-summary-value", "82 条", app)
+        app.buttons["trend-metric"].tap()
+        applyTags(using: app.buttons["trend-exercise-filter"])
+        assertValue("trend-summary-value", "78 条", app)
+    }
+
     @MainActor func testTrendFilterSwitching() {
         let app = launch(dark: true)
         let menu = app.buttons["trend-metric"]

@@ -7,7 +7,7 @@ struct RecordTrendsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @State private var showingLeaderboard = false
-    var addRecord: () -> Void
+    var addRecord: (RecordFilter) -> Void
     var openRange: (RecordFilter, DateInterval) -> Void
     @AppStorage("records.trends") private var savedPreferences = Data()
     @AppStorage("records.time-chart") private var legacyTimePreferences = Data()
@@ -178,7 +178,7 @@ struct RecordTrendsView: View {
                                 .accessibilityHidden(true)
                             Text(String(localized: "暂无训练记录"))
                                 .font(Studio.Fonts.section).accessibilityIdentifier("trend-empty")
-                            Button(String(localized: "补记训练"), action: addRecord)
+                            Button(String(localized: "补记训练")) { addRecord(filter) }
                                 .buttonStyle(StudioSecondaryButton()).accessibilityIdentifier("trend-add-record")
                         }
                     }
@@ -195,10 +195,7 @@ struct RecordTrendsView: View {
                 .onChange(of: granularity) { _, _ in persistPreferences() }
                 .onChange(of: collapsed) { _, _ in persistPreferences() }
                 .sheet(isPresented: $showExercises) {
-                    RecordExerciseFilterSheet(draft: filter) { next in
-                        filter.exercise = next.exercise
-                        filter.tags = next.tags
-                    }
+                    ExerciseSelectionSheet(filter: $filter)
                 }
                 .sheet(isPresented: $showDates) {
                     RecordDateSheet(singleDay: false, apply: { start, end in

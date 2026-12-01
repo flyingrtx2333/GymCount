@@ -225,7 +225,7 @@ private struct RecordsWorkspace: View {
             #endif
             history
                 .tabItem { Label(String(localized: "记录"), systemImage: "list.bullet.rectangle") }.tag(1)
-            RecordTrendsView(addRecord: { openEditor() }) { trendFilter, interval in
+            RecordTrendsView(addRecord: { openEditor(source: $0) }) { trendFilter, interval in
                 openRange(interval, source: trendFilter)
                 selectedRecordID = nil; preferredHistoryColumn = .sidebar; tab = 1
             }
@@ -596,13 +596,13 @@ private struct RecordsWorkspace: View {
         rangeDestination = destination
         filter = destination
     }
-    private func openEditor(_ record: PhoneTrainingSession? = nil) {
+    private func openEditor(_ record: PhoneTrainingSession? = nil, source: RecordFilter? = nil) {
         if let saved = store.editorDrafts.first(where: { $0.recordID == record?.id }) { editor = saved; return }
-        let exercise = record?.exercise ?? (filter.exercise ?? store.lastExercise).preferredForNewWorkout
-        var draft = RecordEditorDraft(recordID: record?.id, date: record?.startTime ?? Date(), sets: record?.sets.map(RecordSetDraft.init) ?? [RecordSetDraft(exercise: exercise, weight: store.suggestedWeight(for: exercise).map { $0.formatted(.number.grouping(.never)) } ?? "")])
+        let exercise = record?.exercise ?? (source ?? filter).exerciseForNewRecord(lastExercise: store.lastExercise)
+        var draft = RecordEditorDraft(recordID: record?.id, date: record?.startTime ?? Date(), sets: record?.sets.map(RecordSetDraft.init) ?? [RecordSetDraft(exercise: exercise, weight: store.suggestedWeight(for: exercise).map { WorkoutWeight.inputText($0) } ?? "")])
         draft.duration = record?.recordedDuration.map { ($0 / 60).formatted(.number.grouping(.never)) } ?? ""
         draft.summaryReps = record.map { String($0.totalReps) } ?? ""
-        draft.summaryWeight = record.flatMap { $0.hasKnownWeight ? $0.maxWeight.formatted(.number.grouping(.never)) : nil } ?? ""
+        draft.summaryWeight = record.flatMap { $0.hasKnownWeight ? WorkoutWeight.inputText($0.maxWeight) : nil } ?? ""
         draft.note = record?.note ?? ""; editor = draft
     }
 }

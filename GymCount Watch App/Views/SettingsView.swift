@@ -56,11 +56,15 @@ struct SettingsView: View {
                 // MARK: 器械重量
                 Section {
                     WeightRow(
-                        label: NSLocalizedString("equipment weight", comment: "器械重量"),
-                        value: $tempSettings.defaultWeight,
-                        step: 2.5,
-                        minValue: 0
-                    )
+                        label: ExerciseEquipment.barbell.weightEntryTitle,
+                        value: $tempSettings.barbellWeight,
+                        step: ExerciseEquipment.barbell.weightStep
+                    ).accessibilityIdentifier("settings.barbell-weight")
+                    WeightRow(
+                        label: ExerciseEquipment.dumbbell.weightEntryTitle,
+                        value: $tempSettings.dumbbellWeight,
+                        step: ExerciseEquipment.dumbbell.weightStep
+                    ).accessibilityIdentifier("settings.dumbbell-weight")
                 }
 
                 // MARK: 我的体重
@@ -346,7 +350,7 @@ struct WeightRow: View {
     @Binding var value: Double
     let step: Double
     var minValue: Double = 0
-    var maxValue: Double = .infinity
+    var maxValue: Double = WorkoutWeight.range.upperBound
 
     @State private var editing = false
 

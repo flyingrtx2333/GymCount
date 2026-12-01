@@ -221,6 +221,7 @@ struct HistoryView: View {
 
     private func trainingWeight(in workout: WorkoutHistory) -> Double? {
         guard let report = workout.workoutReport else { return workout.totalWeight }
+        guard report.hasKnownWeights else { return nil }
         return report.sets.filter { $0.exercise == selectedExercise }.reduce(0) { $0 + $1.totalWeight }
     }
 

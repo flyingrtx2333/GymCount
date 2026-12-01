@@ -6,6 +6,35 @@ final class NewExercisesTests: XCTestCase {
     @MainActor func testChineseNewMovements() { check(english: false) }
     @MainActor func testEnglishLargeNewMovements() { check(english: true) }
 
+    @MainActor func testEquipmentWeightAcrossExercisePickers() {
+        continueAfterFailure = false
+        for largeText in [false, true] {
+            let app = XCUIApplication()
+            app.launchArguments = ["--isolated-ui-test", "--ui-test-storage-id=" + UUID().uuidString,
+                                   "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+            if largeText { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] }
+            app.launch()
+            let add = app.buttons["add-record"]
+            XCTAssertTrue(add.waitForExistence(timeout: 12))
+            add.tap()
+            let picker = app.buttons["record-set-exercise-0"]
+            reveal(picker, in: app)
+            XCTAssertEqual(picker.value as? String, "卧推")
+            let weight = app.textFields["record-set-1-weight-field"]
+            reveal(weight, in: app)
+            fill(weight, with: "70")
+            let done = app.buttons["完成"].firstMatch
+            if done.exists && done.isHittable { done.tap() }
+            reveal(picker, in: app)
+            picker.tap()
+            choose("哑铃弯举", in: app)
+            XCTAssertEqual(picker.value as? String, "哑铃弯举")
+            reveal(weight, in: app)
+            XCTAssertTrue(["", "—"].contains(weight.value as? String ?? ""))
+            app.terminate()
+        }
+    }
+
     @MainActor func testFilterPanelDraftAndApply() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -122,31 +151,35 @@ final class NewExercisesTests: XCTestCase {
         reveal(chart, in: app, scrollID: "trends-scroll")
         XCTAssertGreaterThan(chart.frame.height, 100)
         capture(app, english ? "new-movements-trends-en" : "new-movements-trends-zh")
-        if !english { app.buttons["trend-metric"].tap(); checkTags(in: app, filter: app.buttons["trend-exercise-filter"]) }
+        if !english { checkTags(in: app) }
         app.terminate()
     }
 
-    @MainActor private func checkTags(in app: XCUIApplication, filter: XCUIElement) {
+    @MainActor private func checkTags(in app: XCUIApplication) {
         let value = app.descendants(matching: .any)["trend-summary-value"].firstMatch
+        func openFilter() {
+            app.buttons["trend-metric"].tap()
+            app.buttons["trend-exercise-filter"].tap()
+        }
         func confirmReps(_ reps: String) {
             let matches = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", reps + " 次"), object: value)
             XCTAssertEqual(XCTWaiter.wait(for: [matches], timeout: 8), .completed)
         }
 
-        filter.tap()
+        openFilter()
         app.buttons["exercise-filter-tags"].tap()
         choose("哑铃", in: app)
         choose("肩膀", in: app)
         app.buttons["exercise-filter-apply"].tap()
         confirmReps("8")
 
-        filter.tap()
+        openFilter()
         app.buttons["exercise-filter-tags"].tap()
         choose("手臂", in: app)
         app.buttons["exercise-filter-apply"].tap()
         confirmReps("20")
 
-        filter.tap()
+        openFilter()
         app.buttons["exercise-filter-clear"].tap()
         app.buttons["取消"].tap()
         confirmReps("20")

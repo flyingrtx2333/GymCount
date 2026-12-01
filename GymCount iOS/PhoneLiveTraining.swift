@@ -269,26 +269,10 @@ struct PhoneLiveTrainingView: View {
                 }
             let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
             layout {
-                Menu {
-                    Picker(String(localized: "选择动作"), selection: $selectedExercise) {
-                        ForEach(ExerciseType.trainingOptions, id: \.self) { exercise in
-                            Text(exercise.recordName).tag(exercise)
-                        }
-                    }
-                } label: {
-                    HStack(spacing: 8) {
-                        RecordExerciseLabel(exercise: selectedExercise, size: 32)
-                            .font(Studio.Fonts.primaryAction)
-                        Image(systemName: "chevron.down")
-                            .font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: Studio.controlHeight, alignment: .leading)
-                    .padding(.leading, 8)
-                    .contentShape(Rectangle())
+                ExerciseSelectionButton(selected: selectedExercise) { exercise in
+                    if let exercise { selectedExercise = exercise }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(String(localized: "选择动作"))
-                .accessibilityValue(selectedExercise.recordName)
+                .padding(.leading, 8)
                 .accessibilityIdentifier("live-training-exercise-picker")
                 .disabled(starting)
 

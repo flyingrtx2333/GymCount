@@ -126,7 +126,7 @@ struct WorkoutReport: Codable, Equatable {
             var completion = set.startedAt
             for rep in set.repetitions {
                 guard valid(rep.completedAt), rep.completedAt >= completion, rep.completedAt <= endedAt,
-                      rep.weight.isFinite, (0...500).contains(rep.weight),
+                      WorkoutWeight.range.contains(rep.weight),
                       rep.startedAt.map({ valid($0) && $0 >= startedAt && $0 <= rep.completedAt }) ?? true else { throw CocoaError(.fileReadCorruptFile) }
                 completion = rep.completedAt
             }
@@ -148,8 +148,14 @@ struct WholeWorkoutDraft: Codable, Equatable {
     var healthSessionStarted: Bool?
     var segmentStartedAt: Date?
     var segmentID: UUID?
+    // Includes a load selected before the first rep on that equipment.
+    var previousEquipmentWeights: [String: Double]?
 
     func validate(checkpoint: Date) throws {
+        if let previousEquipmentWeights,
+           !previousEquipmentWeights.values.allSatisfy(WorkoutWeight.range.contains) {
+            throw CocoaError(.fileReadCorruptFile)
+        }
         var report = WorkoutReport(startedAt: startedAt, endedAt: checkpoint, sets: completedSets, pauses: pauses)
         if let pausedAt {
             guard pausedAt >= startedAt && pausedAt <= checkpoint else { throw CocoaError(.fileReadCorruptFile) }
