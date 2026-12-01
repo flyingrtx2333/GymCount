@@ -78,7 +78,13 @@
 - CoreMotion 两路回调绑定启动代次，停止阶段的关闭错误不得污染检测器；真实运动中错误与实际采样缺口继续保留。共享代次与停止标记通过锁读写，诊断分类使用 `MotionLifecycle`。
 - 11 条真实卧推录制回放与配套 Release 构建通过；6 条迟收尾误报、2 条真实内部缺口及停止前尾部缺口分别验证。未取得用户本次 Watch 日志，不把检测器回放当作 CoreMotion 实机验收。见 [停止边界修复](docs/sampling-stop-fix-20261109.md)。已随双端 1.1.8 (58) 发布，57 版不包含本修复。
 
-## 最新 TestFlight：2026-11-30（86）
+## 最新 TestFlight 2026-12-01（88）
+
+- iPhone 和 Apple Watch 均为 1.1.8（88），发布源码为 `3c76aaa`。iPhone 的训练、记录、趋势和同步采集共用动作搜索及肌群、器械筛选。Watch 分别保存杠铃重量和单只哑铃重量。iPhone 训练时同步显示语音播报字幕。
+- 已在 iPhone SE、iPhone 16 Pro Max 和 Apple Watch Series 9 模拟器验证。用同一批 82 条历史记录筛选「胸部＋杠铃」，记录和趋势均返回 78 条。
+- Apple 返回 `BUILD-STATUS: VALID`，接收包与签名 IPA 的大小和校验值一致。已核对内部测试组 `flyingrtx` 为 `IN_BETA_TESTING` 并回读简中、繁中、英文和韩文测试说明。Delivery UUID 为 `5c56fa55-e883-472f-ba8d-0af3a48a7c41`。发布凭证位于 `/Volumes/江波龙/GymCount-TestFlight-1.1.8-88/`。
+
+## 历史 TestFlight：2026-11-30（86）
 
 - iPhone 和 Apple Watch 均为 1.1.8 (86)，发布源码为 `0afaf29`。训练首页新增表盘 App 图标，下移连接状态。在训练页收到结束事件及对应记录后自动打开详情；调整了详情页排版与图表间距。
 - iPhone 16 Pro Max 模拟器验证了训练结束后打开详情。Apple 返回 `BUILD-STATUS: VALID`，接收包与本地 IPA 匹配。已核对内部组 `flyingrtx` 的 `IN_BETA_TESTING` 状态及四语测试说明。尚未进行本版双端真机训练验收。
