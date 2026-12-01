@@ -24,8 +24,41 @@ enum ExerciseMuscle: String, CaseIterable, Codable {
     }
 }
 
+enum WorkoutWeight {
+    static let range: ClosedRange<Double> = 0...500
+
+    // Keep every entered decimal when an existing record is reopened for editing.
+    static func inputText(_ value: Double, locale: Locale = .current) -> String {
+        let raw = String(value)
+        let number = raw.hasSuffix(".0") ? String(raw.dropLast(2)) : raw
+        return number.replacingOccurrences(of: ".", with: locale.decimalSeparator ?? ".")
+    }
+
+    static func parse(_ text: String, locale: Locale = .current) -> Double? {
+        let input = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let scanner = Scanner(string: input)
+        scanner.locale = locale
+        if let number = scanner.scanDouble(), scanner.isAtEnd, number.isFinite { return number }
+        // Also accept decimal input from a pasted value or a different keyboard.
+        let normalized = input.replacingOccurrences(of: locale.decimalSeparator ?? ".", with: ".")
+            .replacingOccurrences(of: ",", with: ".")
+        guard let number = Double(normalized), number.isFinite else { return nil }
+        return number
+    }
+}
+
 enum ExerciseEquipment: String, CaseIterable, Codable {
     case barbell, dumbbell, bodyweight
+
+    var weightStep: Double { self == .dumbbell ? 0.5 : 2.5 }
+
+    var weightEntryTitle: String {
+        switch self {
+        case .barbell: String(localized: "杠铃重量")
+        case .dumbbell: String(localized: "哑铃重量（单只）")
+        case .bodyweight: String(localized: "器械重量")
+        }
+    }
 
     var title: String {
         switch self {
@@ -146,6 +179,15 @@ struct WorkoutSession: Codable, Identifiable {
     
     var isActive: Bool {
         return endTime == nil
+    }
+
+    func weightForSwitch(to exercise: ExerciseType, settings: AppSettings) -> Double {
+        let equipment = exercise.equipment
+        if equipment == exerciseType.equipment { return weight }
+        if let previous = wholeDraft?.previousEquipmentWeights?[equipment.rawValue] { return previous }
+        // Older checkpoints only have the completed repetitions to look back on.
+        let lastSet = wholeDraft?.completedSets.last { $0.exercise.equipment == equipment }
+        return lastSet?.repetitions.last?.weight ?? settings.defaultWeight(for: exercise)
     }
     
     var totalReps: Int {
@@ -290,10 +332,37 @@ enum WatchWorkoutWeek {
 // MARK: - 应用设置
 struct AppSettings: Codable, Equatable {
     var autoDetectionEnabled: Bool = true
-    var defaultWeight: Double = 50.0  // 杠铃重量(kg)
+    var barbellWeight: Double = 50
+    var dumbbellWeight: Double = 0
+
+    func defaultWeight(for exercise: ExerciseType) -> Double {
+        switch exercise.equipment {
+        case .barbell: barbellWeight
+        case .dumbbell: dumbbellWeight
+        case .bodyweight: 0
+        }
+    }
+
     var userBodyWeight: Double = 70.0 // 用户体重（kg）
     var healthKitSyncEnabled: Bool = true
     var autoSyncToHealthKit: Bool = true
     
     static let shared = AppSettings()
+}
+
+extension AppSettings {
+    private enum CodingKeys: String, CodingKey {
+        case barbellWeight = "defaultWeight"
+        case dumbbellWeight, autoDetectionEnabled, userBodyWeight, healthKitSyncEnabled, autoSyncToHealthKit
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        barbellWeight = try values.decode(Double.self, forKey: .barbellWeight)
+        dumbbellWeight = try values.decodeIfPresent(Double.self, forKey: .dumbbellWeight) ?? 0
+        autoDetectionEnabled = try values.decode(Bool.self, forKey: .autoDetectionEnabled)
+        userBodyWeight = try values.decodeIfPresent(Double.self, forKey: .userBodyWeight) ?? AppSettings.shared.userBodyWeight
+        healthKitSyncEnabled = try values.decodeIfPresent(Bool.self, forKey: .healthKitSyncEnabled) ?? AppSettings.shared.healthKitSyncEnabled
+        autoSyncToHealthKit = try values.decodeIfPresent(Bool.self, forKey: .autoSyncToHealthKit) ?? AppSettings.shared.autoSyncToHealthKit
+    }
 }

@@ -235,7 +235,7 @@ struct TrendBreakdowns {
             case .reps: loads[load, default: 0] += Double(filter.reps(record))
             case .records, .weight: loads[load, default: 0] += 1
             }
-            if metric == .weight {
+            if metric == .weight, record.reportMatchesCorrection, record.sourceWorkoutReport?.hasKnownWeights != false {
                 for exercise in record.exercises where filter.matchesExercise(exercise) {
                     let value = record.maximumWeight(for: exercise)
                     totals[exercise] = max(totals[exercise] ?? 0, value)

@@ -8,7 +8,8 @@ struct SiriWorkoutIntentTests {
     @Test func missingExerciseAsksInsteadOfAssumingSquat() async throws {
         #expect(await ExerciseTypeQuery().defaultResult() == nil)
         let options = try await ExerciseTypeQuery().suggestedEntities()
-        #expect(options.map(\.id) == ExerciseType.allCases.map(\.rawValue))
+        #expect(options.map(\.id) == ExerciseType.trainingOptions.map(\.rawValue))
+        #expect(try await ExerciseTypeQuery().entities(for: [ExerciseType.overheadPress.rawValue]).first?.toExerciseType() == .overheadPress)
         #expect(try await ExerciseTypeQuery().entities(for: ["not-an-exercise"]).isEmpty)
     }
 
@@ -16,20 +17,29 @@ struct SiriWorkoutIntentTests {
         let store = DataManager.shared
         try #require(store.currentSession == nil && !store.requiresDraftRecovery)
         let history = store.workoutHistory
-        defer { store.resetCurrentWorkout() }
+        let original = store.settings
+        store.settings.healthKitSyncEnabled = false
+        store.settings.barbellWeight = 70
+        store.settings.dumbbellWeight = 12.5
+        defer { store.resetCurrentWorkout(); store.settings = original }
         var start = StartWorkoutIntent()
-        start.exerciseType = ExerciseTypeEntity(from: .benchPress)
+        start.exerciseType = ExerciseTypeEntity(from: .bicepCurl)
         start.weight = nil
         _ = try await start.perform()
         let session = try #require(store.currentSession)
-        #expect(session.exerciseType == .benchPress && session.isActive)
-        #expect(session.weight == store.settings.defaultWeight)
+        #expect(session.exerciseType == .bicepCurl && session.isActive)
+        #expect(session.weight == 12.5)
         do {
             _ = try await start.perform()
             Issue.record("A repeated request must not replace an active workout")
         } catch StartWorkoutError.alreadyActive {}
         #expect(store.currentSession?.id == session.id)
         #expect(store.workoutHistory == history)
+        store.resetCurrentWorkout()
+        start.weight = 0
+        _ = try await start.perform()
+        #expect(store.currentSession?.weight == 0)
+        #expect(store.settings.dumbbellWeight == 12.5)
     }
 
     @Test func invalidWeightCannotCreateSession() async throws {
@@ -129,4 +139,51 @@ struct SiriWorkoutIntentTests {
         #expect(store.completedWholeWorkout == completed)
     }
 
+    @Test func mixedWorkoutKeepsEquipmentLoadsAndOpenGroup() async throws {
+        let store = DataManager.shared
+        try #require(store.canStartWorkout())
+        let original = store.settings
+        store.settings.healthKitSyncEnabled = false
+        store.settings.barbellWeight = 70
+        store.settings.dumbbellWeight = 10
+        defer { store.resetCurrentWorkout(); store.settings = original; store.completedWholeWorkout = nil }
+
+        try #require(await store.startWholeWorkout(exerciseType: .benchPress, weight: 72.5))
+        let id = try #require(store.currentSession?.id)
+        defer {
+            if let saved = store.workoutHistory.first(where: { $0.id == id }) { store.deleteHistoryItem(saved) }
+        }
+        store.addRep()
+        let segmentID = try #require(store.currentSession?.wholeDraft?.segmentID)
+        try #require(await store.switchWholeWorkoutExercise(exerciseType: .benchPress, weight: 72.5))
+        try #require(await store.switchWholeWorkoutExercise(exerciseType: .benchPress))
+        #expect(store.currentGroupReps == 1 && store.currentGroupNumber == 1)
+        #expect(store.currentSession?.wholeDraft?.segmentID == segmentID)
+
+        try #require(await store.switchWholeWorkoutExercise(exerciseType: .hammerCurl))
+        #expect(store.currentSession?.weight == 10)
+        try #require(await store.switchWholeWorkoutExercise(exerciseType: .hammerCurl, weight: 12.5))
+        // Switch before the first curl. Completed reps alone cannot recover 12.5.
+        try #require(await store.switchWholeWorkoutExercise(exerciseType: .squat))
+        #expect(store.currentSession?.weight == 72.5)
+        let url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("WatchHistory/current-workout-v1.json")
+        let restored = try #require(WatchWorkoutDraftStore(url: url).load()?.session)
+        #expect(restored.weightForSwitch(to: .bicepCurl, settings: store.settings) == 12.5)
+
+        await store.pauseWholeWorkout()
+        try #require(await store.switchWholeWorkoutExercise(exerciseType: .bicepCurl))
+        #expect(store.isWholeWorkoutPaused && store.currentSession?.weight == 12.5)
+        await store.resumeWholeWorkout()
+        store.addRep()
+        store.addRep()
+        try #require(await store.finishWholeWorkout())
+        let report = try #require(store.workoutHistory.first(where: { $0.id == id })?.workoutReport)
+        try report.validate()
+        #expect(report.sets.map(\.exercise) == [.benchPress, .bicepCurl])
+        #expect(report.sets.map { $0.repetitions.map(\.weight) } == [[72.5], [12.5, 12.5]])
+        #expect(report.totalReps == 3 && report.totalWeight == 97.5)
+        try #require(await store.startWholeWorkout(exerciseType: .bicepCurl))
+        #expect(store.currentSession?.weight == 10)
+    }
 }

@@ -332,7 +332,7 @@ class DataManager: ObservableObject {
 
     func updateCurrentWeight(_ weight: Double) {
         guard !isSavingWorkout, !wholeWorkoutEndedAfterIdle, !requiresWorkoutRecovery,
-              weight.isFinite, weight >= 0, var session = currentSession, session.isActive else { return }
+              WorkoutWeight.range.contains(weight), var session = currentSession, session.isActive else { return }
         session.weight = weight
         updateCurrentSession(session)
     }
@@ -401,7 +401,7 @@ class DataManager: ObservableObject {
             saveError = String(localized: "未完成训练读取失败")
             return
         }
-        guard weight.isFinite, weight >= 0 else { return }
+        guard WorkoutWeight.range.contains(weight) else { return }
         wholeWorkoutEndedAfterIdle = false
         completedWorkout = nil; saveError = nil; countingFailed = false
         automaticBenchCycles = [:]; automaticSquatCycles = [:]; removedBenchIDs = []
@@ -876,9 +876,10 @@ extension DataManager {
     #endif
 
     @MainActor @discardableResult
-    func startWholeWorkout(exerciseType: ExerciseType, weight: Double) async -> Bool {
+    func startWholeWorkout(exerciseType: ExerciseType, weight requestedWeight: Double? = nil) async -> Bool {
         guard !isSavingWorkout, currentSession == nil else { return false }
-        guard weight.isFinite, (0...500).contains(weight) else {
+        let weight = requestedWeight ?? settings.defaultWeight(for: exerciseType)
+        guard WorkoutWeight.range.contains(weight) else {
             wholeWorkoutError = String(localized: "重量须在 0–500 公斤之间")
             return false
         }
@@ -1031,10 +1032,21 @@ extension DataManager {
     }
 
     @MainActor @discardableResult
-    func switchWholeWorkoutExercise(exerciseType: ExerciseType, weight: Double) async -> Bool {
-        guard canChangeWholeWorkout, !isSavingWorkout, weight.isFinite, (0...500).contains(weight) else { return false }
+    func switchWholeWorkoutExercise(exerciseType: ExerciseType, weight requestedWeight: Double? = nil) async -> Bool {
+        guard canChangeWholeWorkout, !isSavingWorkout, let current = currentSession else { return false }
+        let weight = requestedWeight ?? current.weightForSwitch(to: exerciseType, settings: settings)
+        guard WorkoutWeight.range.contains(weight) else {
+            wholeWorkoutError = String(localized: "重量须在 0–500 公斤之间")
+            return false
+        }
+        if current.exerciseType == exerciseType && current.weight == weight { return true }
         isSavingWorkout = true; defer { isSavingWorkout = false }
         guard await closeWholeSegment() != nil, var session = currentSession else { return false }
+        if session.exerciseType.equipment != exerciseType.equipment {
+            var previous = session.wholeDraft?.previousEquipmentWeights ?? [:]
+            previous[session.exerciseType.equipment.rawValue] = session.weight
+            session.wholeDraft?.previousEquipmentWeights = previous
+        }
         session.exerciseType = exerciseType; session.weight = weight
         guard checkpoint(session) else { reportCountingFailure(String(localized: "保存失败，计数已暂停，请重试")); return false }
         currentSession = session

@@ -84,9 +84,9 @@ final class AllWatchPagesTests: XCTestCase {
         close(app, title: "Exercise")
         close(app, title: "History")
         app.buttons["Settings"].tap()
-        let weight = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Weight")).firstMatch
+        let weight = app.buttons["settings.barbell-weight"]
         XCTAssertTrue(weight.waitForExistence(timeout: 5)); weight.tap()
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == %@ AND value == %@", "weight-input-back", "Weight")).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == %@ AND value == %@", "weight-input-back", "Barbell weight")).firstMatch.waitForExistence(timeout: 5))
         shot(app, "compact-weight-heading-en")
         app.buttons["weight-input-back"].tap()
         close(app, title: "Settings")
@@ -94,13 +94,19 @@ final class AllWatchPagesTests: XCTestCase {
 
     @MainActor func testWeightFormVisibleControls() {
         continueAfterFailure = false
+        addUIInterruptionMonitor(withDescription: "Health access on a fresh Watch installation") { alert in
+            let sheet = alert.navigationBars["NanoHealthPrivacyAlertBundle.InitialView"]
+            guard sheet.exists, sheet.buttons.firstMatch.exists else { return false }
+            sheet.buttons.firstMatch.tap()
+            return true
+        }
         for english in [false, true] {
             let app = XCUIApplication()
             app.launchArguments = ["-AppleLanguages", english ? "(en)" : "(zh-Hans)", "-AppleLocale", english ? "en_US" : "zh_CN"]
             app.launch()
             let settings = app.buttons[english ? "Settings" : "设置"]
             XCTAssertTrue(settings.waitForExistence(timeout: 10)); settings.tap()
-            let weight = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", english ? "Weight" : "器械重量")).firstMatch
+            let weight = app.buttons["settings.barbell-weight"]
             XCTAssertTrue(weight.waitForExistence(timeout: 5)); weight.tap()
             let save = app.buttons["weight-input-save"]
             let plus = app.buttons["weight-step-plus"]
@@ -111,6 +117,11 @@ final class AllWatchPagesTests: XCTestCase {
             XCTAssertLessThanOrEqual(minus.frame.maxY, save.frame.minY)
             XCTAssertLessThanOrEqual(save.frame.maxY, app.frame.maxY)
             shot(app, english ? "all-weight-form-en" : "all-weight-form-zh-Hans")
+            app.buttons["weight-input-back"].tap()
+            let dumbbell = app.buttons["settings.dumbbell-weight"]
+            XCTAssertTrue(dumbbell.waitForExistence(timeout: 5)); dumbbell.tap()
+            XCTAssertTrue(app.buttons["weight-step-plus"].label.contains(english ? "Increase" : "增加"))
+            XCTAssertTrue(app.buttons["weight-step-plus"].value as? String == (english ? "0.5 kg" : "0.5 公斤"))
             app.buttons["weight-input-back"].tap()
             shot(app, english ? "all-final-settings-en" : "all-final-settings-zh-Hans")
             close(app, title: english ? "Settings" : "设置")

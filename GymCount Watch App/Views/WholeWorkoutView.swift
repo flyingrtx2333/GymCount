@@ -92,15 +92,15 @@ struct WholeWorkoutView: View {
         .ignoresSafeArea(.container, edges: .bottom)
         .overlay { if locked { ProgressView() } }
         .sheet(isPresented: $showingWeight) {
-            WeightInputView(value: session?.weight ?? dataManager.settings.defaultWeight, maximum: 500) { value in
-                guard let exercise = session?.exerciseType else { return }
-                perform { await dataManager.switchWholeWorkoutExercise(exerciseType: exercise, weight: value) }
+            if let session {
+                WeightInputView(equipment: session.exerciseType.equipment, value: session.weight) { value in
+                    perform { await dataManager.switchWholeWorkoutExercise(exerciseType: session.exerciseType, weight: value) }
+                }
             }
         }
         .sheet(isPresented: $showingExercise) {
             WholeWorkoutExercisePicker(selected: session?.exerciseType) { exercise in
-                let weight = session?.weight ?? dataManager.settings.defaultWeight
-                perform { await dataManager.switchWholeWorkoutExercise(exerciseType: exercise, weight: weight) }
+                perform { await dataManager.switchWholeWorkoutExercise(exerciseType: exercise) }
             }
         }
         .alert(String(localized: "还在训练吗？"), isPresented: $dataManager.wholeWorkoutIdlePrompt) {
@@ -175,7 +175,8 @@ struct WholeWorkoutView: View {
     }
 
     private var weightText: String {
-        (session?.weight ?? dataManager.settings.defaultWeight)
+        guard let session else { return "—" }
+        return session.weight
             .formatted(.number.grouping(.never).precision(.significantDigits(1...15))) + String(localized: " 公斤")
     }
 

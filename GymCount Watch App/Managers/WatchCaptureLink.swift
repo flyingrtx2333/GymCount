@@ -840,7 +840,7 @@ final class WatchCaptureLink: NSObject, ObservableObject, WCSessionDelegate, HKW
                 reply(["error": String(localized: "请先结束或保存当前采集")]); return
             }
             guard workouts.canStartWorkout(), !workouts.isSavingWorkout,
-                  await workouts.startWholeWorkout(exerciseType: exercise, weight: workouts.settings.defaultWeight) else {
+                  await workouts.startWholeWorkout(exerciseType: exercise) else {
                 reply(["error": workouts.wholeWorkoutError ?? String(localized: "请先结束手表上的当前训练")]); return
             }
             showingCapture = false

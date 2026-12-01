@@ -306,10 +306,7 @@ struct MainMenuView: View {
                         guard !startingWorkout else { return }
                         startingWorkout = true
                         Task { @MainActor in
-                            _ = await dataManager.startWholeWorkout(
-                                exerciseType: exercise,
-                                weight: dataManager.settings.defaultWeight
-                            )
+                            _ = await dataManager.startWholeWorkout(exerciseType: exercise)
                             startingWorkout = false
                         }
                     }.disabled(startingWorkout)

@@ -90,20 +90,22 @@ struct GymCount_Watch_AppTests {
         #expect(link.needsAuthorization)
         #expect(link.showingAuthorizationHelp)
     }
-    @Test func phoneStartsSelectedExerciseOnce() async throws {
+    @Test(arguments: [ExerciseType.squat, .hammerCurl]) func phoneStartsSelectedExerciseOnce(_ exercise: ExerciseType) async throws {
         let workouts = DataManager.shared
         try #require(workouts.canStartWorkout())
-        let healthEnabled = workouts.settings.healthKitSyncEnabled
+        let original = workouts.settings
         workouts.settings.healthKitSyncEnabled = false
-        defer { workouts.settings.healthKitSyncEnabled = healthEnabled }
+        workouts.settings.barbellWeight = 72.5
+        workouts.settings.dumbbellWeight = 12.5
+        defer { workouts.settings = original }
         let link = WatchCaptureLink(activateConnectivity: false)
-        let command = ["kind": LiveWorkoutUpdate.startKind, "exercise": ExerciseType.squat.rawValue]
+        let command = ["kind": LiveWorkoutUpdate.startKind, "exercise": exercise.rawValue]
         var response: [String: Any] = [:]
         await link.handle(command) { response = $0 }
         let state = try #require(LiveWorkoutUpdate.decode(response)?.state)
         defer { if workouts.currentSession?.id == state.id { workouts.resetCurrentWorkout() } }
-        #expect(state.exercise == .squat)
-        #expect(state.weight == workouts.settings.defaultWeight)
+        #expect(state.exercise == exercise)
+        #expect(state.weight == (exercise == .squat ? 72.5 : 12.5))
         #expect(workouts.currentSession?.id == state.id)
         await link.handle(command) { response = $0 }
         #expect(response["error"] != nil)

@@ -87,9 +87,8 @@ struct StartWorkoutIntent: AppIntent {
         guard let exercise = exerciseType.toExerciseType() else {
             throw StartWorkoutError.invalidExercise
         }
-        let weightValue = weight ?? dataManager.settings.defaultWeight
-        guard weightValue.isFinite, (0...500).contains(weightValue) else { throw StartWorkoutError.invalidWeight }
-        let started = await dataManager.startWholeWorkout(exerciseType: exercise, weight: weightValue)
+        if let weight, !WorkoutWeight.range.contains(weight) { throw StartWorkoutError.invalidWeight }
+        let started = await dataManager.startWholeWorkout(exerciseType: exercise, weight: weight)
         guard started, let session = dataManager.currentSession, session.exerciseType == exercise, session.isActive else {
             throw NSError(domain: "PowerReps.Siri", code: 1,
                 userInfo: [NSLocalizedDescriptionKey: dataManager.saveError ?? dataManager.wholeWorkoutError ?? String(localized: "计数未能开始，请在手表重试")])

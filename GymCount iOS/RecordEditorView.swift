@@ -53,8 +53,7 @@ struct RecordEditorView: View {
         return draft.note.count > 2000 ? "note" : nil
     }
     private func validWeight(_ text: String) -> Bool {
-        guard let value = Double(text.replacingOccurrences(of: ",", with: ".")) else { return false }
-        return value.isFinite && (0...500).contains(value)
+        WorkoutWeight.parse(text).map(WorkoutWeight.range.contains) == true
     }
     private func validReps(_ text: String, range: ClosedRange<Int>) -> Bool {
         Int(text).map(range.contains) ?? false
@@ -156,9 +155,7 @@ struct RecordEditorView: View {
                         NavigationStack {
                             List(exerciseOptions(for: set.exercise), id: \.self) { choice in
                                 Button {
-                                    if let index = draft.sets.firstIndex(where: { $0.id == set.id }) {
-                                        draft.sets[index].exercise = choice
-                                    }
+                                    draft.selectExercise(choice, for: set.id, suggestedWeight: store.suggestedWeight(for:))
                                     choosingSet = nil
                                 } label: {
                                     HStack {
@@ -356,7 +353,9 @@ struct RecordEditorView: View {
                 } label: { label }
             } else {
                 Menu {
-                    Picker(String(localized: "动作"), selection: set.exercise) {
+                    Picker(String(localized: "动作"), selection: Binding(get: { set.wrappedValue.exercise }, set: { choice in
+                        draft.selectExercise(choice, for: set.wrappedValue.id, suggestedWeight: store.suggestedWeight(for:))
+                    })) {
                         ForEach(exerciseOptions(for: selected), id: \.self) {
                             Label($0.recordName, image: $0.icon).tag($0)
                         }
@@ -426,7 +425,7 @@ struct RecordEditorView: View {
             error = String(localized: "请先清空次数，再参考上次")
             return
         }
-        draft.sets = prior.map { RecordSetDraft(exercise: $0.exercise, weight: $0.weight.formatted(.number.grouping(.never))) }
+        draft.sets = prior.map { RecordSetDraft(exercise: $0.exercise, weight: WorkoutWeight.inputText($0.weight)) }
         focus = draft.sets.first.map { $0.id.uuidString + ":reps" }
     }
     private func nextField() {
@@ -449,7 +448,7 @@ struct RecordEditorView: View {
         let saved: Bool
         if let id = draft.recordID {
             saved = store.updateRecord(id: id, date: draft.date, sets: sets, duration: savedDuration,
-                summaryReps: Int(draft.summaryReps), summaryWeight: Double(draft.summaryWeight.replacingOccurrences(of: ",", with: ".")), note: draft.note, draftID: draft.id)
+                summaryReps: Int(draft.summaryReps), summaryWeight: WorkoutWeight.parse(draft.summaryWeight), note: draft.note, draftID: draft.id)
         } else { saved = store.addRecord(date: draft.date, sets: sets, duration: savedDuration, note: draft.note, draftID: draft.id) }
         saving = false
         if saved { finishing = true; onSave(); dismiss() }

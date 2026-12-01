@@ -10,6 +10,14 @@ struct PhoneTrainingSet: Codable, Identifiable, Equatable {
     var imported = false
 }
 
+extension PhoneTrainingSet {
+    init?(uniformSet set: WorkoutReport.SetRecord) {
+        guard let weight = set.repetitions.first?.weight,
+              set.repetitions.allSatisfy({ $0.weight == weight }) else { return nil }
+        self.init(id: set.id, exercise: set.exercise, weight: weight, reps: set.totalReps)
+    }
+}
+
 struct PhoneTrainingSession: Codable, Identifiable, Equatable {
     struct Correction: Codable, Equatable {
         var reps: Int
@@ -61,13 +69,24 @@ struct PhoneTrainingSession: Codable, Identifiable, Equatable {
     // Only source-aligned sets can contribute to filters and statistics.
     var measuredSets: [PhoneTrainingSet] {
         if let report = workoutReport, reportMatchesCorrection, report.hasKnownWeights {
-            return report.sets.compactMap { set in
-                guard let weight = set.repetitions.first?.weight,
-                      set.repetitions.allSatisfy({ $0.weight == weight }) else { return nil }
-                return PhoneTrainingSet(id: set.id, exercise: set.exercise, weight: weight, reps: set.totalReps)
-            }
+            return report.sets.compactMap(PhoneTrainingSet.init(uniformSet:))
         }
         return isSummary ? [] : sets
+    }
+
+    func lastRecordedWeight(for exercise: ExerciseType) -> Double? {
+        guard totalReps > 0 else { return nil }
+        if let report = sourceWorkoutReport {
+            if reportMatchesCorrection, report.hasKnownWeights {
+                return report.sets.last { $0.exercise == exercise }?.repetitions.last?.weight
+            }
+            // A corrected maximum can only be attributed to an unambiguous exercise.
+            guard report.sets.first?.exercise == exercise,
+                  report.sets.allSatisfy({ $0.exercise == exercise }) else { return nil }
+            return correction?.weight
+        }
+        if let summary { return summary.exerciseType == exercise ? maxWeight : nil }
+        return sets.last { $0.exercise == exercise && $0.reps > 0 }?.weight
     }
     func repetitions(for exercise: ExerciseType?) -> Int {
         guard let exercise else { return totalReps }
@@ -138,6 +157,12 @@ struct RecordFilter: Equatable, Codable {
 
     func matchesExercise(_ candidate: ExerciseType) -> Bool {
         (exercise == nil || exercise == candidate) && (tags?.matches(candidate) ?? true)
+    }
+
+    func exerciseForNewRecord(lastExercise: ExerciseType) -> ExerciseType {
+        let preferred = (exercise ?? lastExercise).preferredForNewWorkout
+        guard let tags, !tags.matches(preferred) else { return preferred }
+        return ExerciseType.trainingOptions.first(where: tags.matches) ?? preferred
     }
 
     mutating func updateTags(_ value: ExerciseTagFilter) {
@@ -322,11 +347,11 @@ struct RecordSetDraft: Codable, Identifiable, Hashable {
     var imported = false
     init(exercise: ExerciseType, weight: String = "") { self.exercise = exercise; self.weight = weight }
     init(_ set: PhoneTrainingSet) {
-        id = set.id; exercise = set.exercise; weight = set.weight.formatted(.number.grouping(.never)); reps = String(set.reps); imported = set.imported
+        id = set.id; exercise = set.exercise; weight = WorkoutWeight.inputText(set.weight); reps = String(set.reps); imported = set.imported
     }
     var parsed: PhoneTrainingSet? {
-        guard let weight = Double(weight.replacingOccurrences(of: ",", with: ".")), weight.isFinite,
-              (0...500).contains(weight), let reps = Int(reps), (1...999).contains(reps) else { return nil }
+        guard let weight = WorkoutWeight.parse(weight), WorkoutWeight.range.contains(weight),
+              let reps = Int(reps), (1...999).contains(reps) else { return nil }
         return PhoneTrainingSet(id: id, exercise: exercise, weight: weight, reps: reps, imported: imported)
     }
 }
@@ -340,6 +365,19 @@ struct RecordEditorDraft: Codable, Identifiable, Hashable {
     var summaryReps = ""
     var summaryWeight = ""
     var note = ""
+
+    mutating func selectExercise(_ exercise: ExerciseType, for setID: UUID,
+                                 suggestedWeight: (ExerciseType) -> Double?) {
+        guard let index = sets.firstIndex(where: { $0.id == setID }),
+              sets[index].exercise != exercise else { return }
+        if sets[index].exercise.equipment != exercise.equipment || sets[index].weight.isEmpty {
+            let last = sets[..<index].last { set in
+                set.exercise.equipment == exercise.equipment && WorkoutWeight.parse(set.weight).map(WorkoutWeight.range.contains) == true
+            }
+            sets[index].weight = last?.weight ?? suggestedWeight(exercise).map { WorkoutWeight.inputText($0) } ?? ""
+        }
+        sets[index].exercise = exercise
+    }
 }
 
 struct RecordSnapshot: Codable, Equatable {
@@ -463,6 +501,7 @@ final class PhoneWorkoutStore: ObservableObject {
                 let original = try Data(contentsOf: self.snapshotURL)
                 var decoded = try JSONDecoder().decode(RecordSnapshot.self, from: original)
                 try Self.validate(decoded)
+                decoded.history.sort { $0.startTime > $1.startTime }
                 if decoded.version == 3 {
                     let before = self.snapshotURL.deletingLastPathComponent().appendingPathComponent("before-schema4.json")
                     if !FileManager.default.fileExists(atPath: before.path) {
@@ -659,12 +698,28 @@ final class PhoneWorkoutStore: ObservableObject {
         var next = state; next.lastSyncAt = Date(); return commit(next)
     }
     func lastSets(for exercise: ExerciseType) -> [PhoneTrainingSet] {
-        history.first { $0.sets.contains { $0.exercise == exercise && !$0.imported } }?.sets.filter { $0.exercise == exercise && !$0.imported } ?? []
+        for record in history {
+            let sets: [PhoneTrainingSet]
+            if let source = record.sourceWorkoutReport {
+                guard source.hasKnownWeights, record.reportMatchesCorrection,
+                      source.sets.contains(where: { $0.exercise == exercise }),
+                      let report = record.workoutReport else { continue }
+                let matching = report.sets.filter { $0.exercise == exercise }
+                sets = matching.compactMap(PhoneTrainingSet.init(uniformSet:))
+                guard sets.count == matching.count else { continue }
+            } else {
+                sets = record.sets.filter { $0.exercise == exercise && !$0.imported }
+            }
+            if (1...500).contains(sets.count), sets.allSatisfy({ WorkoutWeight.range.contains($0.weight) }) { return sets }
+        }
+        return []
     }
     func suggestedWeight(for exercise: ExerciseType) -> Double? {
-        if exercise == lastExercise, let lastWeight { return lastWeight }
-        guard let latest = history.first(where: { $0.exercises.contains(exercise) && $0.hasKnownWeight }) else { return nil }
-        return latest.isSummary ? latest.maxWeight : latest.sets.last(where: { $0.exercise == exercise })?.weight
+        for record in history {
+            if let weight = record.lastRecordedWeight(for: exercise), WorkoutWeight.range.contains(weight) { return weight }
+        }
+        if exercise == lastExercise, let lastWeight, WorkoutWeight.range.contains(lastWeight) { return lastWeight }
+        return nil
     }
     @discardableResult func saveDraft(_ draft: RecordEditorDraft) -> Bool {
         var next = state
@@ -692,7 +747,7 @@ final class PhoneWorkoutStore: ObservableObject {
         guard let index = history.firstIndex(where: { $0.id == id }), (note?.count ?? 0) <= 2000 else { return false }
         var next = state; var record = next.history[index]
         if record.isSummary {
-            guard let summaryReps, (0...1_000_000).contains(summaryReps), let summaryWeight, summaryWeight.isFinite, (0...500).contains(summaryWeight) else { return false }
+            guard let summaryReps, (0...1_000_000).contains(summaryReps), let summaryWeight, WorkoutWeight.range.contains(summaryWeight) else { return false }
             record.correction = .init(reps: summaryReps, weight: summaryWeight)
         } else {
             guard validRecord(date: date, sets: sets, duration: duration), let first = sets.first else { return false }
@@ -716,7 +771,7 @@ final class PhoneWorkoutStore: ObservableObject {
     }
     private func validRecord(date: Date, sets: [PhoneTrainingSet], duration: TimeInterval?) -> Bool {
         date.timeIntervalSinceReferenceDate.isFinite && date <= Date().addingTimeInterval(60) && !sets.isEmpty && sets.count <= 500 &&
-        Set(sets.map(\.id)).count == sets.count && sets.allSatisfy { $0.weight.isFinite && (0...500).contains($0.weight) && (1...999).contains($0.reps) } &&
+        Set(sets.map(\.id)).count == sets.count && sets.allSatisfy { WorkoutWeight.range.contains($0.weight) && (1...999).contains($0.reps) } &&
         (duration.map { $0.isFinite && $0 >= 0 && $0 <= 86400 } ?? true)
     }
     @discardableResult func deleteRecords(ids: Set<UUID>) -> Bool {

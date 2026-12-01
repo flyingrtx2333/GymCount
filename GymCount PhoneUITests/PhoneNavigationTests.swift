@@ -347,6 +347,19 @@ final class PhoneNavigationTests: XCTestCase {
         snapshot(app, "capture-preview")
         let picker = app.buttons["capture-exercise-picker"]
         picker.tap()
+        let nonTraining = app.buttons["非训练动作"]
+        XCTAssertTrue(nonTraining.waitForExistence(timeout: 5))
+        nonTraining.tap()
+        app.buttons["capture-exercise-apply"].tap()
+        XCTAssertEqual(picker.value as? String, "非训练动作")
+        picker.tap()
+        XCTAssertTrue(nonTraining.isSelected)
+        let tagFilter = app.buttons["exercise-filter-tags"]
+        tagFilter.tap()
+        app.buttons["哑铃"].tap()
+        XCTAssertFalse(nonTraining.exists)
+        XCTAssertFalse(app.buttons["capture-exercise-apply"].isEnabled)
+        tagFilter.tap()
         let hammer = app.buttons["哑铃锤式弯举"]
         XCTAssertTrue(hammer.waitForExistence(timeout: 5))
         snapshot(app, "capture-shared-exercise-grid")

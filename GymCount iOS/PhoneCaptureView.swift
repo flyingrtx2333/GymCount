@@ -7,7 +7,6 @@ struct PhoneCaptureView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.verticalSizeClass) private var heightClass
     @State private var exercise: ExerciseType? = .squat
-    @State private var choosingExercise = false
 
     var body: some View {
         ScrollView {
@@ -31,9 +30,6 @@ struct PhoneCaptureView: View {
                 .accessibilityLabel(String(localized: "采集记录"))
                 .disabled(capture.busy || capture.recording)
             }
-        }
-        .sheet(isPresented: $choosingExercise) {
-            CaptureExerciseSheet(draft: exercise) { exercise = $0 }
         }
         .navigationDestination(item: $capture.completedCaptureID) { id in
             VideoCaptureDetailView(id: id)
@@ -111,15 +107,9 @@ struct PhoneCaptureView: View {
     }
 
     private var exerciseButton: some View {
-        let title = exercise?.recordName ?? String(localized: "非训练动作")
-        return Button { choosingExercise = true } label: {
-            RecordFilterLabel(title: title, exercise: exercise)
-        }
-        .buttonStyle(RecordPressStyle())
-        .accessibilityLabel(String(localized: "选择动作"))
-        .accessibilityValue(title)
-        .accessibilityIdentifier("capture-exercise-picker")
-        .disabled(capture.recording || capture.busy)
+        ExerciseSelectionButton(selected: exercise, includesNonTraining: true) { exercise = $0 }
+            .accessibilityIdentifier("capture-exercise-picker")
+            .disabled(capture.recording || capture.busy)
     }
 
     private var captureButton: some View {
@@ -131,34 +121,6 @@ struct PhoneCaptureView: View {
         }
         .buttonStyle(StudioPrimaryButton())
         .disabled(capture.busy || !capture.cameraReady)
-    }
-}
-
-private struct CaptureExerciseSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @ScaledMetric(relativeTo: .body) private var compactHeight: CGFloat = 310
-    @State var draft: ExerciseType?
-    let apply: (ExerciseType?) -> Void
-
-    var body: some View {
-        RecordSelectionSheet(title: String(localized: "选择动作")) {
-            RecordChoiceGrid {
-                ForEach(ExerciseType.trainingOptions, id: \.self) { exercise in
-                    RecordChoiceButton(exercise.recordName, selected: draft == exercise, exercise: exercise) {
-                        draft = exercise
-                    }
-                }
-                RecordChoiceButton(String(localized: "非训练动作"), selected: draft == nil) { draft = nil }
-            }
-        } actions: {
-            Spacer(minLength: 0)
-            Button(String(localized: "应用")) { apply(draft); dismiss() }
-                .buttonStyle(StudioPrimaryButton())
-                .accessibilityIdentifier("capture-exercise-apply")
-        }
-        .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.height(compactHeight), .large])
-        .presentationDragIndicator(.visible)
     }
 }
 

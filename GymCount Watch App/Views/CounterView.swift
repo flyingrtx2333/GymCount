@@ -25,7 +25,7 @@ struct CounterView: View {
             countingMessage: dataManager.countingMessage,
             countingFailed: dataManager.countingFailed,
             finished: currentSession?.endTime != nil,
-            weight: currentSession?.weight ?? dataManager.settings.defaultWeight,
+            weight: currentSession?.weight ?? 0,
             onWeight: {
                 showingWeightInput = true
             },
@@ -38,8 +38,10 @@ struct CounterView: View {
         .disabled(dataManager.isSavingWorkout)
         .overlay { if dataManager.isSavingWorkout { ProgressView() } }
         .sheet(isPresented: $showingWeightInput) {
-            WeightInputView(value: currentSession?.weight ?? dataManager.settings.defaultWeight) { newWeight in
-                dataManager.updateCurrentWeight(newWeight)
+            if let session = currentSession {
+                WeightInputView(equipment: session.exerciseType.equipment, value: session.weight) { newWeight in
+                    dataManager.updateCurrentWeight(newWeight)
+                }
             }
         }
     }
@@ -157,19 +159,20 @@ struct WeightInputView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var text: String
 
-    init(title: String = String(localized: "器械重量"), value: Double,
-         minimum: Double = 0, maximum: Double = .infinity, step: Double = 2.5,
+    init(equipment: ExerciseEquipment, value: Double, onSave: @escaping (Double) -> Void) {
+        self.init(title: equipment.weightEntryTitle, value: value, minimum: 0,
+                  maximum: WorkoutWeight.range.upperBound, step: equipment.weightStep, onSave: onSave)
+    }
+
+    init(title: String, value: Double, minimum: Double, maximum: Double, step: Double,
          onSave: @escaping (Double) -> Void) {
         self.title = title; self.minimum = minimum; self.maximum = maximum
         self.step = step; self.onSave = onSave
-        _text = State(initialValue: Self.inputText(value))
+        _text = State(initialValue: WorkoutWeight.inputText(value))
     }
 
     private var value: Double? {
-        let scanner = Scanner(string: text.trimmingCharacters(in: .whitespacesAndNewlines))
-        scanner.locale = Locale.current
-        guard let number = scanner.scanDouble(), scanner.isAtEnd, number.isFinite,
-              number >= minimum, number <= maximum else { return nil }
+        guard let number = WorkoutWeight.parse(text), (minimum...maximum).contains(number) else { return nil }
         return number
     }
 
@@ -231,13 +234,7 @@ struct WeightInputView: View {
 
     private func adjust(_ amount: Double) {
         guard let value else { return }
-        text = Self.inputText(min(maximum, max(minimum, value + amount)))
-    }
-
-    private static func inputText(_ value: Double) -> String {
-        let raw = String(value)
-        let number = raw.hasSuffix(".0") ? String(raw.dropLast(2)) : raw
-        return number.replacingOccurrences(of: ".", with: Locale.current.decimalSeparator ?? ".")
+        text = WorkoutWeight.inputText(min(maximum, max(minimum, value + amount)))
     }
 }
 

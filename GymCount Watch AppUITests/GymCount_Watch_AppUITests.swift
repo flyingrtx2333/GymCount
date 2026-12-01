@@ -152,11 +152,11 @@ final class CommercialRepairWatchTests: XCTestCase {
         XCTAssertTrue(app.buttons["设置"].waitForExistence(timeout: 10)); app.buttons["设置"].tap()
         XCTAssertTrue(app.staticTexts["已拒绝"].exists, "The fixture must have denied notification permission")
         XCTAssertEqual(app.switches["每日提醒"].value as? String, "1")
-        let equipment = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "器械重量")).firstMatch
+        let equipment = app.buttons["settings.barbell-weight"]
         XCTAssertTrue(equipment.waitForExistence(timeout: 5)); equipment.tap()
         XCTAssertTrue(app.buttons["增加重量"].waitForExistence(timeout: 5)); app.buttons["增加重量"].tap()
-        app.buttons["完成"].tap()
-        app.buttons["保存"].tap()
+        app.buttons["weight-input-save"].tap()
+        app.buttons["settings.save"].tap()
         XCTAssertTrue(app.buttons["workout.start.squat"].waitForExistence(timeout: 5))
         app.terminate(); app.launch(); app.buttons["设置"].tap()
         XCTAssertTrue(equipment.waitForExistence(timeout: 5))
