@@ -79,6 +79,10 @@ final class PhoneLiveTraining: ObservableObject {
         voice.speak(cue)
     }
 
+    func dismissFinishedWorkout() {
+        if workout?.phase == .finished { workout = nil }
+    }
+
     func toggleVoice() {
         voiceEnabled.toggle()
         defaults.set(voiceEnabled, forKey: "training.live.voice")
@@ -95,8 +99,9 @@ private struct TrainingWelcome: View {
         Text(message)
             .font(Studio.Fonts.section)
             .foregroundStyle(Studio.ink)
-            .multilineTextAlignment(.center)
+            .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier("live-training-welcome")
             .onChange(of: store.historyRevision, initial: true) { refresh() }
             .onChange(of: scenePhase) { _, phase in
@@ -128,6 +133,10 @@ struct PhoneLiveTrainingView: View {
     @ObservedObject var live: PhoneLiveTraining
     let subscribe: (Bool) -> Void
     let reconnect: () -> Void
+    let start: (ExerciseType) async throws -> Void
+    @State private var selectedExercise = ExerciseType.benchPress
+    @State private var starting = false
+    @State private var startError: String?
     let openRecord: (UUID) -> Void
     @Environment(\.colorScheme) private var appearance
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -135,7 +144,6 @@ struct PhoneLiveTrainingView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .largeTitle) private var countSize: CGFloat = 94
     @ScaledMetric(relativeTo: .title2) private var totalSize: CGFloat = 38
-    @ScaledMetric(relativeTo: .largeTitle) private var idleTitleSize: CGFloat = 37
 
     private var dataMotion: Animation? { RecordMotion.press(reduced: reduceMotion) }
 
@@ -151,24 +159,29 @@ struct PhoneLiveTrainingView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                RecordPageHeader(title: String(localized: "训练"), identifier: "live-training-heading") {
-                    Button { live.toggleVoice() } label: {
-                        Image(systemName: live.voiceEnabled ? "speaker.wave.2" : "speaker.slash")
-                            .font(.body.weight(.medium))
-                            .foregroundStyle(live.voiceEnabled ? Studio.accent : Studio.muted)
-                            .frame(width: Studio.controlHeight, height: Studio.controlHeight)
-                            .contentShape(Rectangle())
+                if live.workout == nil {
+                    HStack(spacing: 12) {
+                        TrainingWelcome()
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        voiceButton
                     }
-                    .accessibilityLabel(live.voiceEnabled ? String(localized: "关闭训练语音") : String(localized: "开启训练语音"))
-                    .accessibilityIdentifier("live-training-voice")
+                    .padding(.horizontal, Studio.inset)
+                    .buttonStyle(RecordPressStyle())
+                } else {
+                    RecordPageHeader(title: String(localized: "训练"), identifier: "live-training-heading") {
+                        voiceButton
+                    }
                 }
                 Divider().overlay(Studio.line)
                 if let workout = live.workout, workout.phase == .finished {
                     FinishedTrainingSummary(workout: workout, openRecord: openRecord)
+                    Button(String(localized: "选择动作"), action: live.dismissFinishedWorkout)
+                        .buttonStyle(RecordPressStyle())
                 } else {
                     liveContent
                 }
             }
+            .onChange(of: live.workout?.id) { _, _ in startError = nil }
             .recordCanvasSpacing()
             .background(Studio.background)
             .toolbar(.hidden, for: .navigationBar)
@@ -183,23 +196,37 @@ struct PhoneLiveTrainingView: View {
         .onDisappear { subscribe(false) }
     }
 
+    private var voiceButton: some View {
+        Button { live.toggleVoice() } label: {
+            Image(systemName: live.voiceEnabled ? "speaker.wave.2" : "speaker.slash")
+                .font(.body.weight(.medium))
+                .foregroundStyle(live.voiceEnabled ? Studio.accent : Studio.muted)
+                .frame(width: Studio.controlHeight, height: Studio.controlHeight)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(live.voiceEnabled ? String(localized: "关闭训练语音") : String(localized: "开启训练语音"))
+        .accessibilityIdentifier("live-training-voice")
+    }
+
     private var liveContent: some View {
-        ScrollView {
-            Group {
-                if let workout = live.workout {
-                    VStack(spacing: 12) {
-                        active(workout)
-                        PhoneLiveWaveform(motion: live.motion, streaming: needsMotionPreview)
-                            .transition(.opacity)
+        GeometryReader { viewport in
+            ScrollView {
+                Group {
+                    if let workout = live.workout {
+                        VStack(spacing: 12) {
+                            active(workout)
+                            PhoneLiveWaveform(motion: live.motion, streaming: needsMotionPreview)
+                                .transition(.opacity)
+                        }
+                    } else {
+                        waiting.transition(.opacity)
                     }
-                } else {
-                    waiting.transition(.opacity)
                 }
+                .frame(maxWidth: 540)
+                .padding(Studio.inset)
+                .frame(maxWidth: .infinity, minHeight: live.workout == nil ? viewport.size.height : nil)
+                .animation(dataMotion, value: live.workout == nil)
             }
-            .frame(maxWidth: 540)
-            .padding(Studio.inset)
-            .frame(maxWidth: .infinity)
-            .animation(dataMotion, value: live.workout == nil)
         }
         .background {
             if appearance == .dark && live.workout == nil {
@@ -222,52 +249,105 @@ struct PhoneLiveTrainingView: View {
     }
 
     private var waiting: some View {
-        let singleLineInstruction = [.connected, .checking, .waiting, .notInstalled].contains(live.connection) && typeSize <= .large
-        return VStack(spacing: 0) {
-            TrainingWelcome()
-                .padding(.bottom, 8)
+        VStack(spacing: Studio.spacing) {
             TrainingReadyArtwork(connected: live.connection == .connected)
+                .overlay {
+                    GeometryReader { geometry in
+                        let height = min(geometry.size.height, geometry.size.width / 0.78)
+                        watchStatusControl
+                            .frame(width: height * 0.39, alignment: .trailing)
+                            .position(x: geometry.size.width / 2 - height * 0.01,
+                                      y: geometry.size.height / 2 - height * 0.18)
+                    }
+                }
                 .containerRelativeFrame(.vertical) { height, _ in
                     if typeSize.isAccessibilitySize { return min(230, max(140, height * 0.37)) }
                     let fraction = canCheckConnection ? 0.44 : 0.526
                     return min(320, max(176, height * fraction))
                 }
-                .padding(.bottom, 9)
-            VStack(spacing: 6) {
-                Text(waitingTitle)
-                    .font(.system(size: min(idleTitleSize, 72), weight: .semibold))
-                    .lineLimit(singleLineInstruction ? 1 : nil)
-                    .minimumScaleFactor(singleLineInstruction ? 0.6 : 1)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("live-training-idle-title")
-                connectionStatus
-                if let detail = waitingDetail {
-                    Text(detail).font(.body).foregroundStyle(Studio.ink.opacity(0.88))
+            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+            layout {
+                Menu {
+                    Picker(String(localized: "选择动作"), selection: $selectedExercise) {
+                        ForEach(ExerciseType.trainingOptions, id: \.self) { exercise in
+                            Text(exercise.recordName).tag(exercise)
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        RecordExerciseLabel(exercise: selectedExercise, size: 32)
+                            .font(Studio.Fonts.primaryAction)
+                        Image(systemName: "chevron.down")
+                            .font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: Studio.controlHeight, alignment: .leading)
+                    .padding(.leading, 8)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(String(localized: "选择动作"))
+                .accessibilityValue(selectedExercise.recordName)
+                .accessibilityIdentifier("live-training-exercise-picker")
+                .disabled(starting)
+
+                Button(action: startSelectedExercise) {
+                    if starting { ProgressView().tint(Studio.onAccent) }
+                    else { Label(String(localized: "开始训练"), systemImage: "play.fill") }
+                }
+                .buttonStyle(StudioPrimaryButton())
+                .fixedSize(horizontal: true, vertical: false)
+                .disabled(starting || [.unpaired, .notInstalled, .updateRequired].contains(live.connection))
+                .accessibilityLabel(String(localized: "开始训练"))
+                .accessibilityIdentifier("live-training-start")
             }
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
-            .contentTransition(.opacity)
-            .animation(dataMotion, value: live.connection)
-            if canCheckConnection {
-                Button(action: reconnect) {
-                    Label(String(localized: "检查连接"), systemImage: "arrow.clockwise")
-                }
-                .buttonStyle(RecordPressStyle())
-                .padding(.top, 6)
-                .transition(.opacity)
-                .accessibilityIdentifier("live-training-reconnect")
+            .padding(8)
+            .frame(maxWidth: 390)
+            .background(Studio.surface, in: RoundedRectangle(cornerRadius: Studio.mediaRadius))
+            .overlay(RoundedRectangle(cornerRadius: Studio.mediaRadius).strokeBorder(Studio.line, lineWidth: Studio.hairline))
+            if let detail = startError ?? waitingDetail {
+                Text(detail).font(Studio.Fonts.body).foregroundStyle(Studio.ink)
+                    .multilineTextAlignment(.center)
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, typeSize.isAccessibilitySize ? 12 : 16)
-        .animation(dataMotion, value: canCheckConnection)
+    }
+
+    private func startSelectedExercise() {
+        guard !starting else { return }
+        starting = true
+        startError = nil
+        Task { @MainActor in
+            defer { starting = false }
+            do { try await start(selectedExercise) }
+            catch {
+                startError = error.localizedDescription
+                reconnect()
+            }
+        }
+    }
+
+    @ViewBuilder private var watchStatusControl: some View {
+        if canCheckConnection {
+            Button(action: reconnect) {
+                connectionStatus
+                    .frame(minWidth: Studio.controlHeight, minHeight: Studio.controlHeight)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(String(localized: "检查连接"))
+            .accessibilityValue(idleStatus)
+            .accessibilityIdentifier("live-training-reconnect")
+        } else {
+            connectionStatus
+        }
     }
 
     private var connectionStatus: some View {
-        HStack(spacing: 9) {
+        HStack(spacing: 4) {
             if live.connection == .checking {
                 ProgressView().controlSize(.mini).accessibilityHidden(true)
+            } else if canCheckConnection {
+                Image(systemName: "arrow.clockwise").font(.caption2).accessibilityHidden(true)
             } else {
                 Circle()
                     .fill(live.connection == .connected ? Studio.accent : Studio.muted)
@@ -275,8 +355,12 @@ struct PhoneLiveTrainingView: View {
                     .accessibilityHidden(true)
             }
             Text(idleStatus).font(Studio.Fonts.caption)
+                .lineLimit(2)
+                .minimumScaleFactor(0.7)
         }
-        .foregroundStyle(live.connection == .connected ? Studio.ink : Studio.muted)
+        .environment(\.colorScheme, .dark)
+        .dynamicTypeSize(...DynamicTypeSize.large)
+        .foregroundStyle(.white.opacity(0.9))
         .multilineTextAlignment(.center)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("live-training-status")
@@ -289,18 +373,9 @@ struct PhoneLiveTrainingView: View {
         }
     }
 
-    private var waitingTitle: String {
-        switch live.connection {
-        case .connected, .checking, .waiting, .notInstalled: String(localized: "在手表上开始训练")
-        case .unpaired: String(localized: "配对 Apple Watch")
-        case .updateRequired: String(localized: "更新手表版")
-        }
-    }
-
     private var waitingDetail: String? {
         switch live.connection {
-        case .connected, .checking: nil
-        case .waiting: String(localized: "打开手表上的健身计数器。")
+        case .connected, .checking, .waiting: nil
         case .unpaired: String(localized: "打开 iPhone 上的 Watch App 完成配对。")
         case .notInstalled: String(localized: "若手表上没有健身计数器，可在手表 App Store 安装。")
         case .updateRequired: String(localized: "在手表的 App Store 搜索「健身计数器」。")

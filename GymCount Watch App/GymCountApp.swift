@@ -9,15 +9,19 @@ import SwiftUI
 import WatchKit
 import HealthKit
 
-#if DEBUG || GYMCOUNT_INTERNAL_CAPTURE
+#if DEBUG || GYMCOUNT_CAPTURE
 final class GymCountWatchDelegate: NSObject, WKApplicationDelegate {
     func handle(_ workoutConfiguration: HKWorkoutConfiguration) {
-        guard workoutConfiguration.activityType == .traditionalStrengthTraining else { return }
+        // A normal workout launch waits for the phone's exercise selection over WCSession.
+        #if DEBUG || GYMCOUNT_INTERNAL_CAPTURE
+        guard workoutConfiguration.activityType == .traditionalStrengthTraining,
+              workoutConfiguration.locationType == .indoor else { return }
         Task { @MainActor in
             guard DataManager.shared.currentSession == nil, !CollectionStore.shared.recording,
                   CollectionStore.shared.draft == nil else { return }
             WatchCaptureLink.shared.showCapturePage()
         }
+        #endif
     }
 }
 #endif
@@ -31,7 +35,7 @@ struct GymCount_Watch_AppApp: App {
     // The companion Release build also uses this object for normal workout sync.
     @StateObject private var captureLink = WatchCaptureLink.shared
     #endif
-    #if DEBUG || GYMCOUNT_INTERNAL_CAPTURE
+    #if DEBUG || GYMCOUNT_CAPTURE
     @WKApplicationDelegateAdaptor(GymCountWatchDelegate.self) private var watchDelegate
     #endif
     

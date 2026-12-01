@@ -110,6 +110,39 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
     }
 
     #if GYMCOUNT_SYNC
+    func startLiveWorkout(_ exercise: ExerciseType) async throws {
+        guard connectivityEnabled, WCSession.isSupported() else {
+            throw CaptureError.text(String(localized: "请打开配套手表应用，并让手机与手表保持连接"))
+        }
+        let session = WCSession.default
+        let setup = refreshWatchSetup()
+        guard setup == .ready || setup == .waiting else {
+            requestLiveWorkout()
+            throw CaptureError.text(liveTraining.connection.title)
+        }
+        if !session.isReachable {
+            try await openWatchApp(location: .unknown)
+            for _ in 0..<50 {
+                if session.isReachable { break }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+        }
+        let status = try await request(["kind": LiveWorkoutUpdate.requestKind])
+        if let update = LiveWorkoutUpdate.decode(status), let state = update.state, state.phase != .finished {
+            receiveLiveWorkout(update, from: session, announce: false)
+            return
+        }
+        guard status["supportsStart"] as? Bool == true else {
+            liveTraining.setConnection(.updateRequired)
+            throw CaptureError.text(liveTraining.connection.title)
+        }
+        let response = try await request(["kind": LiveWorkoutUpdate.startKind, "exercise": exercise.rawValue])
+        guard let update = LiveWorkoutUpdate.decode(response), update.state != nil else {
+            throw CaptureError.text(String(localized: "手表响应超时"))
+        }
+        receiveLiveWorkout(update, from: session, announce: false)
+    }
+
     func subscribeToMotionPreview(_ active: Bool) {
         guard connectivityEnabled, WCSession.isSupported() else { return }
         let session = WCSession.default
@@ -132,10 +165,13 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
         guard session.isReachable else { liveTraining.setConnection(.waiting); return }
         session.sendMessage(["kind": LiveWorkoutUpdate.requestKind], replyHandler: { [weak self] reply in
             let update = LiveWorkoutUpdate.decode(reply)
+            let supportsStart = reply["supportsStart"] as? Bool == true
             Task { @MainActor in
                 guard let self, session.activationState == .activated, session.isReachable else { return }
                 if let update { self.receiveLiveWorkout(update, from: session, announce: false) }
-                else { self.liveTraining.setConnection(.updateRequired) }
+                if update == nil || (!supportsStart && self.liveTraining.workout == nil) {
+                    self.liveTraining.setConnection(.updateRequired)
+                }
             }
         }, errorHandler: { [weak self] _ in
             Task { @MainActor in if !session.isReachable { self?.liveTraining.setConnection(.waiting) } }
@@ -781,9 +817,19 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
         #endif
         if WCSession.default.activationState == .activated, WCSession.default.isReachable { return }
         message = String(localized: "正在打开手表采集页…")
+        try await openWatchApp(location: .indoor)
+        for _ in 0..<50 {
+            guard generation == commandGeneration, captureScreenToken != nil else { throw CancellationError() }
+            if WCSession.default.activationState == .activated, WCSession.default.isReachable { return }
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        throw CaptureError.text(String(localized: "手表已收到打开请求，但连接尚未就绪，请重试"))
+    }
+
+    private func openWatchApp(location: HKWorkoutSessionLocationType) async throws {
         let configuration = HKWorkoutConfiguration()
         configuration.activityType = .traditionalStrengthTraining
-        configuration.locationType = .indoor
+        configuration.locationType = location
         let _: [String: Any] = try await withCheckedThrowingContinuation { continuation in
             let gate = ReplyGate(continuation)
             health.startWatchApp(with: configuration) { success, _ in
@@ -794,12 +840,6 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
                 gate.finish(.failure(CaptureError.text(String(localized: "打开手表超时，请抬腕查看后重试"))))
             }
         }
-        for _ in 0..<50 {
-            guard generation == commandGeneration, captureScreenToken != nil else { throw CancellationError() }
-            if WCSession.default.activationState == .activated, WCSession.default.isReachable { return }
-            try await Task.sleep(nanoseconds: 100_000_000)
-        }
-        throw CaptureError.text(String(localized: "手表已收到打开请求，但连接尚未就绪，请重试"))
     }
 
     private func request(_ payload: [String: Any]) async throws -> [String: Any] {
