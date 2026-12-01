@@ -71,7 +71,7 @@ final class PhoneLiveTraining: ObservableObject {
             switch cue {
             case .finish: break
             case .count, .group(_, .some):
-                guard previous?.phase == .training,
+                guard previous?.id == current.id,
                       (-5...4).contains(now.timeIntervalSince(current.activityAt)) else { return }
             default: return
             }

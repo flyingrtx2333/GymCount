@@ -659,3 +659,17 @@
 "未达标提醒" = "Goal reminder";
 "今天的训练还未达到 %lld 分钟目标。" = "You haven’t reached your %lld-minute training goal today.";
 "%lld 分钟" = "%lld min";
+
+"每周训练榜" = "Weekly Training";
+"加入后，每周向 Game Center 提交手表记录的动作总时长。" = "Join to share your total active training time from Apple Watch with Game Center each week.";
+"加入周榜" = "Join leaderboard";
+"排行榜" = "Leaderboard";
+"全球" = "Global";
+"好友" = "Friends";
+"登录 Game Center" = "Sign in to Game Center";
+"请在系统设置中登录 Game Center" = "Sign in to Game Center in Settings.";
+"暂无排名" = "No rankings yet";
+"距上一名" = "Gap to previous rank";
+"停止参榜" = "Stop participating";
+"周榜暂不可用" = "Weekly leaderboard unavailable";
+"首期周榜将于 %@ 开始" = "The first leaderboard starts %@.";

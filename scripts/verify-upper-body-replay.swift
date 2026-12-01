@@ -14,6 +14,7 @@ enum VerifyUpperBodyReplay {
         precondition(legacy == .overheadPress && legacy.equipment == .barbell)
         precondition(!ExerciseType.trainingOptions.contains(legacy))
         precondition(legacy.preferredForNewWorkout == .dumbbellShoulderPress)
+        precondition(ExerciseType.trainingOptions.contains(.lateralRaise) && ExerciseType.lateralRaise.hasCalibratedCounting)
 
         for (exercise, amplitude) in [(ExerciseType.lateralRaise, 0.79), (.hammerCurl, 1.1)] {
             let detector = UpperBodyDetector(exercise: exercise)!
