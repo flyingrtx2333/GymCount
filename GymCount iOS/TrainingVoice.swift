@@ -16,11 +16,24 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
         let clip: String
         let fallback: String
         var isCount = false
+        var caption: String { isCount ? String(localized: "\(fallback) 次") : fallback }
 
         init(_ clip: String, _ fallback: String, isCount: Bool = false) {
             self.clip = clip
             self.fallback = fallback
             self.isCount = isCount
+        }
+    }
+
+    var onCaption: ((String?) -> Void)?
+    private var captionExpiry: Task<Void, Never>?
+
+    private func showCaption(_ text: String) {
+        captionExpiry?.cancel()
+        onCaption?(text)
+        captionExpiry = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            self?.onCaption?(nil)
         }
     }
 
@@ -64,9 +77,14 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
             }
     }
 
-    func speak(_ cue: LiveWorkoutCue) {
+    func speak(_ cue: LiveWorkoutCue, audible: Bool = true) {
+        if !audible, case .finish(let exercises?, _) = cue {
+            showCaption(exercises.map(\.completionText).joined(separator: " "))
+            return
+        }
         let prompts = prompts(for: cue)
         guard let next = prompts.first else { return }
+        guard audible else { showCaption(next.caption); return }
         if next.isCount && (player != nil || currentSpeech != nil) {
             // Keep the last live count responsive when two repetitions arrive close together.
             pending = (next, .now)
@@ -79,12 +97,15 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
     }
 
     func stop() {
+        captionExpiry?.cancel()
+        onCaption?(nil)
         pending = nil
         cancelPlayback()
         releaseAudio()
     }
 
     private func play(_ prompt: Prompt) {
+        showCaption(prompt.caption)
         let session = AVAudioSession.sharedInstance()
         if !audioActive {
             do {

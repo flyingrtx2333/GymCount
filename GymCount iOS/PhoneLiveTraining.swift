@@ -21,6 +21,7 @@ final class PhoneLiveTraining: ObservableObject {
     @Published private(set) var connection = Connection.checking
     @Published private(set) var workout: LiveWorkoutState?
     @Published private(set) var voiceEnabled: Bool
+    @Published private(set) var caption: String?
     let started = PassthroughSubject<Void, Never>()
     let finished = PassthroughSubject<UUID, Never>()
     let motion = PhoneLiveMotion()
@@ -31,6 +32,7 @@ final class PhoneLiveTraining: ObservableObject {
     init(defaults: UserDefaults) {
         self.defaults = defaults
         voiceEnabled = defaults.object(forKey: "training.live.voice") as? Bool ?? true
+        voice.onCaption = { [weak self] text in self?.caption = text }
     }
 
     func setConnection(_ connection: Connection) {
@@ -63,7 +65,7 @@ final class PhoneLiveTraining: ObservableObject {
         if previous?.id != current.id, current.phase != .finished { started.send() }
         if current.phase == .finished, previous?.phase != .finished { finished.send(current.id) }
         let age = now.timeIntervalSince1970 - update.sentAt
-        guard voiceEnabled, (-5...4).contains(age),
+        guard (-5...4).contains(age),
               let cue = LiveWorkoutCue.transition(from: previous, to: current) else { return }
         if !announce {
             // A status reply may deliver the final result or the latest rep ahead of the push.
@@ -76,7 +78,7 @@ final class PhoneLiveTraining: ObservableObject {
             default: return
             }
         }
-        voice.speak(cue)
+        voice.speak(cue, audible: voiceEnabled)
     }
 
     func dismissFinishedWorkout() {
@@ -168,7 +170,7 @@ struct PhoneLiveTrainingView: View {
                     .padding(.horizontal, Studio.inset)
                     .buttonStyle(RecordPressStyle())
                 } else {
-                    RecordPageHeader(title: String(localized: "训练"), identifier: "live-training-heading") {
+                    RecordPageHeader(title: live.caption ?? String(localized: "训练"), identifier: "live-training-heading") {
                         voiceButton
                     }
                 }
