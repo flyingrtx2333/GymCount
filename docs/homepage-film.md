@@ -22,3 +22,5 @@
 3. 运行 `"$FILM_PYTHON" compose-ending.py`，将页面贴回现有原片并重混整段配乐。换拿手机的镜头时，重新标注 `anchors.json`，运行 `track.py` 后再合成。
 4. 检查手指和屏幕边缘、记录与趋势的顺序、列表和图表是否为同一组演示数据，以及网站宽屏和手机上的可读性。
 5. 官网完整版使用 `full-brand/counted-opening.py` 给弯举与卧推第一次到顶的手腕添加漫画「+1」。两处「+1」同步使用 watchOS 运行时的 `3rdParty_DirectionUp_Haptic.caf`，对应手表计数的 `WKInterfaceDevice.play(.directionUp)`，用 `score-counted.py 17.125` 混音。卧推顶点留 11 帧定格，后续声音同步后移。用 `counted.ffconcat` 依次拼合 191 帧开场和 220 帧双页品牌片尾，配上 `score-counted.m4a`，导出 `官网完整版-首次数反馈.mp4`。发布前核对两个计数点及片尾品牌同框，再更新网站视频及封面。
+
+训练页顶部字幕随实际播报切换。手机特写使用独立模拟器训练页的 5 次和 6 次截图（`full-brand/caption-{5,6}.png`），由 `caption_phone.py` 将原生标题区与动态波形一起贴回手机。片尾先按内屏四角贴图，再把实拍画面和四角坐标同时转正，浮出动画沿校正后的四角起步。官网标题、下载按钮和视频分区排版，整幅影片等比显示。

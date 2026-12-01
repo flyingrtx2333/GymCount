@@ -16,9 +16,10 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
         let clip: String
         let fallback: String
         var isCount = false
-        var caption: String { isCount ? String(localized: "\(fallback) 次") : fallback }
+        let caption: String
 
-        init(_ clip: String, _ fallback: String, isCount: Bool = false) {
+        init(_ clip: String, _ fallback: String, isCount: Bool = false, caption: String? = nil) {
+            self.caption = caption ?? fallback
             self.clip = clip
             self.fallback = fallback
             self.isCount = isCount
@@ -185,7 +186,7 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
     }
 
     private func count(_ reps: Int) -> Prompt {
-        Prompt("count-\(reps)", reps.formatted(.number.grouping(.never)), isCount: true)
+        Prompt("count-\(reps)", reps.formatted(.number.grouping(.never)), isCount: true, caption: String(localized: "\(reps) 次"))
     }
 
     private func prompts(for cue: LiveWorkoutCue) -> [Prompt] {
