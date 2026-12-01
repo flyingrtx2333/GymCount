@@ -78,7 +78,12 @@
 - CoreMotion 两路回调绑定启动代次，停止阶段的关闭错误不得污染检测器；真实运动中错误与实际采样缺口继续保留。共享代次与停止标记通过锁读写，诊断分类使用 `MotionLifecycle`。
 - 11 条真实卧推录制回放与配套 Release 构建通过；6 条迟收尾误报、2 条真实内部缺口及停止前尾部缺口分别验证。未取得用户本次 Watch 日志，不把检测器回放当作 CoreMotion 实机验收。见 [停止边界修复](docs/sampling-stop-fix-20261109.md)。已随双端 1.1.8 (58) 发布，57 版不包含本修复。
 
-## 最新 TestFlight 2026-12-01（88）
+## 最新 TestFlight 2026-12-01（89）
+
+- 1.1.8（89），发布源码 `4f5cc51`。包含 iPhone 训练灵动岛与锁屏实况、手表训练镜像、随机语音鼓励和动作筛选改进。先锁屏再从手表开练仍待配对真机验证。
+- Apple 返回 `BUILD-STATUS: VALID`，已核对签名安装包、Apple 接收文件和四语测试说明。Delivery UUID 为 `4ed145b9-5b31-41b0-b382-3133212f5cdf`。内部组分发状态见 `/Volumes/江波龙/GymCount-TestFlight-1.1.8-89/asc-verification.json`。
+
+## 历史 TestFlight 2026-12-01（88）
 
 - iPhone 和 Apple Watch 均为 1.1.8（88），发布源码为 `3c76aaa`。iPhone 的训练、记录、趋势和同步采集共用动作搜索及肌群、器械筛选。Watch 分别保存杠铃重量和单只哑铃重量。iPhone 训练时同步显示语音播报字幕。
 - 已在 iPhone SE、iPhone 16 Pro Max 和 Apple Watch Series 9 模拟器验证。用同一批 82 条历史记录筛选「胸部＋杠铃」，记录和趋势均返回 78 条。
