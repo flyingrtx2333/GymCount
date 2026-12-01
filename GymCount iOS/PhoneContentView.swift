@@ -205,6 +205,7 @@ private struct RecordsWorkspace: View {
         let filter: RecordFilter
         let records: [PhoneTrainingSession]
         let days: [HistoryDay]
+        let hasHistory: Bool
         let currentStreak: Int
         let recentReps: Int
     }
@@ -250,7 +251,11 @@ private struct RecordsWorkspace: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { refresh &+= 1 }
             #if GYMCOUNT_SYNC
-            if phase == .active { capture.requestLiveWorkout(); capture.requestWorkoutHistory() }
+            if phase == .active {
+                capture.liveTraining.liveActivity.foregrounded()
+                capture.requestLiveWorkout()
+                capture.requestWorkoutHistory()
+            }
             #endif
         }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in refresh &+= 1 }
@@ -261,6 +266,11 @@ private struct RecordsWorkspace: View {
         }
         .sheet(item: $editor) { draft in RecordEditorView(initial: draft) { if draft.recordID == nil { filter = RecordFilter() } } }
         #if GYMCOUNT_SYNC
+        .onOpenURL { url in
+            guard url == WorkoutActivityAttributes.trainingURL else { return }
+            tab = 4
+            capture.requestLiveWorkout()
+        }
         .onReceive(capture.$watchSetupState.removeDuplicates()) { watchSetupState = $0 }
         .onReceive(capture.liveTraining.started) { pendingFinishedRecord = nil; tab = 4 }
         .onReceive(capture.liveTraining.finished) { id in
@@ -313,8 +323,7 @@ private struct RecordsWorkspace: View {
         let history = store.history
         let work = Task.detached(priority: .userInitiated) { () -> HistoryPresentation? in
             let calendar = Calendar.current, filter = request.filter
-            let filtered = filter.period == .all && !filter.hasExerciseSelection ? history
-                : history.filter(filter.predicate(calendar: calendar))
+            let filtered = history.filter(filter.predicate(calendar: calendar))
             let groups = Dictionary(grouping: filtered) { calendar.startOfDay(for: $0.startTime) }
             let days = groups.map { HistoryDay(id: $0.key, records: $0.value) }.sorted { $0.id > $1.id }
             guard !Task.isCancelled else { return nil }
@@ -322,7 +331,7 @@ private struct RecordsWorkspace: View {
             let now = Date()
             let start = calendar.date(byAdding: .day, value: -6, to: calendar.startOfDay(for: now)) ?? now
             let recentReps = history.reduce(0) { $0 + ((start...now).contains($1.startTime) ? $1.totalReps : 0) }
-            return HistoryPresentation(filter: filter, records: filtered, days: days,
+            return HistoryPresentation(filter: filter, records: filtered, days: days, hasHistory: !dates.isEmpty,
                                        currentStreak: TrainingStreak(dates: dates, calendar: calendar).current, recentReps: recentReps)
         }
         let result = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
@@ -391,7 +400,7 @@ private struct RecordsWorkspace: View {
                             }
                         }
                         #if GYMCOUNT_SYNC
-                        if !store.history.isEmpty, !watchSetupDismissed,
+                        if presentation?.hasHistory == true, !watchSetupDismissed,
                            watchSetupState == .unpaired || watchSetupState == .notInstalled {
                             HStack(alignment: .top, spacing: 8) {
                                 VStack(alignment: .leading, spacing: 4) {
@@ -420,9 +429,9 @@ private struct RecordsWorkspace: View {
                                 }
                             }.listRowBackground(Color.clear)
                         }
-                        if presentation != nil && filtered.isEmpty && !store.requiresRecovery {
+                        if let presentation, filtered.isEmpty && !store.requiresRecovery {
                             VStack(spacing: 8) {
-                                if store.history.isEmpty {
+                                if !presentation.hasHistory {
                                 #if GYMCOUNT_SYNC
                                     if watchSetupState == .ready {
                                         Text(String(localized: "暂无记录，在 Apple Watch 上开始训练"))

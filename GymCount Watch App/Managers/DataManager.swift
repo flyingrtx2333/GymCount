@@ -395,7 +395,7 @@ class DataManager: ObservableObject {
     }
 
     // MARK: - 锻炼会话管理
-    func startWorkout(exerciseType: ExerciseType, weight: Double = 0.0, whole: Bool = false) {
+    private func startWorkout(exerciseType: ExerciseType, weight: Double = 0.0, whole: Bool = false) {
         guard currentSession == nil else { return }
         guard !requiresDraftRecovery else {
             saveError = String(localized: "未完成训练读取失败")
@@ -806,6 +806,11 @@ class DataManager: ObservableObject {
             hkWorkoutSession?.delegate = hkSessionDelegate
             
             hkWorkoutSession?.startActivity(with: Date())
+            #if DEBUG || GYMCOUNT_CAPTURE
+            if let session = hkWorkoutSession, let id = currentSession?.id {
+                Task { @MainActor in WatchCaptureLink.shared.mirrorWorkout(session, id: id) }
+            }
+            #endif
             print("🏃‍♂️ 开始 HealthKit 运动会话")
         } catch {
             reportCountingFailure(String(localized: "训练会话启动失败，请保持 App 打开"))
@@ -878,6 +883,10 @@ extension DataManager {
     @MainActor @discardableResult
     func startWholeWorkout(exerciseType: ExerciseType, weight requestedWeight: Double? = nil) async -> Bool {
         guard !isSavingWorkout, currentSession == nil else { return false }
+        guard exerciseType.hasCalibratedCounting else {
+            wholeWorkoutError = String(localized: "手表计数仍在校准")
+            return false
+        }
         let weight = requestedWeight ?? settings.defaultWeight(for: exerciseType)
         guard WorkoutWeight.range.contains(weight) else {
             wholeWorkoutError = String(localized: "重量须在 0–500 公斤之间")
@@ -1034,6 +1043,10 @@ extension DataManager {
     @MainActor @discardableResult
     func switchWholeWorkoutExercise(exerciseType: ExerciseType, weight requestedWeight: Double? = nil) async -> Bool {
         guard canChangeWholeWorkout, !isSavingWorkout, let current = currentSession else { return false }
+        guard current.exerciseType == exerciseType || exerciseType.hasCalibratedCounting else {
+            wholeWorkoutError = String(localized: "手表计数仍在校准")
+            return false
+        }
         let weight = requestedWeight ?? current.weightForSwitch(to: exerciseType, settings: settings)
         guard WorkoutWeight.range.contains(weight) else {
             wholeWorkoutError = String(localized: "重量须在 0–500 公斤之间")
@@ -1188,6 +1201,13 @@ extension DataManager {
 
 // MARK: - HKWorkoutSessionDelegate
 class WorkoutSessionDelegate: NSObject, HKWorkoutSessionDelegate {
+    #if DEBUG || GYMCOUNT_CAPTURE
+    func workoutSession(_ workoutSession: HKWorkoutSession, didReceiveDataFromRemoteWorkoutSession data: [Data]) {
+        guard data.contains(LiveWorkoutUpdate.mirrorRequest) else { return }
+        Task { @MainActor in WatchCaptureLink.shared.replyToMirror(workoutSession) }
+    }
+    #endif
+
     private weak var dataManager: DataManager?
     
     init(dataManager: DataManager) {

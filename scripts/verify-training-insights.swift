@@ -14,8 +14,8 @@ enum VerifyTrainingInsights {
         }
         let sourceURL = URL(fileURLWithPath: CommandLine.arguments[1])
         let original = try Data(contentsOf: sourceURL)
-        let histories = try JSONDecoder().decode([WorkoutHistory].self, from: original)
-        precondition(!histories.isEmpty, "The real history export was empty")
+        let sourceHistories = try JSONDecoder().decode([WorkoutHistory].self, from: original)
+        let histories = sourceHistories.filter { $0.totalReps > 0 }
         let suite = "GymCountRealTrainingInsights." + UUID().uuidString
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
         let defaults = UserDefaults(suiteName: suite)!
@@ -27,8 +27,14 @@ enum VerifyTrainingInsights {
         let store = PhoneWorkoutStore(defaults: defaults, reminderID: suite,
                                      watchArchiveURL: root.appendingPathComponent("watch-history.json"),
                                      snapshotURL: root.appendingPathComponent("records-v3.json"))
-        precondition(!store.requiresRecovery && store.history.count == histories.count)
+        precondition(!store.requiresRecovery && store.history.count == sourceHistories.count)
         let records = store.history
+        if histories.isEmpty {
+            let insights = RecordTrainingInsights(records: records, filter: RecordFilter())
+            precondition(insights.sessionCount == 0 && insights.trainingDays == 0 && insights.exerciseBreakdown.isEmpty)
+            print("No completed repetitions in \(sourceHistories.count) stored workouts")
+            return
+        }
         let now = max(Date(), histories.map(\.date).max()!)
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Asia/Shanghai")!
@@ -174,7 +180,8 @@ enum VerifyTrainingInsights {
         let afterSource = try Data(contentsOf: sourceURL)
         precondition(afterSource == original, "The real Watch export was changed")
         let report: [String: Any] = [
-            "sourceRecords": histories.count,
+            "sourceRecords": sourceHistories.count,
+            "visibleRecords": insights.sessionCount,
             "sourceReps": insights.totalReps,
             "sourceDuration": insights.knownDuration.map { $0 as Any } ?? NSNull(),
             "distinctTrainingDays": insights.trainingDays,

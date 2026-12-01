@@ -31,6 +31,10 @@ EXERCISES = {
     "hammer_curl": ("锤式弯举", "hammer curl"),
 }
 KEYS = {
+    "encourage-rhythm": ("加油，保持节奏！", "Keep that rhythm!"),
+    "encourage-nice": ("做得好！", "Nice work!"),
+    "encourage-steady": ("稳稳来！", "Nice and steady!"),
+    "encourage-going": ("继续加油！", "You've got this!"),
     "rest": ("这组不错，休息一下。", "Nice set. Take a breather."),
     "idle": ("准备好了，再继续。", "Continue when you're ready."),
     "pause": ("已暂停。", "Paused."),
@@ -152,7 +156,7 @@ def generate_mandarin(source, filename, approved_clips):
     raw = filename.with_suffix(".mp3")
     for start in range(0, len(spoken_prompts), 8):
         items = spoken_prompts[start:start + 8]
-        text = "。<#0.95#>".join(phrase.rstrip("。") for _, phrase in items) + "。"
+        text = "<#0.95#>".join(phrase if phrase.endswith(("。", "！")) else phrase + "。" for _, phrase in items)
         provider.minimax_tts(text, raw, settings, api_key, group_id)
         result = subprocess.run(
             ["ffmpeg", "-hide_banner", "-i", str(raw), "-af", "silencedetect=noise=-42dB:d=0.65",

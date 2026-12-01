@@ -35,6 +35,12 @@ final class LocalizedNavigationTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Choose exercise"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Bench Press"].isSelected)
         XCTAssertFalse(app.buttons["Non-workout Activity"].exists)
+        for name in ["Barbell Row", "Deadlift"] {
+            let choice = app.buttons[name]
+            XCTAssertTrue(choice.exists)
+            XCTAssertFalse(choice.isEnabled)
+        }
+        XCTAssertTrue(squat.isEnabled)
         squat.tap()
         XCTAssertTrue(squat.isSelected)
         cancel.tap()

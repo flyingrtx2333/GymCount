@@ -545,6 +545,7 @@ struct LiveWorkoutState: Codable, Equatable, Sendable {
 struct LiveWorkoutUpdate: Codable, Sendable {
     static let kind = "gymcount.workout.live.v1"
     static let requestKind = "gymcount.workout.live.request.v1"
+    static let mirrorRequest = Data(requestKind.utf8)
     static let startKind = "gymcount.workout.live.start.v1"
     let sentAt: TimeInterval
     let state: LiveWorkoutState?
@@ -554,8 +555,12 @@ struct LiveWorkoutUpdate: Codable, Sendable {
     }
 
     static func decode(_ message: [String: Any]) -> Self? {
-        guard message["kind"] as? String == kind, let data = message["payload"] as? Data,
-              data.count <= 4_096, let update = try? JSONDecoder().decode(Self.self, from: data),
+        guard message["kind"] as? String == kind, let data = message["payload"] as? Data else { return nil }
+        return decode(data)
+    }
+
+    static func decode(_ data: Data) -> Self? {
+        guard data.count <= 4_096, let update = try? JSONDecoder().decode(Self.self, from: data),
               update.sentAt.isFinite, update.sentAt > 0, update.state?.isValid ?? true else { return nil }
         return update
     }

@@ -97,6 +97,9 @@ final class LiveWorkoutMetrics: NSObject, ObservableObject {
             try await builder.beginCollection(at: startDate)
             guard generation == token, self.session === session else { throw CancellationError() }
             isRunning = true
+            #if DEBUG || GYMCOUNT_CAPTURE
+            WatchCaptureLink.shared.mirrorWorkout(session, id: id)
+            #endif
         } catch {
             if generation == token {
                 errorMessage = error.localizedDescription
@@ -287,6 +290,13 @@ final class LiveWorkoutMetrics: NSObject, ObservableObject {
 }
 
 extension LiveWorkoutMetrics: HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDelegate {
+    #if DEBUG || GYMCOUNT_CAPTURE
+    nonisolated func workoutSession(_ workoutSession: HKWorkoutSession, didReceiveDataFromRemoteWorkoutSession data: [Data]) {
+        guard data.contains(LiveWorkoutUpdate.mirrorRequest) else { return }
+        Task { @MainActor in WatchCaptureLink.shared.replyToMirror(workoutSession) }
+    }
+    #endif
+
     nonisolated func workoutSession(_ workoutSession: HKWorkoutSession,
         didChangeTo toState: HKWorkoutSessionState, from fromState: HKWorkoutSessionState, date: Date) {
         Task { @MainActor [weak self] in

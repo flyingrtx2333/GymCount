@@ -8,7 +8,7 @@ struct SiriWorkoutIntentTests {
     @Test func missingExerciseAsksInsteadOfAssumingSquat() async throws {
         #expect(await ExerciseTypeQuery().defaultResult() == nil)
         let options = try await ExerciseTypeQuery().suggestedEntities()
-        #expect(options.map(\.id) == ExerciseType.trainingOptions.map(\.rawValue))
+        #expect(options.map(\.id) == ExerciseType.trainingOptions.filter(\.hasCalibratedCounting).map(\.rawValue))
         #expect(try await ExerciseTypeQuery().entities(for: [ExerciseType.overheadPress.rawValue]).first?.toExerciseType() == .overheadPress)
         #expect(try await ExerciseTypeQuery().entities(for: ["not-an-exercise"]).isEmpty)
     }
@@ -55,6 +55,22 @@ struct SiriWorkoutIntentTests {
         #expect(store.currentSession == nil)
     }
 
+    @Test func uncalibratedExerciseFromAnOlderPhoneOrShortcutCannotStart() async throws {
+        let store = DataManager.shared
+        try #require(store.canStartWorkout())
+        let history = store.workoutHistory
+        let row = ExerciseType.barbellRow
+        #if DEBUG || GYMCOUNT_CAPTURE
+        var reply: [String: Any] = [:]
+        await WatchCaptureLink.shared.handle(["kind": LiveWorkoutUpdate.startKind, "exercise": row.rawValue]) { reply = $0 }
+        #expect(reply["error"] as? String == String(localized: "手表计数仍在校准"))
+        #endif
+        var start = StartWorkoutIntent()
+        start.exerciseType = ExerciseTypeEntity(from: row)
+        await #expect(throws: (any Error).self) { _ = try await start.perform() }
+        #expect(store.currentSession == nil && store.workoutHistory == history)
+    }
+
     @Test func failedCheckpointNeverReportsStarted() async throws {
         let store = DataManager.shared
         try #require(store.currentSession == nil)
@@ -65,7 +81,7 @@ struct SiriWorkoutIntentTests {
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: url) }
         var start = StartWorkoutIntent()
-        start.exerciseType = ExerciseTypeEntity(from: .deadlift)
+        start.exerciseType = ExerciseTypeEntity(from: .squat)
         start.weight = nil
         do {
             _ = try await start.perform()
@@ -92,6 +108,11 @@ struct SiriWorkoutIntentTests {
             .appendingPathComponent("WatchHistory/current-workout-v1.json")
         let draftStore = WatchWorkoutDraftStore(url: draftURL)
 
+        for exercise in [ExerciseType.barbellRow, .deadlift] {
+            #expect(await store.startWholeWorkout(exerciseType: exercise) == false)
+            #expect(store.currentSession == nil && store.workoutHistory == history)
+            #expect(try draftStore.load() == nil)
+        }
         #expect(await store.startWholeWorkout(exerciseType: .squat, weight: 70))
         let id = try #require(store.currentSession?.id)
         #expect(store.isWholeWorkout && store.currentGroupNumber == 1)
@@ -110,7 +131,7 @@ struct SiriWorkoutIntentTests {
         #expect(store.isWholeWorkoutPaused)
         #expect(store.currentSession?.id == id && store.currentSession?.exerciseType == .benchPress)
         #expect(store.currentSession?.weight == 50)
-        #expect(await store.switchWholeWorkoutExercise(exerciseType: .deadlift, weight: -1) == false)
+        #expect(await store.switchWholeWorkoutExercise(exerciseType: .squat, weight: -1) == false)
         #expect(store.currentSession?.exerciseType == .benchPress && store.currentSession?.weight == 50)
 
         await store.resumeWholeWorkout()
@@ -155,6 +176,9 @@ struct SiriWorkoutIntentTests {
         }
         store.addRep()
         let segmentID = try #require(store.currentSession?.wholeDraft?.segmentID)
+        #expect(await store.switchWholeWorkoutExercise(exerciseType: .barbellRow) == false)
+        #expect(store.currentSession?.exerciseType == .benchPress && store.currentGroupReps == 1)
+        #expect(store.currentSession?.wholeDraft?.segmentID == segmentID)
         try #require(await store.switchWholeWorkoutExercise(exerciseType: .benchPress, weight: 72.5))
         try #require(await store.switchWholeWorkoutExercise(exerciseType: .benchPress))
         #expect(store.currentGroupReps == 1 && store.currentGroupNumber == 1)

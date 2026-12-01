@@ -6,6 +6,20 @@ import HealthKit
 @MainActor
 @Suite(.serialized)
 struct GymCount_Watch_AppTests {
+    @Test func mirroredRepMatchesTheWatchConnectivityRep() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let state = LiveWorkoutState(id: UUID(), startedAt: now, exercise: .bicepCurl, weight: 10,
+            group: 2, repetitions: 1, total: 7, activityAt: now, phase: .training, liveRepetition: UUID())
+        let update = LiveWorkoutUpdate(sentAt: now.timeIntervalSince1970, state: state)
+        let message = update.message
+        let data = try #require(message["payload"] as? Data)
+        let mirrored = try #require(LiveWorkoutUpdate.decode(data))
+        let connected = try #require(LiveWorkoutUpdate.decode(message))
+        #expect(mirrored.state == state)
+        #expect(mirrored.state == connected.state && mirrored.sentAt == connected.sentAt)
+        #expect(LiveWorkoutUpdate.decode(LiveWorkoutUpdate.mirrorRequest) == nil)
+    }
+
     @Test func recoveredLiveRepsSpeakWhileSamplingWarningRemainsVisible() {
         let workoutID = UUID()
         let date = Date()

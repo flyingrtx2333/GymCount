@@ -42,6 +42,10 @@ struct PhoneTrainingSession: Codable, Identifiable, Equatable {
     private var summary: WorkoutHistory? { watchSummary ?? legacySummary }
 
     var sourceWorkoutReport: WorkoutReport? { summary?.workoutReport }
+    var sourceReportWithSets: WorkoutReport? {
+        guard let report = sourceWorkoutReport, !report.sets.isEmpty else { return nil }
+        return report
+    }
     var workoutReport: WorkoutReport? { try? groupedWorkoutReport() }
     func groupedWorkoutReport() throws -> WorkoutReport? {
         guard var report = sourceWorkoutReport else {
@@ -66,6 +70,7 @@ struct PhoneTrainingSession: Codable, Identifiable, Equatable {
         guard let correction, let summary else { return true }
         return correction.reps == summary.totalReps && correction.weight == summary.maxWeight
     }
+    var canAttributeTotalsToExercises: Bool { sourceReportWithSets == nil || reportMatchesCorrection }
     // Only source-aligned sets can contribute to filters and statistics.
     var measuredSets: [PhoneTrainingSet] {
         if let report = workoutReport, reportMatchesCorrection, report.hasKnownWeights {
@@ -76,7 +81,7 @@ struct PhoneTrainingSession: Codable, Identifiable, Equatable {
 
     func lastRecordedWeight(for exercise: ExerciseType) -> Double? {
         guard totalReps > 0 else { return nil }
-        if let report = sourceWorkoutReport {
+        if let report = sourceReportWithSets {
             if reportMatchesCorrection, report.hasKnownWeights {
                 return report.sets.last { $0.exercise == exercise }?.repetitions.last?.weight
             }
@@ -90,19 +95,21 @@ struct PhoneTrainingSession: Codable, Identifiable, Equatable {
     }
     func repetitions(for exercise: ExerciseType?) -> Int {
         guard let exercise else { return totalReps }
-        if let report = sourceWorkoutReport {
+        if let report = sourceReportWithSets {
             guard reportMatchesCorrection else { return 0 }
             return report.sets.filter { $0.exercise == exercise }.reduce(0) { $0 + $1.totalReps }
         }
-        return isSummary ? totalReps : sets.filter { $0.exercise == exercise }.reduce(0) { $0 + $1.reps }
+        if let summary { return summary.exerciseType == exercise ? totalReps : 0 }
+        return sets.filter { $0.exercise == exercise }.reduce(0) { $0 + $1.reps }
     }
     func maximumWeight(for exercise: ExerciseType?) -> Double {
         guard let exercise else { return maxWeight }
-        if let report = sourceWorkoutReport {
+        if let report = sourceReportWithSets {
             guard reportMatchesCorrection else { return 0 }
             return report.sets.filter { $0.exercise == exercise }.map(\.maxWeight).max() ?? 0
         }
-        return isSummary ? maxWeight : sets.filter { $0.exercise == exercise }.map(\.weight).max() ?? 0
+        if let summary { return summary.exerciseType == exercise ? maxWeight : 0 }
+        return sets.filter { $0.exercise == exercise }.map(\.weight).max() ?? 0
     }
     func measuredActiveDuration(for exercise: ExerciseType?) -> TimeInterval? {
         guard let exercise, let report = sourceWorkoutReport else { return activeDuration }
@@ -123,9 +130,12 @@ struct PhoneTrainingSession: Codable, Identifiable, Equatable {
         return summary.activeDuration ?? sourceWorkoutReport?.activeDuration
     }
     var exercises: [ExerciseType] {
-        if let report = sourceWorkoutReport { return ExerciseType.allCases.filter { exercise in report.sets.contains { $0.exercise == exercise } } }
+        if let report = sourceReportWithSets {
+            return ExerciseType.allCases.filter { exercise in report.sets.contains { $0.exercise == exercise } }
+        }
         if let summary { return [summary.exerciseType] }
-        return ExerciseType.allCases.filter { exercise in sets.contains { $0.exercise == exercise } }
+        if sets.isEmpty { return [exercise] }
+        return ExerciseType.allCases.filter { exercise in sets.contains { $0.exercise == exercise && $0.reps > 0 } }
     }
     var volume: Double? {
         if let report = sourceWorkoutReport, !report.hasKnownWeights { return nil }
@@ -210,13 +220,13 @@ struct RecordFilter: Equatable, Codable {
         }
         let matching = hasExerciseSelection ? Set(ExerciseType.allCases.filter(matchesExercise)) : nil
         return { item in
+            guard item.totalReps > 0 else { return false }
             let date = item.startTime
             if let lower, date < lower { return false }
             if let endExclusive, date >= endExclusive { return false }
             if (throughNow || rolling) && !(date <= now && date.timeIntervalSinceReferenceDate.isFinite) { return false }
             guard let matching else { return true }
-            return item.exercises.contains(where: matching.contains) &&
-                (item.sourceWorkoutReport == nil || item.reportMatchesCorrection)
+            return item.canAttributeTotalsToExercises && item.exercises.contains(where: matching.contains)
         }
     }
     var rangeTitle: String {
@@ -235,7 +245,7 @@ struct RecordFilter: Equatable, Codable {
         if hasExerciseSelection {
             let all = item.exercises
             let selected = all.filter(matchesExercise)
-            if item.sourceWorkoutReport != nil {
+            if item.sourceReportWithSets != nil {
                 let durations = selected.compactMap { item.measuredActiveDuration(for: $0) }
                 value = !selected.isEmpty && durations.count == selected.count ? durations.reduce(0, +) : nil
             } else {
@@ -1042,7 +1052,7 @@ final class PhoneWorkoutStore: ObservableObject {
         var rows = [sets ? ["record_id", "date", "exercise", "set", "reps", "weight_kg", "note"] : ["record_id", "date", "exercise", "reps", "max_weight_kg", "duration_seconds", "note"]]
         for item in records {
             let exercises = item.exercises.filter(filter.matchesExercise)
-            if filter.hasExerciseSelection && (exercises.isEmpty || (item.sourceWorkoutReport != nil && !item.reportMatchesCorrection)) { continue }
+            if filter.hasExerciseSelection && (exercises.isEmpty || !item.canAttributeTotalsToExercises) { continue }
             let prefix = [item.id.uuidString, item.startTime.ISO8601Format()]
             if sets {
                 if let report = item.workoutReport, item.reportMatchesCorrection {

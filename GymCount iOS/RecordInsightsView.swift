@@ -20,8 +20,9 @@ extension ExerciseType {
 struct RecordExerciseDistribution: View {
     let rows: [RecordTrendPoint.Segment]
     let metric: RecordTrendMetric
-    let selectExercise: (ExerciseType) -> Void
+    let filter: RecordFilter
     @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var highlighted: ExerciseType?
     private var sectors: [RecordTrendPoint.Segment] { rows.filter { $0.value > 0 } }
 
     var body: some View {
@@ -36,15 +37,23 @@ struct RecordExerciseDistribution: View {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(rows) { row in
                             if let exercise = row.exercise {
-                                Button { selectExercise(exercise) } label: {
+                                let selected = highlighted == exercise
+                                Button { toggle(exercise) } label: {
                                     HStack {
                                         RecordExerciseLabel(exercise: exercise, size: 24, color: exercise.trendColor)
+                                            .foregroundStyle(selected ? exercise.trendColor : Studio.ink)
                                         Spacer()
-                                        Text(metric.compactFormatted(row.value)).monospacedDigit().foregroundStyle(Studio.muted)
-                                    }.font(Studio.Fonts.body).frame(minHeight: Studio.controlHeight).contentShape(Rectangle())
+                                        if selected {
+                                            Image(systemName: "checkmark").font(Studio.Fonts.caption.weight(.semibold))
+                                                .foregroundStyle(exercise.trendColor)
+                                        }
+                                        Text(metric.compactFormatted(row.value)).monospacedDigit()
+                                            .foregroundStyle(selected ? exercise.trendColor : Studio.muted)
+                                    }.font(selected ? Studio.Fonts.body.weight(.semibold) : Studio.Fonts.body)
+                                        .frame(minHeight: Studio.controlHeight).contentShape(Rectangle())
                                 }.buttonStyle(RecordPressStyle()).accessibilityLabel(exercise.recordName)
                                     .accessibilityValue(metric.formatted(row.value))
-                                    .accessibilityHint(String(localized: "筛选此动作"))
+                                    .accessibilityAddTraits(selected ? .isSelected : [])
                                     .accessibilityIdentifier("insights-exercise-\(exercise.rawValue)")
                             } else {
                                 HStack {
@@ -56,27 +65,72 @@ struct RecordExerciseDistribution: View {
                     }
                 }
             }
-        }.accessibilityElement(children: .contain).accessibilityIdentifier("exercise-distribution")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            if highlighted != nil {
+                Color.clear.contentShape(Rectangle()).onTapGesture { highlighted = nil }.accessibilityHidden(true)
+            }
+        }
+        .onChange(of: filter) { highlighted = nil }
+        .onChange(of: metric) { highlighted = nil }
+        .onChange(of: rows) {
+            if let highlighted, !rows.contains(where: { $0.exercise == highlighted }) { self.highlighted = nil }
+        }
+        .accessibilityElement(children: .contain).accessibilityIdentifier("exercise-distribution")
+    }
+
+    private func toggle(_ exercise: ExerciseType) {
+        highlighted = highlighted == exercise ? nil : exercise
     }
 
     private var donut: some View {
         ZStack {
-            Circle().stroke(Studio.line, lineWidth: 9).padding(4.5)
+            Circle().stroke(Studio.line, lineWidth: 9).padding(4.5).accessibilityHidden(true)
             if !sectors.isEmpty {
                 Chart(sectors) { row in
                     SectorMark(angle: .value(metric.title, row.value),
                                innerRadius: .ratio(0.83), outerRadius: .ratio(1),
                                angularInset: sectors.count > 1 ? 2 : 0)
                         .foregroundStyle(row.exercise?.trendColor ?? Studio.muted)
+                        .opacity(highlighted == nil || row.exercise == highlighted ? 1 : 0.38)
                         .cornerRadius(1.5)
                 }.chartLegend(.hidden)
+                    .chartGesture { proxy in
+                        SpatialTapGesture().onEnded { tap in
+                            let size = proxy.plotSize
+                            let radius = min(size.width, size.height) / 2
+                            let distance = hypot(tap.location.x - size.width / 2, tap.location.y - size.height / 2)
+                            guard distance >= radius * 0.75, distance <= radius,
+                                  let value = proxy.value(atAngle: proxy.angle(at: tap.location), as: Double.self) else {
+                                highlighted = nil
+                                return
+                            }
+                            var end = 0.0
+                            for sector in sectors {
+                                end += sector.value
+                                if value < end {
+                                    if let exercise = sector.exercise { toggle(exercise) } else { highlighted = nil }
+                                    return
+                                }
+                            }
+                            highlighted = nil
+                        }
+                    }
                     // Replacing sectors must not interpolate removed slices
                     // through an invalid zero-total pie inside Swift Charts.
                     .id(sectors.map { "\($0.exercise?.rawValue ?? "-"):\($0.value)" })
                     .transaction { $0.animation = nil; $0.disablesAnimations = true }
+                    .accessibilityHidden(true)
+            }
+            if highlighted != nil {
+                Button { highlighted = nil } label: {
+                    Image(systemName: "xmark").font(Studio.Fonts.caption.weight(.semibold)).foregroundStyle(Studio.muted)
+                }
+                .buttonStyle(RecordPressStyle()).accessibilityLabel(String(localized: "清除选择"))
+                .accessibilityIdentifier("exercise-distribution-clear")
             }
         }.frame(width: 84, height: 84)
-            .allowsHitTesting(false).accessibilityHidden(true)
     }
 
 }

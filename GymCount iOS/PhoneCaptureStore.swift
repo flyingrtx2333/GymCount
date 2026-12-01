@@ -66,6 +66,8 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
     nonisolated private let workoutReceiverID: String
     #if GYMCOUNT_SYNC
     let liveTraining: PhoneLiveTraining
+    private var mirroredWorkout: HKWorkoutSession?
+    private var mirroredWorkoutID: UUID?
     #endif
     private var watchAppPresence: WatchAppPresence
     private let connectivityEnabled: Bool
@@ -104,6 +106,14 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
     #endif
         connectivityEnabled = activateConnectivity
         super.init()
+        #if GYMCOUNT_SYNC
+        if activateConnectivity && HKHealthStore.isHealthDataAvailable() {
+            health.workoutSessionMirroringStartHandler = { [weak self] session in
+                let deadline = Date.now.addingTimeInterval(10)
+                Task { @MainActor in self?.attachMirroredWorkout(session, until: deadline) }
+            }
+        }
+        #endif
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         reload()
         if activateConnectivity && WCSession.isSupported() { WCSession.default.delegate = self; WCSession.default.activate() }
@@ -111,6 +121,9 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
 
     #if GYMCOUNT_SYNC
     func startLiveWorkout(_ exercise: ExerciseType) async throws {
+        guard exercise.hasCalibratedCounting else {
+            throw CaptureError.text(String(localized: "手表计数仍在校准"))
+        }
         guard connectivityEnabled, WCSession.isSupported() else {
             throw CaptureError.text(String(localized: "请打开配套手表应用，并让手机与手表保持连接"))
         }
@@ -155,6 +168,7 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
         #if GYMCOUNT_SYNC
         guard connectivityEnabled, WCSession.isSupported() else { return }
         let session = WCSession.default
+        if mirroredWorkout != nil && (session.activationState != .activated || !session.isReachable) { return }
         switch refreshWatchSetup() {
         case .checking: liveTraining.setConnection(.checking); return
         case .unpaired: liveTraining.setConnection(.unpaired); return
@@ -174,7 +188,9 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
                 }
             }
         }, errorHandler: { [weak self] _ in
-            Task { @MainActor in if !session.isReachable { self?.liveTraining.setConnection(.waiting) } }
+            Task { @MainActor in
+                if !session.isReachable, self?.mirroredWorkout == nil { self?.liveTraining.setConnection(.waiting) }
+            }
         })
         #endif
     }
@@ -248,6 +264,11 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
     #if GYMCOUNT_SYNC
     private func receiveLiveWorkout(_ update: LiveWorkoutUpdate, from session: WCSession, announce: Bool) {
         guard session.activationState == .activated, session.isPaired else { return }
+        if let state = update.state { matchMirroredStart(state) }
+        receiveConfirmedWorkout(update, announce: announce)
+    }
+
+    private func receiveConfirmedWorkout(_ update: LiveWorkoutUpdate, announce: Bool) {
         watchAppPresence.confirmLiveReply()
         if watchSetupState != .ready { watchSetupState = .ready }
         liveTraining.receive(update, announce: announce)
@@ -926,6 +947,9 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
     #if GYMCOUNT_SYNC
         Task { @MainActor in
             self.watchAppPresence.endActivation()
+            self.mirroredWorkout?.delegate = nil
+            self.mirroredWorkout = nil
+            self.mirroredWorkoutID = nil
             self.watchSetupState = .checking
             self.liveTraining.setConnection(.checking)
             self.liveTraining.reset()
@@ -1164,6 +1188,69 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
         }
     }
 }
+
+#if GYMCOUNT_SYNC
+extension PhoneCaptureStore: HKWorkoutSessionDelegate {
+    private func attachMirroredWorkout(_ session: HKWorkoutSession, until deadline: Date) {
+        guard session.type == .mirrored, session.state != .ended, session.state != .stopped else { return }
+        mirroredWorkout?.delegate = nil
+        mirroredWorkout = session
+        mirroredWorkoutID = nil
+        session.delegate = self
+        liveTraining.liveActivity.mirrorBegan(at: session.startDate ?? .now, until: deadline)
+        if let state = liveTraining.workout { matchMirroredStart(state) }
+        session.sendToRemoteWorkoutSession(data: LiveWorkoutUpdate.mirrorRequest) { _, _ in }
+    }
+
+    private func matchMirroredStart(_ state: LiveWorkoutState) {
+        // The count packet and the HealthKit launch can arrive on either channel first.
+        guard mirroredWorkoutID == nil, let start = mirroredWorkout?.startDate,
+              abs(start.timeIntervalSince(state.startedAt)) < 0.001, state.phase != .finished else { return }
+        mirroredWorkoutID = state.id
+        liveTraining.liveActivity.bindMirroredWorkout(state.id)
+    }
+
+    nonisolated func workoutSession(_ workoutSession: HKWorkoutSession, didReceiveDataFromRemoteWorkoutSession data: [Data]) {
+        let updates = data.compactMap(LiveWorkoutUpdate.decode)
+        Task { @MainActor in
+            guard mirroredWorkout === workoutSession else { return }
+            for update in updates {
+                guard let state = update.state, mirroredWorkoutID == nil || mirroredWorkoutID == state.id else { continue }
+                mirroredWorkoutID = state.id
+                liveTraining.liveActivity.bindMirroredWorkout(state.id)
+                receiveConfirmedWorkout(update, announce: true)
+            }
+        }
+    }
+
+    nonisolated func workoutSession(_ workoutSession: HKWorkoutSession, didChangeTo toState: HKWorkoutSessionState,
+                                    from fromState: HKWorkoutSessionState, date: Date) {
+        guard toState == .ended else { return }
+        Task { @MainActor in detachMirroredWorkout(workoutSession, ended: true) }
+    }
+
+    nonisolated func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: Error) {
+        Task { @MainActor in detachMirroredWorkout(workoutSession, ended: false) }
+    }
+
+    nonisolated func workoutSession(_ workoutSession: HKWorkoutSession, didDisconnectFromRemoteDeviceWithError error: Error?) {
+        Task { @MainActor in detachMirroredWorkout(workoutSession, ended: false) }
+    }
+
+    private func detachMirroredWorkout(_ session: HKWorkoutSession, ended: Bool) {
+        guard mirroredWorkout === session else { return }
+        liveTraining.liveActivity.mirrorEnded()
+        if ended, let id = mirroredWorkoutID {
+            liveTraining.liveActivity.end(id)
+        } else if !WCSession.default.isReachable {
+            liveTraining.setConnection(.waiting)
+        }
+        session.delegate = nil
+        mirroredWorkout = nil
+        mirroredWorkoutID = nil
+    }
+}
+#endif
 
 private enum CaptureError: LocalizedError {
     case text(String)

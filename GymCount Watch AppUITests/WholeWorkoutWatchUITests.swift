@@ -24,14 +24,22 @@ final class WholeWorkoutWatchUITests: XCTestCase {
             if health.value as? String == "1" { health.tap() }
             if app.buttons["settings.save"].exists { app.buttons["settings.save"].tap() }
             else { app.buttons.matching(NSPredicate(format: "identifier == %@ AND value == %@", "watch.back", language == "en" ? "Settings" : "设置")).firstMatch.tap() }
+            let row = app.buttons["workout.start.barbell_row"]
+            reveal(row, in: app)
+            XCTAssertFalse(row.isEnabled)
             let start = app.buttons["workout.start.dumbbell_shoulder_press"]
             reveal(start, in: app); capture(app, "new-movements-watch-home-" + language); start.tap()
             XCTAssertTrue(app.staticTexts["whole.count"].waitForExistence(timeout: 8))
             let exercise = app.buttons["whole.exercise"]
-            let choices = language == "en" ? ["Barbell Row", "Dumbbell Curl", "Dumbbell Lateral Raise", "Dumbbell Hammer Curl", "Dumbbell Shoulder Press"]
-                : ["杠铃划船", "哑铃弯举", "哑铃侧平举", "哑铃锤式弯举", "哑铃推举"]
-            for (id, label) in zip(["barbell_row", "bicep_curl", "lateral_raise", "hammer_curl", "dumbbell_shoulder_press"], choices) {
+            let choices = language == "en" ? ["Dumbbell Curl", "Dumbbell Lateral Raise", "Dumbbell Hammer Curl", "Dumbbell Shoulder Press"]
+                : ["哑铃弯举", "哑铃侧平举", "哑铃锤式弯举", "哑铃推举"]
+            for (id, label) in zip(["bicep_curl", "lateral_raise", "hammer_curl", "dumbbell_shoulder_press"], choices) {
                 reveal(exercise, in: app); exercise.tap()
+                if id == "bicep_curl" {
+                    let row = app.buttons["whole.switch.barbell_row"]
+                    reveal(row, in: app)
+                    XCTAssertFalse(row.isEnabled)
+                }
                 let option = app.buttons["whole.switch." + id]
                 reveal(option, in: app); option.tap()
                 let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", label), object: exercise)

@@ -609,6 +609,10 @@
 "检查连接" = "Check connection";
 "开始。%@。" = "Starting. %@.";
 "这组不错，休息一下。" = "Nice set. Take a breather.";
+"加油，保持节奏！" = "Keep that rhythm!";
+"做得好！" = "Nice work!";
+"稳稳来！" = "Nice and steady!";
+"继续加油！" = "You’ve got this!";
 "准备好了，再继续。" = "Continue when you’re ready.";
 "已暂停。" = "Paused.";
 "继续。" = "Let’s continue.";
@@ -676,3 +680,5 @@
 "停止参榜" = "Stop participating";
 "周榜暂不可用" = "Weekly leaderboard unavailable";
 "首期周榜将于 %@ 开始" = "The first leaderboard starts %@.";
+"等待手表更新" = "Waiting for watch update";
+"workout.activity.repUnit.one" = "rep";

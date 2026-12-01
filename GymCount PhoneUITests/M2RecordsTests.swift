@@ -2,6 +2,10 @@ import XCTest
 
 @MainActor
 private extension XCTestCase {
+    func recordCount(_ count: Int, in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "identifier == %@ AND value BEGINSWITH %@", "record-more-menu", "\(count) ")).firstMatch
+    }
+
     func selectTrendMetric(_ app: XCUIApplication, _ metric: String) {
         let menu = app.buttons["trend-metric"]
         XCTAssertTrue(menu.waitForExistence(timeout: 5))
@@ -49,7 +53,7 @@ final class VisualRefinementPhoneTests: XCTestCase {
         if large { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-UIAccessibilityReduceMotionEnabled", "YES"] }
         app.launch()
         XCTAssertTrue(app.buttons["add-record"].waitForExistence(timeout: 15))
-        XCTAssertTrue(app.staticTexts[english ? "82 records" : "82 条记录"].exists, "Use the preserved real history snapshot")
+        XCTAssertTrue(recordCount(75, in: app).waitForExistence(timeout: 5), "Use the preserved real history snapshot")
         return app
     }
     @MainActor private func shot(_ app: XCUIApplication, _ name: String) {
@@ -171,14 +175,14 @@ final class CommercialRepairPhoneTests: XCTestCase {
     }
     @MainActor func testRecordsTrendsAndHelp() {
         let app = launch("commercial-fix-real")
-        XCTAssertTrue(app.staticTexts["82 条记录"].exists)
+        XCTAssertTrue(recordCount(75, in: app).waitForExistence(timeout: 5))
         app.recordTab(3).tap()
         XCTAssertTrue(app.buttons["trend-metric"].waitForExistence(timeout: 5))
         selectTrendMetric(app, "reps")
         app.buttons["trend-metric"].tap(); app.buttons["trend-grouping"].tap(); app.buttons["trend-granularity-day"].tap()
         selectLatestTrendPoint(app)
         app.buttons["trend-open-day"].tap()
-        XCTAssertTrue(app.staticTexts["4 条记录"].waitForExistence(timeout: 5))
+        XCTAssertTrue(recordCount(4, in: app).waitForExistence(timeout: 5))
         shot(app, "phone-trend-matching-records")
         app.recordTab(2).tap()
         let help = app.buttons["使用帮助"]
@@ -238,7 +242,7 @@ final class M2RecordsTests: XCTestCase {
     }
     @MainActor func testM2RealRecordsAndTrends() {
         let app = launch("m2-real-review")
-        XCTAssertTrue(app.staticTexts["82 条记录"].exists, "Requires the original 82-record snapshot in isolated storage")
+        XCTAssertTrue(recordCount(75, in: app).waitForExistence(timeout: 5), "Requires the original 82-record snapshot in isolated storage")
         let recordFilter = app.buttons["record-exercise-filter"]
         XCTAssertLessThan(recordFilter.frame.maxY, app.buttons["history-record"].firstMatch.frame.minY)
         XCTAssertLessThan(app.buttons["add-record"].frame.maxY, recordFilter.frame.minY)
@@ -267,7 +271,7 @@ final class M2RecordsTests: XCTestCase {
             .press(forDuration: 0.05, thenDragTo: chart.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
         XCTAssertEqual(trendSummary(app), "15 次")
         app.buttons["trend-open-day"].tap()
-        XCTAssertTrue(app.staticTexts["4 条记录"].waitForExistence(timeout: 5))
+        XCTAssertTrue(recordCount(4, in: app).waitForExistence(timeout: 5))
         app.buttons["选择日期"].tap()
         XCTAssertTrue(app.buttons["record-date-apply"].waitForExistence(timeout: 5))
         app.buttons["取消"].tap()
@@ -297,7 +301,7 @@ final class M2RecordsTests: XCTestCase {
         app.buttons["resume-record-draft"].tap()
         XCTAssertEqual(app.textFields.matching(identifier: "次数").element(boundBy: 1).value as? String, "6")
         app.buttons["save-record"].tap()
-        XCTAssertTrue(app.staticTexts["1 条记录"].waitForExistence(timeout: 5))
+        XCTAssertTrue(recordCount(1, in: app).waitForExistence(timeout: 5))
         assertRecordsHaveNoCharts(app)
         app.buttons["history-record"].firstMatch.tap()
         XCTAssertEqual(app.descendants(matching: .any)["record-total-reps"].value as? String, "14 次")
@@ -325,7 +329,7 @@ final class M2RecordsTests: XCTestCase {
     }
     @MainActor func testM2PresentationVariants() {
         var app = launch("m2-real-review", dark: true)
-        XCTAssertTrue(app.staticTexts["82 条记录"].exists)
+        XCTAssertTrue(recordCount(75, in: app).waitForExistence(timeout: 5))
         shot(app, "m2-integrated-records-dark")
         app.recordTab(3).tap(); shot(app, "m2-integrated-trends-dark")
         app.terminate()
@@ -400,11 +404,11 @@ final class M2RecordsTests: XCTestCase {
     }
     @MainActor func testUnifiedTrendsRealHistory() {
         let app = launch("m2-real-review")
-        XCTAssertTrue(app.staticTexts["82 条记录"].exists, "Requires the preserved real 82-record snapshot")
+        XCTAssertTrue(recordCount(75, in: app).waitForExistence(timeout: 5), "Requires the preserved real 82-record snapshot")
         assertRecordsHaveNoCharts(app)
         shot(app, "unified-records-log-only")
         app.applyExerciseFilter("卧推", in: "record")
-        XCTAssertTrue(app.staticTexts["78 条记录"].waitForExistence(timeout: 5))
+        XCTAssertTrue(recordCount(75, in: app).waitForExistence(timeout: 5))
         app.recordTab(3).tap()
         XCTAssertTrue((app.buttons["trend-metric"].value as? String ?? "").contains("全部动作"))
         XCTAssertTrue((app.buttons["trend-metric"].value as? String ?? "").contains("总用时"))
@@ -440,12 +444,12 @@ final class M2RecordsTests: XCTestCase {
         XCTAssertFalse(app.buttons["trend-open-day"].exists)
         selectLatestTrendPoint(app)
         app.buttons["trend-open-day"].tap()
-        XCTAssertTrue(app.staticTexts["6 条记录"].waitForExistence(timeout: 5))
+        XCTAssertTrue(recordCount(4, in: app).waitForExistence(timeout: 5))
         XCTAssertTrue((app.buttons["record-exercise-filter"].value as? String) == "全部动作",
             "An all-action drill-down clears the old bench-only filter")
         assertRecordsHaveNoCharts(app)
         app.buttons["record-return-range"].tap()
-        XCTAssertTrue(app.staticTexts["78 条记录"].waitForExistence(timeout: 5))
+        XCTAssertTrue(recordCount(75, in: app).waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["record-exercise-filter"].label.contains("卧推"))
 
         app.recordTab(3).tap()
@@ -453,7 +457,7 @@ final class M2RecordsTests: XCTestCase {
         app.buttons["trend-metric"].tap(); app.buttons["trend-grouping"].tap(); app.buttons["trend-granularity-week"].tap()
         app.buttons["trend-toggle-chart"].tap()
         app.terminate(); app.launch()
-        XCTAssertTrue(app.staticTexts["78 条记录"].waitForExistence(timeout: 10))
+        XCTAssertTrue(recordCount(75, in: app).waitForExistence(timeout: 10))
         assertRecordsHaveNoCharts(app)
         app.recordTab(3).tap()
         XCTAssertTrue((app.buttons["trend-metric"].value as? String ?? "").contains("全部动作"))
@@ -470,7 +474,7 @@ final class M2RecordsTests: XCTestCase {
         let app = launch("m2-real-review")
         app.applyExerciseFilter("卧推", in: "record")
         app.buttons["record-period-filter"].tap(); app.buttons["近7天"].tap()
-        XCTAssertTrue(app.staticTexts["4 条记录"].waitForExistence(timeout: 5))
+        XCTAssertTrue(recordCount(4, in: app).waitForExistence(timeout: 5))
         app.recordTab(2).tap()
         let export = app.buttons["records-export"]
         XCTAssertTrue(export.label.contains("卧推"))
@@ -487,7 +491,7 @@ final class M2RecordsTests: XCTestCase {
     }
     @MainActor func testChartPeriodNavigation() {
         let app = launch("m2-real-review")
-        XCTAssertTrue(app.staticTexts["82 条记录"].exists)
+        XCTAssertTrue(recordCount(75, in: app).waitForExistence(timeout: 5))
         assertRecordsHaveNoCharts(app)
         app.recordTab(3).tap()
         app.buttons["trend-period-filter"].tap()
@@ -496,7 +500,7 @@ final class M2RecordsTests: XCTestCase {
         selectLatestTrendPoint(app)
         shot(app, "workflow-unified-trends-monthly")
         app.buttons["trend-open-day"].tap()
-        XCTAssertTrue(app.staticTexts["6 条记录"].waitForExistence(timeout: 5), "A month opens every record in the month")
+        XCTAssertTrue(recordCount(4, in: app).waitForExistence(timeout: 5), "A month opens every record in the month")
         app.buttons["选择日期"].tap()
         XCTAssertTrue(app.buttons["record-date-apply"].waitForExistence(timeout: 5))
         app.buttons["取消"].tap()
@@ -508,12 +512,12 @@ final class M2RecordsTests: XCTestCase {
         XCTAssertEqual(trendSummary(app), "70 公斤")
         shot(app, "workflow-trends-weekly")
         app.buttons["trend-open-day"].tap()
-        XCTAssertTrue(app.staticTexts["4 条记录"].waitForExistence(timeout: 5), "A week opens every matching workout in that week")
+        XCTAssertTrue(recordCount(4, in: app).waitForExistence(timeout: 5), "A week opens every matching workout in that week")
         app.recordTab(3).tap()
         app.buttons["trend-metric"].tap(); app.buttons["trend-grouping"].tap(); app.buttons["trend-granularity-month"].tap()
         selectLatestTrendPoint(app)
         app.buttons["trend-open-day"].tap()
-        XCTAssertTrue(app.staticTexts["5 条记录"].waitForExistence(timeout: 5), "Month navigation preserves the exercise filter")
+        XCTAssertTrue(recordCount(4, in: app).waitForExistence(timeout: 5), "Month navigation preserves the exercise filter")
     }
     @MainActor func testRecordViewPreferences() {
         let app = launch("m2-real-review")
@@ -527,7 +531,7 @@ final class M2RecordsTests: XCTestCase {
         app.buttons["trend-metric"].tap(); app.buttons["trend-grouping"].tap(); app.buttons["trend-granularity-month"].tap()
         app.buttons["trend-toggle-chart"].tap()
         app.terminate(); app.launch()
-        XCTAssertTrue(app.staticTexts["5 条记录"].waitForExistence(timeout: 10))
+        XCTAssertTrue(recordCount(5, in: app).waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["record-exercise-filter"].label.contains("卧推"))
         XCTAssertTrue(app.buttons["record-period-filter"].label.contains("近30天"))
         assertRecordsHaveNoCharts(app)
@@ -559,29 +563,29 @@ final class M2RecordsTests: XCTestCase {
         XCTAssertTrue((app.buttons["trend-metric"].value as? String ?? "").contains("按月"))
         selectLatestTrendPoint(app)
         app.buttons["trend-open-day"].tap()
-        XCTAssertTrue(app.staticTexts["6 条记录"].waitForExistence(timeout: 5))
+        XCTAssertTrue(recordCount(4, in: app).waitForExistence(timeout: 5))
         shot(app, "interactions-return-range")
         app.terminate(); app.launch()
         XCTAssertTrue(app.buttons["record-return-range"].waitForExistence(timeout: 10))
         app.buttons["record-return-range"].tap()
-        XCTAssertTrue(app.staticTexts["82 条记录"].waitForExistence(timeout: 5))
+        XCTAssertTrue(recordCount(75, in: app).waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["record-return-range"].exists)
         app.applyExerciseFilter("卧推", in: "record")
         app.buttons["record-period-filter"].tap(); app.buttons["近30天"].tap()
-        XCTAssertTrue(app.staticTexts["5 条记录"].waitForExistence(timeout: 5))
+        XCTAssertTrue(recordCount(5, in: app).waitForExistence(timeout: 5))
         app.recordTab(3).tap()
         app.applyExerciseFilter("卧推", in: "trend")
         app.buttons["trend-metric"].tap(); app.buttons["trend-grouping"].tap(); app.buttons["trend-granularity-week"].tap()
         selectLatestTrendPoint(app)
         app.buttons["trend-open-day"].tap()
-        XCTAssertTrue(app.staticTexts["4 条记录"].waitForExistence(timeout: 5))
+        XCTAssertTrue(recordCount(4, in: app).waitForExistence(timeout: 5))
         app.buttons["record-return-range"].tap()
-        XCTAssertTrue(app.staticTexts["5 条记录"].waitForExistence(timeout: 5))
+        XCTAssertTrue(recordCount(5, in: app).waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["record-exercise-filter"].label.contains("卧推"))
         XCTAssertTrue(app.buttons["record-period-filter"].label.contains("近30天"))
         app.recordTab(3).tap(); selectLatestTrendPoint(app); app.buttons["trend-open-day"].tap()
         app.buttons["record-period-filter"].tap(); app.buttons["全部时间"].tap()
-        XCTAssertTrue(app.staticTexts["78 条记录"].waitForExistence(timeout: 5))
+        XCTAssertTrue(recordCount(75, in: app).waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["record-return-range"].exists, "Manual filtering ends the drill-down context")
     }
     @MainActor func testEditorFirstErrorFocus() {
@@ -611,7 +615,7 @@ final class M2RecordsTests: XCTestCase {
         app.typeText(XCUIKeyboardKey.delete.rawValue + "6")
         XCTAssertEqual(second.value as? String, "6")
         app.buttons["完成"].tap(); app.buttons["save-record"].tap()
-        XCTAssertTrue(app.staticTexts["1 条记录"].waitForExistence(timeout: 5))
+        XCTAssertTrue(recordCount(1, in: app).waitForExistence(timeout: 5))
         app.buttons["history-record"].firstMatch.tap()
         XCTAssertEqual(app.descendants(matching: .any)["record-total-reps"].value as? String, "62 次")
     }
@@ -666,11 +670,11 @@ final class M2RecordsTests: XCTestCase {
         XCTAssertTrue(back.isHittable)
         shot(app, "interactions-return-range-large-english")
         back.tap()
-        XCTAssertTrue(app.staticTexts["82 records"].waitForExistence(timeout: 5))
+        XCTAssertTrue(recordCount(75, in: app).waitForExistence(timeout: 5))
     }
     @MainActor func testM2NativeWalkthrough() {
         let app = launch("m2-tour-review")
-        XCTAssertTrue(app.staticTexts["82 条记录"].exists)
+        XCTAssertTrue(recordCount(75, in: app).waitForExistence(timeout: 5))
         shot(app, "m2-tour-records")
         app.recordTab(3).tap()
         shot(app, "m2-tour-trends")

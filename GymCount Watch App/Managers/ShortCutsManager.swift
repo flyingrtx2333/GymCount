@@ -45,7 +45,7 @@ struct ExerciseTypeQuery: EntityQuery {
     }
     
     func suggestedEntities() async throws -> [ExerciseTypeEntity] {
-        return ExerciseType.trainingOptions.map { ExerciseTypeEntity(from: $0) }
+        return ExerciseType.trainingOptions.filter(\.hasCalibratedCounting).map { ExerciseTypeEntity(from: $0) }
     }
     
     func defaultResult() async -> ExerciseTypeEntity? {

@@ -28,7 +28,7 @@ struct RecordMuscleActivity {
     private(set) var maximum: Double = 0
 
     init(records: [PhoneTrainingSession], filter: RecordFilter, metric: RecordTrendMetric) {
-        for record in records where record.sourceWorkoutReport == nil || record.reportMatchesCorrection {
+        for record in records where record.canAttributeTotalsToExercises {
             var localRegions: [MuscleMapRegion: Double] = [:]
             var localMuscles: [ExerciseMuscle: Double] = [:]
             let exercises = record.exercises

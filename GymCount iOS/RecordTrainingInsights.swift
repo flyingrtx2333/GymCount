@@ -65,7 +65,7 @@ struct RecordTrainingInsights {
         measuredDurationCount = durations.count
 
         let volumes = selected.compactMap { record -> Double? in
-            if let report = record.sourceWorkoutReport {
+            if let report = record.sourceReportWithSets {
                 guard record.reportMatchesCorrection, report.hasKnownWeights else { return nil }
                 return report.sets.filter { filter.matchesExercise($0.exercise) }.reduce(0) { $0 + $1.totalWeight }
             }
@@ -83,7 +83,7 @@ struct RecordTrainingInsights {
         totalKnownVolume = volumes.isEmpty ? nil : volumes.reduce(0, +)
 
         var countsByExercise: [ExerciseType: (records: Int, reps: Int)] = [:]
-        for record in selected where record.sourceWorkoutReport == nil || record.reportMatchesCorrection {
+        for record in selected where record.canAttributeTotalsToExercises {
             for exercise in record.exercises where filter.matchesExercise(exercise) {
                 countsByExercise[exercise, default: (0, 0)].records += 1
                 countsByExercise[exercise, default: (0, 0)].reps += record.repetitions(for: exercise)

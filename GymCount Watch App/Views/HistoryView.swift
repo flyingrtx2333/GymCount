@@ -195,7 +195,7 @@ struct HistoryView: View {
         var rows: [WorkoutHistory] = [], counts = Array(repeating: 0, count: 7)
         var currentVolume: Double? = 0, priorVolume: Double? = 0, priorCount = 0
         let calendar = Calendar.current
-        for item in history {
+        for item in history where item.totalReps > 0 {
             let matching = item.workoutReport.map { report in report.sets.contains { $0.exercise == selectedExercise } }
                 ?? (item.exerciseType == selectedExercise)
             guard matching else { continue }

@@ -90,7 +90,7 @@ final class CommercialRepairWatchTests: XCTestCase {
         app.buttons["workout.recovery.save"].tap()
         XCTAssertTrue(app.buttons["workout.saved.close"].waitForExistence(timeout: 5))
         app.buttons["workout.saved.close"].tap()
-        app.buttons["workout.start.deadlift"].tap()
+        app.buttons["workout.start.squat"].tap()
         XCTAssertTrue(plus.waitForExistence(timeout: 5)); plus.tap()
         app.terminate(); app.launch()
         XCTAssertTrue(app.buttons["workout.recovery.discard"].waitForExistence(timeout: 10))
@@ -252,7 +252,7 @@ final class GymCount_Watch_AppUITests: XCTestCase {
         app.launchArguments += ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
         app.launch()
         let close = app.buttons["workout.saved.close"]
-        for exercise in ["squat", "deadlift"] {
+        for exercise in ["squat", "bench_press"] {
             let start = app.buttons["workout.start." + exercise]
             XCTAssertTrue(start.waitForExistence(timeout: 5))
             start.tap()

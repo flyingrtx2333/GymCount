@@ -353,7 +353,7 @@ struct ExerciseCard: View {
                 Spacer()
 
                 // 开始指示
-                Image(systemName: "play.fill")
+                Image(systemName: exercise.hasCalibratedCounting ? "play.fill" : "lock.fill")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(tint)
                     .frame(width: 28, height: 28)
@@ -368,6 +368,7 @@ struct ExerciseCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .disabled(!exercise.hasCalibratedCounting)
         .accessibilityHint(exercise.hasCalibratedCounting ? "" : String(localized: "手表计数仍在校准"))
     }
 }
