@@ -1,0 +1,24 @@
+# 健身计数器官网短片
+
+官网首页的短片包含 watchOS 训练计数、iPhone 实时训练与运动波形，以及训练结束后的 iPhone「记录」和「趋势」。这些页面的布局、文案、图标、图表或标签栏有可见变化时，交付改版时一并刷新短片中对应的画面。
+
+## 素材和剪辑
+
+制作目录位于外置盘的 `/Volumes/江波龙/GymCount-Store-Voice-1.1.8/homepage-film/`。动作原片、分屏和海报版主片在 `three-movements/native-wide/`。片尾可复用的工程在 `ending-review/`。
+
+- 弯举、卧推、深蹲和手表特写使用本地双节点 MiniMax H3 生成的 1920 × 832 原片。保留各镜头的任务、提示词、种子、参考图和原始视频。场景或表演变动才重新生成运动员镜头。
+- watchOS 画面和实时训练画面的输入在制作目录的上一级，分别是 `zh-Hans-watch-native.png` 和 `zh-Hans-iphone-native.png`。这些页面改版时，先从新版本重新拍摄，再按新布局核对数字位置、波形区域、设备透视和逐帧跳数，用 `ending-review/source/poster-cut.py` 重出前段。
+- 海报版采用三分屏、B 版《Ghost》和清脆女声。报数应对齐表盘的五、手机的六，随后是「加油，保持节奏」。人声原始录音、音乐和合成参数位于片尾工程的 `source/` 与 `score.py`。
+- 片尾的人物表演、玻璃四角跟踪和真实 App 页面是独立素材。只更新页面时，沿用拿手机原片和轨迹。
+
+## 独立短片《练后看记录》
+
+练完拿起手机回看记录和趋势是独立短片，时间线从新拍的训练后场景开始。维护入口在制作目录的 `standalone-review/`。新场景、任务参数和几何轨迹分别为 `after-session.mp4`、生成任务 JSON 和 `track.json`。先按下节步骤更新共享的 `ending-review/records.png`、`trends.png` 和 `switch.mp4`，再在 `standalone-review/` 执行 `"$FILM_PYTHON" compose.py`。屏幕扫光、抬起时的透视和金色拖影在 `glass_lift.py` 中随屏幕四角运动。记录和趋势并排居中后一起左移，右侧的官方图标、应用名和「每一次，都算数。」由 `brand_end.py` 合成。当前预览输出为 `健身计数器-练后看记录-双页品牌版.mp4`。
+
+## 更新记录与趋势
+
+1. 在 Mac 启动一台 iPhone 模拟器。确认 GymCount 检出到目标提交，设置 `FILM_PYTHON` 为装有 NumPy、OpenCV 和 Pillow 的 Python。
+2. 在 `ending-review/` 运行 `./refresh-pages.sh 模拟器UDID`。脚本从当前 Git 提交创建临时预览副本，安装独立包，写入按当天生成的演示记录，并从实际 App 拍摄简体中文深色界面。产物为 `records.png`、`trends.png`、真实标签切换录屏 `switch.mp4` 以及 `capture-revision.txt`。
+3. 运行 `"$FILM_PYTHON" compose-ending.py`，将页面贴回现有原片并重混整段配乐。换拿手机的镜头时，重新标注 `anchors.json`，运行 `track.py` 后再合成。
+4. 检查手指和屏幕边缘、记录与趋势的顺序、列表和图表是否为同一组演示数据，以及网站宽屏和手机上的可读性。
+5. 预览确认并需要发布时，更新 FlyingrtxFast 中 `frontend/src/pages/Home/media/gymcount-cinema.mp4`，按网站现行发布流程构建并核对线上首页实际加载的视频。

@@ -651,3 +651,7 @@
 - 发布工程与 scheme：`GymCountSync.xcodeproj` / `GymCount Capture`；Team：`8BPSC5L74V`；手机 Bundle ID：`com.flyingrtx.GymCount`。
 - ASC 凭据从本机 `~/.appstoreconnect/assettimemachine.env` 读取；只确认必需变量和密钥文件存在，不输出值或提交文件。沿用上一版导出设置，`manageAppVersionAndBuildNumber=false`、`method=app-store-connect`、`testFlightInternalTestingOnly=true`。
 - 本轮真机 UI 测试已尝试，但手机为 unavailable，无法匹配测试目标；未执行交互验收。发布不代表休息通知、重启恢复等真机功能已验收。
+
+## 官网短片与 App 改版
+
+watchOS 训练计数、iPhone 实时训练、训练记录、趋势或这些页面的标签栏有可见改动时，同时刷新官网短片中对应的真实界面。原片、录屏和重新合成步骤见 [官网短片维护说明](docs/homepage-film.md)。
