@@ -570,6 +570,13 @@ enum LiveWorkoutCue: Equatable {
             return current.phase == .training ? .begin(current.exercise) : nil
         }
         guard previous.phase != .finished else { return nil }
+        // A sampling warning stays visible for the set, even if detection recovers.
+        // Only a new live marker can speak over that warning, never a correction.
+        let newRep = current.liveRepetition != nil && current.liveRepetition != previous.liveRepetition &&
+            current.total > previous.total
+        if current.phase == .review, newRep {
+            return current.group > previous.group ? .group(current.group, current.repetitions) : .count(current.repetitions)
+        }
         if previous.phase != current.phase {
             switch current.phase {
             case .finished: return .finish(current.completedExercises, current.total)
@@ -582,8 +589,6 @@ enum LiveWorkoutCue: Equatable {
             }
         }
         guard current.phase == .training else { return nil }
-        let newRep = current.liveRepetition != nil && current.liveRepetition != previous.liveRepetition &&
-            current.total > previous.total
         if current.exercise != previous.exercise { return .exercise(current.exercise) }
         if current.group > previous.group { return .group(current.group, newRep ? current.repetitions : nil) }
         return newRep ? .count(current.repetitions) : nil

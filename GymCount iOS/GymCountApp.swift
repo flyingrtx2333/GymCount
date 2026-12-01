@@ -22,6 +22,7 @@ struct GymCountPhoneApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var store: PhoneWorkoutStore
     @StateObject private var trainingReminder: PhoneTrainingReminder
+    @StateObject private var weeklyBoard: WeeklyLeaderboard
     private let trainingDefaults: UserDefaults
     #if GYMCOUNT_SYNC
     @UIApplicationDelegateAdaptor(GymCountPhoneDelegate.self) private var appDelegate
@@ -46,6 +47,7 @@ struct GymCountPhoneApp: App {
         #endif
         trainingDefaults = defaults
         let workoutStore = PhoneWorkoutStore(defaults: defaults, reminderID: reminderID, watchArchiveURL: watchArchiveURL)
+        _weeklyBoard = StateObject(wrappedValue: WeeklyLeaderboard(defaults: defaults, store: workoutStore))
         _store = StateObject(wrappedValue: workoutStore)
         let reminders = PhoneTrainingReminder(defaults: defaults, prefix: reminderID + ".daily")
         workoutStore.onTrainingDurationsChanged = { [weak reminders] durations in reminders?.recordsChanged(durations: durations) }
@@ -60,6 +62,19 @@ struct GymCountPhoneApp: App {
     var body: some Scene {
         WindowGroup {
             content
+                .environmentObject(weeklyBoard)
+                .task(id: weeklyBoard.week?.end) {
+                    guard let end = weeklyBoard.week?.end, end > Date() else { return }
+                    do {
+                        try await Task.sleep(for: .seconds(end.timeIntervalSinceNow + 1))
+                        weeklyBoard.refresh()
+                    } catch {}
+                }
+                .task(id: store.historyRevision) { weeklyBoard.refresh() }
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .active { weeklyBoard.refresh() }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in weeklyBoard.refresh() }
                 .environmentObject(store)
                 .environmentObject(trainingReminder)
                 .defaultAppStorage(trainingDefaults)

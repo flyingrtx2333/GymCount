@@ -6,6 +6,26 @@ import HealthKit
 @MainActor
 @Suite(.serialized)
 struct GymCount_Watch_AppTests {
+    @Test func recoveredLiveRepsSpeakWhileSamplingWarningRemainsVisible() {
+        let workoutID = UUID()
+        let date = Date()
+        func state(_ phase: LiveWorkoutState.Phase, _ group: Int, _ reps: Int, _ total: Int, _ marker: UUID?) -> LiveWorkoutState {
+            LiveWorkoutState(id: workoutID, startedAt: date, exercise: .bicepCurl, weight: 10,
+                             group: group, repetitions: reps, total: total, activityAt: date,
+                             phase: phase, liveRepetition: marker)
+        }
+        let sixth = UUID()
+        let last = state(.training, 1, 6, 6, sixth)
+        let warning = state(.review, 1, 6, 6, sixth)
+        let first = state(.review, 2, 1, 7, UUID())
+        let second = state(.review, 2, 2, 8, UUID())
+        #expect(LiveWorkoutCue.transition(from: last, to: warning) == .review)
+        #expect(LiveWorkoutCue.transition(from: warning, to: first) == .group(2, 1))
+        #expect(LiveWorkoutCue.transition(from: first, to: second) == .count(2))
+        #expect(LiveWorkoutCue.transition(from: second, to: second) == nil)
+        #expect(LiveWorkoutCue.transition(from: second, to: state(.review, 2, 3, 9, nil)) == nil)
+    }
+
     @Test func decidedDenialShowsHelpInsteadOfPromisingAnotherSheet() async {
         var requests = 0
         let link = WatchCaptureLink(activateConnectivity: false, authorization: CaptureHealthAuthorization(
