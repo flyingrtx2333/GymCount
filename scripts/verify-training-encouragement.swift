@@ -181,6 +181,24 @@ import AVFAudio
         try await Task.sleep(for: .milliseconds(1400))
         let tail = Array(history.dropFirst(saving))
         try check(tail == [countText(3), countText(4)], "Save interrupted counts or leaked encouragement: \(tail)")
+        let finishStart = history.count
+        let now = Date()
+        let final = LiveWorkoutState(id: id, startedAt: start, exercise: .lateralRaise, weight: 5,
+            group: 1, repetitions: 12, total: 12, activityAt: now, phase: .finished,
+            completedExercises: [.init(exercise: .lateralRaise, reps: 12)])
+        live.receive(.init(sentAt: now.timeIntervalSince1970, state: final), announce: true)
+        live.setConnection(.waiting)
+        live.dismissFinishedWorkout()
+        live.reset()
+        let deadline = ContinuousClock.now + .seconds(5)
+        while history.last != countText(12), ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try check(Array(history.dropFirst(finishStart)) == [ExerciseType.lateralRaise.recordName, countText(12)],
+                  "Disconnect or reset interrupted the completion sequence")
+        // The quantity has just started. A second reset must let it play out.
+        live.reset()
+        try check(live.caption == countText(12), "Reset stopped the completion quantity")
         return "PASS\nUnique encouragements: \(lines.count)\nMuted cues: \(silent.count)\nSpoken: \(audible)\nSaving: \(tail)"
     }
 }

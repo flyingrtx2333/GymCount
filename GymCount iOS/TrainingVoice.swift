@@ -73,7 +73,7 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
     }
 
     private struct Prompt {
-        enum Kind { case message, count, encouragement }
+        enum Kind { case message, count, encouragement, completion }
         let clip: String
         let fallback: String
         let kind: Kind
@@ -239,8 +239,9 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
         releaseAudio()
     }
 
-    func stopWorkoutAudio() {
-        if previewingClip == nil { stop() }
+    func stopWorkoutAudio(preservingCompletion: Bool = false) {
+        guard previewingClip == nil, !(preservingCompletion && playing == .completion) else { return }
+        stop()
     }
 
     private func activateAudio() -> Bool {
@@ -403,9 +404,10 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
                 let intro = "completed-\(item.exercise.rawValue)"
                 let quantity = "reps-\(item.reps)"
                 guard clips[intro] != nil, clips[quantity] != nil || language.hasPrefix("zh") else {
-                    return [Prompt("", item.completionText)]
+                    return [Prompt("", item.completionText, kind: .completion)]
                 }
-                return [Prompt(intro, item.exercise.recordName), Prompt(quantity, String(localized: "\(item.reps) 次"))]
+                return [Prompt(intro, item.exercise.recordName, kind: .completion),
+                        Prompt(quantity, String(localized: "\(item.reps) 次"), kind: .completion)]
             }
         }
         return [prompt(for: cue)]
@@ -423,7 +425,7 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
         case .pause: .init("pause", String(localized: "已暂停。"))
         case .resume: .init("resume", String(localized: "继续。"))
         case .review: .init("review", String(localized: "看一下手表上的次数。"))
-        case .finish(_, let total): .init("finish-\(total)", String(localized: "训练结束，共 \(total) 次。"))
+        case .finish(_, let total): .init("finish-\(total)", String(localized: "训练结束，共 \(total) 次。"), kind: .completion)
         }
     }
 }

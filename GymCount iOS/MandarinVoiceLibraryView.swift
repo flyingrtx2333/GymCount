@@ -106,9 +106,6 @@ struct MandarinVoiceLibraryView: View {
             }
             .frame(minHeight: Studio.controlHeight)
             .padding(.horizontal, Studio.inset)
-            if live.workout != nil {
-                Text("训练结束后可试听").font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
-            }
             if loadedVoice != selected {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if loadFailed {

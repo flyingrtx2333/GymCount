@@ -59,7 +59,6 @@ struct RecordTrendsView: View {
     }
     @State private var metric = RecordTrendMetric.active
     @State private var granularity = RecordChartGranularity.automatic
-    @State private var collapsed = false
     @State private var restoredPreferences = false
     @State private var showExercises = false
     @State private var showDates = false
@@ -196,7 +195,6 @@ struct RecordTrendsView: View {
                 .onChange(of: filter) { _, _ in persistPreferences() }
                 .onChange(of: metric) { _, _ in persistPreferences() }
                 .onChange(of: granularity) { _, _ in persistPreferences() }
-                .onChange(of: collapsed) { _, _ in persistPreferences() }
                 .sheet(isPresented: $showExercises) {
                     ExerciseSelectionSheet(filter: $filter)
                 }
@@ -223,7 +221,7 @@ struct RecordTrendsView: View {
         let selection = Binding<Date?>(get: { focus?.date }, set: { select($0, in: snapshot) })
         return RecordTrendChartSection(series: snapshot.series, grouping: snapshot.grouping,
             metric: snapshot.request.metric,
-            collapsed: $collapsed, open: { open($0, filter: snapshot.details.filter) },
+            open: { open($0, filter: snapshot.details.filter) },
             selectedDate: selection)
     }
 
@@ -418,7 +416,7 @@ struct RecordTrendsView: View {
         openRange(filter, intersection)
     }
     private var preferences: RecordViewPreferences {
-        RecordViewPreferences(filter: filter, metric: metric.rawValue, granularity: granularity.rawValue, collapsed: collapsed)
+        RecordViewPreferences(filter: filter, metric: metric.rawValue, granularity: granularity.rawValue)
     }
     private func restorePreferences() {
         guard !restoredPreferences else { return }
@@ -430,13 +428,11 @@ struct RecordTrendsView: View {
             let legacy = RecordViewPreferences.decode(legacyTimePreferences, fallback: fallback)
             fallback.metric = RecordTimeMetric(rawValue: legacy.metric)?.rawValue ?? fallback.metric
             fallback.granularity = legacy.granularity
-            fallback.collapsed = legacy.collapsed
         }
         let saved = RecordViewPreferences.decode(savedPreferences, fallback: fallback)
         filter = RecordFilter(period: .all)
         metric = RecordTrendMetric(rawValue: saved.metric) ?? .active
         granularity = RecordChartGranularity(rawValue: saved.granularity) ?? .automatic
-        collapsed = saved.collapsed
         restoredPreferences = true
         persistPreferences()
     }

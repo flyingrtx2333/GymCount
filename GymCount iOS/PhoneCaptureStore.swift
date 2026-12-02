@@ -66,6 +66,7 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
     nonisolated private let workoutReceiverID: String
     #if GYMCOUNT_SYNC
     let liveTraining: PhoneLiveTraining
+    private var motionPreviewRequested = false
     private var mirroredWorkout: HKWorkoutSession?
     private var mirroredWorkoutID: UUID?
     #endif
@@ -157,6 +158,7 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
     }
 
     func subscribeToMotionPreview(_ active: Bool) {
+        motionPreviewRequested = active
         guard connectivityEnabled, WCSession.isSupported() else { return }
         let session = WCSession.default
         guard session.activationState == .activated, session.isReachable else { return }
@@ -927,6 +929,9 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
     nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
         Task { @MainActor in
             if activationState == .activated {
+            #if GYMCOUNT_SYNC
+                if self.motionPreviewRequested && session.isReachable { self.subscribeToMotionPreview(true) }
+            #endif
                 self.requestLiveWorkout()
                 self.workoutSyncState = .idle
                 await self.drainWorkoutInbox(); await self.drainTimelineInbox(); self.requestWorkoutHistory()
@@ -936,6 +941,9 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
     }
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
         Task { @MainActor in
+            #if GYMCOUNT_SYNC
+                if self.motionPreviewRequested && session.isReachable { self.subscribeToMotionPreview(true) }
+            #endif
             self.requestLiveWorkout()
             if session.isReachable { self.requestWorkoutHistory() }
         }
