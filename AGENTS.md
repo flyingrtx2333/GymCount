@@ -78,7 +78,13 @@
 - CoreMotion 两路回调绑定启动代次，停止阶段的关闭错误不得污染检测器；真实运动中错误与实际采样缺口继续保留。共享代次与停止标记通过锁读写，诊断分类使用 `MotionLifecycle`。
 - 11 条真实卧推录制回放与配套 Release 构建通过；6 条迟收尾误报、2 条真实内部缺口及停止前尾部缺口分别验证。未取得用户本次 Watch 日志，不把检测器回放当作 CoreMotion 实机验收。见 [停止边界修复](docs/sampling-stop-fix-20261109.md)。已随双端 1.1.8 (58) 发布，57 版不包含本修复。
 
-## 最新 TestFlight 2026-12-02（91）
+## 最新 TestFlight 2026-12-02（93）
+
+- 1.1.8（93），发布源码 `ad06fd5`。iPhone「设置 → 通用 → 中文播报声线」可切换默认女声和小Y。两条声线各有 228 段可搜索、试听的录音，含 24 句训练鼓励语。小Y补录了 0 至 60 次的 61 句完整结束提示。
+- 61 个新录音经打乱顺序转写，次数逐条匹配，原有 167 段小Y音频的校验值一致。大、小屏 iPhone 模拟器均通过简繁中文试听、搜索和声线记忆测试，两条声线的训练回放也已通过。
+- Apple 返回 `BUILD-STATUS: VALID`，接收文件与签名 IPA 校验一致。内部组 `flyingrtx` 为 `IN_BETA_TESTING`，简中、繁中、英文和韩文测试说明已回读。Delivery UUID 为 `3a370f74-3787-43bf-bb8a-a16b64e39986`。归档及凭证位于 `/Volumes/江波龙/GymCount-TestFlight-1.1.8-93/`。正式商店 1.1.8 关联构建 92，发布时为 `WAITING_FOR_REVIEW`。
+
+## 历史 TestFlight 2026-12-02（91）
 
 - 1.1.8（91），源码 `9a2f2d9`。手表遇到未设置的哑铃重量时，先确认单只重量，再开始训练。41 毫米手表模拟器通过 11 项回归测试。
 - Apple 返回 `BUILD-STATUS: VALID`，签名 IPA 与接收文件一致。内部组 `flyingrtx` 已进入 `IN_BETA_TESTING`，四语说明已回读。Delivery UUID 为 `0e3a9073-12d6-4ab7-9cc4-8a5ed400610b`。归档及凭证位于 `/Volumes/江波龙/GymCount-TestFlight-1.1.8-91/`。
