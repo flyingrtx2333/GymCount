@@ -78,7 +78,13 @@
 - CoreMotion 两路回调绑定启动代次，停止阶段的关闭错误不得污染检测器；真实运动中错误与实际采样缺口继续保留。共享代次与停止标记通过锁读写，诊断分类使用 `MotionLifecycle`。
 - 11 条真实卧推录制回放与配套 Release 构建通过；6 条迟收尾误报、2 条真实内部缺口及停止前尾部缺口分别验证。未取得用户本次 Watch 日志，不把检测器回放当作 CoreMotion 实机验收。见 [停止边界修复](docs/sampling-stop-fix-20261109.md)。已随双端 1.1.8 (58) 发布，57 版不包含本修复。
 
-## 最新 TestFlight 2026-12-01（89）
+## 最新 TestFlight 2026-12-02（90）
+
+- iPhone、Apple Watch 及灵动岛组件均为 1.1.8（90），发布源码为 `f4856d6`。训练页突出当前组次数和休息计时，补记保留记录筛选，趋势可单独清除动作。详情页可展开传感器波形，录像播放中标记次数会继续播放。手表在零次结束训练时会先确认。
+- iPhone SE 模拟器的 4 项界面测试通过。41 毫米 Apple Watch Series 9 模拟器通过 29 项模型与恢复测试及 2 项界面测试，含真实卧推采集的 5 个完成时刻恢复保存。iPhone 编辑每日目标、弹出数字键盘时记录到一条布局警告，保存并重启后回读数值通过。双端配对实机训练留给本轮内测。
+- Apple 返回 `BUILD-STATUS: VALID`。接收包与签名 IPA 校验一致，受众为 `INTERNAL_ONLY`，内部组 `flyingrtx` 为 `IN_BETA_TESTING`。已回读简中、繁中、英文、韩文测试说明。Delivery UUID 为 `1e368cd4-1ef5-4671-8847-2896b842fe43`。归档、双端测试结果及分发凭证位于 `/Volumes/江波龙/GymCount-TestFlight-1.1.8-90/`。
+
+## 历史 TestFlight 2026-12-01（89）
 
 - 1.1.8（89），发布源码 `4f5cc51`。包含 iPhone 训练灵动岛与锁屏实况、手表训练镜像、随机语音鼓励和动作筛选改进。先锁屏再从手表开练仍待配对真机验证。
 - Apple 返回 `BUILD-STATUS: VALID`，已核对签名安装包、Apple 接收文件和四语测试说明。Delivery UUID 为 `4ed145b9-5b31-41b0-b382-3133212f5cdf`。内部组分发状态见 `/Volumes/江波龙/GymCount-TestFlight-1.1.8-89/asc-verification.json`。

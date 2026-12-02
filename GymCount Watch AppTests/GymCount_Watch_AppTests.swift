@@ -207,7 +207,7 @@ struct GymCount_Watch_AppTests {
         await store.persist(8)
         #expect(store.draft?.actual_count == 8)
         #expect(store.pending == 1)
-        #expect(store.message.contains("记录已保留"))
+        #expect(store.message == String(localized: "上传失败，数据已保留，请重试"))
         store.discard()
         #expect(store.draft == nil)
         #expect(store.pending == 0)
