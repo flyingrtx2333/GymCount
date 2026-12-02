@@ -13,8 +13,12 @@ final class LiveWatchPagesTests: XCTestCase {
             reveal(previousResume, app); previousResume.tap(); acknowledge(app)
             let end = app.buttons["workout.end"]
             reveal(end, app); end.tap()
-            let done = app.buttons["whole.summary.done"]
-            XCTAssertTrue(done.waitForExistence(timeout: 10)); reveal(done, app); done.tap()
+            let empty = app.buttons["结束本次"]
+            if empty.waitForExistence(timeout: 2) { empty.tap() }
+            else {
+                let done = app.buttons["whole.summary.done"]
+                XCTAssertTrue(done.waitForExistence(timeout: 10)); reveal(done, app); done.tap()
+            }
         }
         XCTAssertTrue(start.waitForExistence(timeout: 12)); start.tap()
         acknowledge(app)
@@ -47,10 +51,14 @@ final class LiveWatchPagesTests: XCTestCase {
         XCTAssertEqual(app.staticTexts["whole.count"].label, "0")
         let finish = app.buttons["workout.end"]
         reveal(finish, app); finish.tap()
-        let done = app.buttons["whole.summary.done"]
-        XCTAssertTrue(done.waitForExistence(timeout: 10))
-        shot(app, "all-live-result-zero")
-        reveal(done, app); done.tap()
+        let back = app.buttons["返回训练"]
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        shot(app, "all-live-empty-confirmation")
+        back.tap()
+        XCTAssertEqual(app.staticTexts["whole.count"].label, "0")
+        reveal(finish, app); finish.tap()
+        app.buttons["结束本次"].tap()
+        XCTAssertFalse(app.buttons["whole.summary.done"].exists)
         XCTAssertTrue(start.waitForExistence(timeout: 5))
     }
     @MainActor private func acknowledge(_ app: XCUIApplication) {

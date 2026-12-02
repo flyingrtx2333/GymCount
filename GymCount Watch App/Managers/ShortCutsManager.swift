@@ -130,6 +130,7 @@ struct StopWorkoutIntent: AppIntent {
         let total = isWholeWorkout
             ? (dataManager.completedWholeWorkout?.totalReps ?? count)
             : (dataManager.completedWorkout?.totalReps ?? count)
+        if isWholeWorkout && dataManager.completedWholeWorkout == nil { return .result(dialog: "本次未计到次数") }
         return .result(dialog: "训练已保存，共\(total)次")
     }
 }

@@ -15,6 +15,7 @@ final class WatchHeaderConsistencyTests: XCTestCase {
             XCTAssertTrue(start.waitForExistence(timeout: 5)); start.tap()
             XCTAssertTrue(app.staticTexts["whole.count"].waitForExistence(timeout: 8))
             checkTitle(app, english ? "Training" : "训练")
+            app.buttons[english ? "Increase Reps" : "增加次数"].tap()
             let end = app.buttons["workout.end"]
             for _ in 0..<12 {
                 if end.isHittable, end.frame.minY >= 44, end.frame.maxY <= app.frame.maxY - 6 { break }

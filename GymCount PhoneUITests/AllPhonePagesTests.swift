@@ -213,6 +213,8 @@ final class AllPhonePagesTests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["report-split-preview"].firstMatch.exists)
         shot(app, "whole-report-split-sheet")
         app.buttons["record-dialog-close"].tap()
+        let disclosure = app.descendants(matching: .any)["record-sensors-disclosure"].firstMatch
+        reveal(disclosure); disclosure.tap()
         let chart = app.descendants(matching: .any)["workout-sensor-chart"].firstMatch
         reveal(chart)
         shot(app, "whole-report-sensors")
@@ -222,6 +224,12 @@ final class AllPhonePagesTests: XCTestCase {
         let app = launch(storage: "duo-full-timeline-20261103")
         let row = app.buttons.matching(identifier: "history-record").allElementsBoundByIndex.first(where: { $0.isHittable })
         XCTAssertNotNil(row); row?.tap()
+        let disclosure = app.descendants(matching: .any)["record-sensors-disclosure"].firstMatch
+        for _ in 0..<8 {
+            if disclosure.isHittable { break }
+            app.swipeUp()
+        }
+        disclosure.tap()
         let chart = app.descendants(matching: .any)["workout-sensor-chart"].firstMatch
         XCTAssertTrue(chart.waitForExistence(timeout: 10))
         shot(app, "sensor-acceleration")

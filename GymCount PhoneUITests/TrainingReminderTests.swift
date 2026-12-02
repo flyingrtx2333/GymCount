@@ -25,6 +25,55 @@ final class TrainingReminderTests: XCTestCase {
         wait(for: [ready], timeout: 15)
     }
 
+    @MainActor func testDailyGoalEditorKeepsItsLabelAndSavesMinutes() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--isolated-ui-test", "--ui-test-storage-id=goal-editor-" + UUID().uuidString,
+                               "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        app.launch()
+        app.recordTab(2).tap()
+        let field = app.textFields["daily-training-goal"]
+        let title = app.staticTexts["每日训练目标"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertLessThanOrEqual(title.frame.maxX, field.frame.minX)
+        XCTAssertEqual(field.value as? String, "5")
+        app.buttons["daily-goal-increase"].tap()
+        XCTAssertEqual(field.value as? String, "6")
+        app.buttons["daily-goal-decrease"].tap()
+        XCTAssertEqual(field.value as? String, "5")
+        field.tap()
+        field.typeText(XCUIKeyboardKey.delete.rawValue + "12")
+        app.buttons["完成"].tap()
+        app.terminate()
+        app.launch()
+        app.recordTab(2).tap()
+        XCTAssertEqual(field.value as? String, "12")
+    }
+
+    @MainActor func testReminderSwitchWorksIndependentlyOfPermissionAction() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--isolated-ui-test", "--ui-test-storage-id=reminder-controls-" + UUID().uuidString,
+                               "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        app.launch()
+        app.recordTab(2).tap()
+        let toggle = app.switches["training-reminder-toggle"]
+        waitReady(toggle)
+        XCTAssertEqual(toggle.label, "未达标提醒")
+        XCTAssertEqual(toggle.value as? String, "1")
+        let permission = app.buttons["training-reminder-status"]
+        if permission.exists {
+            XCTAssertTrue(permission.isHittable)
+            XCTAssertFalse(permission.frame.intersects(toggle.frame))
+        }
+        toggle.tap()
+        waitReady(toggle)
+        XCTAssertEqual(toggle.value as? String, "0")
+        XCTAssertFalse(permission.exists)
+        app.terminate()
+        app.launch()
+        app.recordTab(2).tap()
+        XCTAssertEqual(toggle.value as? String, "0")
+    }
+
     @MainActor func testChineseStreakAndReminder() {
         let app = launch(english: false)
         let streak = app.descendants(matching: .any).matching(identifier: "records-streak").firstMatch
@@ -34,7 +83,7 @@ final class TrainingReminderTests: XCTestCase {
         let toggle = app.switches["training-reminder-toggle"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 5)); waitReady(toggle)
         XCTAssertEqual(toggle.value as? String, "0")
-        toggle.switches.firstMatch.tap()
+        toggle.tap()
         let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let allow = system.alerts.buttons.matching(NSPredicate(format: "label IN %@", ["Allow", "允许"])).firstMatch
         if allow.waitForExistence(timeout: 4) { allow.tap() }
@@ -42,7 +91,7 @@ final class TrainingReminderTests: XCTestCase {
         XCTAssertEqual(toggle.value as? String, "1")
         XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "training-reminder-status").firstMatch.exists)
         shot(app, "reminder-enabled-zh")
-        toggle.switches.firstMatch.tap(); waitReady(toggle)
+        toggle.tap(); waitReady(toggle)
         XCTAssertEqual(toggle.value as? String, "0")
         shot(app, "reminder-disabled-zh")
     }
@@ -58,6 +107,6 @@ final class TrainingReminderTests: XCTestCase {
         XCTAssertTrue(toggle.waitForExistence(timeout: 5)); waitReady(toggle)
         XCTAssertTrue(toggle.isHittable)
         shot(app, "reminder-en-large")
-        XCTAssertLessThanOrEqual(toggle.switches.firstMatch.frame.maxX, app.frame.maxX - 12)
+        XCTAssertLessThanOrEqual(toggle.frame.maxX, app.frame.maxX - 12)
     }
 }

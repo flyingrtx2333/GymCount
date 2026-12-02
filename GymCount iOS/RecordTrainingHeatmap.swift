@@ -205,8 +205,12 @@ struct RecordTrainingHeatmap: View {
     }
 
     private var header: some View {
-        Text(String(localized: "训练日历")).font(Studio.Fonts.section)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        HStack(alignment: .firstTextBaseline) {
+            Text(String(localized: "训练日历")).font(Studio.Fonts.section)
+            Spacer(minLength: 8)
+            Text(weekCount <= 6 ? String(localized: "记录条数") : metric.title)
+                .font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+        }
     }
 
     private var weekdayLabels: some View {

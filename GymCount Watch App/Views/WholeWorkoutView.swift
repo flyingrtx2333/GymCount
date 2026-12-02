@@ -8,6 +8,7 @@ struct WholeWorkoutView: View {
     @State private var changingSet = false
     @State private var showingActions = false
     @State private var showingDiscard = false
+    @State private var confirmingEmptyWorkout = false
 
     private var session: WorkoutSession? { dataManager.currentSession }
     private var locked: Bool { dataManager.isSavingWorkout || changingSet }
@@ -103,6 +104,10 @@ struct WholeWorkoutView: View {
                 perform { await dataManager.switchWholeWorkoutExercise(exerciseType: exercise) }
             }
         }
+        .alert(String(localized: "还没有计到次数"), isPresented: $confirmingEmptyWorkout) {
+            Button(String(localized: "返回训练"), role: .cancel) { }
+            Button(String(localized: "结束本次")) { perform { await dataManager.finishWholeWorkout() } }
+        }
         .alert(String(localized: "还在训练吗？"), isPresented: $dataManager.wholeWorkoutIdlePrompt) {
             Button(String(localized: "继续训练"), role: .cancel) { dataManager.continueWholeWorkoutAfterIdle() }
             Button(String(localized: "结束训练")) { perform { await dataManager.finishWholeWorkout() } }
@@ -126,7 +131,11 @@ struct WholeWorkoutView: View {
         .accessibilityIdentifier("whole.pause")
         .disabled(!canEditWorkout)
         Button(canEditWorkout ? String(localized: "结束") : String(localized: "重试保存")) {
-            perform { await dataManager.finishWholeWorkout() }
+            if canEditWorkout && dataManager.wholeTotalReps == 0 {
+                confirmingEmptyWorkout = true
+            } else {
+                perform { await dataManager.finishWholeWorkout() }
+            }
         }
         .lineLimit(1).minimumScaleFactor(0.75)
         .buttonStyle(GymActionStyle(primary: true))
