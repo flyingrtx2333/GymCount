@@ -3,6 +3,51 @@ import XCTest
 /// Runs against the normal Watch app in the isolated preview installation.
 /// Does not inject samples, add repetitions, or save a generated workout.
 final class WholeWorkoutWatchUITests: XCTestCase {
+    @MainActor func testLateralRaiseAsksForSingleDumbbellWeightBeforeStarting() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        let legacy = Data(#"{"defaultWeight":70,"dumbbellWeight":0,"autoDetectionEnabled":true,"healthKitSyncEnabled":false}"#.utf8)
+        let initialSettings = "<" + legacy.map { String(format: "%02x", $0) }.joined() + ">"
+        app.launchArguments = ["-is_first_launch", "YES", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN",
+                               "-app_settings", initialSettings]
+        app.launch()
+        defer { app.terminate() }
+
+        let lateralRaise = app.buttons["workout.start.lateral_raise"]
+        let confirm = app.buttons["weight-input-save"]
+        reveal(lateralRaise, in: app); lateralRaise.tap()
+        XCTAssertTrue(confirm.waitForExistence(timeout: 8))
+        XCTAssertEqual(confirm.label, "开始训练")
+        XCTAssertFalse(confirm.isEnabled)
+        XCTAssertEqual(app.buttons["weight-input-back"].value as? String, "哑铃重量（单只）")
+        XCTAssertFalse(app.staticTexts["whole.count"].exists)
+        app.buttons["weight-input-back"].tap()
+
+        func discard() throws {
+            app.buttons["whole.actions"].tap()
+            try tapSystemAction("放弃训练", in: app)
+            let confirmation = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                app.debugDescription.contains("放弃这次训练？")
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [confirmation], timeout: 6), .completed)
+            try tapSystemAction("放弃训练", in: app)
+        }
+
+        reveal(lateralRaise, in: app); lateralRaise.tap()
+        let plus = app.buttons["weight-step-plus"]
+        reveal(plus, in: app); plus.tap()
+        XCTAssertTrue(confirm.isEnabled); confirm.tap()
+        let weight = app.buttons["whole.weight"]
+        XCTAssertTrue(weight.waitForExistence(timeout: 8))
+        XCTAssertEqual(weight.value as? String, "0.5 公斤")
+        try discard()
+        let curl = app.buttons["workout.start.bicep_curl"]
+        reveal(curl, in: app); curl.tap()
+        XCTAssertTrue(weight.waitForExistence(timeout: 8))
+        XCTAssertEqual(weight.value as? String, "0.5 公斤")
+        try discard()
+    }
+
     @MainActor func testNewExerciseMenusAndSwitching() throws {
         continueAfterFailure = false
         for language in ["zh-Hans", "en"] {
@@ -29,6 +74,10 @@ final class WholeWorkoutWatchUITests: XCTestCase {
             XCTAssertFalse(row.isEnabled)
             let start = app.buttons["workout.start.dumbbell_shoulder_press"]
             reveal(start, in: app); capture(app, "new-movements-watch-home-" + language); start.tap()
+            if app.buttons["weight-input-save"].waitForExistence(timeout: 2) {
+                app.buttons["weight-step-plus"].tap()
+                app.buttons["weight-input-save"].tap()
+            }
             XCTAssertTrue(app.staticTexts["whole.count"].waitForExistence(timeout: 8))
             let exercise = app.buttons["whole.exercise"]
             let choices = language == "en" ? ["Dumbbell Curl", "Dumbbell Lateral Raise", "Dumbbell Hammer Curl", "Dumbbell Shoulder Press"]

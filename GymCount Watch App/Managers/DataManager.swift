@@ -11,6 +11,12 @@ import HealthKit
 import WatchKit
 import os
 
+struct WorkoutWeightRequest: Identifiable {
+    let id = UUID()
+    let exercise: ExerciseType
+    let sessionID: UUID?
+}
+
 class DataManager: ObservableObject {
     static let shared = DataManager()
     
@@ -30,6 +36,7 @@ class DataManager: ObservableObject {
     }
     var trainingDates: [Date] { workoutHistory.filter { $0.totalReps > 0 }.map(\.date) }
     @Published var settings = AppSettings.shared
+    @Published private(set) var pendingWorkoutWeight: WorkoutWeightRequest?
     @Published var isFirstLaunch = true
     @Published var countingMessage = String(localized: "检测中")
     @Published var completedWorkout: WorkoutHistory?
@@ -539,6 +546,7 @@ class DataManager: ObservableObject {
 
     func resetCurrentWorkout() {
         guard !isSavingWorkout else { return }
+        pendingWorkoutWeight = nil
         motionDetector.stopDetection()
         _ = discardCurrentWorkout()
     }
@@ -774,7 +782,7 @@ class DataManager: ObservableObject {
     
     // MARK: - Siri Intent 支持
     func canStartWorkout() -> Bool {
-        return currentSession == nil && !requiresDraftRecovery
+        return currentSession == nil && !requiresDraftRecovery && pendingWorkoutWeight == nil
     }
     
     func getCurrentWorkoutStatus() -> String {
@@ -880,14 +888,39 @@ extension DataManager {
     }
     #endif
 
+    @MainActor func cancelWorkoutWeight(_ request: WorkoutWeightRequest) {
+        if pendingWorkoutWeight?.id == request.id { pendingWorkoutWeight = nil }
+    }
+
+    @MainActor @discardableResult
+    func confirmWorkoutWeight(_ request: WorkoutWeightRequest, value: Double) async -> Bool {
+        guard pendingWorkoutWeight?.id == request.id, WorkoutWeight.range.contains(value) else { return false }
+        pendingWorkoutWeight = nil
+        guard currentSession?.id == request.sessionID else { return false }
+        let accepted: Bool
+        if request.sessionID == nil {
+            accepted = await startWholeWorkout(exerciseType: request.exercise, weight: value)
+        } else {
+            accepted = await switchWholeWorkoutExercise(exerciseType: request.exercise, weight: value)
+        }
+        if accepted {
+            settings.setWeight(value, for: request.exercise.equipment)
+            saveSettings()
+        }
+        return accepted
+    }
+
     @MainActor @discardableResult
     func startWholeWorkout(exerciseType: ExerciseType, weight requestedWeight: Double? = nil) async -> Bool {
-        guard !isSavingWorkout, currentSession == nil else { return false }
+        guard !isSavingWorkout, canStartWorkout() else { return false }
         guard exerciseType.hasCalibratedCounting else {
             wholeWorkoutError = String(localized: "手表计数仍在校准")
             return false
         }
-        let weight = requestedWeight ?? settings.defaultWeight(for: exerciseType)
+        guard let weight = requestedWeight ?? settings.defaultWeight(for: exerciseType) else {
+            pendingWorkoutWeight = WorkoutWeightRequest(exercise: exerciseType, sessionID: nil)
+            return false
+        }
         guard WorkoutWeight.range.contains(weight) else {
             wholeWorkoutError = String(localized: "重量须在 0–500 公斤之间")
             return false
@@ -1042,12 +1075,16 @@ extension DataManager {
 
     @MainActor @discardableResult
     func switchWholeWorkoutExercise(exerciseType: ExerciseType, weight requestedWeight: Double? = nil) async -> Bool {
-        guard canChangeWholeWorkout, !isSavingWorkout, let current = currentSession else { return false }
+        guard canChangeWholeWorkout, !isSavingWorkout, pendingWorkoutWeight == nil,
+              let current = currentSession else { return false }
         guard current.exerciseType == exerciseType || exerciseType.hasCalibratedCounting else {
             wholeWorkoutError = String(localized: "手表计数仍在校准")
             return false
         }
-        let weight = requestedWeight ?? current.weightForSwitch(to: exerciseType, settings: settings)
+        guard let weight = requestedWeight ?? current.weightForSwitch(to: exerciseType, settings: settings) else {
+            pendingWorkoutWeight = WorkoutWeightRequest(exercise: exerciseType, sessionID: current.id)
+            return false
+        }
         guard WorkoutWeight.range.contains(weight) else {
             wholeWorkoutError = String(localized: "重量须在 0–500 公斤之间")
             return false
@@ -1096,6 +1133,7 @@ extension DataManager {
     @MainActor @discardableResult
     func finishWholeWorkout() async -> Bool {
         guard isWholeWorkout, !isSavingWorkout, !historyReadFailed else { return false }
+        pendingWorkoutWeight = nil
         let saveStarted = ProcessInfo.processInfo.systemUptime
         isSavingWorkout = true
         let trace = WorkoutSaveDiagnostics.shared.begin("workout.save")

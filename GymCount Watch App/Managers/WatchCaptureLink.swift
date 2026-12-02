@@ -866,6 +866,7 @@ final class WatchCaptureLink: NSObject, ObservableObject, WCSessionDelegate, HKW
     }
 
     func showCapturePage(exercise: String? = nil) {
+        guard DataManager.shared.pendingWorkoutWeight == nil else { return }
         let store = CollectionStore.shared
         if let draft = store.draft { requestedExercise = draft.exercise }
         else if !store.recording, let exercise,
@@ -888,6 +889,10 @@ final class WatchCaptureLink: NSObject, ObservableObject, WCSessionDelegate, HKW
             }
             guard workouts.canStartWorkout(), !workouts.isSavingWorkout,
                   await workouts.startWholeWorkout(exerciseType: exercise) else {
+                if workouts.pendingWorkoutWeight != nil {
+                    showingCapture = false
+                    reply(["error": String(localized: "请在手表上确认器械重量")]); return
+                }
                 reply(["error": workouts.wholeWorkoutError ?? String(localized: "请先结束手表上的当前训练")]); return
             }
             showingCapture = false
@@ -904,7 +909,7 @@ final class WatchCaptureLink: NSObject, ObservableObject, WCSessionDelegate, HKW
         }
         if command == "prepare" {
             guard !store.recording, store.draft == nil else { reply(["error": String(localized: "请先保存手表上的当前采集")]); return }
-            guard DataManager.shared.currentSession == nil else { reply(["error": String(localized: "请先结束手表上的当前训练")]); return }
+            guard DataManager.shared.canStartWorkout() else { reply(["error": String(localized: "请先结束手表上的当前训练")]); return }
             showCapturePage(exercise: message["exercise"] as? String)
             if authorizing {
                 reply(["authorizationPending": true]); return
@@ -989,7 +994,7 @@ final class WatchCaptureLink: NSObject, ObservableObject, WCSessionDelegate, HKW
             NSError(domain: "Capture", code: 1, userInfo: [NSLocalizedDescriptionKey: text])
         }
         guard !startingCapture, workout == nil, !store.recording, store.draft == nil,
-              DataManager.shared.currentSession == nil else { throw failure(String(localized: "请先结束或保存当前采集")) }
+              DataManager.shared.canStartWorkout() else { throw failure(String(localized: "请先结束或保存当前采集")) }
         startingCapture = true
         let startToken = UUID()
         if !remote { pendingStandaloneStart = startToken }
@@ -999,7 +1004,7 @@ final class WatchCaptureLink: NSObject, ObservableObject, WCSessionDelegate, HKW
         }
         guard await authorizeCapture() else { throw failure(String(localized: "请先允许体能训练权限")) }
         if !remote && pendingStandaloneStart != startToken { throw CancellationError() }
-        guard !store.recording, store.draft == nil, DataManager.shared.currentSession == nil else {
+        guard !store.recording, store.draft == nil, DataManager.shared.canStartWorkout() else {
             throw failure(String(localized: "请先结束或保存当前采集"))
         }
         let config = HKWorkoutConfiguration()

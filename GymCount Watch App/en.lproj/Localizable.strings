@@ -548,6 +548,10 @@
 
 "杠铃重量" = "Barbell weight";
 "哑铃重量（单只）" = "Dumbbell weight (each)";
+"未设置" = "Not set";
+"请在手表上确认器械重量" = "Confirm the weight on your Apple Watch.";
+"单只哑铃是多少公斤？" = "How many kilograms does each dumbbell weigh?";
+"杠铃是多少公斤？" = "How many kilograms does the barbell weigh?";
 "还没有计到次数" = "No reps counted yet";
 "返回训练" = "Return to workout";
 "结束本次" = "End workout";

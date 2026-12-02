@@ -83,7 +83,14 @@ struct GymCount_Watch_AppApp: App {
 
     private var mainContent: some View {
         Group {
-            if dataManager.isFirstLaunch {
+            if let request = dataManager.pendingWorkoutWeight {
+                WeightInputView(equipment: request.exercise.equipment, value: nil,
+                                actionTitle: request.sessionID == nil ? String(localized: "开始训练") : String(localized: "切换动作"),
+                                onCancel: { dataManager.cancelWorkoutWeight(request) }) { weight in
+                    Task { await dataManager.confirmWorkoutWeight(request, value: weight) }
+                }
+                .id(request.id)
+            } else if dataManager.isFirstLaunch {
                 SplashView()
                     .environmentObject(dataManager)
                     .environmentObject(notificationManager)
