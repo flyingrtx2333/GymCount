@@ -118,6 +118,25 @@ final class VisualRefinementPhoneTests: XCTestCase {
         XCTAssertLessThanOrEqual(app.buttons["add-record-set"].frame.height, 60, "Secondary actions must not consume the form at large text sizes")
         shot(app, "refined-entry-large-english")
     }
+    @MainActor func testSettingsShowsLocalizedPrivacyPolicy() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        for (language, settings, title) in [("en", "Settings", "Privacy Policy"), ("zh-Hans", "设置", "隐私政策"),
+                                            ("zh-Hant", "設定", "隱私權政策"), ("ko", "설정", "개인정보 처리방침")] {
+            app.launchArguments = ["--isolated-ui-test", "--ui-test-storage-id=privacy",
+                                   "-AppleLanguages", "(\(language))"]
+            app.launch()
+            let settingsTab = app.buttons[settings].firstMatch
+            XCTAssertTrue(settingsTab.waitForExistence(timeout: 10))
+            settingsTab.tap()
+            let link = app.descendants(matching: .any).matching(identifier: "settings.privacy").firstMatch
+            for _ in 0..<5 where !link.isHittable { app.swipeUp() }
+            XCTAssertTrue(link.isHittable)
+            XCTAssertEqual(link.label, title)
+            app.terminate()
+        }
+    }
+
     @MainActor func testSettingsHelpAndCaptureNavigation() {
         continueAfterFailure = false
         let app = XCUIApplication()

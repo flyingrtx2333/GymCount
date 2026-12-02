@@ -484,6 +484,10 @@ struct RecordSettingsView: View {
             NavigationLink { RecordHelpView().toolbar(.visible, for: .navigationBar) } label: {
                 SettingsRowLabel(title: String(localized: "使用帮助"), symbol: "questionmark.circle")
             }
+            Link(destination: .gymCountPrivacyPolicy) {
+                SettingsRowLabel(title: String(localized: "隐私政策"), symbol: "hand.raised",
+                                 accessory: "arrow.up.right")
+            }.accessibilityIdentifier("settings.privacy")
             #if GYMCOUNT_SYNC && (DEBUG || GYMCOUNT_INTERNAL_CAPTURE)
             NavigationLink { PhoneDeveloperToolsView().toolbar(.visible, for: .navigationBar) } label: {
                 SettingsRowLabel(title: String(localized: "开发者工具"), symbol: "wrench.and.screwdriver")

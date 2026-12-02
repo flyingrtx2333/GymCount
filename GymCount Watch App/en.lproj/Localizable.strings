@@ -362,7 +362,7 @@
 "反馈已提交，谢谢！" = "Feedback sent. Thank you!";
 "实际次数：%lld 次" = "Actual: %lld reps";
 "已核对次数" = "Count confirmed";
-"上传本次运动采样和实际次数" = "Send this workout’s motion samples and actual count.";
+"提交后，开发者会保存本组动作、负重、次数、手腕采样、设备版本和随机安装编号，用于改进计数。" = "Submitting sends the exercise, load, counts, wrist motion, device version, and a random installation ID to the developer. The developer saves them to improve rep counting.";
 "正在提交…" = "Submitting…";
 "提交反馈" = "Send Feedback";
 "此记录没有可上传的采样" = "No motion samples for this record.";
@@ -557,3 +557,6 @@
 "结束本次" = "End workout";
 "本次未计到次数" = "No reps were counted";
 "今天的训练还未达到 %lld 分钟目标。" = "You haven’t reached your %lld-minute training goal today.";
+"隐私政策" = "Privacy Policy";
+"完整隐私政策" = "Full privacy policy";
+"训练保存在手表和配对的 iPhone 上。你可以授权同步至 Apple 健康。" = "Workouts are stored on your watch and paired iPhone. You can also sync them with Apple Health.";

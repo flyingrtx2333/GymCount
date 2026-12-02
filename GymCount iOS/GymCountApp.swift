@@ -22,7 +22,9 @@ struct GymCountPhoneApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var store: PhoneWorkoutStore
     @StateObject private var trainingReminder: PhoneTrainingReminder
+    #if DEBUG || GYMCOUNT_INTERNAL_LEADERBOARD
     @StateObject private var weeklyBoard: WeeklyLeaderboard
+    #endif
     private let trainingDefaults: UserDefaults
     #if GYMCOUNT_SYNC
     @UIApplicationDelegateAdaptor(GymCountPhoneDelegate.self) private var appDelegate
@@ -47,7 +49,9 @@ struct GymCountPhoneApp: App {
         #endif
         trainingDefaults = defaults
         let workoutStore = PhoneWorkoutStore(defaults: defaults, reminderID: reminderID, watchArchiveURL: watchArchiveURL)
+        #if DEBUG || GYMCOUNT_INTERNAL_LEADERBOARD
         _weeklyBoard = StateObject(wrappedValue: WeeklyLeaderboard(defaults: defaults, store: workoutStore))
+        #endif
         _store = StateObject(wrappedValue: workoutStore)
         let reminders = PhoneTrainingReminder(defaults: defaults, prefix: reminderID + ".daily")
         workoutStore.onTrainingDurationsChanged = { [weak reminders] durations in reminders?.recordsChanged(durations: durations) }
@@ -62,6 +66,7 @@ struct GymCountPhoneApp: App {
     var body: some Scene {
         WindowGroup {
             content
+                #if DEBUG || GYMCOUNT_INTERNAL_LEADERBOARD
                 .environmentObject(weeklyBoard)
                 .task(id: weeklyBoard.week?.end) {
                     guard let end = weeklyBoard.week?.end, end > Date() else { return }
@@ -75,6 +80,7 @@ struct GymCountPhoneApp: App {
                     if phase == .active { weeklyBoard.refresh() }
                 }
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in weeklyBoard.refresh() }
+                #endif
                 .environmentObject(store)
                 .environmentObject(trainingReminder)
                 .defaultAppStorage(trainingDefaults)

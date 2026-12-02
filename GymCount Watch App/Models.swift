@@ -10,6 +10,13 @@ import Foundation
 import HealthKit
 #endif
 
+extension URL {
+    static var gymCountPrivacyPolicy: URL {
+        URL(string: "https://www.flyingrtx.com/privacy/gymcount")!
+            .appending(queryItems: [URLQueryItem(name: "lang", value: Bundle.main.preferredLocalizations.first ?? "en")])
+    }
+}
+
 enum ExerciseMuscle: String, CaseIterable, Codable {
     case legs, chest, back, shoulders, arms
 

@@ -6,7 +6,9 @@ struct RecordTrendsView: View {
     @Environment(\.horizontalSizeClass) private var widthClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    #if DEBUG || GYMCOUNT_INTERNAL_LEADERBOARD
     @State private var showingLeaderboard = false
+    #endif
     var addRecord: (RecordFilter) -> Void
     var openRange: (RecordFilter, DateInterval) -> Void
     @AppStorage("records.trends") private var savedPreferences = Data()
@@ -312,9 +314,11 @@ struct RecordTrendsView: View {
 
     private var filters: some View {
         HStack(spacing: 14) {
+            #if DEBUG || GYMCOUNT_INTERNAL_LEADERBOARD
             Button { showingLeaderboard = true } label: { Image(systemName: "trophy") }
                 .accessibilityLabel("每周训练榜")
                 .sheet(isPresented: $showingLeaderboard) { WeeklyLeaderboardView() }
+            #endif
             metricMenu
             periodMenu
         }

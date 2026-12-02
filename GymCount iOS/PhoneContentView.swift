@@ -698,8 +698,10 @@ private struct RecordRow: View {
 }
 
 struct RecordDetailView: View {
+    #if DEBUG || GYMCOUNT_INTERNAL_LEADERBOARD
     @EnvironmentObject private var leaderboard: WeeklyLeaderboard
     @State private var showingLeaderboard = false
+    #endif
     @Environment(\.dynamicTypeSize) private var typeSize
     @EnvironmentObject private var store: PhoneWorkoutStore
     #if GYMCOUNT_SYNC
@@ -763,6 +765,7 @@ struct RecordDetailView: View {
                         }
                     }.listRowInsets(EdgeInsets(top: 12, leading: Studio.inset, bottom: 12, trailing: Studio.inset))
                         .listRowBackground(Color.clear).listRowSeparator(.hidden)
+                    #if DEBUG || GYMCOUNT_INTERNAL_LEADERBOARD
                     if leaderboard.enabled, let rank = leaderboard.rank, let week = leaderboard.week,
                        week.contains(item.startTime), item.watchSummary != nil {
                         Button { showingLeaderboard = true } label: {
@@ -774,6 +777,7 @@ struct RecordDetailView: View {
                             }
                         }.sheet(isPresented: $showingLeaderboard) { WeeklyLeaderboardView() }
                     }
+                    #endif
                     if let report = item.workoutReport {
                         Section {
                             DisclosureGroup(isExpanded: $showSensors) {
