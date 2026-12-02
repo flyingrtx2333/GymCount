@@ -147,15 +147,28 @@ final class VisualRefinementPhoneTests: XCTestCase {
         app.recordTab(2).tap()
         XCTAssertTrue(app.buttons["records-backup"].waitForExistence(timeout: 5))
         shot(app, "refined-settings")
-        for _ in 0..<3 { if app.buttons["使用帮助"].isHittable { break }; app.swipeUp() }
-        app.buttons["使用帮助"].tap()
+        let help = app.buttons["settings.help"]
+        for _ in 0..<4 where !help.isHittable { app.swipeUp() }
+        help.tap()
         XCTAssertTrue(app.navigationBars["使用帮助"].waitForExistence(timeout: 5))
+        let instruction = app.descendants(matching: .any).matching(NSPredicate(
+            format: "label CONTAINS %@", "在手表首页点选动作，按提示设置器械重量。")).firstMatch
+        XCTAssertTrue(instruction.isHittable)
         shot(app, "refined-help")
+        let sync = app.buttons["help-watch-sync"]
+        for _ in 0..<4 where !sync.isHittable { app.swipeUp() }
+        sync.tap()
+        XCTAssertTrue(app.buttons["sync-close"].waitForExistence(timeout: 5))
+        app.buttons["sync-close"].tap()
+        XCTAssertTrue(app.navigationBars["使用帮助"].waitForExistence(timeout: 5))
         app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["settings-heading"].waitForExistence(timeout: 5))
+        #if DEBUG || GYMCOUNT_INTERNAL_CAPTURE
         for _ in 0..<3 { if app.buttons["开发者工具"].isHittable { break }; app.swipeUp() }
         app.buttons["开发者工具"].tap(); app.buttons["采集记录与标注"].tap()
         XCTAssertTrue(app.navigationBars["采集记录"].waitForExistence(timeout: 5))
         shot(app, "refined-capture-empty")
+        #endif
     }
     @MainActor func testCompactNavigationAndEntry() {
         let app = launch(english: true)

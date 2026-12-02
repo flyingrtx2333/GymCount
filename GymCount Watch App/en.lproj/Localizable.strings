@@ -93,6 +93,9 @@
 
 /* Help Page */
 "help_title" = "Help";
+"在首页点选动作，按提示设置器械重量。" = "Tap an exercise on the home screen. Set the weight if prompted.";
+"手表自动计数，用 − 或 + 调整本组次数。" = "Your watch counts reps. Tap − or + to adjust this set.";
+"点「结束」保存，到首页的「历史」查看。" = "Tap Finish to save. Open History on the home screen to review it.";
 "help_features_title" = "Features";
 "help_feature_1" = "• Support bench press and squat counting";
 "help_feature_2" = "• Automatic motion detection (optional)";

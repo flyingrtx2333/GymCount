@@ -180,16 +180,12 @@ final class AllWatchPagesTests: XCTestCase {
         reveal(help, app); help.tap()
         XCTAssertTrue(back(app).waitForExistence(timeout: 5))
         shot(app, "all-help-" + language)
-        for (key, title) in [("training", english ? "Start a workout" : "开始训练"),
-                             ("siri", "Siri"), ("records", english ? "View records" : "查看记录"),
-                             ("health", english ? "Health sync" : "健康同步"),
-                             ("review", english ? "Check the count" : "计数核对")] {
-            let topic = app.buttons["help.topic." + key]
-            reveal(topic, app); topic.tap()
-            header(app, title: title)
-            shot(app, "all-help-topic-" + key + "-" + language)
-            app.swipeUp()
-            close(app, title: title)
+        for text in [english ? "Tap an exercise on the home screen." : "在首页点选动作",
+                     english ? "Tap Finish to save." : "点「结束」保存",
+                     english ? "Ask Siri on your watch" : "对手表说「开始健身计数」"] {
+            let tip = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+            reveal(tip, app)
+            XCTAssertTrue(tip.isHittable)
         }
         shot(app, "all-help-bottom-" + language)
         close(app, title: english ? "Help" : "使用帮助")

@@ -59,6 +59,24 @@ final class AllPhonePagesTests: XCTestCase {
     @MainActor func testSecondaryChinese() { secondary(english: false, large: false) }
     @MainActor func testSecondaryEnglishAccessibility() { secondary(english: true, large: true) }
 
+    @MainActor func testHelpWithAccessibilityText() {
+        let app = launch(english: true, large: true, storage: "help-accessibility")
+        app.recordTab(2).tap()
+        let help = app.buttons["settings.help"]
+        for _ in 0..<12 where !help.isHittable { app.swipeUp() }
+        help.tap()
+        XCTAssertTrue(app.navigationBars["Help"].waitForExistence(timeout: 5))
+        let firstTip = app.descendants(matching: .any).matching(NSPredicate(
+            format: "label CONTAINS %@", "Tap an exercise on your watch.")).firstMatch
+        XCTAssertTrue(firstTip.isHittable)
+        shot(app, "help-en-large-type")
+        let sync = app.buttons["help-watch-sync"]
+        for _ in 0..<8 where !sync.isHittable { app.swipeUp() }
+        XCTAssertTrue(sync.isHittable)
+        back(app)
+        XCTAssertTrue(app.staticTexts["settings-heading"].waitForExistence(timeout: 5))
+    }
+
     @MainActor func testCaptureVisibilityMatchesBuild() {
         let app = launch()
         app.recordTab(2).tap()

@@ -495,9 +495,9 @@ struct RecordSettingsView: View {
 
     private var moreSettings: some View {
         settingsSection(String(localized: "更多")) {
-            NavigationLink { RecordHelpView().toolbar(.visible, for: .navigationBar) } label: {
+            NavigationLink { RecordHelpView() } label: {
                 SettingsRowLabel(title: String(localized: "使用帮助"), symbol: "questionmark.circle")
-            }
+            }.accessibilityIdentifier("settings.help")
             Link(destination: .gymCountPrivacyPolicy) {
                 SettingsRowLabel(title: String(localized: "隐私政策"), symbol: "hand.raised",
                                  accessory: "arrow.up.right")
@@ -546,45 +546,6 @@ struct RecordSettingsView: View {
         exportIntent = intent
         document = RecordDocument(data: data); contentType = type
         filename = name + "-" + Date().ISO8601Format().prefix(10); exporting = true
-    }
-}
-
-private struct RecordHelpView: View {
-    #if GYMCOUNT_SYNC
-    @State private var showingSync = false
-    #endif
-    var body: some View {
-        List {
-            DisclosureGroup(String(localized: "训练记录")) {
-                Text(String(localized: "点「＋」补记，左滑可编辑或删除。"))
-                    .foregroundStyle(Studio.muted)
-            }.recordSectionStyle()
-            DisclosureGroup(String(localized: "备份与恢复")) {
-                Text(String(localized: "在「设置 → 数据」备份或恢复记录。"))
-                    .foregroundStyle(Studio.muted)
-            }.recordSectionStyle()
-            #if GYMCOUNT_SYNC
-            Button { showingSync = true } label: {
-                HStack {
-                    Text(String(localized: "手表同步"))
-                        .foregroundStyle(Studio.ink)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 8)
-                    Image(systemName: "chevron.forward").font(Studio.Fonts.control)
-                        .foregroundStyle(Studio.muted).accessibilityHidden(true)
-                }
-                .frame(minHeight: Studio.controlHeight)
-                .contentShape(Rectangle())
-            }.buttonStyle(RecordPressStyle()).recordSectionStyle()
-                .accessibilityIdentifier("help-watch-sync")
-            #endif
-        }.listStyle(.plain).recordListStyle().font(Studio.Fonts.body)
-            .environment(\.defaultMinListRowHeight, Studio.controlHeight)
-            .recordCanvasSpacing().background(Studio.background).foregroundStyle(Studio.ink)
-            .navigationTitle(String(localized: "使用帮助")).navigationBarTitleDisplayMode(.inline)
-        #if GYMCOUNT_SYNC
-        .recordSyncDialog(isPresented: $showingSync)
-        #endif
     }
 }
 
