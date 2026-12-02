@@ -1,5 +1,6 @@
 import SwiftUI
 import Combine
+import AVFAudio
 
 // Simulator replay. Use this as GymCountApp.swift in an isolated copy of the
 // paired iPhone target. Read tmp/encouragement-<locale>.txt in its data container.
@@ -13,7 +14,8 @@ import Combine
                 do { result = try await replay() }
                 catch { result = "FAIL \(error)" }
                 let locale = Bundle.main.preferredLocalizations.first ?? "unknown"
-                let file = FileManager.default.temporaryDirectory.appendingPathComponent("encouragement-\(locale).txt")
+                let choice = ProcessInfo.processInfo.environment["REPLAY_MANDARIN_VOICE"] ?? "original"
+                let file = FileManager.default.temporaryDirectory.appendingPathComponent("encouragement-\(locale)-\(choice).txt")
                 try? result.write(to: file, atomically: true, encoding: .utf8)
                 print(result)
             }
@@ -28,12 +30,69 @@ import Combine
     @MainActor private func replay() async throws -> String {
         let defaults = UserDefaults(suiteName: "VoiceReplay." + UUID().uuidString)!
         defaults.set(false, forKey: "training.live.voice")
+        if let choice = ProcessInfo.processInfo.environment["REPLAY_MANDARIN_VOICE"] {
+            try check(MandarinCoachingVoice.resolve(choice).rawValue == choice, "Requested voice is missing")
+            defaults.set(choice, forKey: MandarinCoachingVoice.preferenceKey)
+        }
         let live = PhoneLiveTraining(defaults: defaults)
         var history: [String] = []
         let observation = live.$caption.compactMap { $0 }.sink { history.append($0) }
         defer { observation.cancel(); live.reset() }
-        let lines: Set<String> = [String(localized: "加油，保持节奏！"), String(localized: "做得好！"),
-                                  String(localized: "稳稳来！"), String(localized: "继续加油！")]
+        let lines = Set(TrainingVoice.Encouragement.allCases.map(\.text))
+        try check(lines.count == 24, "Expected 24 distinct localized encouragements")
+        try check(MandarinCoachingVoice.resolve("removed-pack") == .original, "Unavailable voice fallback")
+        if Bundle.main.preferredLocalizations.first?.hasPrefix("zh") == true {
+            let probe = TrainingVoice(defaults: defaults)
+            let saved = defaults.string(forKey: MandarinCoachingVoice.preferenceKey)
+            for voice in MandarinCoachingVoice.available + [.original] {
+                defaults.set(voice.rawValue, forKey: MandarinCoachingVoice.preferenceKey)
+                probe.speak(.count(5), audible: true, duringTraining: false)
+                try check(probe.loadedResource == voice.resource, "The next cue still used the previous voice")
+                probe.stop()
+            }
+            defaults.set(saved, forKey: MandarinCoachingVoice.preferenceKey)
+        }
+        var previewSample: Data?
+        for voice in MandarinCoachingVoice.available {
+            try check(MandarinCoachingVoice.resolve(voice.rawValue) == voice, "Bundled voice not selectable: \(voice)")
+            guard let url = Bundle.main.url(forResource: voice.resource, withExtension: "json") else {
+                throw Failure(description: "Missing audio resource: \(voice.resource)")
+            }
+            let bank = try JSONDecoder().decode([String: Data].self, from: Data(contentsOf: url))
+            let sections = try await MandarinRecordingSection.load(voice: voice, traditional: false)
+            let recordings = sections.flatMap(\.recordings)
+            try check(recordings.count == bank.count && Set(recordings.map(\.id)) == Set(bank.keys), "Library omitted or duplicated a clip")
+            let completions = sections.first { $0.id == .completion }?.recordings ?? []
+            try check(Set(completions.map(\.id)) == Set((0...60).map { "finish-\($0)" }), "Missing complete spoken summaries for \(voice)")
+            for recording in recordings {
+                try check(recording.title != recording.id && recording.audio == bank[recording.id], "Wrong transcript or voice for \(recording.id)")
+                let player = try AVAudioPlayer(data: recording.audio)
+                try check(player.duration > 0, "Undecodable recording: \(recording.id)")
+            }
+            guard let count = bank["count-5"], let coaching = bank["encourage-rhythm"] else {
+                throw Failure(description: "Missing preview fixtures")
+            }
+            try check(live.toggleVoicePreview(id: "encourage-rhythm", audio: coaching), "Could not start an individual preview")
+            live.setConnection(.waiting)
+            live.reset()
+            try check(live.previewingClip == "encourage-rhythm", "An idle Watch status stopped local audio")
+            try check(live.toggleVoicePreview(id: "count-5", audio: count) && live.previewingClip == "count-5", "Could not replace a playing recording")
+            try check(live.toggleVoicePreview(id: "count-5", audio: count) && live.previewingClip == nil, "Tapping the same recording did not stop it")
+            try check(live.toggleVoicePreview(id: "count-5", audio: count), "Could not restart recording")
+            let end = ContinuousClock.now + .seconds(3)
+            while live.previewingClip != nil && ContinuousClock.now < end { try await Task.sleep(for: .milliseconds(20)) }
+            try check(live.previewingClip == nil && history.isEmpty, "Preview failed to end or generated a workout caption")
+            previewSample = coaching
+            for line in TrainingVoice.Encouragement.allCases {
+                try check(bank["encourage-\(line.rawValue)"]?.isEmpty == false, "Missing \(line) in \(voice)")
+            }
+            for key in ["count-31", "group-13", "reps-102", "finish-9999"] {
+                let parts = TrainingVoice.mandarinFragments(for: key, in: bank)
+                try check(!parts.isEmpty && parts.allSatisfy { bank[$0]?.isEmpty == false }, "Missing pieces for \(key) in \(voice)")
+            }
+            try check(TrainingVoice.mandarinFragments(for: "finish-12", in: bank) == ["finish-prefix", "reps-12"], "Recorded completion quantity")
+            try check(TrainingVoice.mandarinFragments(for: "group-13", in: bank) == ["set-prefix", "count-10", "count-3", "set-unit"], "Group number order")
+        }
         var id = UUID()
         let start = Date()
         var lastSent = 0.0
@@ -55,9 +114,15 @@ import Combine
             }
         }
 
+        if let previewSample {
+            try check(live.toggleVoicePreview(id: "encourage-rhythm", audio: previewSample), "Could not preview before training")
+        }
         send(.training, reps: 0, total: 0, announce: false)
+        if let previewSample {
+            try check(live.previewingClip == nil && !live.toggleVoicePreview(id: "encourage-rhythm", audio: previewSample), "The preview competed with a live workout")
+        }
         var silent: [(Int, String)] = []
-        for i in 1...25 {
+        for i in 1...(8 * lines.count + 4) {
             let group = (i - 1) / 2 + 1, reps = (i - 1) % 2 + 1, marker = UUID()
             send(.training, group: group, reps: reps, total: i, marker: marker, announce: !i.isMultiple(of: 2))
             let parts = (live.caption ?? "").components(separatedBy: " · ")
@@ -72,6 +137,7 @@ import Combine
             if reps == 2 { send(.resting, group: group, reps: reps, total: i, marker: marker) }
         }
         try verifySpacing(silent)
+        try check(Set(silent.prefix(lines.count).map(\.1)) == lines, "The first cycle skipped or repeated a phrase")
 
         id = UUID()
         send(.training, reps: 0, total: 0, announce: false)
@@ -115,6 +181,6 @@ import Combine
         try await Task.sleep(for: .milliseconds(1400))
         let tail = Array(history.dropFirst(saving))
         try check(tail == [countText(3), countText(4)], "Save interrupted counts or leaked encouragement: \(tail)")
-        return "PASS\nMuted: \(silent)\nSpoken: \(audible)\nSaving: \(tail)"
+        return "PASS\nUnique encouragements: \(lines.count)\nMuted cues: \(silent.count)\nSpoken: \(audible)\nSaving: \(tail)"
     }
 }

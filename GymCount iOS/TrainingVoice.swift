@@ -3,6 +3,29 @@ import Foundation
 import Combine
 @preconcurrency import AVFoundation
 
+enum MandarinCoachingVoice: String, CaseIterable {
+    case original
+    case xiaoY = "bufeiyan" // Keep the preference saved by earlier builds.
+
+    static let preferenceKey = "training.live.mandarinVoice"
+
+    var title: String {
+        switch self {
+        case .original: String(localized: "默认女声")
+        case .xiaoY: String(localized: "小Y")
+        }
+    }
+
+    var resource: String { self == .original ? "TrainingAudio-zh" : "TrainingAudio-zh-xiaoy" }
+
+    static let available = allCases.filter { Bundle.main.url(forResource: $0.resource, withExtension: "json") != nil }
+
+    static func resolve(_ saved: String?) -> Self {
+        guard let saved, let choice = Self(rawValue: saved), available.contains(choice) else { return .original }
+        return choice
+    }
+}
+
 extension LiveWorkoutState.ExerciseTotal {
     var completionText: String {
         let name = exercise.recordName
@@ -12,8 +35,12 @@ extension LiveWorkoutState.ExerciseTotal {
 
 @MainActor
 final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDelegate {
-    private enum Encouragement: String, CaseIterable {
+    enum Encouragement: String, CaseIterable {
         case rhythm, nice, steady, going
+        case lovely, justRight, pace, strongSet, yourPace
+        case easy, greatRep, breathe, steadyNow, focus
+        case inGroove, eachRep, goodSet, withYou, bravo
+        case oneByOne, ownRhythm, cheer, keepItUp, energy
 
         var text: String {
             switch self {
@@ -21,6 +48,26 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
             case .nice: String(localized: "做得好！")
             case .steady: String(localized: "稳稳来！")
             case .going: String(localized: "继续加油！")
+            case .lovely: String(localized: "漂亮！")
+            case .justRight: String(localized: "对，就这样！")
+            case .pace: String(localized: "节奏不错！")
+            case .strongSet: String(localized: "这组有劲儿！")
+            case .yourPace: String(localized: "按你的节奏来。")
+            case .easy: String(localized: "慢慢来，不着急。")
+            case .greatRep: String(localized: "这一下很棒！")
+            case .breathe: String(localized: "呼吸放轻松。")
+            case .steadyNow: String(localized: "稳住，漂亮！")
+            case .focus: String(localized: "专注眼前这一下。")
+            case .inGroove: String(localized: "找到感觉了！")
+            case .eachRep: String(localized: "每一下都算数。")
+            case .goodSet: String(localized: "练得不错！")
+            case .withYou: String(localized: "我陪你练。")
+            case .bravo: String(localized: "好样的！")
+            case .oneByOne: String(localized: "一个一个来。")
+            case .ownRhythm: String(localized: "对，保持这个速度。")
+            case .cheer: String(localized: "给自己点个赞！")
+            case .keepItUp: String(localized: "真棒，继续！")
+            case .energy: String(localized: "好，有力量！")
             }
         }
     }
@@ -53,13 +100,27 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
     }
 
     private let language = Bundle.main.preferredLocalizations.first ?? "en"
-    private lazy var clips: [String: Data] = {
-        guard language != "ko" else { return [:] }
-        let pack = language.hasPrefix("zh") ? "zh" : "en"
-        guard let url = Bundle.main.url(forResource: "TrainingAudio-\(pack)", withExtension: "json"),
-              let data = try? Data(contentsOf: url) else { return [:] }
-        return (try? JSONDecoder().decode([String: Data].self, from: data)) ?? [:]
-    }()
+    private let defaults: UserDefaults
+    private(set) var loadedResource: String?
+    private var clips: [String: Data] = [:]
+    @Published private(set) var previewingClip: String?
+
+    nonisolated static func loadRecordings(named resource: String) throws -> [String: Data] {
+        guard let url = Bundle.main.url(forResource: resource, withExtension: "json") else {
+            throw CocoaError(.fileNoSuchFile)
+        }
+        return try JSONDecoder().decode([String: Data].self, from: Data(contentsOf: url))
+    }
+
+    private func loadVoiceIfNeeded() {
+        guard language != "ko" else { return }
+        let resource = language.hasPrefix("zh")
+            ? MandarinCoachingVoice.resolve(defaults.string(forKey: MandarinCoachingVoice.preferenceKey)).resource
+            : "TrainingAudio-en"
+        guard resource != loadedResource else { return }
+        loadedResource = resource
+        clips = (try? Self.loadRecordings(named: resource)) ?? [:]
+    }
     private lazy var fallbackVoice: AVSpeechSynthesisVoice? = {
         let locale = switch language {
         case "ko": "ko-KR"
@@ -78,14 +139,17 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
     private var currentSpeech: ObjectIdentifier?
     private var pending: (prompt: Prompt, date: ContinuousClock.Instant)?
     private var remaining: ArraySlice<Prompt> = []
+    private var remainingAudio: ArraySlice<Data> = []
     private var playing: Prompt.Kind?
     private var repsUntilEncouragement = Int.random(in: 3...4)
     private var encouragementDue = false
+    private var encouragementDeck: [Encouragement] = []
     private var lastEncouragement: Encouragement?
     private var audioActive = false
     private var interruptions: AnyCancellable?
 
-    override init() {
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         super.init()
         synthesizer.delegate = self
         interruptions = NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)
@@ -107,8 +171,14 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
     }
 
     private func takeEncouragement() -> Prompt? {
-        guard encouragementDue,
-              let line = Encouragement.allCases.filter({ $0 != lastEncouragement }).randomElement() else { return nil }
+        guard encouragementDue else { return nil }
+        if encouragementDeck.isEmpty {
+            encouragementDeck = Encouragement.allCases.shuffled()
+            if encouragementDeck.last == lastEncouragement {
+                encouragementDeck.swapAt(0, encouragementDeck.count - 1)
+            }
+        }
+        let line = encouragementDeck.removeLast()
         encouragementDue = false
         repsUntilEncouragement = Int.random(in: 5...8)
         lastEncouragement = line
@@ -120,6 +190,7 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
             showCaption(exercises.map(\.completionText).joined(separator: " "))
             return
         }
+        if audible { loadVoiceIfNeeded() }
         let prompts = prompts(for: cue)
         guard let next = prompts.first else { return }
         if next.kind == .count && duringTraining {
@@ -153,22 +224,54 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
         releaseAudio()
     }
 
+    func togglePreview(id: String, audio: Data) -> Bool {
+        if previewingClip == id { stopPreview(); return true }
+        if previewingClip != nil { cancelPlayback() }
+        guard playing == nil, activateAudio() else { return false }
+        guard playAudio(audio) else { releaseAudio(); return false }
+        previewingClip = id
+        return true
+    }
+
+    func stopPreview() {
+        guard previewingClip != nil else { return }
+        cancelPlayback()
+        releaseAudio()
+    }
+
+    func stopWorkoutAudio() {
+        if previewingClip == nil { stop() }
+    }
+
+    private func activateAudio() -> Bool {
+        if audioActive { return true }
+        let session = AVAudioSession.sharedInstance()
+        do {
+            try session.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers])
+            try session.setActive(true)
+            audioActive = true
+            return true
+        } catch { return false }
+    }
+
     private func play(_ prompt: Prompt) {
         showCaption(prompt.caption)
-        let session = AVAudioSession.sharedInstance()
-        if !audioActive {
-            do {
-                try session.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers])
-                try session.setActive(true)
-                audioActive = true
-            } catch { return }
-        }
+        guard activateAudio() else { return }
         playing = prompt.kind
-        if let data = clips[prompt.clip], let next = try? AVAudioPlayer(data: data) {
-            next.delegate = self
-            player = next
-            if next.play() { return }
-            player = nil
+        let audio: [Data]
+        if let data = clips[prompt.clip] {
+            audio = [data]
+        } else if language.hasPrefix("zh") {
+            let keys = Self.mandarinFragments(for: prompt.clip, in: clips)
+            let parts = keys.compactMap { clips[$0] }
+            audio = parts.count == keys.count ? parts : []
+        } else {
+            audio = []
+        }
+        if let first = audio.first {
+            remainingAudio = audio.dropFirst()
+            if playAudio(first) { return }
+            remainingAudio = []
         }
         let utterance = AVSpeechUtterance(string: prompt.fallback)
         utterance.voice = fallbackVoice
@@ -178,9 +281,52 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
         synthesizer.speak(utterance)
     }
 
+    private func playAudio(_ data: Data) -> Bool {
+        guard let next = try? AVAudioPlayer(data: data) else { return false }
+        next.delegate = self
+        player = next
+        if next.play() { return true }
+        player = nil
+        return false
+    }
+
+    // A long set or workout can exceed the ranges recorded as complete phrases.
+    // Speak the number and units with word pieces from the same offline voice.
+    static func mandarinFragments(for key: String, in bank: [String: Data]) -> [String] {
+        let pair = key.split(separator: "-", maxSplits: 1)
+        guard pair.count == 2, let n = Int(pair[1]), n >= 0,
+              ["count", "group", "reps", "finish"].contains(pair[0]) else { return [] }
+        if pair[0] == "finish", bank["reps-\(n)"] != nil {
+            return ["finish-prefix", "reps-\(n)"]
+        }
+        let symbols: [Character: String] = [
+            "〇": "number-zero", "零": "number-zero", "一": "count-1", "二": "count-2",
+            "三": "count-3", "四": "count-4", "五": "count-5", "六": "count-6",
+            "七": "count-7", "八": "count-8", "九": "count-9", "十": "count-10",
+            "百": "number-hundred", "千": "number-thousand", "万": "number-wan", "亿": "number-yi",
+        ]
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: "zh_Hans_CN")
+        formatter.numberStyle = .spellOut
+        let words = formatter.string(from: NSNumber(value: n)) ?? ""
+        let keys = words.compactMap { symbols[$0] }
+        // ICU switches to decimal notation above its spell-out limit.
+        let number = !keys.isEmpty && keys.count == words.count ? keys : String(n).map {
+            $0 == "0" ? "number-zero" : "count-\($0)"
+        }
+        switch pair[0] {
+        case "group": return ["set-prefix"] + number + ["set-unit"]
+        case "reps": return number + ["rep-unit"]
+        case "finish": return ["finish-prefix"] + number + ["rep-unit"]
+        default: return number
+        }
+    }
+
     private func cancelPlayback() {
+        if previewingClip != nil { previewingClip = nil }
         playing = nil
         remaining = []
+        remainingAudio = []
         player?.stop()
         player = nil
         if currentSpeech != nil {
@@ -196,6 +342,8 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
     }
 
     private func playPendingOrRelease(completed: Bool) {
+        if completed, let part = remainingAudio.popFirst(), playAudio(part) { return }
+        remainingAudio = []
         let finishedCount = completed && playing == .count
         playing = nil
         if let next = remaining.popFirst() { play(next); return }
@@ -220,6 +368,11 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
         Task { @MainActor in
             guard let player, ObjectIdentifier(player) == id else { return }
             self.player = nil
+            if previewingClip != nil {
+                previewingClip = nil
+                releaseAudio()
+                return
+            }
             playPendingOrRelease(completed: completed)
         }
     }
@@ -249,7 +402,7 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
             return exercises.flatMap { item -> [Prompt] in
                 let intro = "completed-\(item.exercise.rawValue)"
                 let quantity = "reps-\(item.reps)"
-                guard clips[intro] != nil, clips[quantity] != nil else {
+                guard clips[intro] != nil, clips[quantity] != nil || language.hasPrefix("zh") else {
                     return [Prompt("", item.completionText)]
                 }
                 return [Prompt(intro, item.exercise.recordName), Prompt(quantity, String(localized: "\(item.reps) 次"))]

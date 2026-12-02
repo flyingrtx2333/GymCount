@@ -73,8 +73,10 @@ B30000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourceco
 		D90000000000000000000001 /* Companion training resources */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				MandarinClipTitles.json,
 				"TrainingAudio-en.json",
 				"TrainingAudio-zh.json",
+				"TrainingAudio-zh-xiaoy.json",
 				TrainingArtwork.xcassets,
 			);
 			target = 8BB41CFD2E9D0E9C00EF6076 /* GymCount */;
