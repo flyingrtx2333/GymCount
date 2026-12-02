@@ -87,6 +87,12 @@ struct StartWorkoutIntent: AppIntent {
         guard let exercise = exerciseType.toExerciseType() else {
             throw StartWorkoutError.invalidExercise
         }
+        if dataManager.pendingWorkoutWeight != nil {
+            throw StartWorkoutError.confirmWeightOnWatch
+        }
+        if weight == nil, exercise.hasCalibratedCounting, dataManager.settings.defaultWeight(for: exercise) == nil {
+            throw $weight.needsValueError(exercise.equipment == .dumbbell ? "单只哑铃是多少公斤？" : "杠铃是多少公斤？")
+        }
         if let weight, !WorkoutWeight.range.contains(weight) { throw StartWorkoutError.invalidWeight }
         let started = await dataManager.startWholeWorkout(exerciseType: exercise, weight: weight)
         guard started, let session = dataManager.currentSession, session.exerciseType == exercise, session.isActive else {
@@ -206,6 +212,7 @@ struct GetWorkoutStatusIntent: AppIntent {
 
 // MARK: - 错误定义
 enum StartWorkoutError: Error, CustomLocalizedStringResourceConvertible {
+    case confirmWeightOnWatch
     case alreadyActive
     case invalidExercise
     case invalidWeight
@@ -215,6 +222,8 @@ enum StartWorkoutError: Error, CustomLocalizedStringResourceConvertible {
     
     var localizedStringResource: LocalizedStringResource {
         switch self {
+        case .confirmWeightOnWatch:
+            return "请在手表上确认器械重量"
         case .alreadyActive:
             return "已有正在进行的锻炼，请先停止当前锻炼"
         case .invalidExercise:

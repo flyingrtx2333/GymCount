@@ -57,25 +57,27 @@ struct SettingsView: View {
                 Section {
                     WeightRow(
                         label: ExerciseEquipment.barbell.weightEntryTitle,
-                        value: $tempSettings.barbellWeight,
+                        value: tempSettings.configuredWeight(for: .barbell),
                         step: ExerciseEquipment.barbell.weightStep
-                    ).accessibilityIdentifier("settings.barbell-weight")
+                    ) { tempSettings.setWeight($0, for: .barbell) }
+                    .accessibilityIdentifier("settings.barbell-weight")
                     WeightRow(
                         label: ExerciseEquipment.dumbbell.weightEntryTitle,
-                        value: $tempSettings.dumbbellWeight,
+                        value: tempSettings.configuredWeight(for: .dumbbell),
                         step: ExerciseEquipment.dumbbell.weightStep
-                    ).accessibilityIdentifier("settings.dumbbell-weight")
+                    ) { tempSettings.setWeight($0, for: .dumbbell) }
+                    .accessibilityIdentifier("settings.dumbbell-weight")
                 }
 
                 // MARK: 我的体重
                 Section {
                     WeightRow(
                         label: NSLocalizedString("my_weight", comment: "我的体重"),
-                        value: $tempSettings.userBodyWeight,
+                        value: tempSettings.userBodyWeight,
                         step: 1.0,
                         minValue: 30,
                         maxValue: 200
-                    )
+                    ) { tempSettings.userBodyWeight = $0 }
                 }
 
                 // MARK: 运动圆环
@@ -347,10 +349,11 @@ struct SettingsView: View {
 
 struct WeightRow: View {
     let label: String
-    @Binding var value: Double
+    let value: Double?
     let step: Double
     var minValue: Double = 0
     var maxValue: Double = WorkoutWeight.range.upperBound
+    let onSave: (Double) -> Void
 
     @State private var editing = false
 
@@ -360,7 +363,7 @@ struct WeightRow: View {
                 Text(label).font(GymStyle.body)
                     .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 2)
-                Text(formatValue(value) + String(localized: " 公斤"))
+                Text(value.map { formatValue($0) + String(localized: " 公斤") } ?? String(localized: "未设置"))
                     .font(GymStyle.caption).foregroundStyle(GymStyle.ink)
                     .lineLimit(1).minimumScaleFactor(0.8)
                     .monospacedDigit().fixedSize(horizontal: true, vertical: false)
@@ -375,9 +378,7 @@ struct WeightRow: View {
         }
         .buttonStyle(.plain)
         .sheet(isPresented: $editing) {
-            WeightInputView(title: label, value: value, minimum: minValue, maximum: maxValue, step: step) {
-                value = $0
-            }
+            WeightInputView(title: label, value: value, minimum: minValue, maximum: maxValue, step: step, onSave: onSave)
         }
     }
 

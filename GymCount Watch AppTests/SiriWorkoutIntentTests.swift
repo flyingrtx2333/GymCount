@@ -5,6 +5,88 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct SiriWorkoutIntentTests {
+    @Test func unconfiguredLateralRaiseDoesNotStartAtZero() async throws {
+        let store = DataManager.shared
+        try #require(store.canStartWorkout())
+        let original = store.settings
+        let defaults = UserDefaults.standard
+        let savedSettings = defaults.data(forKey: "app_settings")
+        let history = store.workoutHistory
+        let legacy = Data(#"{"defaultWeight":70,"dumbbellWeight":0,"autoDetectionEnabled":true,"healthKitSyncEnabled":false}"#.utf8)
+        store.settings = try JSONDecoder().decode(AppSettings.self, from: legacy)
+        defer {
+            store.resetCurrentWorkout(); store.settings = original; store.completedWholeWorkout = nil
+            defaults.set(savedSettings, forKey: "app_settings")
+        }
+        #expect(await store.startWholeWorkout(exerciseType: .lateralRaise) == false)
+        let first = try #require(store.pendingWorkoutWeight)
+        #expect(first.exercise == .lateralRaise && first.sessionID == nil)
+        #expect(store.currentSession == nil && store.workoutHistory == history)
+        #expect(await store.startWholeWorkout(exerciseType: .squat) == false)
+        store.cancelWorkoutWeight(first)
+        #expect(store.canStartWorkout() && store.settings.defaultWeight(for: .lateralRaise) == nil)
+
+        var shortcut = StartWorkoutIntent()
+        shortcut.exerciseType = ExerciseTypeEntity(from: .lateralRaise)
+        do {
+            _ = try await shortcut.perform()
+            Issue.record("A shortcut without a configured load must request the weight")
+        } catch {
+            #expect(store.currentSession == nil && store.pendingWorkoutWeight == nil)
+        }
+
+        var reply: [String: Any] = [:]
+        await WatchCaptureLink.shared.handle(["kind": LiveWorkoutUpdate.startKind, "exercise": ExerciseType.lateralRaise.rawValue]) { reply = $0 }
+        #expect(reply["error"] as? String == String(localized: "请在手表上确认器械重量"))
+        let request = try #require(store.pendingWorkoutWeight)
+        #expect(await store.confirmWorkoutWeight(first, value: 70) == false)
+        #expect(await store.confirmWorkoutWeight(request, value: .nan) == false)
+        #expect(store.currentSession == nil && store.pendingWorkoutWeight?.id == request.id)
+        try #require(await store.confirmWorkoutWeight(request, value: 6.5))
+        #expect(store.liveWorkout(at: .now)?.state.weight == 6.5)
+        store.addRep(); store.addRep()
+        let id = try #require(store.currentSession?.id)
+        defer { if let record = store.workoutHistory.first(where: { $0.id == id }) { store.deleteHistoryItem(record) } }
+        try #require(await store.finishWholeWorkout())
+        let report = try #require(store.workoutHistory.first(where: { $0.id == id })?.workoutReport)
+        #expect(report.sets.flatMap(\.repetitions).map(\.weight) == [6.5, 6.5])
+        let remembered = try JSONDecoder().decode(AppSettings.self, from: #require(defaults.data(forKey: "app_settings")))
+        #expect(remembered.defaultWeight(for: .squat) == 70 && remembered.defaultWeight(for: .hammerCurl) == 6.5)
+        #expect(await store.startWholeWorkout(exerciseType: .hammerCurl))
+        #expect(store.pendingWorkoutWeight == nil && store.currentSession?.weight == 6.5)
+    }
+
+    @Test func cancellingWeightDuringSwitchKeepsSetAndConfirmedZeroIsValid() async throws {
+        let store = DataManager.shared
+        try #require(store.canStartWorkout())
+        let original = store.settings
+        let savedSettings = UserDefaults.standard.data(forKey: "app_settings")
+        store.settings = AppSettings()
+        store.settings.healthKitSyncEnabled = false
+        defer {
+            store.resetCurrentWorkout(); store.settings = original
+            UserDefaults.standard.set(savedSettings, forKey: "app_settings")
+        }
+        try #require(await store.startWholeWorkout(exerciseType: .squat, weight: 70))
+        store.addRep()
+        let id = try #require(store.currentSession?.id)
+        let segment = try #require(store.currentSession?.wholeDraft?.segmentID)
+        #expect(await store.switchWholeWorkoutExercise(exerciseType: .lateralRaise) == false)
+        let request = try #require(store.pendingWorkoutWeight)
+        #expect(request.sessionID == id)
+        store.cancelWorkoutWeight(request)
+        #expect(store.currentSession?.exerciseType == .squat && store.currentSession?.weight == 70)
+        #expect(store.currentSession?.wholeDraft?.segmentID == segment && store.currentGroupReps == 1)
+        #expect(await store.switchWholeWorkoutExercise(exerciseType: .bicepCurl) == false)
+        let next = try #require(store.pendingWorkoutWeight)
+        try #require(await store.confirmWorkoutWeight(next, value: 0))
+        #expect(store.currentSession?.weight == 0 && store.currentSession?.exerciseType == .bicepCurl)
+        let roundTrip = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(store.settings))
+        #expect(roundTrip.defaultWeight(for: .hammerCurl) == 0 && roundTrip.configuredWeight(for: .bodyweight) == 0)
+        #expect(await store.switchWholeWorkoutExercise(exerciseType: .squat))
+        #expect(store.currentSession?.weight == 70)
+    }
+
     @Test func missingExerciseAsksInsteadOfAssumingSquat() async throws {
         #expect(await ExerciseTypeQuery().defaultResult() == nil)
         let options = try await ExerciseTypeQuery().suggestedEntities()

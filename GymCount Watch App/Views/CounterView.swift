@@ -155,20 +155,26 @@ struct WeightInputView: View {
     let minimum: Double
     let maximum: Double
     let step: Double
+    let actionTitle: String
+    let onCancel: (() -> Void)?
     let onSave: (Double) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var text: String
 
-    init(equipment: ExerciseEquipment, value: Double, onSave: @escaping (Double) -> Void) {
+    init(equipment: ExerciseEquipment, value: Double?, actionTitle: String = String(localized: "保存"),
+         onCancel: (() -> Void)? = nil, onSave: @escaping (Double) -> Void) {
         self.init(title: equipment.weightEntryTitle, value: value, minimum: 0,
-                  maximum: WorkoutWeight.range.upperBound, step: equipment.weightStep, onSave: onSave)
+                  maximum: WorkoutWeight.range.upperBound, step: equipment.weightStep,
+                  actionTitle: actionTitle, onCancel: onCancel, onSave: onSave)
     }
 
-    init(title: String, value: Double, minimum: Double, maximum: Double, step: Double,
+    init(title: String, value: Double?, minimum: Double, maximum: Double, step: Double,
+         actionTitle: String = String(localized: "保存"), onCancel: (() -> Void)? = nil,
          onSave: @escaping (Double) -> Void) {
         self.title = title; self.minimum = minimum; self.maximum = maximum
         self.step = step; self.onSave = onSave
-        _text = State(initialValue: WorkoutWeight.inputText(value))
+        self.actionTitle = actionTitle; self.onCancel = onCancel
+        _text = State(initialValue: value.map { WorkoutWeight.inputText($0) } ?? "")
     }
 
     private var value: Double? {
@@ -176,13 +182,15 @@ struct WeightInputView: View {
         return number
     }
 
+    private var stepValue: Double? { text.isEmpty ? minimum : value }
+
     var body: some View {
         NavigationStack {
         ScrollView {
             VStack(spacing: 8) {
 
                 HStack(spacing: 6) {
-                    TextField("0", text: $text)
+                    TextField("—", text: $text)
                         .textFieldStyle(.plain).textInputAutocapitalization(.never)
                         .autocorrectionDisabled().submitLabel(.done)
                         .font(.system(size: 26, weight: .medium, design: .rounded)).monospacedDigit()
@@ -194,7 +202,7 @@ struct WeightInputView: View {
                         .fixedSize().accessibilityHidden(true)
                 }
 
-                if value == nil {
+                if !text.isEmpty && value == nil {
                     Text(maximum.isFinite
                          ? String(format: String(localized: "重量范围：%@–%@ 公斤"), minimum.formatted(), maximum.formatted())
                          : String(localized: "请输入有效重量"))
@@ -205,22 +213,25 @@ struct WeightInputView: View {
 
                 HStack(spacing: 8) {
                     WeightStepButton(label: "−" + step.formatted(), color: GymStyle.accent,
-                                     disabled: value.map { $0 <= minimum } ?? true) { adjust(-step) }
+                                     disabled: stepValue.map { $0 <= minimum } ?? true) { adjust(-step) }
                         .accessibilityLabel(String(localized: "减少重量"))
                         .accessibilityValue(step.formatted() + String(localized: " 公斤"))
                         .accessibilityIdentifier("weight-step-minus")
                     WeightStepButton(label: "+" + step.formatted(), color: GymStyle.accent,
-                                     disabled: value.map { $0 >= maximum } ?? true) { adjust(step) }
+                                     disabled: stepValue.map { $0 >= maximum } ?? true) { adjust(step) }
                         .accessibilityLabel(String(localized: "增加重量"))
                         .accessibilityValue(step.formatted() + String(localized: " 公斤"))
                         .accessibilityIdentifier("weight-step-plus")
                 }
             }.gymPageContent()
-        }.gymPage().gymNavigationTitle(title, back: { dismiss() }, backIdentifier: "weight-input-back")
+        }.gymPage().gymNavigationTitle(title, back: {
+            if let onCancel { onCancel() } else { dismiss() }
+        }, backIdentifier: "weight-input-back")
         .safeAreaInset(edge: .bottom, spacing: 0) {
-                    Button(String(localized: "保存")) {
+                    Button(actionTitle) {
                         guard let value else { return }
-                        onSave(value); dismiss()
+                        onSave(value)
+                        if onCancel == nil { dismiss() }
                     }
                         .buttonStyle(GymActionStyle(primary: true)).disabled(value == nil)
                         .accessibilityIdentifier("weight-input-save")
@@ -233,8 +244,8 @@ struct WeightInputView: View {
     }
 
     private func adjust(_ amount: Double) {
-        guard let value else { return }
-        text = WorkoutWeight.inputText(min(maximum, max(minimum, value + amount)))
+        guard let stepValue else { return }
+        text = WorkoutWeight.inputText(min(maximum, max(minimum, stepValue + amount)))
     }
 }
 
