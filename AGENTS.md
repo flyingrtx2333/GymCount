@@ -78,7 +78,13 @@
 - CoreMotion 两路回调绑定启动代次，停止阶段的关闭错误不得污染检测器；真实运动中错误与实际采样缺口继续保留。共享代次与停止标记通过锁读写，诊断分类使用 `MotionLifecycle`。
 - 11 条真实卧推录制回放与配套 Release 构建通过；6 条迟收尾误报、2 条真实内部缺口及停止前尾部缺口分别验证。未取得用户本次 Watch 日志，不把检测器回放当作 CoreMotion 实机验收。见 [停止边界修复](docs/sampling-stop-fix-20261109.md)。已随双端 1.1.8 (58) 发布，57 版不包含本修复。
 
-## 最新 TestFlight 2026-12-02（94）
+## 最新 TestFlight 2026-12-02（95）
+
+- 1.1.8（95），发布源码 `d508a33`。趋势柱状图常显，两侧留出点选空间。训练页在手表连接就绪后重新请求波形，结束保存时保留实际组号，手机可在连接重置后继续播完动作和次数。声线试听页移除了训练结束提示。
+- 小屏 iPhone 模拟器的图表边缘点选测试、Watch 模拟器的结束保存测试，以及默认女声与小Y的完成播报回放均通过。波形首帧延迟和结束播报的配对真机表现待复验。
+- Apple 返回 `BUILD-STATUS: VALID`，接收文件与签名 IPA 校验一致。内部组 `flyingrtx` 为 `IN_BETA_TESTING`，简中、繁中、英文、韩文测试说明已回读。Delivery UUID 为 `28512d64-0ae2-4b24-8fa4-5ba094ef9225`。归档及凭证位于 `/Volumes/江波龙/GymCount-TestFlight-1.1.8-95/`。
+
+## 历史 TestFlight 2026-12-02（94）
 
 - 1.1.8（94），发布源码 `4c72da3`。iPhone 和 Apple Watch 设置新增独立使用帮助页，iPhone 可从指引打开手表同步。
 - Apple 返回 `BUILD-STATUS: VALID`，接收文件与签名 IPA 校验一致。内部组 `flyingrtx` 已进入 `IN_BETA_TESTING`，四语说明已回读。Delivery UUID 为 `46387fad-5a83-43e8-b356-fc0943ca7ea6`，归档及凭证位于 `/Volumes/江波龙/GymCount-TestFlight-1.1.8-94/`。
