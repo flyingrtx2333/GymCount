@@ -109,20 +109,20 @@ final class CommercialRepairWatchTests: XCTestCase {
         for _ in 0..<3 { if sync.isHittable { break }; app.swipeUp() }
         XCTAssertTrue(sync.exists, "The health switch needs an accessibility name")
         shot(app, "watch-settings-named-switch")
-        for _ in 0..<4 { if app.buttons["使用帮助"].isHittable { break }; app.swipeUp() }
-        app.buttons["使用帮助"].tap()
+        let help = app.buttons["settings.help"]
+        for _ in 0..<5 where !help.isHittable { app.swipeUp() }
+        help.tap()
+        let firstTip = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "在首页点选动作")).firstMatch
+        XCTAssertTrue(firstTip.waitForExistence(timeout: 5))
+        XCTAssertTrue(firstTip.isHittable)
         shot(app, "watch-current-help")
-        let siriPhrase = app.staticTexts["对手表说「开始健身计数」，再选择动作。"]
-        for _ in 0..<8 {
-            if siriPhrase.isHittable, siriPhrase.frame.minY >= 32, siriPhrase.frame.maxY <= 200 { break }
-            let down = siriPhrase.exists && siriPhrase.frame.minY < 32
-            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.52, dy: down ? 0.42 : 0.72))
-            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.52, dy: down ? 0.65 : 0.49))
-            from.press(forDuration: 0.1, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.2)
-        }
-        XCTAssertTrue(siriPhrase.isHittable)
-        XCTAssertTrue(app.staticTexts["也可以说「用健身计数开始卧推」。"].exists)
-        shot(app, "watch-siri-help")
+        let health = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "允许写入体能训练")).firstMatch
+        for _ in 0..<6 where !health.isHittable { app.swipeUp() }
+        XCTAssertTrue(health.isHittable)
+        shot(app, "watch-help-bottom")
+        let back = app.buttons.matching(NSPredicate(format: "identifier == %@ AND value == %@", "watch.back", "使用帮助")).firstMatch
+        back.tap()
+        XCTAssertTrue(help.waitForExistence(timeout: 5))
     }
     @MainActor func testUnreadableWorkoutCanBePreservedAndReset() throws {
         guard ProcessInfo.processInfo.environment["WATCH_UNREADABLE_DRAFT_CHECK"] == "1" else {
