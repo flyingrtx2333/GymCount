@@ -193,6 +193,8 @@ struct RecordSettingsView: View {
     @State private var busy = false
     #if GYMCOUNT_SYNC
     @State private var showingSync = false
+    @EnvironmentObject private var capture: PhoneCaptureStore
+    @AppStorage(MandarinCoachingVoice.preferenceKey) private var mandarinVoice = MandarinCoachingVoice.original.rawValue
     #endif
     private var hasExportableSets: Bool {
         records.contains { record in
@@ -395,6 +397,18 @@ struct RecordSettingsView: View {
                                  value: (RecordAppearance(rawValue: appearance) ?? .system).title + " · " + (RecordPalette(rawValue: palette) ?? .platinum).title)
             }.accessibilityIdentifier("records-appearance")
             #if GYMCOUNT_SYNC
+            if Bundle.main.preferredLocalizations.first?.hasPrefix("zh") == true,
+               !MandarinCoachingVoice.available.isEmpty {
+                NavigationLink {
+                    MandarinVoiceLibraryView(live: capture.liveTraining, savedVoice: $mandarinVoice)
+                } label: {
+                    SettingsRowLabel(title: String(localized: "中文播报声线"), symbol: "waveform",
+                                     value: MandarinCoachingVoice.resolve(mandarinVoice).title)
+                }
+                .accessibilityLabel(String(localized: "中文播报声线"))
+                .accessibilityValue(MandarinCoachingVoice.resolve(mandarinVoice).title)
+                .accessibilityIdentifier("settings-mandarin-voice")
+            }
             Button { showingSync = true } label: {
                 SettingsRowLabel(title: String(localized: "手表同步"), symbol: "applewatch")
             }.accessibilityIdentifier("settings-watch-sync")

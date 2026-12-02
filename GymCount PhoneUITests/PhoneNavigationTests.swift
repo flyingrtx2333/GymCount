@@ -2,6 +2,62 @@ import XCTest
 
 final class PhoneNavigationTests: XCTestCase {
     @MainActor
+    func testChineseCoachingVoicePersists() {
+        for (language, locale, original, title) in [
+            ("zh-Hans", "zh_CN", "默认女声", "声线试听"),
+            ("zh-Hant", "zh_TW", "預設女聲", "聲線試聽"),
+        ] {
+            let app = XCUIApplication()
+            app.launchArguments = ["--isolated-ui-test", "--ui-test-storage-id=" + UUID().uuidString,
+                                   "-AppleLanguages", "(\(language))", "-AppleLocale", locale]
+            app.launch()
+            app.recordTab(2).tap()
+            let entry = app.buttons["settings-mandarin-voice"]
+            XCTAssertTrue(entry.waitForExistence(timeout: 8))
+            XCTAssertEqual(entry.value as? String, original)
+            entry.tap()
+            XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 5))
+            let total = app.staticTexts["voice-recording-total"]
+            XCTAssertTrue(total.waitForExistence(timeout: 5))
+            XCTAssertTrue(total.label.contains("228"))
+            let xiaoY = app.buttons["小Y"]
+            xiaoY.tap()
+            XCTAssertTrue(xiaoY.isSelected)
+            let updated = NSPredicate(format: "label CONTAINS '228'")
+            expectation(for: updated, evaluatedWith: total)
+            waitForExpectations(timeout: 5)
+            let encouragement = app.buttons["voice-clip-encourage-rhythm"]
+            XCTAssertTrue(encouragement.isHittable)
+            snapshot(app, "voice-library-" + language)
+            encouragement.tap()
+            let field = app.searchFields.firstMatch
+            field.tap()
+            field.typeText("5")
+            let count = app.buttons["voice-clip-count-5"]
+            XCTAssertTrue(count.waitForExistence(timeout: 5))
+            XCTAssertTrue(count.label.contains("五"))
+            count.tap()
+            field.tap()
+            field.typeText(XCUIKeyboardKey.delete.rawValue + "60")
+            let completion = app.buttons["voice-clip-finish-60"]
+            XCTAssertTrue(completion.waitForExistence(timeout: 5))
+            XCTAssertTrue(completion.label.contains("六十次"))
+            completion.tap()
+            app.terminate()
+            app.launch()
+            app.recordTab(2).tap()
+            XCTAssertTrue(entry.waitForExistence(timeout: 8))
+            XCTAssertEqual(entry.value as? String, "小Y")
+            entry.tap()
+            app.buttons[original].tap()
+            app.navigationBars[title].buttons.element(boundBy: 0).tap()
+            XCTAssertTrue(entry.waitForExistence(timeout: 5))
+            XCTAssertEqual(entry.value as? String, original)
+            app.terminate()
+        }
+    }
+
+    @MainActor
     func testCompactHistoryHeaderActions() {
         let app = XCUIApplication()
         app.launchArguments = ["--isolated-ui-test", "--ui-test-storage-id=" + UUID().uuidString,

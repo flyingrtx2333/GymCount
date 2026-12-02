@@ -1,8 +1,10 @@
 """Build the bundled offline iPhone prompts. The app only ships AAC clips.
 
 Mandarin: run in the MiniMax TTS environment with --mandarin-minimax.
-Pass the MiniMax skill's generate_linglingyue_mascot_tts.py as the source
-and --approved-clips pointing to the audition's count-1 through count-6 and rest AAC files.
+Use --extend for the existing pack, or --approved-clips for the original audition.
+For the app's 小Y voice, export the manifest with --studio-manifest,
+render it with render-training-voice-studio.py, then pack the WAVs with --studio-wavs.
+Use --mandarin-catalog to refresh the in-app listening library without rendering audio.
 For Kokoro packs, pass the Kokoro v1.1 ONNX folder and install sherpa-onnx.
 Model: https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh
 Both modes need ffmpeg.
@@ -35,6 +37,26 @@ KEYS = {
     "encourage-nice": ("做得好！", "Nice work!"),
     "encourage-steady": ("稳稳来！", "Nice and steady!"),
     "encourage-going": ("继续加油！", "You've got this!"),
+    "encourage-lovely": ("漂亮！", "Beautiful!"),
+    "encourage-justRight": ("对，就这样！", "Yes, just like that!"),
+    "encourage-pace": ("节奏不错！", "Great pace!"),
+    "encourage-strongSet": ("这组有劲儿！", "Strong set!"),
+    "encourage-yourPace": ("按你的节奏来。", "At your own pace."),
+    "encourage-easy": ("慢慢来，不着急。", "Take your time."),
+    "encourage-greatRep": ("这一下很棒！", "That was a great rep!"),
+    "encourage-breathe": ("呼吸放轻松。", "Breathe easy."),
+    "encourage-steadyNow": ("稳住，漂亮！", "Steady. Beautiful!"),
+    "encourage-focus": ("专注眼前这一下。", "Focus on this rep."),
+    "encourage-inGroove": ("找到感觉了！", "You're in the groove!"),
+    "encourage-eachRep": ("每一下都算数。", "Every rep counts."),
+    "encourage-goodSet": ("练得不错！", "Good work on this set!"),
+    "encourage-withYou": ("我陪你练。", "I'm right here with you."),
+    "encourage-bravo": ("好样的！", "Way to go!"),
+    "encourage-oneByOne": ("一个一个来。", "One rep at a time."),
+    "encourage-ownRhythm": ("对，保持这个速度。", "Yes, keep that pace."),
+    "encourage-cheer": ("给自己点个赞！", "Give yourself some credit!"),
+    "encourage-keepItUp": ("真棒，继续！", "Great, keep it up!"),
+    "encourage-energy": ("好，有力量！", "Nice and strong!"),
     "rest": ("这组不错，休息一下。", "Nice set. Take a breather."),
     "idle": ("准备好了，再继续。", "Continue when you're ready."),
     "pause": ("已暂停。", "Paused."),
@@ -69,6 +91,13 @@ def completion_phrases(chinese):
 
 def phrases(chinese):
     yield from completion_phrases(chinese)
+    if chinese:
+        # Offline word pieces for counts and set numbers outside the recorded ranges.
+        yield from {
+            "number-zero": "零", "number-hundred": "百", "number-thousand": "千",
+            "number-wan": "万", "number-yi": "亿", "set-prefix": "第",
+            "set-unit": "组", "rep-unit": "次", "finish-prefix": "完成",
+        }.items()
     index = 0 if chinese else 1
     for key, options in KEYS.items():
         yield key, options[index]
@@ -128,13 +157,13 @@ def mandarin_phrase(key, original):
         return "锤式弯举开始。"
     if key.startswith("begin-"):
         return f"{EXERCISES[key.removeprefix('begin-')][0]}，开始。"
-    if key.startswith("finish-"):
+    if key.startswith("finish-") and key.removeprefix("finish-").isdigit():
         total = words(int(key.removeprefix("finish-")), True)
         return f"完成，{total}次。"
     return {"rest": "休息一下。", "idle": "准备好了就继续。"}.get(key, original)
 
 
-def generate_mandarin(source, filename, approved_clips):
+def generate_mandarin(source, filename, approved_clips, bank):
     spec = importlib.util.spec_from_file_location("minimax_tts", source)
     provider = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(provider)
@@ -144,10 +173,9 @@ def generate_mandarin(source, filename, approved_clips):
     settings = argparse.Namespace(voice_id="female-chengshu", speed=0.96, pitch=0, emotion="neutral")
 
     approved_keys = ["rest", *(f"count-{number}" for number in range(1, 7))]
-    bank = {
-        key: base64.b64encode((approved_clips / f"{key}.m4a").read_bytes()).decode("ascii")
-        for key in approved_keys
-    }
+    if approved_clips:
+        for key in approved_keys:
+            bank[key] = base64.b64encode((approved_clips / f"{key}.m4a").read_bytes()).decode("ascii")
     prompts = list(phrases(chinese=True))
     counts = [(key, text) for key, text in prompts if key.startswith("count-") and key not in bank]
     other = [(key, mandarin_phrase(key, text)) for key, text in prompts if not key.startswith("count-") and key not in bank]
@@ -188,33 +216,85 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--mandarin-minimax", action="store_true", help="Regenerate the Mandarin pack with MiniMax")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--mandarin-minimax", action="store_true", help="Regenerate the original Mandarin pack with MiniMax")
+    mode.add_argument("--studio-manifest", action="store_true", help="Write the 小Y cue manifest to the output directory")
+    mode.add_argument("--studio-wavs", action="store_true", help="Encode the complete set of 小Y WAV files from source")
+    mode.add_argument("--mandarin-catalog", action="store_true", help="Write titles for the bundled Mandarin recordings")
+    mode.add_argument("--english-only", action="store_true", help="Generate only English with Kokoro")
     parser.add_argument("--approved-clips", type=Path, help="Directory containing the approved Mandarin audition clips")
+    parser.add_argument("--extend", action="store_true", help="Keep existing audio and generate only missing keys")
     args = parser.parse_args()
-    if args.mandarin_minimax and not args.approved_clips:
-        parser.error("--mandarin-minimax requires --approved-clips")
+    if args.approved_clips and not args.mandarin_minimax:
+        parser.error("The approved clips belong to the original Mandarin voice")
     args.output.mkdir(parents=True, exist_ok=True)
+
+    def existing(path):
+        return json.loads(path.read_text()) if args.extend and path.is_file() else {}
+
+    def save(path, bank):
+        with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as staging:
+            staging.write(json.dumps(bank, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
+        staged_path = Path(staging.name)
+        staged_path.chmod(0o644)
+        staged_path.replace(path)
+    def save_mandarin_catalog():
+        save(args.output / "MandarinClipTitles.json", [
+            {"id": key, "text": mandarin_phrase(key, text)} for key, text in phrases(chinese=True)
+        ])
+
+    if args.mandarin_catalog:
+        save_mandarin_catalog()
+        return
     with tempfile.TemporaryDirectory() as work:
         m4a = Path(work) / "cue.m4a"
+        if args.studio_manifest or args.studio_wavs:
+            manifest = {key: mandarin_phrase(key, text) for key, text in phrases(chinese=True)}
+            if args.studio_manifest:
+                (args.output / "mandarin-cues.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
+                return
+            path = args.output / "TrainingAudio-zh-xiaoy.json"
+            bank = existing(path)
+            rate = 44100
+            for key in manifest:
+                if key in bank:
+                    continue
+                pcm = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(args.source / f"{key}.wav"),
+                                               "-ar", str(rate), "-ac", "1", "-f", "f32le", "pipe:1"])
+                clip = encode(array.array("f", pcm), rate, m4a, bitrate="56k")
+                bank[key] = base64.b64encode(clip).decode("ascii")
+            if bank.keys() != manifest.keys():
+                raise ValueError("Unexpected cue IDs in the 小Y pack")
+            save(path, bank)
+            save_mandarin_catalog()
+            return
         if args.mandarin_minimax:
-            bank = generate_mandarin(args.source.resolve(), m4a, args.approved_clips)
             path = args.output / "TrainingAudio-zh.json"
-            path.write_text(json.dumps(bank, indent=2, sort_keys=True) + "\n")
+            bank = existing(path)
+            if not bank and not args.approved_clips:
+                parser.error("The original Mandarin voice requires the approved audition clips or an existing pack")
+            bank = generate_mandarin(args.source.resolve(), m4a, args.approved_clips, bank)
+            save(path, bank)
+            save_mandarin_catalog()
             return
         import sherpa_onnx
 
         tts = engine(args.source)
         for language, speaker in (("zh", 3), ("en", 0)):  # zf_001 · af_maple
-            bank = {}
+            if args.english_only and language != "en":
+                continue
+            path = args.output / f"TrainingAudio-{language}.json"
+            bank = existing(path)
             for key, phrase in phrases(chinese=language == "zh"):
+                if key in bank:
+                    continue
                 config = sherpa_onnx.GenerationConfig()
                 config.sid = speaker
                 config.speed = 1.12 if key.startswith("count-") else 1.03
                 config.silence_scale = 0.16
                 audio = tts.generate(phrase, config)
                 bank[key] = base64.b64encode(encode(audio.samples, audio.sample_rate, m4a)).decode("ascii")
-            path = args.output / f"TrainingAudio-{language}.json"
-            path.write_text(json.dumps(bank, indent=2, sort_keys=True) + "\n")
+            save(path, bank)
             print(language, len(bank), path.stat().st_size, flush=True)
 
 

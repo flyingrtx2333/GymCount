@@ -1,0 +1,914 @@
+[
+  {
+    "id": "completed-bench_press",
+    "text": "完成，卧推。"
+  },
+  {
+    "id": "completed-squat",
+    "text": "完成，深蹲。"
+  },
+  {
+    "id": "completed-deadlift",
+    "text": "完成，硬拉。"
+  },
+  {
+    "id": "completed-overhead_press",
+    "text": "完成，杠铃推举。"
+  },
+  {
+    "id": "completed-barbell_row",
+    "text": "完成，杠铃划船。"
+  },
+  {
+    "id": "completed-bicep_curl",
+    "text": "完成，哑铃弯举。"
+  },
+  {
+    "id": "completed-dumbbell_shoulder_press",
+    "text": "完成，哑铃推举。"
+  },
+  {
+    "id": "completed-lateral_raise",
+    "text": "完成，哑铃侧平举。"
+  },
+  {
+    "id": "completed-hammer_curl",
+    "text": "完成，哑铃锤式弯举。"
+  },
+  {
+    "id": "reps-0",
+    "text": "零次。"
+  },
+  {
+    "id": "reps-1",
+    "text": "一次。"
+  },
+  {
+    "id": "reps-2",
+    "text": "二次。"
+  },
+  {
+    "id": "reps-3",
+    "text": "三次。"
+  },
+  {
+    "id": "reps-4",
+    "text": "四次。"
+  },
+  {
+    "id": "reps-5",
+    "text": "五次。"
+  },
+  {
+    "id": "reps-6",
+    "text": "六次。"
+  },
+  {
+    "id": "reps-7",
+    "text": "七次。"
+  },
+  {
+    "id": "reps-8",
+    "text": "八次。"
+  },
+  {
+    "id": "reps-9",
+    "text": "九次。"
+  },
+  {
+    "id": "reps-10",
+    "text": "十次。"
+  },
+  {
+    "id": "reps-11",
+    "text": "十一次。"
+  },
+  {
+    "id": "reps-12",
+    "text": "十二次。"
+  },
+  {
+    "id": "reps-13",
+    "text": "十三次。"
+  },
+  {
+    "id": "reps-14",
+    "text": "十四次。"
+  },
+  {
+    "id": "reps-15",
+    "text": "十五次。"
+  },
+  {
+    "id": "reps-16",
+    "text": "十六次。"
+  },
+  {
+    "id": "reps-17",
+    "text": "十七次。"
+  },
+  {
+    "id": "reps-18",
+    "text": "十八次。"
+  },
+  {
+    "id": "reps-19",
+    "text": "十九次。"
+  },
+  {
+    "id": "reps-20",
+    "text": "二十次。"
+  },
+  {
+    "id": "reps-21",
+    "text": "二十一次。"
+  },
+  {
+    "id": "reps-22",
+    "text": "二十二次。"
+  },
+  {
+    "id": "reps-23",
+    "text": "二十三次。"
+  },
+  {
+    "id": "reps-24",
+    "text": "二十四次。"
+  },
+  {
+    "id": "reps-25",
+    "text": "二十五次。"
+  },
+  {
+    "id": "reps-26",
+    "text": "二十六次。"
+  },
+  {
+    "id": "reps-27",
+    "text": "二十七次。"
+  },
+  {
+    "id": "reps-28",
+    "text": "二十八次。"
+  },
+  {
+    "id": "reps-29",
+    "text": "二十九次。"
+  },
+  {
+    "id": "reps-30",
+    "text": "三十次。"
+  },
+  {
+    "id": "reps-31",
+    "text": "三十一次。"
+  },
+  {
+    "id": "reps-32",
+    "text": "三十二次。"
+  },
+  {
+    "id": "reps-33",
+    "text": "三十三次。"
+  },
+  {
+    "id": "reps-34",
+    "text": "三十四次。"
+  },
+  {
+    "id": "reps-35",
+    "text": "三十五次。"
+  },
+  {
+    "id": "reps-36",
+    "text": "三十六次。"
+  },
+  {
+    "id": "reps-37",
+    "text": "三十七次。"
+  },
+  {
+    "id": "reps-38",
+    "text": "三十八次。"
+  },
+  {
+    "id": "reps-39",
+    "text": "三十九次。"
+  },
+  {
+    "id": "reps-40",
+    "text": "四十次。"
+  },
+  {
+    "id": "reps-41",
+    "text": "四十一次。"
+  },
+  {
+    "id": "reps-42",
+    "text": "四十二次。"
+  },
+  {
+    "id": "reps-43",
+    "text": "四十三次。"
+  },
+  {
+    "id": "reps-44",
+    "text": "四十四次。"
+  },
+  {
+    "id": "reps-45",
+    "text": "四十五次。"
+  },
+  {
+    "id": "reps-46",
+    "text": "四十六次。"
+  },
+  {
+    "id": "reps-47",
+    "text": "四十七次。"
+  },
+  {
+    "id": "reps-48",
+    "text": "四十八次。"
+  },
+  {
+    "id": "reps-49",
+    "text": "四十九次。"
+  },
+  {
+    "id": "reps-50",
+    "text": "五十次。"
+  },
+  {
+    "id": "reps-51",
+    "text": "五十一次。"
+  },
+  {
+    "id": "reps-52",
+    "text": "五十二次。"
+  },
+  {
+    "id": "reps-53",
+    "text": "五十三次。"
+  },
+  {
+    "id": "reps-54",
+    "text": "五十四次。"
+  },
+  {
+    "id": "reps-55",
+    "text": "五十五次。"
+  },
+  {
+    "id": "reps-56",
+    "text": "五十六次。"
+  },
+  {
+    "id": "reps-57",
+    "text": "五十七次。"
+  },
+  {
+    "id": "reps-58",
+    "text": "五十八次。"
+  },
+  {
+    "id": "reps-59",
+    "text": "五十九次。"
+  },
+  {
+    "id": "reps-60",
+    "text": "六十次。"
+  },
+  {
+    "id": "number-zero",
+    "text": "零"
+  },
+  {
+    "id": "number-hundred",
+    "text": "百"
+  },
+  {
+    "id": "number-thousand",
+    "text": "千"
+  },
+  {
+    "id": "number-wan",
+    "text": "万"
+  },
+  {
+    "id": "number-yi",
+    "text": "亿"
+  },
+  {
+    "id": "set-prefix",
+    "text": "第"
+  },
+  {
+    "id": "set-unit",
+    "text": "组"
+  },
+  {
+    "id": "rep-unit",
+    "text": "次"
+  },
+  {
+    "id": "finish-prefix",
+    "text": "完成"
+  },
+  {
+    "id": "encourage-rhythm",
+    "text": "加油，保持节奏！"
+  },
+  {
+    "id": "encourage-nice",
+    "text": "做得好！"
+  },
+  {
+    "id": "encourage-steady",
+    "text": "稳稳来！"
+  },
+  {
+    "id": "encourage-going",
+    "text": "继续加油！"
+  },
+  {
+    "id": "encourage-lovely",
+    "text": "漂亮！"
+  },
+  {
+    "id": "encourage-justRight",
+    "text": "对，就这样！"
+  },
+  {
+    "id": "encourage-pace",
+    "text": "节奏不错！"
+  },
+  {
+    "id": "encourage-strongSet",
+    "text": "这组有劲儿！"
+  },
+  {
+    "id": "encourage-yourPace",
+    "text": "按你的节奏来。"
+  },
+  {
+    "id": "encourage-easy",
+    "text": "慢慢来，不着急。"
+  },
+  {
+    "id": "encourage-greatRep",
+    "text": "这一下很棒！"
+  },
+  {
+    "id": "encourage-breathe",
+    "text": "呼吸放轻松。"
+  },
+  {
+    "id": "encourage-steadyNow",
+    "text": "稳住，漂亮！"
+  },
+  {
+    "id": "encourage-focus",
+    "text": "专注眼前这一下。"
+  },
+  {
+    "id": "encourage-inGroove",
+    "text": "找到感觉了！"
+  },
+  {
+    "id": "encourage-eachRep",
+    "text": "每一下都算数。"
+  },
+  {
+    "id": "encourage-goodSet",
+    "text": "练得不错！"
+  },
+  {
+    "id": "encourage-withYou",
+    "text": "我陪你练。"
+  },
+  {
+    "id": "encourage-bravo",
+    "text": "好样的！"
+  },
+  {
+    "id": "encourage-oneByOne",
+    "text": "一个一个来。"
+  },
+  {
+    "id": "encourage-ownRhythm",
+    "text": "对，保持这个速度。"
+  },
+  {
+    "id": "encourage-cheer",
+    "text": "给自己点个赞！"
+  },
+  {
+    "id": "encourage-keepItUp",
+    "text": "真棒，继续！"
+  },
+  {
+    "id": "encourage-energy",
+    "text": "好，有力量！"
+  },
+  {
+    "id": "rest",
+    "text": "休息一下。"
+  },
+  {
+    "id": "idle",
+    "text": "准备好了就继续。"
+  },
+  {
+    "id": "pause",
+    "text": "已暂停。"
+  },
+  {
+    "id": "resume",
+    "text": "继续。"
+  },
+  {
+    "id": "review",
+    "text": "看一下手表上的次数。"
+  },
+  {
+    "id": "begin-bench_press",
+    "text": "卧推，开始。"
+  },
+  {
+    "id": "exercise-bench_press",
+    "text": "卧推。"
+  },
+  {
+    "id": "begin-squat",
+    "text": "深蹲，开始。"
+  },
+  {
+    "id": "exercise-squat",
+    "text": "深蹲。"
+  },
+  {
+    "id": "begin-deadlift",
+    "text": "硬拉，开始。"
+  },
+  {
+    "id": "exercise-deadlift",
+    "text": "硬拉。"
+  },
+  {
+    "id": "begin-overhead_press",
+    "text": "杠铃推举，开始。"
+  },
+  {
+    "id": "exercise-overhead_press",
+    "text": "杠铃推举。"
+  },
+  {
+    "id": "begin-barbell_row",
+    "text": "杠铃划船，开始。"
+  },
+  {
+    "id": "exercise-barbell_row",
+    "text": "杠铃划船。"
+  },
+  {
+    "id": "begin-bicep_curl",
+    "text": "哑铃弯举，开始。"
+  },
+  {
+    "id": "exercise-bicep_curl",
+    "text": "哑铃弯举。"
+  },
+  {
+    "id": "begin-dumbbell_shoulder_press",
+    "text": "哑铃推举，开始。"
+  },
+  {
+    "id": "exercise-dumbbell_shoulder_press",
+    "text": "哑铃推举。"
+  },
+  {
+    "id": "begin-lateral_raise",
+    "text": "哑铃侧平举，开始。"
+  },
+  {
+    "id": "exercise-lateral_raise",
+    "text": "哑铃侧平举。"
+  },
+  {
+    "id": "begin-hammer_curl",
+    "text": "锤式弯举开始。"
+  },
+  {
+    "id": "exercise-hammer_curl",
+    "text": "锤式弯举。"
+  },
+  {
+    "id": "count-1",
+    "text": "一。"
+  },
+  {
+    "id": "count-2",
+    "text": "二。"
+  },
+  {
+    "id": "count-3",
+    "text": "三。"
+  },
+  {
+    "id": "count-4",
+    "text": "四。"
+  },
+  {
+    "id": "count-5",
+    "text": "五。"
+  },
+  {
+    "id": "count-6",
+    "text": "六。"
+  },
+  {
+    "id": "count-7",
+    "text": "七。"
+  },
+  {
+    "id": "count-8",
+    "text": "八。"
+  },
+  {
+    "id": "count-9",
+    "text": "九。"
+  },
+  {
+    "id": "count-10",
+    "text": "十。"
+  },
+  {
+    "id": "count-11",
+    "text": "十一。"
+  },
+  {
+    "id": "count-12",
+    "text": "十二。"
+  },
+  {
+    "id": "count-13",
+    "text": "十三。"
+  },
+  {
+    "id": "count-14",
+    "text": "十四。"
+  },
+  {
+    "id": "count-15",
+    "text": "十五。"
+  },
+  {
+    "id": "count-16",
+    "text": "十六。"
+  },
+  {
+    "id": "count-17",
+    "text": "十七。"
+  },
+  {
+    "id": "count-18",
+    "text": "十八。"
+  },
+  {
+    "id": "count-19",
+    "text": "十九。"
+  },
+  {
+    "id": "count-20",
+    "text": "二十。"
+  },
+  {
+    "id": "count-21",
+    "text": "二十一。"
+  },
+  {
+    "id": "count-22",
+    "text": "二十二。"
+  },
+  {
+    "id": "count-23",
+    "text": "二十三。"
+  },
+  {
+    "id": "count-24",
+    "text": "二十四。"
+  },
+  {
+    "id": "count-25",
+    "text": "二十五。"
+  },
+  {
+    "id": "count-26",
+    "text": "二十六。"
+  },
+  {
+    "id": "count-27",
+    "text": "二十七。"
+  },
+  {
+    "id": "count-28",
+    "text": "二十八。"
+  },
+  {
+    "id": "count-29",
+    "text": "二十九。"
+  },
+  {
+    "id": "count-30",
+    "text": "三十。"
+  },
+  {
+    "id": "group-2",
+    "text": "第二组。"
+  },
+  {
+    "id": "group-3",
+    "text": "第三组。"
+  },
+  {
+    "id": "group-4",
+    "text": "第四组。"
+  },
+  {
+    "id": "group-5",
+    "text": "第五组。"
+  },
+  {
+    "id": "group-6",
+    "text": "第六组。"
+  },
+  {
+    "id": "group-7",
+    "text": "第七组。"
+  },
+  {
+    "id": "group-8",
+    "text": "第八组。"
+  },
+  {
+    "id": "group-9",
+    "text": "第九组。"
+  },
+  {
+    "id": "group-10",
+    "text": "第十组。"
+  },
+  {
+    "id": "group-11",
+    "text": "第十一组。"
+  },
+  {
+    "id": "group-12",
+    "text": "第十二组。"
+  },
+  {
+    "id": "finish-0",
+    "text": "完成，零次。"
+  },
+  {
+    "id": "finish-1",
+    "text": "完成，一次。"
+  },
+  {
+    "id": "finish-2",
+    "text": "完成，二次。"
+  },
+  {
+    "id": "finish-3",
+    "text": "完成，三次。"
+  },
+  {
+    "id": "finish-4",
+    "text": "完成，四次。"
+  },
+  {
+    "id": "finish-5",
+    "text": "完成，五次。"
+  },
+  {
+    "id": "finish-6",
+    "text": "完成，六次。"
+  },
+  {
+    "id": "finish-7",
+    "text": "完成，七次。"
+  },
+  {
+    "id": "finish-8",
+    "text": "完成，八次。"
+  },
+  {
+    "id": "finish-9",
+    "text": "完成，九次。"
+  },
+  {
+    "id": "finish-10",
+    "text": "完成，十次。"
+  },
+  {
+    "id": "finish-11",
+    "text": "完成，十一次。"
+  },
+  {
+    "id": "finish-12",
+    "text": "完成，十二次。"
+  },
+  {
+    "id": "finish-13",
+    "text": "完成，十三次。"
+  },
+  {
+    "id": "finish-14",
+    "text": "完成，十四次。"
+  },
+  {
+    "id": "finish-15",
+    "text": "完成，十五次。"
+  },
+  {
+    "id": "finish-16",
+    "text": "完成，十六次。"
+  },
+  {
+    "id": "finish-17",
+    "text": "完成，十七次。"
+  },
+  {
+    "id": "finish-18",
+    "text": "完成，十八次。"
+  },
+  {
+    "id": "finish-19",
+    "text": "完成，十九次。"
+  },
+  {
+    "id": "finish-20",
+    "text": "完成，二十次。"
+  },
+  {
+    "id": "finish-21",
+    "text": "完成，二十一次。"
+  },
+  {
+    "id": "finish-22",
+    "text": "完成，二十二次。"
+  },
+  {
+    "id": "finish-23",
+    "text": "完成，二十三次。"
+  },
+  {
+    "id": "finish-24",
+    "text": "完成，二十四次。"
+  },
+  {
+    "id": "finish-25",
+    "text": "完成，二十五次。"
+  },
+  {
+    "id": "finish-26",
+    "text": "完成，二十六次。"
+  },
+  {
+    "id": "finish-27",
+    "text": "完成，二十七次。"
+  },
+  {
+    "id": "finish-28",
+    "text": "完成，二十八次。"
+  },
+  {
+    "id": "finish-29",
+    "text": "完成，二十九次。"
+  },
+  {
+    "id": "finish-30",
+    "text": "完成，三十次。"
+  },
+  {
+    "id": "finish-31",
+    "text": "完成，三十一次。"
+  },
+  {
+    "id": "finish-32",
+    "text": "完成，三十二次。"
+  },
+  {
+    "id": "finish-33",
+    "text": "完成，三十三次。"
+  },
+  {
+    "id": "finish-34",
+    "text": "完成，三十四次。"
+  },
+  {
+    "id": "finish-35",
+    "text": "完成，三十五次。"
+  },
+  {
+    "id": "finish-36",
+    "text": "完成，三十六次。"
+  },
+  {
+    "id": "finish-37",
+    "text": "完成，三十七次。"
+  },
+  {
+    "id": "finish-38",
+    "text": "完成，三十八次。"
+  },
+  {
+    "id": "finish-39",
+    "text": "完成，三十九次。"
+  },
+  {
+    "id": "finish-40",
+    "text": "完成，四十次。"
+  },
+  {
+    "id": "finish-41",
+    "text": "完成，四十一次。"
+  },
+  {
+    "id": "finish-42",
+    "text": "完成，四十二次。"
+  },
+  {
+    "id": "finish-43",
+    "text": "完成，四十三次。"
+  },
+  {
+    "id": "finish-44",
+    "text": "完成，四十四次。"
+  },
+  {
+    "id": "finish-45",
+    "text": "完成，四十五次。"
+  },
+  {
+    "id": "finish-46",
+    "text": "完成，四十六次。"
+  },
+  {
+    "id": "finish-47",
+    "text": "完成，四十七次。"
+  },
+  {
+    "id": "finish-48",
+    "text": "完成，四十八次。"
+  },
+  {
+    "id": "finish-49",
+    "text": "完成，四十九次。"
+  },
+  {
+    "id": "finish-50",
+    "text": "完成，五十次。"
+  },
+  {
+    "id": "finish-51",
+    "text": "完成，五十一次。"
+  },
+  {
+    "id": "finish-52",
+    "text": "完成，五十二次。"
+  },
+  {
+    "id": "finish-53",
+    "text": "完成，五十三次。"
+  },
+  {
+    "id": "finish-54",
+    "text": "完成，五十四次。"
+  },
+  {
+    "id": "finish-55",
+    "text": "完成，五十五次。"
+  },
+  {
+    "id": "finish-56",
+    "text": "完成，五十六次。"
+  },
+  {
+    "id": "finish-57",
+    "text": "完成，五十七次。"
+  },
+  {
+    "id": "finish-58",
+    "text": "完成，五十八次。"
+  },
+  {
+    "id": "finish-59",
+    "text": "完成，五十九次。"
+  },
+  {
+    "id": "finish-60",
+    "text": "完成，六十次。"
+  }
+]

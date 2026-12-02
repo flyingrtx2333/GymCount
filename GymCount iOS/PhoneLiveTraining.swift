@@ -22,25 +22,28 @@ final class PhoneLiveTraining: ObservableObject {
     @Published private(set) var workout: LiveWorkoutState?
     @Published private(set) var voiceEnabled: Bool
     @Published private(set) var caption: String?
+    @Published private(set) var previewingClip: String?
     let started = PassthroughSubject<Void, Never>()
     let finished = PassthroughSubject<UUID, Never>()
     let motion = PhoneLiveMotion()
     let liveActivity: WorkoutLiveActivity
     private let defaults: UserDefaults
-    private let voice = TrainingVoice()
+    private let voice: TrainingVoice
     private var lastUpdate: TimeInterval = 0
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
+        voice = TrainingVoice(defaults: defaults)
         liveActivity = WorkoutLiveActivity(defaults: defaults)
         voiceEnabled = defaults.object(forKey: "training.live.voice") as? Bool ?? true
         voice.onCaption = { [weak self] text in self?.caption = text }
+        voice.$previewingClip.assign(to: &$previewingClip)
     }
 
     func setConnection(_ connection: Connection) {
         guard self.connection != connection else { return }
         self.connection = connection
-        if connection != .connected { voice.stop() }
+        if connection != .connected { voice.stopWorkoutAudio() }
         if connection == .unpaired || connection == .notInstalled { reset() }
         else if connection != .connected { liveActivity.connectionLost() }
     }
@@ -50,7 +53,7 @@ final class PhoneLiveTraining: ObservableObject {
         workout = nil
         liveActivity.clear()
         motion.selectWorkout(nil)
-        voice.stop()
+        voice.stopWorkoutAudio()
     }
 
     func receive(_ update: LiveWorkoutUpdate, announce: Bool, now: Date = Date()) {
@@ -100,14 +103,22 @@ final class PhoneLiveTraining: ObservableObject {
     func toggleVoice() {
         voiceEnabled.toggle()
         defaults.set(voiceEnabled, forKey: "training.live.voice")
-        if !voiceEnabled { voice.stop() }
+        if !voiceEnabled { voice.stopWorkoutAudio() }
     }
+
+    func toggleVoicePreview(id: String, audio: Data) -> Bool {
+        guard workout == nil else { return false }
+        return voice.togglePreview(id: id, audio: audio)
+    }
+
+    func stopVoicePreview() { voice.stopPreview() }
 }
 
 private struct TrainingWelcome: View {
     @EnvironmentObject private var store: PhoneWorkoutStore
     @Environment(\.scenePhase) private var scenePhase
     @State private var daysSinceTraining: Int?
+    @State private var dayIndex = 0
 
     var body: some View {
         Text(message)
@@ -125,17 +136,24 @@ private struct TrainingWelcome: View {
     }
 
     private var message: String {
+        let options: [String]
         switch daysSinceTraining {
-        case nil: String(localized: "欢迎来训练，从第一组开始吧。")
-        case 0: String(localized: "今天已经练过了，给自己一点掌声。")
-        case 1: String(localized: "昨天练得不错，今天也按自己的节奏来。")
-        case let days?: String(localized: "上次训练是 \(days) 天前，今天轻松来一组？")
+        case nil:
+            options = [String(localized: "欢迎来训练，从第一组开始吧。"), String(localized: "第一次来？先挑个喜欢的动作。"), String(localized: "准备好了，就从一组开始。")]
+        case 0:
+            options = [String(localized: "今天已经练过了，给自己一点掌声。"), String(localized: "今天的训练，已经记下啦。"), String(localized: "今天练过了，歇一歇也很好。")]
+        case 1:
+            options = [String(localized: "昨天练得不错，今天也按自己的节奏来。"), String(localized: "昨天的努力还在，今天慢慢来。"), String(localized: "昨天见过，今天又见面了。")]
+        case let days?:
+            options = [String(localized: "上次训练是 \(days) 天前，今天轻松来一组？"), String(localized: "先做个熟悉的动作，找找感觉。"), String(localized: "欢迎回来，按今天的状态来。")]
         }
+        return options[dayIndex % options.count]
     }
 
     private func refresh() {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: Date())
+        dayIndex = calendar.ordinality(of: .day, in: .era, for: today) ?? 0
         guard let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) else { return }
         daysSinceTraining = store.trainingDates.lazy.filter { $0 < tomorrow }.max().flatMap {
             calendar.dateComponents([.day], from: calendar.startOfDay(for: $0), to: today).day

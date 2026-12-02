@@ -114,7 +114,9 @@ extension XCUIApplication {
     }
 
     @MainActor func recordTab(_ index: Int) -> XCUIElement {
-        let labels = [1: ["记录", "Records"], 2: ["设置", "Settings"], 3: ["趋势", "Trends"]]
+        let labels = [1: ["记录", "記錄", "Records", "기록"],
+                      2: ["设置", "設定", "Settings", "설정"],
+                      3: ["趋势", "趨勢", "Trends", "추이"]]
         return buttons.matching(NSPredicate(format: "label IN %@", labels[index]!)).firstMatch
     }
 }
