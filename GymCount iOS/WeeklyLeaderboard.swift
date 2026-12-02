@@ -1,3 +1,4 @@
+#if DEBUG || GYMCOUNT_INTERNAL_LEADERBOARD
 import SwiftUI
 import GameKit
 
@@ -232,3 +233,4 @@ struct WeeklyLeaderboardView: View {
         }
     }
 }
+#endif

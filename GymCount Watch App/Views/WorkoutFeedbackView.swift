@@ -46,7 +46,7 @@ struct WorkoutFeedbackView: View {
                     if entry?.actualCount == nil {
                         Toggle(String(localized: "已核对次数"), isOn: $confirmed).font(GymStyle.body)
                             .disabled(locked)
-                        Text(String(localized: "上传本次运动采样和实际次数"))
+                        Text(String(localized: "提交后，开发者会保存本组动作、负重、次数、手腕采样、设备版本和随机安装编号，用于改进计数。"))
                             .font(GymStyle.detail).foregroundStyle(GymStyle.muted)
                     }
                     if store.errorID == workout.id, let error = store.errorMessage {

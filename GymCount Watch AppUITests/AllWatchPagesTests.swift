@@ -5,6 +5,25 @@ final class AllWatchPagesTests: XCTestCase {
     @MainActor func testSecondaryPagesChinese() { visit(english: false) }
     @MainActor func testSecondaryPagesEnglish() { visit(english: true) }
 
+    @MainActor func testReadPrivacyPolicyFromSettings() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        let settings = app.buttons["Settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 10))
+        settings.tap()
+        let privacy = app.buttons["settings.privacy"]
+        reveal(privacy, app)
+        privacy.tap()
+        header(app, title: "Privacy Policy")
+        let link = app.descendants(matching: .any).matching(identifier: "settings.privacy.policy").firstMatch
+        reveal(link, app)
+        XCTAssertEqual(link.label, "Full privacy policy")
+        close(app, title: "Privacy Policy")
+        header(app, title: "Settings")
+    }
+
     @MainActor func testCompactHomeAndHistoryFilters() {
         continueAfterFailure = false
         for english in [false, true] {
