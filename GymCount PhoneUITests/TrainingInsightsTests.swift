@@ -369,6 +369,23 @@ final class TrainingInsightsTests: XCTestCase {
         }
     }
 
+    @MainActor func testTrendChartEdgeTapsToggleSelection() {
+        let app = launch()
+        app.buttons["trend-period-filter"].tap()
+        app.buttons["近7天"].tap()
+        let chart = element("trend-chart", app)
+        XCTAssertTrue(chart.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["trend-toggle-chart"].exists)
+        let clear = app.buttons["trend-clear-selection"]
+        for x: CGFloat in [0.08, 0.98] {
+            let edge = chart.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.5))
+            edge.tap()
+            XCTAssertTrue(clear.waitForExistence(timeout: 3))
+            edge.tap()
+            XCTAssertFalse(clear.exists)
+        }
+    }
+
     @MainActor func testTapDayFiltersDetailsAndTapAgainRestoresThem() throws {
         let app = launch(dark: true)
         let menu = app.buttons["trend-metric"]

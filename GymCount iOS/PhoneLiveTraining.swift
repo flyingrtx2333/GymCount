@@ -43,7 +43,7 @@ final class PhoneLiveTraining: ObservableObject {
     func setConnection(_ connection: Connection) {
         guard self.connection != connection else { return }
         self.connection = connection
-        if connection != .connected { voice.stopWorkoutAudio() }
+        if connection != .connected { voice.stopWorkoutAudio(preservingCompletion: true) }
         if connection == .unpaired || connection == .notInstalled { reset() }
         else if connection != .connected { liveActivity.connectionLost() }
     }
@@ -53,7 +53,7 @@ final class PhoneLiveTraining: ObservableObject {
         workout = nil
         liveActivity.clear()
         motion.selectWorkout(nil)
-        voice.stopWorkoutAudio()
+        voice.stopWorkoutAudio(preservingCompletion: true)
     }
 
     func receive(_ update: LiveWorkoutUpdate, announce: Bool, now: Date = Date()) {
@@ -229,7 +229,8 @@ struct PhoneLiveTrainingView: View {
             guard needsMotionPreview else { subscribe(false); return }
             while !Task.isCancelled {
                 subscribe(true)
-                do { try await Task.sleep(for: .seconds(6)) } catch { return }
+                let delay: Duration = live.motion.frames.isEmpty ? .seconds(1) : .seconds(6)
+                do { try await Task.sleep(for: delay) } catch { return }
             }
         }
         .onDisappear { subscribe(false) }

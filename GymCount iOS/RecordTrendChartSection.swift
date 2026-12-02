@@ -8,7 +8,6 @@ struct RecordTrendChartSection: View {
     private var points: [RecordTrendPoint] { series.points }
     let grouping: RecordChartGranularity
     let metric: RecordTrendMetric
-    @Binding var collapsed: Bool
     var open: (DateInterval) -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.horizontalSizeClass) private var widthClass
@@ -69,14 +68,12 @@ struct RecordTrendChartSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             summary
-            if !collapsed {
-                if series.plotted.isEmpty && !points.isEmpty {
-                    RecordInlineState(title: metric == .active ? String(localized: "暂无时长数据") : String(localized: "暂无记录"),
-                                      systemImage: metric == .active ? "clock" : "chart.xyaxis.line")
-                        .accessibilityIdentifier("trend-empty")
-                }
-                if metric != .weight || !series.plotted.isEmpty { chart }
+            if series.plotted.isEmpty && !points.isEmpty {
+                RecordInlineState(title: metric == .active ? String(localized: "暂无时长数据") : String(localized: "暂无记录"),
+                                  systemImage: metric == .active ? "clock" : "chart.xyaxis.line")
+                    .accessibilityIdentifier("trend-empty")
             }
+            if metric != .weight || !series.plotted.isEmpty { chart }
         }
     }
     private func position(_ range: DateInterval) -> Date { range.start.addingTimeInterval(range.duration / 2) }
@@ -97,11 +94,6 @@ struct RecordTrendChartSection: View {
                 Button { selectedDate = nil } label: { Image(systemName: "xmark").frame(width: Studio.controlHeight, height: Studio.controlHeight) }
                     .accessibilityLabel(String(localized: "清除选择")).accessibilityIdentifier("trend-clear-selection")
             }
-            Button(action: toggleChart) {
-                Image(systemName: collapsed ? "chevron.down" : "chevron.up")
-                    .frame(width: Studio.controlHeight, height: Studio.controlHeight)
-            }.accessibilityLabel(collapsed ? String(localized: "展开图表") : String(localized: "收起图表"))
-                .accessibilityIdentifier("trend-toggle-chart")
         }.buttonStyle(RecordPressStyle())
     }
 
@@ -116,10 +108,6 @@ struct RecordTrendChartSection: View {
         } else {
             summaryValue
         }
-    }
-
-    private func toggleChart() {
-        withAnimation(RecordMotion.animation(reduced: reduceMotion)) { collapsed.toggle(); selectedDate = nil }
     }
 
     private func select(_ date: Date?, toggle: Bool = false) {
@@ -196,7 +184,7 @@ struct RecordTrendChartSection: View {
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
             }
-            .chartXScale(domain: domain)
+            .chartXScale(domain: domain, range: .plotDimension(startPadding: 12, endPadding: 12))
             .chartScrollableAxes(.horizontal)
             .chartXVisibleDomain(length: visibleLength)
             .chartScrollPosition(x: Binding(get: { cursor.date }, set: updateScroll))

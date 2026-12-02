@@ -52,6 +52,7 @@ class DataManager: ObservableObject {
     private var liveHealthObservation: AnyCancellable?
     private let workoutSaveLog = Logger(subsystem: "com.flyingrtx.GymCount.watchkitapp", category: "WorkoutSave")
     @Published var saveError: String?
+    private var isFinishingWorkout = false
     @Published private(set) var isSavingWorkout = false
     @Published var countingFailed = false
     private var sensorWallAnchor = Date().timeIntervalSince1970 - ProcessInfo.processInfo.systemUptime
@@ -482,9 +483,11 @@ class DataManager: ObservableObject {
     func endWorkout() async -> Bool {
         if isWholeWorkout { return await finishWholeWorkout() }
         guard !isSavingWorkout, !historyReadFailed else { return false }
+        isFinishingWorkout = true
         isSavingWorkout = true
         let trace = WorkoutSaveDiagnostics.shared.begin("workout.legacy_save")
         defer {
+            isFinishingWorkout = false
             isSavingWorkout = false
             trace.end(outcome: currentSession == nil ? "saved" : "retained")
         }
@@ -866,7 +869,9 @@ extension DataManager {
         let restAt = lastRep.map { $0.addingTimeInterval(15) }
         let phase: LiveWorkoutState.Phase
         let next: Date?
-        if countingFailed {
+        if isFinishingWorkout {
+            phase = .saving; next = nil
+        } else if countingFailed {
             phase = .review; next = nil
         } else if !session.isActive {
             phase = isSavingWorkout ? .saving : .review; next = nil
@@ -880,9 +885,11 @@ extension DataManager {
             phase = .training; next = restAt.flatMap { $0 > now ? min($0, idleAt) : nil } ?? idleAt
         }
         let liveRepetition = session.repRecords.last?.id == livePhoneRepetition ? livePhoneRepetition : nil
+        // Closing the final segment moves its reps into completedSets. There is no next set.
+        let closingSet = isFinishingWorkout && sets.isEmpty ? previousSets.last : nil
         return (LiveWorkoutState(id: session.id, startedAt: session.startTime, exercise: session.exerciseType,
-            weight: session.weight, group: previousSets.count + max(1, sets.count),
-            repetitions: draft == nil ? session.totalReps : (sets.last?.totalReps ?? 0),
+            weight: session.weight, group: closingSet == nil ? previousSets.count + max(1, sets.count) : previousSets.count,
+            repetitions: draft == nil ? session.totalReps : (sets.last?.totalReps ?? closingSet?.totalReps ?? 0),
             total: previousSets.reduce(session.totalReps) { $0 + $1.totalReps },
             activityAt: max(activity, session.startTime), phase: phase, liveRepetition: liveRepetition), next)
     }
@@ -1135,9 +1142,11 @@ extension DataManager {
         guard isWholeWorkout, !isSavingWorkout, !historyReadFailed else { return false }
         pendingWorkoutWeight = nil
         let saveStarted = ProcessInfo.processInfo.systemUptime
+        isFinishingWorkout = true
         isSavingWorkout = true
         let trace = WorkoutSaveDiagnostics.shared.begin("workout.save")
         defer {
+            isFinishingWorkout = false
             isSavingWorkout = false
             trace.end(outcome: self.currentSession == nil ? "saved" : "retained")
             workoutSaveLog.notice("phase=workout_total seconds=\(ProcessInfo.processInfo.systemUptime - saveStarted) saved=\(self.currentSession == nil)")

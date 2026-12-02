@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import Testing
 @testable import GymCount_Watch_App
@@ -113,9 +114,19 @@ struct WorkoutSaveDiagnosticsTests {
         var iterator = entered.makeAsyncIterator()
         try #require(await iterator.next() != nil)
         defer { release.signal() }
+        // @Published emits before assignment. When the session clears, the store
+        // still exposes the final live snapshot of the closed segment.
+        var closingState: LiveWorkoutState?
+        let observation = store.$currentSession.sink { session in
+            if session == nil { closingState = store.liveWorkout(at: .now)?.state }
+        }
+        defer { observation.cancel() }
         let started = ProcessInfo.processInfo.systemUptime
         try #require(await store.finishWholeWorkout())
         let elapsed = ProcessInfo.processInfo.systemUptime - started
+        let closing = try #require(closingState)
+        #expect(closing.phase == .saving)
+        #expect(closing.group == 1 && closing.repetitions == 1)
         print("SAVE_WITH_BUSY_SYNC_SECONDS", elapsed)
         #expect(elapsed < 1)
         release.signal()

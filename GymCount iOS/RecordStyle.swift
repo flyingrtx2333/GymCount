@@ -112,7 +112,6 @@ struct RecordViewPreferences: Codable {
     var filter: RecordFilter
     var metric: String = ""
     var granularity: String = "automatic"
-    var collapsed = false
     var previousFilter: RecordFilter?
 
     static func decode(_ data: Data, fallback: Self) -> Self {
