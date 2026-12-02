@@ -1113,7 +1113,7 @@ extension DataManager {
                 return false
             }
             workoutSaveLog.notice("phase=segment_save seconds=\(ProcessInfo.processInfo.systemUptime - saveStarted)")
-            if endedAfterIdle && draft.completedSets.isEmpty {
+            if draft.completedSets.isEmpty {
                 let discarded = discardCurrentWorkout()
                 if !discarded { healthKitManager.liveWorkout.pause() }
                 return discarded
@@ -1153,6 +1153,7 @@ extension DataManager {
             guard checkpoint(session) else { return false }
         }
         guard let session = currentSession, let draft = session.wholeDraft, let report = draft.pendingReport else { return false }
+        if report.sets.isEmpty { return discardCurrentWorkout() }
         let history = WorkoutHistory(id: draft.id, date: report.startedAt,
             exerciseType: report.sets.first?.exercise ?? session.exerciseType, totalReps: report.totalReps,
             maxWeight: report.maxWeight, duration: report.duration, activeDuration: report.activeDuration,

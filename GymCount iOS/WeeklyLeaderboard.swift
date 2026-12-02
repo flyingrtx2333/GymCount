@@ -195,9 +195,13 @@ struct WeeklyLeaderboardView: View {
                             HStack {
                                 Text("#\(entry.rank)").monospacedDigit()
                                 Text(verbatim: entry.player.displayName)
+                                if entry.player == GKLocalPlayer.local {
+                                    Text("我").font(Studio.Fonts.caption.weight(.semibold))
+                                }
                                 Spacer()
                                 Text(verbatim: entry.formattedScore).monospacedDigit()
                             }.foregroundStyle(entry.player == GKLocalPlayer.local ? Studio.accent : Studio.ink)
+                                .accessibilityElement(children: .combine)
                         }
                     }
                     Button("停止参榜") { model.leave() }

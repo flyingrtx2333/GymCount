@@ -282,6 +282,21 @@ struct RecordTrendsView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 0) {
             RecordPageHeader(title: String(localized: "趋势"), identifier: "trend-heading") { filters }
+            if filter.hasExerciseSelection {
+                Button {
+                    clearExerciseFilter()
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(filter.exerciseSelectionTitle)
+                        Image(systemName: "xmark.circle.fill").accessibilityHidden(true)
+                    }
+                    .font(Studio.Fonts.control).frame(minHeight: Studio.controlHeight)
+                }
+                .padding(.horizontal, Studio.inset)
+                .accessibilityLabel(String(localized: "清除动作筛选"))
+                .accessibilityValue(filter.exerciseSelectionTitle)
+                .accessibilityIdentifier("trend-clear-exercise")
+            }
             if filter.period == .custom {
                 Text(filter.rangeTitle).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
                     .fixedSize(horizontal: false, vertical: true)
@@ -327,7 +342,7 @@ struct RecordTrendsView: View {
             } label: { Label(String(localized: "汇总方式"), systemImage: "chart.bar") }
                 .accessibilityIdentifier("trend-grouping")
             if filter.hasExerciseSelection || filter.period != .all {
-                Button(String(localized: "清除筛选")) { filter = RecordFilter(period: .all) }
+                Button(String(localized: "清除全部筛选")) { filter = RecordFilter(period: .all) }
                     .accessibilityIdentifier("trend-clear-filters")
             }
         } label: {
@@ -340,6 +355,11 @@ struct RecordTrendsView: View {
         }.accessibilityLabel(String(localized: "统计指标"))
             .accessibilityValue([metric.title, filter.exerciseSelectionTitle, granularity.title].joined(separator: " · "))
             .accessibilityIdentifier("trend-metric")
+    }
+
+    private func clearExerciseFilter() {
+        filter.exercise = nil
+        filter.tags = nil
     }
 
     private var periodMenu: some View {

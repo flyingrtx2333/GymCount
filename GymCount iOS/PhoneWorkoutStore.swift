@@ -744,7 +744,9 @@ final class PhoneWorkoutStore: ObservableObject {
     @discardableResult
     func addRecord(date: Date, sets: [PhoneTrainingSet], duration: TimeInterval?, note: String = "", draftID: UUID? = nil) -> Bool {
         guard validRecord(date: date, sets: sets, duration: duration), note.count <= 2000, let first = sets.first else { return false }
-        var record = PhoneTrainingSession(startTime: date, exercise: first.exercise, weight: first.weight)
+        let id = draftID ?? UUID()
+        guard !state.history.contains(where: { $0.id == id }), !state.deletedIDs.contains(id) else { return false }
+        var record = PhoneTrainingSession(id: id, startTime: date, exercise: first.exercise, weight: first.weight)
         record.sets = sets; record.manualEntry = true; record.recordedDuration = duration; record.note = note.isEmpty ? nil : note
         record.endTime = date.addingTimeInterval(duration ?? 0)
         var next = state; next.history.append(record); next.history.sort { $0.startTime > $1.startTime }

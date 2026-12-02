@@ -7,7 +7,7 @@ final class PhoneTrainingReminder: NSObject, ObservableObject, UNUserNotificatio
     @Published private(set) var enabled: Bool
     @Published private(set) var authorized = false
     @Published private(set) var updating = false
-    @Published private(set) var error: String?
+    @Published private(set) var error: TrainingReminderError?
     private let defaults: UserDefaults
     private let prefix: String
     private let scheduler = TrainingReminderScheduler()
@@ -59,20 +59,20 @@ final class PhoneTrainingReminder: NSObject, ObservableObject, UNUserNotificatio
         var settings = await center.notificationSettings()
         if enabled && requestPermission && settings.authorizationStatus == .notDetermined {
             do { _ = try await center.requestAuthorization(options: [.alert, .sound]) }
-            catch { self.error = String(localized: "提醒未能保存，请重试"); return }
+            catch { self.error = .scheduling; return }
             settings = await center.notificationSettings()
         }
         authorized = [.authorized, .provisional].contains(settings.authorizationStatus)
         do {
             try await scheduler.replace(dates: completedDays, enabled: enabled, prefix: prefix, goalMinutes: goalMinutes)
             error = nil
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = error as? TrainingReminderError ?? .scheduling }
         #if GYMCOUNT_SYNC
         if ProcessInfo.processInfo.arguments.contains("--isolated-ui-test"),
            ProcessInfo.processInfo.arguments.contains("--inspect-training-reminders") {
             let requests = await center.pendingNotificationRequests().filter { $0.identifier.hasPrefix(prefix + ".") }
             let observation: [String: Any] = ["enabled": enabled, "authorized": authorized,
-                "error": error as Any? ?? NSNull(), "requests": requests.map {
+                "error": error?.localizedDescription as Any? ?? NSNull(), "requests": requests.map {
                     ["id": $0.identifier, "body": $0.content.body,
                      "nextDate": ($0.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate()?.timeIntervalSince1970 as Any? ?? NSNull(),
                      "repeats": $0.trigger?.repeats ?? false] as [String: Any]

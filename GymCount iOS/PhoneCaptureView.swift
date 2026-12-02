@@ -326,7 +326,6 @@ struct VideoCaptureDetailView: View {
                             (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))) {
                                 Button {
                                     if let player {
-                                        player.pause()
                                         capture.markReference(id, at: CMTimeGetSeconds(player.currentTime()))
                                         actual = capture.history.first(where: { $0.id == id })?.actualCount ?? actual
                                     }

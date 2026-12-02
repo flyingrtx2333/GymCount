@@ -330,6 +330,7 @@
 "手表同步" = "Watch sync";
 "放弃修改" = "Discard changes";
 "数据" = "Data";
+"通用" = "General";
 "数据管理" = "Data management";
 "新增草稿" = "New drafts";
 "新增记录" = "New records";
@@ -682,3 +683,14 @@
 "首期周榜将于 %@ 开始" = "The first leaderboard starts %@.";
 "等待手表更新" = "Waiting for watch update";
 "workout.activity.repUnit.one" = "rep";
+"查看刚补记的记录" = "View new record";
+"传感器数据" = "Sensor data";
+"重新连接" = "Reconnect";
+"清除动作筛选" = "Clear exercise filter";
+"记录条数" = "Record count";
+"每天 20:00" = "Daily at 20:00";
+"我" = "Me";
+"清除全部筛选" = "Clear all filters";
+"器械重量" = "Weight";
+"杠铃重量" = "Barbell weight";
+"哑铃重量（单只）" = "Dumbbell weight (each)";

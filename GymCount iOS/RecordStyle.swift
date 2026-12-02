@@ -313,7 +313,7 @@ struct RecordExerciseFilterButton: View {
 
 struct ExerciseSelectionSheet: View {
     enum Purpose {
-        case records, training, capture
+        case records, training, capture, manual
 
         func allows(_ exercise: ExerciseType) -> Bool {
             self != .training || exercise.hasCalibratedCounting
@@ -324,6 +324,7 @@ struct ExerciseSelectionSheet: View {
             case .records: "exercise-filter-apply"
             case .training: "live-training-exercise-apply"
             case .capture: "capture-exercise-apply"
+            case .manual: "record-set-exercise-apply"
             }
         }
     }
@@ -339,7 +340,9 @@ struct ExerciseSelectionSheet: View {
     @FocusState private var searching: Bool
 
     private var catalog: [ExerciseType] {
-        purpose == .records ? ExerciseType.allCases : ExerciseType.trainingOptions
+        if purpose == .records { return ExerciseType.allCases }
+        if purpose == .manual && selected == .overheadPress { return [.overheadPress] + ExerciseType.trainingOptions }
+        return ExerciseType.trainingOptions
     }
 
     var body: some View {
@@ -368,7 +371,7 @@ struct ExerciseSelectionSheet: View {
                             }
                         }
                         ForEach(matches, id: \.self) { exercise in
-                            RecordChoiceButton(exercise.recordName, selected: selected == exercise, exercise: exercise) {
+                            RecordChoiceButton(exercise.recordName, selected: selected == exercise, exercise: exercise, showCalibration: purpose != .manual) {
                                 select(exercise)
                             }
                             .disabled(!purpose.allows(exercise))
@@ -390,13 +393,15 @@ struct ExerciseSelectionSheet: View {
             .disabled(search.isEmpty && tags.isEmpty && (purpose != .records || selected == nil))
             .accessibilityIdentifier("exercise-filter-clear")
             Spacer(minLength: 0)
-            Button(String(localized: "应用")) {
-                apply(selected, tags)
-                dismiss()
+            if purpose != .manual {
+                Button(String(localized: "应用")) {
+                    apply(selected, tags)
+                    dismiss()
+                }
+                .buttonStyle(StudioPrimaryButton())
+                .disabled(!canApply)
+                .accessibilityIdentifier(purpose.applyIdentifier)
             }
-            .buttonStyle(StudioPrimaryButton())
-            .disabled(!canApply)
-            .accessibilityIdentifier(purpose.applyIdentifier)
         }
         .scrollDismissesKeyboard(.interactively)
         .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.fraction(0.80), .large])
@@ -474,6 +479,10 @@ struct ExerciseSelectionSheet: View {
     private func select(_ exercise: ExerciseType?) {
         selected = exercise
         searching = false
+        if purpose == .manual, exercise != nil {
+            apply(exercise, tags)
+            dismiss()
+        }
     }
 
     private func selectEquipment(_ value: ExerciseEquipment?) {
@@ -550,17 +559,19 @@ struct RecordChoiceButton: View {
     let title: String
     let selected: Bool
     let exercise: ExerciseType?
+    let showCalibration: Bool
     let action: () -> Void
 
-    init(_ title: String, selected: Bool, exercise: ExerciseType? = nil, action: @escaping () -> Void) {
+    init(_ title: String, selected: Bool, exercise: ExerciseType? = nil, showCalibration: Bool = true, action: @escaping () -> Void) {
         self.title = title
         self.selected = selected
         self.exercise = exercise
+        self.showCalibration = showCalibration
         self.action = action
     }
 
     var body: some View {
-        let calibrated = exercise?.hasCalibratedCounting ?? true
+        let calibrated = !showCalibration || (exercise?.hasCalibratedCounting ?? true)
         let tint = calibrated ? Studio.accent : Studio.muted
         Button(action: action) {
             HStack(spacing: 5) {

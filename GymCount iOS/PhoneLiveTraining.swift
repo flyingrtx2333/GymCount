@@ -182,9 +182,16 @@ struct PhoneLiveTrainingView: View {
                     .padding(.horizontal, Studio.inset)
                     .buttonStyle(RecordPressStyle())
                 } else {
-                    RecordPageHeader(title: live.caption ?? String(localized: "训练"), identifier: "live-training-heading") {
+                    HStack(alignment: .top, spacing: 12) {
+                        Text(live.caption ?? String(localized: "训练"))
+                            .font(Studio.Fonts.title)
+                            .lineLimit(typeSize.isAccessibilitySize ? 3 : 2, reservesSpace: true)
+                            .frame(maxWidth: .infinity, alignment: .topLeading)
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("live-training-heading")
                         voiceButton
                     }
+                    .padding(.horizontal, Studio.inset)
                 }
                 Divider().overlay(Studio.line)
                 if let workout = live.workout, workout.phase == .finished {
@@ -268,10 +275,12 @@ struct PhoneLiveTrainingView: View {
                 .overlay {
                     GeometryReader { geometry in
                         let height = min(geometry.size.height, geometry.size.width / 0.78)
-                        watchStatusControl
-                            .frame(width: height * 0.39, alignment: .trailing)
-                            .position(x: geometry.size.width / 2 - height * 0.01,
-                                      y: geometry.size.height / 2 - height * 0.18)
+                        if !canCheckConnection {
+                            connectionStatus
+                                .frame(width: height * 0.39, alignment: .trailing)
+                                .position(x: geometry.size.width / 2 - height * 0.01,
+                                          y: geometry.size.height / 2 - height * 0.18)
+                        }
                     }
                 }
                 .containerRelativeFrame(.vertical) { height, _ in
@@ -303,6 +312,15 @@ struct PhoneLiveTrainingView: View {
             .frame(maxWidth: 390)
             .background(Studio.surface, in: RoundedRectangle(cornerRadius: Studio.mediaRadius))
             .overlay(RoundedRectangle(cornerRadius: Studio.mediaRadius).strokeBorder(Studio.line, lineWidth: Studio.hairline))
+            if canCheckConnection {
+                Button(action: reconnect) {
+                    Label(String(localized: "重新连接"), systemImage: "arrow.clockwise")
+                        .frame(minHeight: Studio.controlHeight)
+                }
+                .buttonStyle(RecordPressStyle())
+                .accessibilityValue(idleStatus)
+                .accessibilityIdentifier("live-training-reconnect")
+            }
             if let detail = startError ?? waitingDetail {
                 Text(detail).font(Studio.Fonts.body).foregroundStyle(Studio.ink)
                     .multilineTextAlignment(.center)
@@ -325,28 +343,11 @@ struct PhoneLiveTrainingView: View {
         }
     }
 
-    @ViewBuilder private var watchStatusControl: some View {
-        if canCheckConnection {
-            Button(action: reconnect) {
-                connectionStatus
-                    .frame(minWidth: Studio.controlHeight, minHeight: Studio.controlHeight)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(String(localized: "检查连接"))
-            .accessibilityValue(idleStatus)
-            .accessibilityIdentifier("live-training-reconnect")
-        } else {
-            connectionStatus
-        }
-    }
-
     private var connectionStatus: some View {
         HStack(spacing: 4) {
             if live.connection == .checking {
                 ProgressView().controlSize(.mini).accessibilityHidden(true)
-            } else if canCheckConnection {
-                Image(systemName: "arrow.clockwise").font(.caption2).accessibilityHidden(true)
+
             } else {
                 Circle()
                     .fill(live.connection == .connected ? Studio.accent : Studio.muted)
@@ -414,7 +415,13 @@ struct PhoneLiveTrainingView: View {
                     .padding(.bottom, typeSize > .large ? 0 : -18)
                 }
                 .frame(maxWidth: typeSize.isAccessibilitySize ? nil : .infinity, alignment: .leading)
-                VStack(alignment: .leading, spacing: 2) {
+                if live.connection == .connected && (workout.phase == .resting || workout.phase == .idle) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(String(localized: "组间休息")).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                        timer(since: workout.activityAt)
+                    }
+                } else if workout.group > 1 {
+                    VStack(alignment: .leading, spacing: 2) {
                     Text(String(localized: "累计次数")).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
                     Text(workout.total, format: .number.grouping(.never))
                         .font(.system(size: min(totalSize, 68), weight: .semibold)).monospacedDigit()
@@ -422,19 +429,8 @@ struct PhoneLiveTrainingView: View {
                         .contentTransition(.numericText(value: Double(workout.total)))
                         .animation(dataMotion, value: workout.total)
                         .accessibilityIdentifier("live-training-total")
-                    if live.connection == .connected && (workout.phase == .resting || workout.phase == .idle) {
-                        timer(since: workout.activityAt)
-                            .transition(.opacity)
                     }
                 }
-                .padding(.leading, typeSize.isAccessibilitySize ? 0 : 14)
-                .overlay(alignment: .leading) {
-                    if !typeSize.isAccessibilitySize {
-                        Rectangle().fill(Studio.line).frame(width: Studio.hairline)
-                            .accessibilityHidden(true)
-                    }
-                }
-                .animation(dataMotion, value: workout.phase)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -480,7 +476,7 @@ struct PhoneLiveTrainingView: View {
         TimelineView(.periodic(from: date, by: 1)) { context in
             let elapsed = Duration.seconds(max(0, context.date.timeIntervalSince(date))).formatted(.time(pattern: .minuteSecond))
             Label {
-                Text(elapsed).font(Studio.Fonts.metric).monospacedDigit()
+                Text(elapsed).font(.system(size: min(totalSize, 68), weight: .semibold)).monospacedDigit().foregroundStyle(Studio.accent)
             } icon: {
                 Image(systemName: "timer").font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
                     .accessibilityHidden(true)

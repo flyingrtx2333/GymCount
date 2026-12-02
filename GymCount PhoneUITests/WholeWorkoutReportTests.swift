@@ -20,6 +20,13 @@ final class WholeWorkoutReportPhoneTests: XCTestCase {
     }
 
     @MainActor
+    private func openSensors(in app: XCUIApplication) {
+        let disclosure = app.descendants(matching: .any)["record-sensors-disclosure"].firstMatch
+        reveal(disclosure, in: app)
+        disclosure.tap()
+    }
+
+    @MainActor
     private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
         for _ in 0..<16 {
             let top = app.navigationBars.firstMatch.frame.maxY + 8
@@ -88,6 +95,7 @@ final class WholeWorkoutReportPhoneTests: XCTestCase {
         reveal(setChart, in: app)
         XCTAssertTrue((setChart.value as? String ?? "").contains("第 2 组"))
         saveEvidence(app, "group-regions-single-rep-boundary-light")
+        openSensors(in: app)
         let sensors = app.descendants(matching: .any)["workout-sensor-chart"].firstMatch
         reveal(sensors, in: app)
         XCTAssertTrue((sensors.value as? String ?? "").contains("第 2 组"))
@@ -165,6 +173,7 @@ final class WholeWorkoutReportPhoneTests: XCTestCase {
         reveal(setChart, in: app)
         XCTAssertTrue((setChart.value as? String ?? "").contains("Set 2"))
         saveEvidence(app, "group-regions-timeline-english-dark")
+        openSensors(in: app)
         let sensors = app.descendants(matching: .any)["workout-sensor-chart"].firstMatch
         reveal(sensors, in: app)
         XCTAssertTrue((sensors.value as? String ?? "").contains("Set 2"))
@@ -176,6 +185,7 @@ final class WholeWorkoutReportPhoneTests: XCTestCase {
         saveEvidence(app, "group-regions-clipped-window-english-dark")
         app.terminate()
         let restored = launch(english: true, dark: true, large: true)
+        openSensors(in: restored)
         let largeChart = restored.descendants(matching: .any)["workout-sensor-chart"].firstMatch
         reveal(largeChart, in: restored)
         XCTAssertTrue((largeChart.value as? String ?? "").contains("Set 2"))
@@ -185,9 +195,11 @@ final class WholeWorkoutReportPhoneTests: XCTestCase {
     @MainActor
     func testRealReportSensorInteraction() {
         let app = launch()
+        XCTAssertFalse(app.descendants(matching: .any)["workout-sensor-chart"].exists)
+        openSensors(in: app)
         let chart = app.descendants(matching: .any)["workout-sensor-chart"].firstMatch
         reveal(chart, in: app)
-        XCTAssertTrue(chart.exists, "The report must show its received samples without opening a disclosure")
+        XCTAssertTrue(chart.exists, "Opening Sensor data must show the received samples")
         XCTAssertFalse(app.buttons["report-sensor-sync"].exists)
         saveEvidence(app, "whole-report-real-sensors-light")
 
@@ -223,6 +235,7 @@ final class WholeWorkoutReportPhoneTests: XCTestCase {
     @MainActor
     func testRealReportSensorAccessibility() {
         let app = launch(english: true, dark: true, large: true)
+        openSensors(in: app)
         let channel = app.descendants(matching: .any)["timeline-channel"].firstMatch
         reveal(channel, in: app); channel.tap()
         app.buttons["timeline-channel-attitude"].tap()
@@ -245,6 +258,7 @@ final class WholeWorkoutReportPhoneTests: XCTestCase {
     @MainActor
     func testReportWithoutReceivedSamples() {
         let app = launch(english: true, storage: "whole-report-no-sensors")
+        openSensors(in: app)
         let status = app.staticTexts["report-sensor-missing-status"]
         reveal(status, in: app)
         XCTAssertFalse(app.descendants(matching: .any)["workout-sensor-chart"].exists)

@@ -178,6 +178,7 @@ private struct RecordsWorkspace: View {
     @State private var rangeOrigin: RecordFilter?
     @State private var rangeDestination: RecordFilter?
     @State private var selectedRecordID: UUID?
+    @State private var newRecordOutsideFilter: UUID?
     @State private var preferredHistoryColumn = NavigationSplitViewColumn.sidebar
     @State private var editor: RecordEditorDraft?
     @State private var selected: Set<UUID> = []
@@ -208,6 +209,7 @@ private struct RecordsWorkspace: View {
         let hasHistory: Bool
         let currentStreak: Int
         let recentReps: Int
+        let filteredReps: Int
     }
     @State private var presentation: HistoryPresentation?
     private var filtered: [PhoneTrainingSession] { presentation?.records ?? [] }
@@ -261,10 +263,17 @@ private struct RecordsWorkspace: View {
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in refresh &+= 1 }
         .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in refresh &+= 1 }
         .onChange(of: filter) { _, _ in
+            newRecordOutsideFilter = nil
             if filter != rangeDestination { rangeOrigin = nil; rangeDestination = nil }
             if restoredHistory { savedHistory = RecordViewPreferences(filter: filter, previousFilter: rangeOrigin).data }
         }
-        .sheet(item: $editor) { draft in RecordEditorView(initial: draft) { if draft.recordID == nil { filter = RecordFilter() } } }
+        .sheet(item: $editor) { draft in
+            RecordEditorView(initial: draft) {
+                guard draft.recordID == nil,
+                      let added = store.history.first(where: { $0.id == draft.id }) else { return }
+                newRecordOutsideFilter = filter.includes(added) ? nil : added.id
+            }
+        }
         #if GYMCOUNT_SYNC
         .onOpenURL { url in
             guard url == WorkoutActivityAttributes.trainingURL else { return }
@@ -332,7 +341,8 @@ private struct RecordsWorkspace: View {
             let start = calendar.date(byAdding: .day, value: -6, to: calendar.startOfDay(for: now)) ?? now
             let recentReps = history.reduce(0) { $0 + ((start...now).contains($1.startTime) ? $1.totalReps : 0) }
             return HistoryPresentation(filter: filter, records: filtered, days: days, hasHistory: !dates.isEmpty,
-                                       currentStreak: TrainingStreak(dates: dates, calendar: calendar).current, recentReps: recentReps)
+                                       currentStreak: TrainingStreak(dates: dates, calendar: calendar).current, recentReps: recentReps,
+                                       filteredReps: filtered.reduce(0) { $0 + filter.reps($1) })
         }
         let result = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
         guard !Task.isCancelled, historyRequest == request, let result else { return }
@@ -381,17 +391,35 @@ private struct RecordsWorkspace: View {
                                 .listRowSeparator(.hidden).listRowBackground(Color.clear)
                                 .id("record-filters")
                         }
-                        (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))) {
-                            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                Text("近7天").font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
-                                RecordNumberText(value: String(localized: "\(presentation?.recentReps ?? 0) 次"), numberFont: .title3.weight(.semibold), unitFont: Studio.Fonts.caption)
+                        Group {
+                            if let presentation, presentation.filter.hasExerciseSelection || presentation.filter.period != .all {
+                                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                    Text(String(localized: "\(presentation.records.count) 条记录")).foregroundStyle(Studio.muted)
+                                    Text(verbatim: "·").accessibilityHidden(true)
+                                    RecordNumberText(value: String(localized: "\(presentation.filteredReps) 次"), numberFont: .title3.weight(.semibold), unitFont: Studio.Fonts.caption)
+                                }.font(Studio.Fonts.caption).accessibilityElement(children: .combine)
+                            } else {
+                                (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))) {
+                                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                        Text("近7天").font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                                        RecordNumberText(value: String(localized: "\(presentation?.recentReps ?? 0) 次"), numberFont: .title3.weight(.semibold), unitFont: Studio.Fonts.caption)
+                                    }
+                                    if !typeSize.isAccessibilitySize { Spacer() }
+                                    trainingStreak.font(Studio.Fonts.caption)
+                                }
                             }
-                            if !typeSize.isAccessibilitySize { Spacer() }
-                            trainingStreak.font(Studio.Fonts.caption)
                         }.padding(.vertical, 5)
                             .listRowSeparator(.hidden).listRowBackground(Color.clear)
                             .listRowInsets(EdgeInsets(top: 6, leading: Studio.inset, bottom: 2, trailing: Studio.inset))
                             .id("record-overview")
+                        if let id = newRecordOutsideFilter, store.history.contains(where: { $0.id == id }) {
+                            Button(String(localized: "查看刚补记的记录")) {
+                                newRecordOutsideFilter = nil
+                                selectedRecordID = id
+                                preferredHistoryColumn = .detail
+                            }.buttonStyle(RecordPressStyle()).listRowSeparator(.hidden)
+                                .listRowBackground(Color.clear).accessibilityIdentifier("record-open-new")
+                        }
                         if let error = store.storageError {
                             Text(error).font(Studio.Fonts.caption).foregroundStyle(.red).listRowBackground(Color.clear)
                             if store.requiresRecovery {
@@ -678,6 +706,7 @@ struct RecordDetailView: View {
     @EnvironmentObject private var capture: PhoneCaptureStore
     #endif
     @State private var timeline: WorkoutTimeline?
+    @State private var showSensors = false
     @State private var timelineFailed = false
     @State private var timelineLoading = true
     @State private var timelineLoadID = UUID()
@@ -747,7 +776,12 @@ struct RecordDetailView: View {
                     }
                     if let report = item.workoutReport {
                         Section {
-                            RecordReportSensors(id: item.id, startedAt: item.startTime, sets: report.sets)
+                            DisclosureGroup(isExpanded: $showSensors) {
+                                RecordReportSensors(id: item.id, startedAt: item.startTime, sets: report.sets)
+                            } label: {
+                                Label(String(localized: "传感器数据"), systemImage: "waveform.path")
+                                    .font(Studio.Fonts.section).frame(minHeight: Studio.controlHeight)
+                            }.accessibilityIdentifier("record-sensors-disclosure")
                         }.listRowInsets(EdgeInsets(top: 4, leading: Studio.inset, bottom: 12, trailing: Studio.inset))
                             .listRowBackground(Color.clear).listRowSeparator(.hidden)
                     } else if let timeline, timeline.id == item.id {
@@ -756,7 +790,12 @@ struct RecordDetailView: View {
                                let bins = SessionHeatBins(duration: timeline.duration, completions: timeline.detectedEvents) {
                                 RecordSessionHeatmap(bins: bins)
                             }
-                            RecordWorkoutTimeline(timeline: timeline)
+                            DisclosureGroup(isExpanded: $showSensors) {
+                                RecordWorkoutTimeline(timeline: timeline)
+                            } label: {
+                                Label(String(localized: "传感器数据"), systemImage: "waveform.path")
+                                    .font(Studio.Fonts.section).frame(minHeight: Studio.controlHeight)
+                            }.accessibilityIdentifier("record-sensors-disclosure")
                         }.listRowInsets(EdgeInsets(top: 4, leading: Studio.inset, bottom: 12, trailing: Studio.inset))
                             .listRowBackground(Color.clear).listRowSeparator(.hidden)
                     } else if timelineLoading && item.isSummary && item.workoutReport == nil {

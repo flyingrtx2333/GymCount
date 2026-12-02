@@ -25,11 +25,149 @@ struct RecordDocument: FileDocument {
     }
 }
 
-private extension View {
-    func settingsSectionStyle() -> some View {
-        recordSectionStyle()
-            .listRowSeparator(.hidden)
-            .listSectionSeparator(.hidden)
+private struct SettingsRowLabel: View {
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let title: String
+    let symbol: String
+    var value: String?
+    var detail: String?
+    var detailID = ""
+    var accessory: String? = "chevron.forward"
+    var tint: Color?
+
+    var body: some View {
+        HStack(spacing: 12) {
+            if !typeSize.isAccessibilitySize {
+                Image(systemName: symbol)
+                    .font(Studio.Fonts.body).imageScale(.large).foregroundStyle(tint ?? Studio.muted)
+                    .frame(width: 28).accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(Studio.Fonts.body).foregroundStyle(isEnabled ? (tint ?? Studio.ink) : Studio.muted)
+                if let detail {
+                    Text(detail).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                        .accessibilityIdentifier(detailID)
+                }
+                if typeSize.isAccessibilitySize, let value {
+                    Text(value).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                }
+            }.fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if !typeSize.isAccessibilitySize, let value {
+                Text(value).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                    .multilineTextAlignment(.trailing)
+            }
+            if let accessory {
+                Image(systemName: accessory).font(Studio.Fonts.control).foregroundStyle(Studio.muted)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                    .accessibilityHidden(true)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: Studio.controlHeight, alignment: .leading)
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+    }
+}
+
+private struct DailyGoalRow: View {
+    @ObservedObject var reminder: PhoneTrainingReminder
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .title2) private var valueWidth: CGFloat = 70
+    @State private var draft = ""
+    @FocusState private var editing: Bool
+
+    private var enteredMinutes: Int {
+        guard !draft.isEmpty, draft.allSatisfy({ $0.wholeNumberValue != nil }) else { return reminder.goalMinutes }
+        return max(1, draft.reduce(0) { min(240, $0 * 10 + ($1.wholeNumberValue ?? 0)) })
+    }
+
+    private func save(_ value: Int) {
+        reminder.setGoalMinutes(value)
+        draft = String(reminder.goalMinutes)
+    }
+
+    var body: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 8))
+        layout {
+            HStack(spacing: 12) {
+                if !typeSize.isAccessibilitySize {
+                    Image(systemName: "timer").font(Studio.Fonts.rowMetric).foregroundStyle(Studio.accent)
+                        .frame(width: 28, height: Studio.controlHeight)
+                        .background { Circle().fill(Studio.accent.opacity(0.12)).frame(width: 36, height: 36) }
+                        .accessibilityHidden(true)
+                }
+                Text("每日训练目标").font(Studio.Fonts.modalTitle).foregroundStyle(Studio.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }.frame(maxWidth: .infinity, alignment: .leading)
+            controls
+        }
+        .onChange(of: editing) { _, focused in
+            if !focused { save(enteredMinutes) }
+        }
+        .onAppear { draft = String(reminder.goalMinutes) }
+        .onChange(of: reminder.goalMinutes) { _, value in
+            if !editing { draft = String(value) }
+        }
+        .onDisappear { if editing { save(enteredMinutes) } }
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                if editing {
+                    Spacer()
+                    Button("完成") { editing = false }
+                }
+            }
+        }
+    }
+
+    private var controls: some View {
+        HStack(spacing: 0) {
+            step(-1)
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                // Size the editor to its digits so the localized unit stays beside the value.
+                Text(verbatim: draft.isEmpty ? "0" : String(draft.prefix(3)))
+                    .padding(.horizontal, 2).hidden().accessibilityHidden(true)
+                    .overlay {
+                        TextField("每日训练目标", text: $draft, prompt: Text(verbatim: "0"))
+                            .textFieldStyle(.plain).keyboardType(.numberPad).focused($editing)
+                            .multilineTextAlignment(.center)
+                            .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { event in
+                                guard let field = event.object as? UITextField, field.accessibilityIdentifier == "daily-training-goal" else { return }
+                                DispatchQueue.main.async { if field.isFirstResponder { field.selectAll(nil) } }
+                            }
+                            .accessibilityIdentifier("daily-training-goal")
+                    }
+                    .font(Studio.Fonts.metric).monospacedDigit().foregroundStyle(Studio.ink)
+                Text("分钟").font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+            }
+            .frame(minWidth: valueWidth, minHeight: Studio.controlHeight)
+            .contentShape(Rectangle())
+            .onTapGesture { editing = true }
+            step(1)
+        }
+        .fixedSize(horizontal: true, vertical: false)
+        .background(Studio.surface, in: Capsule())
+        .overlay { Capsule().strokeBorder(editing ? Studio.accent : Studio.line, lineWidth: editing ? 1 : Studio.hairline).allowsHitTesting(false) }
+    }
+
+    private func step(_ delta: Int) -> some View {
+        let value = editing ? enteredMinutes : reminder.goalMinutes
+        return Button {
+            save(value + delta)
+            editing = false
+        } label: {
+            Image(systemName: delta < 0 ? "minus" : "plus")
+                .font(Studio.Fonts.body)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .frame(width: Studio.controlHeight, height: Studio.controlHeight)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(RecordPressStyle())
+        .disabled(!(1...240).contains(value + delta))
+        .accessibilityLabel(Text(verbatim: (delta < 0 ? "−1 " : "+1 ") + String(localized: "分钟")))
+        .accessibilityIdentifier(delta < 0 ? "daily-goal-decrease" : "daily-goal-increase")
     }
 }
 
@@ -37,6 +175,7 @@ struct RecordSettingsView: View {
     private enum ExportIntent: Equatable { case trainingBackup, other }
     @EnvironmentObject private var store: PhoneWorkoutStore
     @EnvironmentObject private var trainingReminder: PhoneTrainingReminder
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.openURL) private var openURL
     @AppStorage("records.appearance") private var appearance = RecordAppearance.system.rawValue
     @AppStorage("records.palette") private var palette = RecordPalette.platinum.rawValue
@@ -66,164 +205,37 @@ struct RecordSettingsView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-            RecordPageHeader(title: String(localized: "设置"), identifier: "settings-heading") { EmptyView() }
-            List {
-                Section {
-                    NavigationLink {
-                        RecordAppearanceView().toolbar(.visible, for: .navigationBar)
-                    } label: {
-                        HStack {
-                            Label(String(localized: "外观"), systemImage: "circle.lefthalf.filled")
-                            Spacer(minLength: 8)
-                            Text((RecordAppearance(rawValue: appearance) ?? .system).title + " · " + (RecordPalette(rawValue: palette) ?? .platinum).title)
-                                .font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
-                        }
-                    }.accessibilityIdentifier("records-appearance")
-                    Stepper(value: Binding(get: { trainingReminder.goalMinutes }, set: trainingReminder.setGoalMinutes), in: 1...240) {
-                        Label {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(String(localized: "每日训练目标"))
-                                Text(String(localized: "\(trainingReminder.goalMinutes) 分钟"))
-                                    .font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
-                            }
-                        } icon: { Image(systemName: "timer") }
-                    }
-                    .accessibilityIdentifier("daily-training-goal")
-                    Toggle(isOn: Binding(get: { trainingReminder.enabled }, set: { value in
-                        Task { await trainingReminder.setEnabled(value) }
-                    })) {
-                        Label {
-                            ViewThatFits(in: .horizontal) {
-                                HStack {
-                                    Text(String(localized: "未达标提醒")).fixedSize()
-                                    Spacer(minLength: 8)
-                                    Text("20:00").font(Studio.Fonts.caption).foregroundStyle(Studio.muted).monospacedDigit().fixedSize()
-                                }
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(String(localized: "未达标提醒"))
-                                    Text("20:00").font(Studio.Fonts.caption).foregroundStyle(Studio.muted).monospacedDigit()
-                                }
-                            }
-                        } icon: { Image(systemName: "bell") }
-                    }.disabled(trainingReminder.updating)
-                        .accessibilityIdentifier("training-reminder-toggle")
-                    if trainingReminder.enabled, let error = trainingReminder.error {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(error).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
-                            Spacer(minLength: 8)
-                            if trainingReminder.authorized {
-                                Button(String(localized: "重试")) {
-                                    Task { await trainingReminder.refresh() }
-                                }
-                            } else {
-                                Button(String(localized: "允许通知")) {
-                                    Task {
-                                        let settings = await UNUserNotificationCenter.current().notificationSettings()
-                                        if settings.authorizationStatus == .denied {
-                                            if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-                                        } else { await trainingReminder.refresh(requestPermission: true) }
+                RecordPageHeader(title: String(localized: "设置"), identifier: "settings-heading") { EmptyView() }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Studio.spacing) {
+                        trainingPreferences
+                        VStack(alignment: .leading, spacing: Studio.spacing) {
+                            generalSettings
+                            dataSettings
+                            if let draft = store.session {
+                                settingsSection(String(localized: "未归档的手机记录")) {
+                                    if !draft.sets.isEmpty || draft.reps > 0 {
+                                        Button(String(localized: "保存已有草稿"), action: store.finish)
+                                    } else {
+                                        Button(String(localized: "清除空草稿"), action: store.cancelEmptyTraining)
                                     }
                                 }
                             }
-                        }.disabled(trainingReminder.updating)
-                            .accessibilityIdentifier("training-reminder-status")
+                            moreSettings
+                            if let error = store.storageError {
+                                Text(error).font(Studio.Fonts.caption).foregroundStyle(.red)
+                            }
+                            Text(versionLabel).font(Studio.Fonts.caption).monospacedDigit()
+                                .foregroundStyle(Studio.muted).frame(maxWidth: .infinity)
+                                .padding(.vertical, 8)
+                        }
+                        .buttonStyle(RecordPressStyle())
+                        .padding(.horizontal, Studio.inset)
+                        .padding(.bottom, Studio.spacing)
                     }
-                    #if GYMCOUNT_SYNC
-                    Button { showingSync = true } label: {
-                        Label(String(localized: "手表同步"), systemImage: "applewatch")
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(RecordPressStyle())
-                    .accessibilityIdentifier("settings-watch-sync")
-                    #endif
-                }.settingsSectionStyle()
-                Section {
-                    Button { exportBackup() } label: {
-                        Label {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(String(localized: "训练记录备份"))
-                                if lastBackupSuccess.isFinite && lastBackupSuccess > 0 {
-                                    Text(String(localized: "上次备份：\(Date(timeIntervalSince1970: lastBackupSuccess).formatted(date: .abbreviated, time: .shortened))"))
-                                        .font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                        .accessibilityIdentifier("records-backup-last-success")
-                                }
-                            }.padding(.vertical, 4)
-                        } icon: { Image(systemName: "externaldrive.badge.plus") }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
-                    }
-                        .accessibilityIdentifier("records-backup")
-                        .disabled(store.requiresRecovery)
-                    Button { importing = true } label: { Label(String(localized: "恢复备份"), systemImage: "arrow.down.doc") }
-                        .accessibilityIdentifier("records-restore")
-                    Menu {
-                        Button(String(localized: "训练汇总 CSV")) { exportCSV(sets: false) }
-                        Button(String(localized: "组明细 CSV")) { exportCSV(sets: true) }
-                            .disabled(!hasExportableSets)
-                            .accessibilityIdentifier("records-export-sets")
-                    } label: {
-                        Label {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(String(localized: "导出当前筛选记录"))
-                                Text(filter.exerciseSelectionTitle + " · " + filter.rangeTitle + " · " + String(localized: "\(records.count) 条记录"))
-                                    .font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .accessibilityIdentifier("records-export-scope")
-                            }.padding(.vertical, 4)
-                        } icon: { Image(systemName: "square.and.arrow.up") }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
-                    }
-                        .disabled(records.isEmpty)
-                        .accessibilityIdentifier("records-export")
-                    if FileManager.default.fileExists(atPath: store.snapshotURL.deletingLastPathComponent().appendingPathComponent("before-restore.json").path) {
-                        Button(String(localized: "导出恢复前快照")) { exportBeforeRestore() }
-                    }
-                } header: { RecordSectionTitle(String(localized: "数据")) }
-                    .settingsSectionStyle().disabled(busy)
-                if let draft = store.session {
-                    Section {
-                        if !draft.sets.isEmpty || draft.reps > 0 { Button(String(localized: "保存已有草稿"), action: store.finish) }
-                        else { Button(String(localized: "清除空草稿"), action: store.cancelEmptyTraining) }
-                    } header: { RecordSectionTitle(String(localized: "未归档的手机记录")) }
-                        .settingsSectionStyle()
                 }
-                Section {
-                    NavigationLink { RecordHelpView().toolbar(.visible, for: .navigationBar) } label: {
-                        Label(String(localized: "使用帮助"), systemImage: "questionmark.circle")
-                    }
-                    #if GYMCOUNT_SYNC
-                    NavigationLink {
-                        List { Section {
-                            Text(String(localized: "在手表本机操作")).font(Studio.Fonts.section)
-                            Text(String(localized: "设置 → 健康 → 数据来源、App 和服务 → 健身计数器"))
-                            Text(String(localized: "开启「允许写入」中的「体能训练」。"))
-                        }.recordSectionStyle() }
-                            .listStyle(.plain).recordListStyle().font(Studio.Fonts.body).recordCanvasSpacing()
-                            .navigationTitle(String(localized: "手表健康权限")).navigationBarTitleDisplayMode(.inline)
-                            .toolbar(.visible, for: .navigationBar)
-                    } label: { Label(String(localized: "手表健康权限"), systemImage: "heart") }
-                    #endif
-                } header: { RecordSectionTitle(String(localized: "帮助")) }
-                    .settingsSectionStyle()
-                #if GYMCOUNT_SYNC && (DEBUG || GYMCOUNT_INTERNAL_CAPTURE)
-                Section {
-                    NavigationLink { PhoneDeveloperToolsView().toolbar(.visible, for: .navigationBar) } label: {
-                        Label(String(localized: "开发者工具"), systemImage: "wrench.and.screwdriver")
-                    }
-                } header: { RecordSectionTitle(String(localized: "高级")) }
-                    .settingsSectionStyle()
-                #endif
-                Section {
-                    LabeledContent(String(localized: "版本"), value: (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—") + " (" + (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—") + ")")
-                        .font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
-                }.settingsSectionStyle()
-                if let error = store.storageError { Text(error).font(Studio.Fonts.caption).foregroundStyle(.red) }
-            }.listStyle(.plain).recordListStyle().font(Studio.Fonts.body)
-                .environment(\.defaultMinListRowHeight, Studio.controlHeight)
-                .contentMargins(.top, 8, for: .scrollContent)
+                .scrollDismissesKeyboard(.interactively)
+                .tint(Studio.accent)
             }.recordCanvasSpacing().background(Studio.background)
                 .navigationTitle(String(localized: "设置")).navigationBarTitleDisplayMode(.inline)
                 .toolbar(.hidden, for: .navigationBar)
@@ -294,6 +306,192 @@ struct RecordSettingsView: View {
             Button(String(localized: "确定"), role: .cancel) {}
         } message: { Text(message ?? "") }
     }
+
+    private var trainingPreferences: some View {
+        let enabled = Binding(get: { trainingReminder.enabled }, set: { value in
+            Task { await trainingReminder.setEnabled(value) }
+        })
+        return VStack(alignment: .leading, spacing: 0) {
+            DailyGoalRow(reminder: trainingReminder)
+                .padding(.vertical, 8)
+            HStack(alignment: typeSize.isAccessibilitySize ? .top : .center, spacing: 12) {
+                if !typeSize.isAccessibilitySize {
+                    Image(systemName: "bell").font(Studio.Fonts.body).imageScale(.large)
+                        .foregroundStyle(Studio.muted).frame(width: 28).accessibilityHidden(true)
+                }
+                let layout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+                    : AnyLayout(HStackLayout(spacing: 8))
+                layout {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("未达标提醒").font(Studio.Fonts.body).foregroundStyle(Studio.ink)
+                        if trainingReminder.enabled {
+                            Text("每天 20:00").font(Studio.Fonts.caption).monospacedDigit()
+                                .foregroundStyle(Studio.muted)
+                            if let error = trainingReminder.error, error == .scheduling {
+                                Text(error.localizedDescription).font(Studio.Fonts.caption).foregroundStyle(Studio.ink)
+                            }
+                        }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, minHeight: Studio.controlHeight, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .onTapGesture { enabled.wrappedValue.toggle() }
+                    .accessibilityHidden(true)
+                    if trainingReminder.enabled, let error = trainingReminder.error {
+                        Button { Task { await resolveReminderError() } } label: {
+                            HStack(spacing: 3) {
+                                Text(error == .permission ? String(localized: "允许通知") : String(localized: "重试"))
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Image(systemName: "chevron.forward").imageScale(.small)
+                                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                        .buttonStyle(RecordPressStyle())
+                        .accessibilityHint(error.localizedDescription)
+                        .accessibilityIdentifier("training-reminder-status")
+                    }
+                }
+                Toggle("未达标提醒", isOn: enabled)
+                    .labelsHidden().toggleStyle(.switch).fixedSize()
+                    .frame(minHeight: Studio.controlHeight)
+                    .accessibilityHint(trainingReminder.enabled ? String(localized: "每天 20:00") : "")
+                    .accessibilityIdentifier("training-reminder-toggle")
+            }
+            .disabled(trainingReminder.updating)
+        }
+        .padding(.horizontal, Studio.inset)
+        .padding(.vertical, 8)
+    }
+
+    private func resolveReminderError() async {
+        if trainingReminder.authorized {
+            await trainingReminder.refresh()
+            return
+        }
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        if settings.authorizationStatus == .denied {
+            if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+        } else {
+            await trainingReminder.refresh(requestPermission: true)
+        }
+    }
+
+    private func settingsSection<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            RecordSectionTitle(title)
+            VStack(alignment: .leading, spacing: 0, content: content)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var generalSettings: some View {
+        settingsSection(String(localized: "通用")) {
+            NavigationLink {
+                RecordAppearanceView().toolbar(.visible, for: .navigationBar)
+            } label: {
+                SettingsRowLabel(title: String(localized: "外观"), symbol: "circle.lefthalf.filled",
+                                 value: (RecordAppearance(rawValue: appearance) ?? .system).title + " · " + (RecordPalette(rawValue: palette) ?? .platinum).title)
+            }.accessibilityIdentifier("records-appearance")
+            #if GYMCOUNT_SYNC
+            Button { showingSync = true } label: {
+                SettingsRowLabel(title: String(localized: "手表同步"), symbol: "applewatch")
+            }.accessibilityIdentifier("settings-watch-sync")
+            NavigationLink {
+                List { Section {
+                    Text(String(localized: "在手表本机操作")).font(Studio.Fonts.section)
+                    Text(String(localized: "设置 → 健康 → 数据来源、App 和服务 → 健身计数器"))
+                    Text(String(localized: "开启「允许写入」中的「体能训练」。"))
+                }.recordSectionStyle() }
+                    .listStyle(.plain).recordListStyle().font(Studio.Fonts.body).recordCanvasSpacing()
+                    .navigationTitle(String(localized: "手表健康权限")).navigationBarTitleDisplayMode(.inline)
+                    .toolbar(.visible, for: .navigationBar)
+            } label: {
+                SettingsRowLabel(title: String(localized: "手表健康权限"), symbol: "heart")
+            }
+            #endif
+        }
+    }
+
+    private var dataSettings: some View {
+        settingsSection(String(localized: "数据")) {
+            let layout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+                : AnyLayout(HStackLayout(spacing: 0))
+            layout {
+                Button(action: exportBackup) {
+                    SettingsRowLabel(title: String(localized: "训练记录备份"), symbol: "externaldrive.badge.plus",
+                                     accessory: nil, tint: Studio.accent)
+                }
+                .disabled(store.requiresRecovery)
+                .accessibilityIdentifier("records-backup")
+                if !typeSize.isAccessibilitySize {
+                    Rectangle().fill(Studio.line).frame(width: Studio.hairline, height: 20)
+                        .accessibilityHidden(true)
+                }
+                Button { importing = true } label: {
+                    SettingsRowLabel(title: String(localized: "恢复备份"), symbol: "arrow.down.doc",
+                                     accessory: nil, tint: Studio.accent)
+                        .padding(.leading, typeSize.isAccessibilitySize ? 0 : 12)
+                }.accessibilityIdentifier("records-restore")
+            }
+            if lastBackupSuccess.isFinite && lastBackupSuccess > 0 {
+                Text(String(localized: "上次备份：\(Date(timeIntervalSince1970: lastBackupSuccess).formatted(date: .abbreviated, time: .shortened))"))
+                    .font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                    .padding(.top, 4)
+                    .accessibilityIdentifier("records-backup-last-success")
+            }
+            if records.isEmpty {
+                SettingsRowLabel(title: String(localized: "导出当前筛选记录"), symbol: "square.and.arrow.up",
+                                 detail: filter.hasExerciseSelection || filter.period != .all
+                                    ? String(localized: "当前筛选无记录") : String(localized: "暂无训练记录"),
+                                 detailID: "records-export-scope", accessory: nil)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isButton)
+                    .disabled(true)
+                    .accessibilityIdentifier("records-export")
+            } else {
+                Menu {
+                    Button(String(localized: "训练汇总 CSV")) { exportCSV(sets: false) }
+                    Button(String(localized: "组明细 CSV")) { exportCSV(sets: true) }
+                        .disabled(!hasExportableSets)
+                        .accessibilityIdentifier("records-export-sets")
+                } label: {
+                    SettingsRowLabel(title: String(localized: "导出当前筛选记录"), symbol: "square.and.arrow.up",
+                                     detail: filter.exerciseSelectionTitle + " · " + filter.rangeTitle + " · " + String(localized: "\(records.count) 条记录"),
+                                     detailID: "records-export-scope", accessory: "chevron.down")
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("records-export")
+            }
+            if FileManager.default.fileExists(atPath: store.snapshotURL.deletingLastPathComponent().appendingPathComponent("before-restore.json").path) {
+                Button(String(localized: "导出恢复前快照")) { exportBeforeRestore() }
+            }
+        }
+        .disabled(busy)
+    }
+
+    private var versionLabel: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "—"
+        let build = info?["CFBundleVersion"] as? String ?? "—"
+        return String(localized: "版本") + " " + version + " (" + build + ")"
+    }
+
+    private var moreSettings: some View {
+        settingsSection(String(localized: "更多")) {
+            NavigationLink { RecordHelpView().toolbar(.visible, for: .navigationBar) } label: {
+                SettingsRowLabel(title: String(localized: "使用帮助"), symbol: "questionmark.circle")
+            }
+            #if GYMCOUNT_SYNC && (DEBUG || GYMCOUNT_INTERNAL_CAPTURE)
+            NavigationLink { PhoneDeveloperToolsView().toolbar(.visible, for: .navigationBar) } label: {
+                SettingsRowLabel(title: String(localized: "开发者工具"), symbol: "wrench.and.screwdriver")
+            }
+            #endif
+        }
+    }
+
     private func clearExport() {
         if let url = document?.sourceURL { try? FileManager.default.removeItem(at: url) }
         exportIntent = nil; document = nil; exporting = false

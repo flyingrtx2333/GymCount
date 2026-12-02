@@ -43,7 +43,11 @@ struct WorkoutActivityWidget: Widget {
             } compactTrailing: {
                 compactCount(context)
             } minimal: {
-                compactCount(context)
+                if context.isStale || (context.state.workoutID != nil && context.state.symbol != "dumbbell.fill") {
+                    indicator(context)
+                } else {
+                    compactCount(context)
+                }
             }
             .keylineTint(gold)
             .widgetURL(WorkoutActivityAttributes.trainingURL)
