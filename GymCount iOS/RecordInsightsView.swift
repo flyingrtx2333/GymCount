@@ -25,44 +25,23 @@ struct RecordExerciseDistribution: View {
     @State private var highlighted: ExerciseType?
     private var sectors: [RecordTrendPoint.Segment] { rows.filter { $0.value > 0 } }
 
+    private var total: Double { sectors.reduce(0) { $0 + $1.value } }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(metric == .weight ? String(localized: "各动作最高重量") : String(localized: "动作占比")).font(Studio.Fonts.section)
             if rows.isEmpty {
                 Text("暂无数据").font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+            } else if metric != .weight && rows.count >= 4 {
+                shareStrip.padding(.vertical, 6)
+                LazyVGrid(columns: legendColumns, alignment: .leading, spacing: 4) {
+                    legendRows(compact: true)
+                }
             } else {
                 (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) :
                     AnyLayout(HStackLayout(alignment: .center, spacing: 16))) {
                     if metric != .weight { donut }
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(rows) { row in
-                            if let exercise = row.exercise {
-                                let selected = highlighted == exercise
-                                Button { toggle(exercise) } label: {
-                                    HStack {
-                                        RecordExerciseLabel(exercise: exercise, size: 24, color: exercise.trendColor)
-                                            .foregroundStyle(selected ? exercise.trendColor : Studio.ink)
-                                        Spacer()
-                                        if selected {
-                                            Image(systemName: "checkmark").font(Studio.Fonts.caption.weight(.semibold))
-                                                .foregroundStyle(exercise.trendColor)
-                                        }
-                                        Text(metric.compactFormatted(row.value)).monospacedDigit()
-                                            .foregroundStyle(selected ? exercise.trendColor : Studio.muted)
-                                    }.font(selected ? Studio.Fonts.body.weight(.semibold) : Studio.Fonts.body)
-                                        .frame(minHeight: Studio.controlHeight).contentShape(Rectangle())
-                                }.buttonStyle(RecordPressStyle()).accessibilityLabel(exercise.recordName)
-                                    .accessibilityValue(metric.formatted(row.value))
-                                    .accessibilityAddTraits(selected ? .isSelected : [])
-                                    .accessibilityIdentifier("insights-exercise-\(exercise.rawValue)")
-                            } else {
-                                HStack {
-                                    Text(String(localized: "多动作合计")); Spacer()
-                                    Text(metric.compactFormatted(row.value)).monospacedDigit()
-                                }.font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
-                            }
-                        }
-                    }
+                    VStack(alignment: .leading, spacing: 0) { legendRows(compact: false) }
                 }
             }
         }
@@ -82,6 +61,95 @@ struct RecordExerciseDistribution: View {
 
     private func toggle(_ exercise: ExerciseType) {
         highlighted = highlighted == exercise ? nil : exercise
+    }
+
+    @ScaledMetric(relativeTo: .subheadline) private var columnWidth: CGFloat = 150
+    private var legendColumns: [GridItem] {
+        [GridItem(typeSize.isAccessibilitySize ? .flexible() : .adaptive(minimum: columnWidth),
+                  spacing: Studio.inset, alignment: .leading)]
+    }
+
+    private var shareStrip: some View {
+        let total = self.total
+        return GeometryReader { geometry in
+            HStack(spacing: 0) {
+                ForEach(sectors) { row in
+                    Rectangle()
+                        .fill(row.exercise?.trendColor ?? Studio.muted)
+                        .opacity(highlighted == nil || highlighted == row.exercise ? 1 : 0.38)
+                        .frame(width: geometry.size.width * row.value / total)
+                        .onTapGesture {
+                            if let exercise = row.exercise { toggle(exercise) } else { highlighted = nil }
+                        }
+                }
+            }
+        }
+        .frame(height: 8)
+        .background(Studio.line)
+        .clipShape(RoundedRectangle(cornerRadius: 2))
+        .accessibilityHidden(true)
+    }
+
+    private func percentage(of value: Double, total: Double) -> String? {
+        guard metric != .weight, total > 0 else { return nil }
+        let share = value / total
+        let format = FloatingPointFormatStyle<Double>.Percent().precision(.fractionLength(0...1))
+        if share > 0 && share < 0.001 { return "<" + 0.001.formatted(format) }
+        return share.formatted(format)
+    }
+
+    private func legendRows(compact: Bool) -> some View {
+        let total = self.total
+        return ForEach(rows) { row in
+            let share = percentage(of: row.value, total: total)
+            let amount = metric.compactFormatted(row.value)
+            let details = [amount, share].compactMap { $0 }.joined(separator: " · ")
+            if let exercise = row.exercise {
+                let selected = highlighted == exercise
+                Button { toggle(exercise) } label: {
+                    HStack(spacing: 8) {
+                        RecordExerciseIcon(exercise: exercise, color: exercise.trendColor)
+                        let name = Text(exercise.recordName)
+                            .font(selected ? Studio.Fonts.body.weight(.semibold) : Studio.Fonts.body)
+                            .foregroundStyle(selected ? exercise.trendColor : Studio.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                        let check = Image(systemName: "checkmark").font(Studio.Fonts.caption.weight(.semibold))
+                            .foregroundStyle(exercise.trendColor)
+                        if compact {
+                            VStack(alignment: .leading, spacing: 2) {
+                                name
+                                HStack(spacing: 4) {
+                                    Text(verbatim: details).font(Studio.Fonts.caption.monospacedDigit())
+                                        .foregroundStyle(selected ? exercise.trendColor : Studio.muted)
+                                    if selected { check }
+                                }
+                            }
+                        } else {
+                            name
+                            Spacer()
+                            if selected { check }
+                            VStack(alignment: .trailing, spacing: 1) {
+                                Text(verbatim: amount).font(Studio.Fonts.body)
+                                if let share { Text(verbatim: share).font(Studio.Fonts.caption) }
+                            }
+                            .monospacedDigit().foregroundStyle(selected ? exercise.trendColor : Studio.muted)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: Studio.controlHeight, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(RecordPressStyle()).accessibilityLabel(exercise.recordName)
+                .accessibilityValue([metric.formatted(row.value), share].compactMap { $0 }.joined(separator: " · "))
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityIdentifier("insights-exercise-\(exercise.rawValue)")
+            } else {
+                (compact ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout())) {
+                    Text(String(localized: "多动作合计"))
+                    if !compact { Spacer() }
+                    Text(verbatim: details).monospacedDigit()
+                }.font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+            }
+        }
     }
 
     private var donut: some View {

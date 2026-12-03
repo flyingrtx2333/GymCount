@@ -321,12 +321,12 @@ final class TrainingInsightsTests: XCTestCase {
         }
         change("records")
         assertValue("trend-summary-value", "75 条", app)
-        assertValue("insights-exercise-bench_press", "75 条", app)
+        assertValue("insights-exercise-bench_press", "75 条 · 100%", app)
         XCTAssertFalse(app.buttons["insights-exercise-metric"].exists)
         XCTAssertFalse(app.buttons["trend-heatmap-range"].exists)
         change("reps")
         assertValue("trend-summary-value", "323 次", app)
-        assertValue("insights-exercise-bench_press", "323 次", app)
+        assertValue("insights-exercise-bench_press", "323 次 · 100%", app)
         change("weight")
         XCTAssertTrue((element("trend-summary-value", app).value as? String ?? "").contains("70"))
         change("active")
@@ -406,7 +406,7 @@ final class TrainingInsightsTests: XCTestCase {
         XCTAssertFalse(calendarDay.isEmpty)
         tapSlot(0)
         assertValue("trend-open-day", "1 条", app)
-        assertValue("insights-exercise-bench_press", "1 条", app)
+        assertValue("insights-exercise-bench_press", "1 条 · 100%", app)
         assertValue("insights-weight-50", "1 条", app)
         let bench = app.buttons["insights-exercise-bench_press"]
         bench.tap()
@@ -416,11 +416,11 @@ final class TrainingInsightsTests: XCTestCase {
         tapSlot(0)
         XCTAssertFalse(bench.isSelected)
         assertValue("trend-summary-value", "75 条", app)
-        assertValue("insights-exercise-bench_press", "75 条", app)
+        assertValue("insights-exercise-bench_press", "75 条 · 100%", app)
         tapSlot(0)
         tapSlot(1)
         assertValue("trend-open-day", "15 条", app)
-        assertValue("insights-exercise-bench_press", "15 条", app)
+        assertValue("insights-exercise-bench_press", "15 条 · 100%", app)
         // One of the sixteen bench records has no completed repetitions.
         assertValue("trend-muscle-chest", "15 条", app)
         assertValue("trend-muscle-legs", "未训练", app)
@@ -435,7 +435,7 @@ final class TrainingInsightsTests: XCTestCase {
         XCTAssertEqual(calendar.value as? String, calendarDay)
         XCTAssertFalse(app.buttons["trend-clear-selection"].exists)
         assertValue("trend-summary-value", "75 条", app)
-        assertValue("insights-exercise-bench_press", "75 条", app)
+        assertValue("insights-exercise-bench_press", "75 条 · 100%", app)
     }
 
     @MainActor func testDailyChartPanAndScrollToBottom() {
