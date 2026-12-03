@@ -2,3 +2,5 @@
 "NSCameraUsageDescription" = "錄影與手錶運動取樣同步儲存，用於核對訓練次數。";
 "NSHealthShareUsageDescription" = "處理配套手錶的訓練與健康資料授權。";
 "NSHealthUpdateUsageDescription" = "允許手錶啟動體能訓練會話，保持運動取樣。";
+
+"Power Reps" = "健身計數";

@@ -69,6 +69,9 @@ final class AllPhonePagesTests: XCTestCase {
         let firstTip = app.descendants(matching: .any).matching(NSPredicate(
             format: "label CONTAINS %@", "Tap an exercise on your watch.")).firstMatch
         XCTAssertTrue(firstTip.isHittable)
+        let shortcuts = app.buttons["help-workout-shortcuts"]
+        for _ in 0..<5 where !shortcuts.isHittable { app.swipeUp() }
+        XCTAssertTrue(shortcuts.isHittable)
         shot(app, "help-en-large-type")
         let sync = app.buttons["help-watch-sync"]
         for _ in 0..<8 where !sync.isHittable { app.swipeUp() }

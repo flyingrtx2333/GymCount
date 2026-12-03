@@ -6,3 +6,6 @@
 "Start counting with ${applicationName}" = "${applicationName}에서 횟수 세기 시작해 줘";
 "Start recording workout with ${applicationName}" = "${applicationName}에서 운동 기록해 줘";
 "Stop counting with ${applicationName}" = "${applicationName}에서 횟수 세기 끝내 줘";
+
+"Start a ${exerciseType} workout with ${applicationName}" = "${applicationName}에서 ${exerciseType} 운동 시작해 줘";
+"Begin ${exerciseType} in ${applicationName}" = "${applicationName}에서 ${exerciseType} 시작해 줘";

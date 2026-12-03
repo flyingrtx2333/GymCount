@@ -121,7 +121,9 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
     }
 
     #if GYMCOUNT_SYNC
-    func startLiveWorkout(_ exercise: ExerciseType) async throws {
+    enum WorkoutStartOutcome { case started, alreadyActive }
+
+    func startLiveWorkout(_ exercise: ExerciseType, weight: Double? = nil) async throws -> WorkoutStartOutcome {
         guard exercise.hasCalibratedCounting else {
             throw CaptureError.text(String(localized: "手表计数仍在校准"))
         }
@@ -129,6 +131,11 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
             throw CaptureError.text(String(localized: "请打开配套手表应用，并让手机与手表保持连接"))
         }
         let session = WCSession.default
+        // A Siri invocation can launch the process before the first WCSession activation finishes.
+        for _ in 0..<30 {
+            if session.activationState == .activated { break }
+            try await Task.sleep(for: .milliseconds(100))
+        }
         let setup = refreshWatchSetup()
         guard setup == .ready || setup == .waiting else {
             requestLiveWorkout()
@@ -144,17 +151,29 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
         let status = try await request(["kind": LiveWorkoutUpdate.requestKind])
         if let update = LiveWorkoutUpdate.decode(status), let state = update.state, state.phase != .finished {
             receiveLiveWorkout(update, from: session, announce: false)
-            return
+            return .alreadyActive
         }
         guard status["supportsStart"] as? Bool == true else {
             liveTraining.setConnection(.updateRequired)
             throw CaptureError.text(liveTraining.connection.title)
         }
-        let response = try await request(["kind": LiveWorkoutUpdate.startKind, "exercise": exercise.rawValue])
-        guard let update = LiveWorkoutUpdate.decode(response), update.state != nil else {
+        var command: [String: Any] = ["kind": LiveWorkoutUpdate.startKind, "exercise": exercise.rawValue]
+        if let weight {
+            // Older Watch builds ignore an unknown weight field and would record a different load.
+            guard status["supportsStartWeight"] as? Bool == true else {
+                throw CaptureError.text(String(localized: "请更新手表上的健身计数器"))
+            }
+            command["weight"] = weight
+        }
+        let response = try await request(command)
+        guard let update = LiveWorkoutUpdate.decode(response), let state = update.state else {
             throw CaptureError.text(String(localized: "手表响应超时"))
         }
         receiveLiveWorkout(update, from: session, announce: false)
+        guard state.exercise == exercise, state.phase != .finished, weight == nil || state.weight == weight else {
+            throw CaptureError.text(String(localized: "计数未能开始，请在手表重试"))
+        }
+        return .started
     }
 
     func subscribeToMotionPreview(_ active: Bool) {

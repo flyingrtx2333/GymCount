@@ -1,5 +1,6 @@
 import SwiftUI
 #if GYMCOUNT_SYNC
+import AppIntents
 import HealthKit
 import UIKit
 
@@ -58,8 +59,11 @@ struct GymCountPhoneApp: App {
         reminders.recordsChanged(durations: workoutStore.trainingDurations)
         _trainingReminder = StateObject(wrappedValue: reminders)
         #if GYMCOUNT_SYNC
-        _capture = State(initialValue: PhoneCaptureStore(workoutStore: workoutStore, defaults: defaults,
-            activateConnectivity: !ProcessInfo.processInfo.arguments.contains("--isolated-ui-test")))
+        let captureStore = PhoneCaptureStore(workoutStore: workoutStore, defaults: defaults,
+            activateConnectivity: !ProcessInfo.processInfo.arguments.contains("--isolated-ui-test"))
+        _capture = State(initialValue: captureStore)
+        AppDependencyManager.shared.add(dependency: captureStore)
+        GymCountShortcutsProvider.updateAppShortcutParameters()
         #endif
     }
 

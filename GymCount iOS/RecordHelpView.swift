@@ -1,4 +1,7 @@
 import SwiftUI
+#if GYMCOUNT_SYNC
+import AppIntents
+#endif
 
 struct RecordHelpView: View {
     #if GYMCOUNT_SYNC
@@ -12,6 +15,12 @@ struct RecordHelpView: View {
             VStack(alignment: .leading, spacing: Studio.spacing) {
                 #if GYMCOUNT_SYNC
                 guide("开始训练", icon: "applewatch", text: "在手表首页点选动作，按提示设置器械重量。")
+                VStack(alignment: .leading, spacing: 8) {
+                    guide("Siri", icon: "waveform", text: "说「用健身计数器开始卧推」。想只说「开始卧推」，在快捷指令中选定卧推动作，再把指令存为这个名字。")
+                    ShortcutsLink()
+                        .padding(.leading, typeSize.isAccessibilitySize ? 0 : iconWidth + 12)
+                        .accessibilityIdentifier("help-workout-shortcuts")
+                }
                 guide("实时播报", icon: "speaker.wave.2", text: "在「训练」页查看次数和波形，点扬声器切换语音报数。")
                 #endif
                 guide("训练记录", icon: "list.bullet.rectangle", text: "点「补记」添加训练，向左轻扫记录可编辑或删除。")

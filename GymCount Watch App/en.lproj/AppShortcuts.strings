@@ -7,3 +7,6 @@
 "Finish ${applicationName}" = "Finish ${applicationName}";
 "End workout with ${applicationName}" = "End workout with ${applicationName}";
 "Stop counting with ${applicationName}" = "Stop counting with ${applicationName}";
+
+"Start a ${exerciseType} workout with ${applicationName}" = "Start a ${exerciseType} workout with ${applicationName}";
+"Begin ${exerciseType} in ${applicationName}" = "Begin ${exerciseType} in ${applicationName}";

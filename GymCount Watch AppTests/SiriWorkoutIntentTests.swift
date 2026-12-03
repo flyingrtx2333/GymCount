@@ -91,8 +91,82 @@ struct SiriWorkoutIntentTests {
         #expect(await ExerciseTypeQuery().defaultResult() == nil)
         let options = try await ExerciseTypeQuery().suggestedEntities()
         #expect(options.map(\.id) == ExerciseType.trainingOptions.filter(\.hasCalibratedCounting).map(\.rawValue))
-        #expect(try await ExerciseTypeQuery().entities(for: [ExerciseType.overheadPress.rawValue]).first?.toExerciseType() == .overheadPress)
+        #expect(try await ExerciseTypeQuery().entities(for: [ExerciseType.overheadPress.rawValue]).first?.exercise == .overheadPress)
         #expect(try await ExerciseTypeQuery().entities(for: ["not-an-exercise"]).isEmpty)
+    }
+
+    @Test func localizedSpokenNamesResolveToTheSameExercise() async throws {
+        let query = ExerciseTypeQuery()
+        let names: [(ExerciseType, [String])] = [
+            (.benchPress, ["卧推", "槓鈴臥推", "flat bench press", "벤치프레스"]),
+            (.squat, ["杠铃深蹲", "槓鈴深蹲", "Barbell Squat", "squats", "바벨 스쿼트"]),
+            (.lateralRaise, ["哑铃侧平举", "側平舉", "Dumbbell Lateral Raises", "덤벨 레터럴 레이즈"]),
+            (.bicepCurl, ["弯举", "二頭彎舉", "Biceps Curl", "이두 컬"]),
+            (.hammerCurl, ["锤式弯举", "槌式彎舉", "Hammer Curl", "해머 컬"]),
+            (.dumbbellShoulderPress, ["肩推", "啞鈴推舉", "Dumbbell Overhead Press", "숄더 프레스"])
+        ]
+        for (exercise, aliases) in names {
+            for alias in aliases {
+                let matched = try await query.entities(matching: alias).map(\.exercise)
+                #expect(matched == [exercise], "Unexpected match for \(alias)")
+            }
+        }
+        for name in ["", "   ", "硬拉", "Barbell Row", "骑车"] {
+            #expect(try await query.entities(matching: name).isEmpty)
+        }
+    }
+
+    @Test func weightedPhoneShortcutStartsOnlyTheRequestedWorkout() async throws {
+        let store = DataManager.shared
+        try #require(store.canStartWorkout())
+        let original = store.settings
+        store.settings.healthKitSyncEnabled = false
+        store.settings.dumbbellWeight = 4
+        defer { store.resetCurrentWorkout(); store.settings = original }
+        let link = WatchCaptureLink.shared
+        let start: [String: Any] = ["kind": LiveWorkoutUpdate.startKind, "exercise": ExerciseType.lateralRaise.rawValue]
+        var reply: [String: Any] = [:]
+        for invalid in [-1 as Any, "eight" as Any] {
+            var command = start
+            command["weight"] = invalid
+            await link.handle(command) { reply = $0 }
+            #expect(reply["error"] != nil && store.currentSession == nil)
+        }
+        var command = start
+        command["weight"] = 8.5
+        await link.handle(command) { reply = $0 }
+        let state = try #require(LiveWorkoutUpdate.decode(reply)?.state)
+        #expect(state.id == store.currentSession?.id && store.currentSession?.isActive == true)
+        #expect(state.exercise == .lateralRaise && state.weight == 8.5)
+        #expect(state.phase == (store.countingFailed ? .review : .training))
+        #expect(store.settings.dumbbellWeight == 4)
+        await link.handle(["kind": LiveWorkoutUpdate.startKind, "exercise": ExerciseType.squat.rawValue]) { reply = $0 }
+        #expect(reply["error"] != nil && store.currentSession?.id == state.id)
+        #expect(store.currentSession?.exerciseType == .lateralRaise)
+    }
+
+    @Test func spokenExercisesStartWithTheirEquipmentLoads() async throws {
+        let store = DataManager.shared
+        try #require(store.canStartWorkout())
+        let original = store.settings
+        store.settings.healthKitSyncEnabled = false
+        store.settings.barbellWeight = 50
+        store.settings.dumbbellWeight = 6
+        defer { store.resetCurrentWorkout(); store.settings = original }
+
+        let examples: [(String, ExerciseType, Double)] = [
+            ("卧推", .benchPress, 50), ("哑铃侧平举", .lateralRaise, 6), ("杠铃深蹲", .squat, 50)
+        ]
+        for (name, exercise, kilograms) in examples {
+            let matches = try await ExerciseTypeQuery().entities(matching: name)
+            var start = StartWorkoutIntent()
+            start.exerciseType = try #require(matches.first)
+            _ = try await start.perform()
+            let session = try #require(store.currentSession)
+            #expect(session.isActive && session.exerciseType == exercise && session.weight == kilograms)
+            #expect(store.wholeTotalReps == 0)
+            store.resetCurrentWorkout()
+        }
     }
 
     @Test func actualIntentUsesConfiguredWeightAndProtectsActiveSession() async throws {

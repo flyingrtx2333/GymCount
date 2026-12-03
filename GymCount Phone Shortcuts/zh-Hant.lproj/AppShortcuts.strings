@@ -1,0 +1,7 @@
+"Begin workout using ${applicationName}" = "用${applicationName}開始鍛鍊";
+"Start ${applicationName}" = "開始${applicationName}";
+"Start ${exerciseType} with ${applicationName}" = "用${applicationName}開始${exerciseType}";
+"Start counting with ${applicationName}" = "用${applicationName}開始計數";
+"Start recording workout with ${applicationName}" = "開始記錄${applicationName}鍛鍊";
+"Start a ${exerciseType} workout with ${applicationName}" = "用${applicationName}開始${exerciseType}訓練";
+"Begin ${exerciseType} in ${applicationName}" = "在${applicationName}裡開始${exerciseType}";

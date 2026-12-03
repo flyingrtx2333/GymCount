@@ -354,6 +354,7 @@ final class WatchCaptureLink: NSObject, ObservableObject, WCSessionDelegate, HKW
                 self.publishLiveWorkout(send: false)
                 var reply = self.liveWorkoutUpdate.message
                 reply["supportsStart"] = true
+                reply["supportsStartWeight"] = true
                 replyHandler(reply)
                 return
             }
@@ -887,8 +888,14 @@ final class WatchCaptureLink: NSObject, ObservableObject, WCSessionDelegate, HKW
                   activeID == nil, !startingCapture, pendingStandaloneStart == nil, !requestingPhone else {
                 reply(["error": String(localized: "请先结束或保存当前采集")]); return
             }
+            let weight = message["weight"] as? Double
+            if message["weight"] != nil {
+                guard let weight, WorkoutWeight.range.contains(weight) else {
+                    reply(["error": String(localized: "重量须在 0–500 公斤之间")]); return
+                }
+            }
             guard workouts.canStartWorkout(), !workouts.isSavingWorkout,
-                  await workouts.startWholeWorkout(exerciseType: exercise) else {
+                  await workouts.startWholeWorkout(exerciseType: exercise, weight: weight) else {
                 if workouts.pendingWorkoutWeight != nil {
                     showingCapture = false
                     reply(["error": String(localized: "请在手表上确认器械重量")]); return

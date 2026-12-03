@@ -41,7 +41,7 @@ struct VerifyLocalization {
                                            ("zh-TW", "zh-Hant"), ("zh-HK", "zh-Hant"), ("ko-KR", "ko")] {
                 precondition(Bundle.preferredLocalizations(from: languages, forPreferences: [preference]).first == expected)
             }
-            let tables = ["Localizable", "InfoPlist", target == "iPhone" ? "WholeWorkout" : "AppShortcuts"]
+            let tables = ["Localizable", "InfoPlist", "AppShortcuts"] + (target == "iPhone" ? ["WholeWorkout"] : [])
             for (language, expectedName) in names {
                 let resources = app.appendingPathComponent(language + ".lproj")
                 let localized = Bundle(url: resources)!
@@ -50,6 +50,12 @@ struct VerifyLocalization {
                 for tableName in tables {
                     let reference = try readTable(tableName, in: app.appendingPathComponent("en.lproj"))
                     let table = try readTable(tableName, in: resources)
+                    let pluralURL = resources.appendingPathComponent(tableName + ".stringsdict")
+                    var plurals: [String: [String: Any]] = [:]
+                    if FileManager.default.fileExists(atPath: pluralURL.path) {
+                        plurals = try PropertyListSerialization.propertyList(
+                            from: Data(contentsOf: pluralURL), format: nil) as! [String: [String: Any]]
+                    }
                     precondition(Set(table.keys) == Set(reference.keys), "Keys differ for \(target)/\(language)/\(tableName)")
                     if tableName == "Localizable" {
                         let missing = keys[target]!.subtracting(table.keys)
@@ -59,9 +65,12 @@ struct VerifyLocalization {
                         let source = reference[key]!
                         precondition(!translation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || source.isEmpty,
                                      "Empty translation for \(target)/\(language): \(key)")
-                        precondition(localized.localizedString(forKey: key, value: nil, table: tableName) == translation)
+                        let lookupFormat = plurals[key]?["NSStringLocalizedFormatKey"] as? String ?? translation
+                        precondition(localized.localizedString(forKey: key, value: nil, table: tableName) == lookupFormat,
+                                     "Lookup mismatch: \(target)/\(language)/\(tableName)/\(key)")
                         precondition(placeholders(source) == placeholders(translation), "Format mismatch: \(key)")
-                        if language == "en" || language == "ko",
+                        // The Chinese voice is credited under its original name in every locale.
+                        if language == "en" || language == "ko", key != "小Y",
                            key.range(of: "\\p{Han}", options: .regularExpression) != nil {
                             precondition(translation != key, "Untranslated: \(key)")
                         }

@@ -1,0 +1,7 @@
+"Start ${applicationName}" = "Start ${applicationName}";
+"Start counting with ${applicationName}" = "Start counting with ${applicationName}";
+"Start ${exerciseType} with ${applicationName}" = "Start ${exerciseType} with ${applicationName}";
+"Start recording workout with ${applicationName}" = "Start recording workout with ${applicationName}";
+"Begin workout using ${applicationName}" = "Begin workout using ${applicationName}";
+"Start a ${exerciseType} workout with ${applicationName}" = "Start a ${exerciseType} workout with ${applicationName}";
+"Begin ${exerciseType} in ${applicationName}" = "Begin ${exerciseType} in ${applicationName}";
