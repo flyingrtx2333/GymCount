@@ -76,7 +76,7 @@ def words(number, chinese):
     if number < len(small):
         return small[number]
     tens, units = divmod(number, 10)
-    decade = "zero ten twenty thirty forty fifty sixty".split()[tens]
+    decade = "zero ten twenty thirty forty fifty sixty seventy eighty ninety".split()[tens]
     return decade + (" " + small[units] if units else "")
 
 
@@ -105,7 +105,7 @@ def phrases(chinese):
         name = options[index]
         yield f"begin-{key}", f"开始，{name}。" if chinese else f"Starting {name}."
         yield f"exercise-{key}", f"{name}。" if chinese else f"{name}."
-    for reps in range(1, 31):
+    for reps in range(1, 100):
         yield f"count-{reps}", words(reps, chinese) + ("。" if chinese else ".")
     for group in range(2, 13):
         number = words(group, chinese)
