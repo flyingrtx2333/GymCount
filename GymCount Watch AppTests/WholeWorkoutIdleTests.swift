@@ -18,8 +18,15 @@ struct WholeWorkoutIdleTests {
 
         try #require(await store.startWholeWorkout(exerciseType: .squat, weight: 70))
         store.addRep()
-        try #require(await store.nextWholeWorkoutSet())
+        #expect(store.currentGroupReps == 1)
         store.addRep()
+        #expect(store.currentGroupReps == 2)
+        store.removeRep()
+        #expect(store.currentGroupReps == 1)
+        try #require(await store.nextWholeWorkoutSet())
+        #expect(store.currentGroupNumber == 2 && store.currentGroupReps == 0)
+        store.addRep()
+        #expect(store.liveWorkout(at: .now)?.state.repetitions == 1)
         let session = try #require(store.currentSession)
         let lastRep = try #require(session.repRecords.last?.timestamp)
         defer {

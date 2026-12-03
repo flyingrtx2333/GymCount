@@ -8,7 +8,8 @@ final class PhoneLiveMotion: ObservableObject {
         let time: Double
     }
 
-    static let window: Double = 20
+    nonisolated static let window: Double = 20
+    private static let frameLimit = 320
     @Published private(set) var frames: [LiveMotionPacket.Frame] = []
     @Published private(set) var markers: [Marker] = []
     private var workoutID: UUID?
@@ -22,9 +23,17 @@ final class PhoneLiveMotion: ObservableObject {
 
     func accept(_ packet: LiveMotionPacket) {
         guard packet.workoutID == workoutID else { return }
-        let incoming = packet.frames.filter { $0.time > (frames.last?.time ?? 0) }
-        guard let latest = incoming.last?.time else { return }
-        frames = Array((frames + incoming).filter { $0.time >= latest - Self.window }.suffix(320))
+        let lastTime = frames.last?.time ?? 0
+        guard let latest = packet.frames.last?.time, latest > lastTime else { return }
+        let cutoff = latest - Self.window
+        // Packets arrive in timestamp order; a retransmission can overlap the window.
+        let incoming = packet.frames.drop { $0.time <= lastTime || $0.time < cutoff }.suffix(Self.frameLimit)
+        let retained = frames.drop { $0.time < cutoff }.suffix(Self.frameLimit - incoming.count)
+        var next: [LiveMotionPacket.Frame] = []
+        next.reserveCapacity(retained.count + incoming.count)
+        next.append(contentsOf: retained)
+        next.append(contentsOf: incoming)
+        frames = next
     }
 
     func mark(id: UUID, at time: Double) {
@@ -33,19 +42,21 @@ final class PhoneLiveMotion: ObservableObject {
     }
 }
 
+private extension WorkoutTimeline.Vector {
+    var components: SIMD3<Double> { SIMD3(x, y, z) }
+    var magnitude: Double { (x * x + y * y + z * z).squareRoot() }
+}
+
 private extension WorkoutSensorChannel {
-    func values(in frame: LiveMotionPacket.Frame) -> [Double]? {
-        let vector: WorkoutTimeline.Vector?
+    func values(in frame: LiveMotionPacket.Frame) -> SIMD3<Double>? {
         switch self {
-        case .acceleration:
-            return [frame.acceleration.x, frame.acceleration.y, frame.acceleration.z]
-        case .userAcceleration: vector = frame.motion?.userAcceleration
-        case .rotation: vector = frame.motion?.rotationRate
-        case .attitude: return frame.motion.map { [$0.attitude.x, $0.attitude.y, $0.attitude.z].map { $0 * 180 / .pi } }
-        case .gravity: vector = frame.motion?.gravity
-        case .magneticField: vector = frame.motion?.magneticField
+        case .acceleration: SIMD3(frame.acceleration.x, frame.acceleration.y, frame.acceleration.z)
+        case .userAcceleration: frame.motion?.userAcceleration.components
+        case .rotation: frame.motion?.rotationRate.components
+        case .attitude: frame.motion.map { $0.attitude.components * 180 / .pi }
+        case .gravity: frame.motion?.gravity.components
+        case .magneticField: frame.motion?.magneticField?.components
         }
-        return vector.map { [$0.x, $0.y, $0.z] }
     }
 
     var minimumPlotRange: Double {
@@ -54,6 +65,47 @@ private extension WorkoutSensorChannel {
         case .rotation: 2
         case .attitude: 180
         case .magneticField: 60
+        }
+    }
+}
+
+private struct LiveWaveformPlot {
+    struct Trace {
+        var points: [(time: Double, values: SIMD3<Double>)] = []
+        var peak: Double = 0
+
+        init(capacity: Int) { points.reserveCapacity(capacity) }
+
+        mutating func append(time: Double, values: SIMD3<Double>) {
+            points.append((time, values))
+            peak = max(peak, abs(values.x), abs(values.y), abs(values.z))
+        }
+    }
+
+    let channels: [WorkoutSensorChannel]
+    let selected: WorkoutSensorChannel
+    var main: Trace
+    var accelerationMagnitude: Trace
+    var rotationMagnitude: Trace
+
+    init(frames: [LiveMotionPacket.Frame], requested: WorkoutSensorChannel) {
+        let hasMotion = frames.contains { $0.motion != nil }
+        var channels: [WorkoutSensorChannel] = frames.isEmpty ? [] : [.acceleration]
+        if hasMotion {
+            channels += [.userAcceleration, .rotation, .attitude, .gravity]
+            if frames.contains(where: { $0.motion?.magneticField != nil }) { channels.append(.magneticField) }
+        }
+        self.channels = channels
+        selected = channels.contains(requested) ? requested : .acceleration
+        main = Trace(capacity: frames.count)
+        accelerationMagnitude = Trace(capacity: hasMotion ? frames.count : 0)
+        rotationMagnitude = Trace(capacity: hasMotion ? frames.count : 0)
+        for frame in frames {
+            if let values = selected.values(in: frame) { main.append(time: frame.time, values: values) }
+            if let motion = frame.motion {
+                accelerationMagnitude.append(time: frame.time, values: SIMD3(motion.userAcceleration.magnitude, 0, 0))
+                rotationMagnitude.append(time: frame.time, values: SIMD3(motion.rotationRate.magnitude, 0, 0))
+            }
         }
     }
 }
@@ -69,35 +121,29 @@ struct PhoneLiveWaveform: View {
 
     private let traceColors = [Studio.adaptive(0x16756A, 0x57D2B9), Studio.adaptive(0x4F64A1, 0x9BAEFF), Studio.ink]
 
-    private var available: [WorkoutSensorChannel] {
-        WorkoutSensorChannel.allCases.filter { channel in motion.frames.contains { channel.values(in: $0) != nil } }
-    }
-
-    private var selectedChannel: WorkoutSensorChannel {
-        available.contains(channel) ? channel : .acceleration
-    }
-
     var body: some View {
+        let data = LiveWaveformPlot(frames: motion.frames, requested: channel)
+        let selected = data.selected
         VStack(alignment: .leading, spacing: 8) {
             Divider().overlay(Studio.line)
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) {
                     heading.fixedSize()
                     Spacer(minLength: 0)
-                    if !motion.frames.isEmpty { channelMenu.fixedSize() }
+                    if !motion.frames.isEmpty { channelMenu(data.channels, selected: selected).fixedSize() }
                 }
                 VStack(alignment: .leading, spacing: 3) {
                     heading
-                    if !motion.frames.isEmpty { channelMenu }
+                    if !motion.frames.isEmpty { channelMenu(data.channels, selected: selected) }
                 }
             }
             .padding(.vertical, typeSize > .large ? 0 : -5)
             if let latest = motion.frames.last {
-                let selected = selectedChannel
-                let values = points(for: selected)
                 Group {
-                    plot(values, latest: latest.time, minimumRange: selected.minimumPlotRange,
+                    plot(data.main, latest: latest.time, minimumRange: selected.minimumPlotRange,
                          colors: traceColors, axisUnit: selected.unit == "g" ? selected.unit : "")
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityAddTraits(.isImage)
                         .accessibilityLabel(selected.title)
                         .accessibilityIdentifier("live-waveform-plot")
                         .id(selected)
@@ -106,18 +152,14 @@ struct PhoneLiveWaveform: View {
                 .containerRelativeFrame(.vertical) { height, _ in min(228, max(159, height * 0.31)) }
                 .animation(RecordMotion.press(reduced: reduceMotion), value: selected)
                 legend(selected, latest: latest.time)
-                let summaries = [WorkoutSensorChannel.userAcceleration, .rotation].filter(available.contains)
-                if !summaries.isEmpty {
+                if !data.rotationMagnitude.points.isEmpty {
                     let layout = typeSize.isAccessibilitySize
                         ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
                         : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
                     layout {
-                        ForEach(summaries) { channel in
-                            if channel == .rotation, summaries.count == 2 {
-                                Divider().overlay(Studio.line).accessibilityHidden(true)
-                            }
-                            signalSummary(channel, latest: latest.time)
-                        }
+                        signalSummary(.userAcceleration, trace: data.accelerationMagnitude, latest: latest.time)
+                        Divider().overlay(Studio.line).accessibilityHidden(true)
+                        signalSummary(.rotation, trace: data.rotationMagnitude, latest: latest.time)
                     }
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 6)
@@ -149,16 +191,16 @@ struct PhoneLiveWaveform: View {
         }
     }
 
-    private var channelMenu: some View {
+    private func channelMenu(_ channels: [WorkoutSensorChannel], selected: WorkoutSensorChannel) -> some View {
         Menu {
-            Picker(String(localized: "传感器"), selection: Binding(get: { selectedChannel }, set: { channel = $0 })) {
-                ForEach(available) { value in Text(value.title).tag(value) }
+            Picker(String(localized: "传感器"), selection: Binding(get: { selected }, set: { channel = $0 })) {
+                ForEach(channels) { value in Text(value.title).tag(value) }
             }
         } label: {
             HStack(spacing: 6) {
-                Text(selectedChannel.title)
+                Text(selected.title)
                     .contentTransition(.opacity)
-                    .animation(RecordMotion.press(reduced: reduceMotion), value: selectedChannel)
+                    .animation(RecordMotion.press(reduced: reduceMotion), value: selected)
                 Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
                     .accessibilityHidden(true)
             }
@@ -197,108 +239,113 @@ struct PhoneLiveWaveform: View {
         .accessibilityElement(children: .combine)
     }
 
-    private struct Point {
-        let time: Double
-        let values: [Double]
-    }
-
-    private func points(for channel: WorkoutSensorChannel) -> [Point] {
-        motion.frames.compactMap { frame in channel.values(in: frame).map { Point(time: frame.time, values: $0) } }
-    }
-
-    private func signalSummary(_ channel: WorkoutSensorChannel, latest: Double) -> some View {
-        let values = points(for: channel).map { point in
-            Point(time: point.time, values: [sqrt(point.values.reduce(0) { $0 + $1 * $1 })])
-        }
+    private func signalSummary(_ channel: WorkoutSensorChannel, trace: LiveWaveformPlot.Trace, latest: Double) -> some View {
         let color = traceColors[channel == .rotation ? 1 : 0]
         return VStack(alignment: .leading, spacing: 5) {
             Text(channel.title).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
-            if let value = values.last?.values.first {
+            if let value = trace.points.last?.values.x {
                 RecordNumberText(value: value.formatted(.number.precision(.fractionLength(2))) + " " + channel.unit,
                                  numberFont: Studio.Fonts.rowMetric, unitFont: Studio.Fonts.axis)
                     .foregroundStyle(Studio.accent)
             }
-            plot(values, latest: latest, minimumRange: channel.minimumPlotRange, colors: [color])
+            plot(trace, latest: latest, minimumRange: channel.minimumPlotRange, colors: [color])
                 .frame(height: 28)
                 .accessibilityHidden(true)
         }
         .frame(minWidth: 100, maxWidth: .infinity, alignment: .leading)
     }
 
-    private func plot(_ points: [Point], latest: Double, minimumRange: Double, colors: [Color], axisUnit: String? = nil) -> some View {
+    private func plot(_ trace: LiveWaveformPlot.Trace, latest: Double, minimumRange: Double, colors: [Color], axisUnit: String? = nil) -> some View {
         let primary = axisUnit != nil
         let markers = primary ? motion.markers : []
-        let maximum = points.lazy.flatMap(\.values).map(abs).max() ?? 0
-        let range = max(minimumRange, maximum)
+        let range = max(minimumRange, trace.peak)
         let scale = primary ? ceil(range) : range
         let start = latest - PhoneLiveMotion.window
         return Canvas { context, size in
-            let left: CGFloat = primary ? min(axisWidth, size.width / 4) : 0
-            let right = size.width - (primary ? 3 : 0)
-            let top: CGFloat = primary ? 7 : 1
-            let bottom = max(top + 1, size.height - (primary ? axisHeight : 1))
-            let grid = Path { path in
-                for fraction in primary ? [0.0, 0.25, 0.5, 0.75, 1.0] : [] {
-                    let y = top + (bottom - top) * fraction
-                    path.move(to: CGPoint(x: left, y: y))
-                    path.addLine(to: CGPoint(x: right, y: y))
-                    if fraction == 0 || fraction == 0.5 || fraction == 1 {
-                        let x = left + (right - left) * fraction
-                        path.move(to: CGPoint(x: x, y: top))
-                        path.addLine(to: CGPoint(x: x, y: bottom))
-                    }
-                }
-            }
-            context.stroke(grid, with: .color(Studio.line), lineWidth: Studio.hairline)
-
-            func x(_ time: Double) -> CGFloat { left + (right - left) * (time - start) / PhoneLiveMotion.window }
+            let area = waveformBounds(in: size, primary: primary, axisWidth: axisWidth, axisHeight: axisHeight)
+            func x(_ time: Double) -> CGFloat { area.minX + area.width * (time - start) / PhoneLiveMotion.window }
             for axis in colors.indices {
                 var previous: Double?
-                let trace = Path { path in
-                    for point in points where point.time >= start {
-                        guard point.values.indices.contains(axis) else { continue }
+                let line = Path { path in
+                    for point in trace.points {
                         let value = point.values[axis]
                         let fraction = primary ? (1 - value / scale) / 2 : 1 - value / scale
-                        let p = CGPoint(x: x(point.time), y: top + (bottom - top) * fraction)
+                        let p = CGPoint(x: x(point.time), y: area.minY + area.height * fraction)
                         if let previous, point.time - previous < 0.24 { path.addLine(to: p) }
                         else { path.move(to: p) }
                         previous = point.time
                     }
                 }
-                context.stroke(trace, with: .color(colors[axis]), style: StrokeStyle(lineWidth: primary ? 1.35 : 1.1, lineCap: .round, lineJoin: .round))
+                context.stroke(line, with: .color(colors[axis]), style: StrokeStyle(lineWidth: primary ? 1.35 : 1.1, lineCap: .round, lineJoin: .round))
             }
             guard primary else { return }
-            for index in 0...4 {
-                let fraction = Double(index) / 4
-                let tick = scale * (1 - 2 * fraction)
-                let unit = axisUnit ?? ""
-                let label = tick.formatted(.number.precision(.fractionLength(0...1))) + (tick == 0 || unit.isEmpty ? "" : " " + unit)
-                context.draw(Text(label)
-                    .font(Studio.Fonts.axis).foregroundStyle(Studio.muted),
-                    at: CGPoint(x: left - 5, y: top + (bottom - top) * fraction), anchor: .trailing)
-            }
             for marker in markers where (start...latest).contains(marker.time) {
                 let x = x(marker.time)
                 let rule = Path { path in
-                    path.move(to: CGPoint(x: x, y: top))
-                    path.addLine(to: CGPoint(x: x, y: bottom))
+                    path.move(to: CGPoint(x: x, y: area.minY))
+                    path.addLine(to: CGPoint(x: x, y: area.maxY))
                 }
                 context.stroke(rule, with: .color(Studio.accent.opacity(0.52)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
                 let marker = Path { path in
-                    path.move(to: CGPoint(x: x, y: top - 3))
-                    path.addLine(to: CGPoint(x: x + 3, y: top))
-                    path.addLine(to: CGPoint(x: x, y: top + 3))
-                    path.addLine(to: CGPoint(x: x - 3, y: top))
+                    path.move(to: CGPoint(x: x, y: area.minY - 3))
+                    path.addLine(to: CGPoint(x: x + 3, y: area.minY))
+                    path.addLine(to: CGPoint(x: x, y: area.minY + 3))
+                    path.addLine(to: CGPoint(x: x - 3, y: area.minY))
                     path.closeSubpath()
                 }
                 context.fill(marker, with: .color(Studio.accent))
             }
-            for (label, offset, anchor) in [("−20 s", 0.0, UnitPoint.leading), ("−10 s", 0.5, .center), ("0 s", 1.0, .trailing)] {
-                context.draw(Text(label).font(Studio.Fonts.axis).foregroundStyle(Studio.muted),
-                             at: CGPoint(x: left + (right - left) * offset, y: size.height - axisHeight * 0.31), anchor: anchor)
+        }
+        .background {
+            if let axisUnit {
+                WaveformAxes(scale: scale, unit: axisUnit, axisWidth: axisWidth, axisHeight: axisHeight)
+                    .equatable()
+                    .accessibilityHidden(true)
             }
         }
         .clipped()
+    }
+}
+
+private func waveformBounds(in size: CGSize, primary: Bool, axisWidth: CGFloat, axisHeight: CGFloat) -> CGRect {
+    let left = primary ? min(axisWidth, size.width / 4) : 0
+    let top: CGFloat = primary ? 7 : 1
+    return CGRect(x: left, y: top, width: max(0, size.width - left - (primary ? 3 : 0)),
+                  height: max(1, size.height - top - (primary ? axisHeight : 1)))
+}
+
+// Keep the grid and its text independent of the incoming samples.
+private struct WaveformAxes: View, Equatable {
+    let scale: Double
+    let unit: String
+    let axisWidth: CGFloat
+    let axisHeight: CGFloat
+
+    var body: some View {
+        Canvas { context, size in
+            let area = waveformBounds(in: size, primary: true, axisWidth: axisWidth, axisHeight: axisHeight)
+            var grid = Path()
+            for index in 0...4 {
+                let fraction = Double(index) / 4
+                let y = area.minY + area.height * fraction
+                grid.move(to: CGPoint(x: area.minX, y: y))
+                grid.addLine(to: CGPoint(x: area.maxX, y: y))
+                if index.isMultiple(of: 2) {
+                    let x = area.minX + area.width * fraction
+                    grid.move(to: CGPoint(x: x, y: area.minY))
+                    grid.addLine(to: CGPoint(x: x, y: area.maxY))
+                }
+                let tick = scale * (1 - 2 * fraction)
+                let label = tick.formatted(.number.precision(.fractionLength(0...1))) + (tick == 0 || unit.isEmpty ? "" : " " + unit)
+                context.draw(Text(label).font(Studio.Fonts.axis).foregroundStyle(Studio.muted),
+                             at: CGPoint(x: area.minX - 5, y: y), anchor: .trailing)
+            }
+            context.stroke(grid, with: .color(Studio.line), lineWidth: Studio.hairline)
+            for (label, offset, anchor) in [("−20 s", 0.0, UnitPoint.leading), ("−10 s", 0.5, .center), ("0 s", 1.0, .trailing)] {
+                context.draw(Text(label).font(Studio.Fonts.axis).foregroundStyle(Studio.muted),
+                             at: CGPoint(x: area.minX + area.width * offset, y: size.height - axisHeight * 0.31), anchor: anchor)
+            }
+        }
     }
 }
 #endif
