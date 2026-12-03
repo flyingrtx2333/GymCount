@@ -640,64 +640,60 @@ private struct TrainingReadyArtwork: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var appearance
-    @State private var visible = false
-    @State private var started: Date?
-    @State private var held: TimeInterval = 0
+    @State private var settled = false
 
-    private var moving: Bool { visible && scenePhase == .active && !reduceMotion }
+    private var canAnimate: Bool {
+        scenePhase == .active && !reduceMotion && !ProcessInfo.processInfo.isLowPowerModeEnabled
+    }
 
     var body: some View {
         GeometryReader { geometry in
             let height = min(geometry.size.height, geometry.size.width / 0.78)
-            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !moving)) { frame in
-                let elapsed = held + (started.map { max(0, frame.date.timeIntervalSince($0)) } ?? 0)
-                let phase = reduceMotion ? 0 : elapsed * 2 * .pi / 12
-                ZStack {
-                    orbit(height: height)
-                    orbit(height: height).rotationEffect(.degrees(180))
-                }
-                .rotationEffect(.degrees(32 + sin(phase) * 2.6))
-                .opacity(connected ? 1 : 0.5)
-                .overlay {
-                    Image("TrainingReadyWatch")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(height: max(0, height - 4))
-                        .mask {
-                            LinearGradient(stops: [
-                                .init(color: .clear, location: 0),
-                                .init(color: .black, location: 0.12),
-                                .init(color: .black, location: 0.87),
-                                .init(color: .clear, location: 1)
-                            ], startPoint: .top, endPoint: .bottom)
-                        }
-                        .brightness(appearance == .dark ? 0.028 : 0)
-                        .saturation(connected ? 1 : 0.55)
-                        .overlay {
-                            Image("TrainingWatchAppIcon")
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: height * 0.22)
-                                .clipShape(Circle())
-                                .offset(x: -height * 0.01)
-                        }
-                        .offset(x: 2, y: cos(phase) * 1.6 - 1.6)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            .animation(RecordMotion.press(reduced: reduceMotion), value: connected)
+            let entering = canAnimate && !settled
+            artwork(height: height, angle: entering ? 29.4 : 32, lift: entering ? 3.2 : 0)
         }
+        .animation(RecordMotion.press(reduced: !canAnimate), value: connected)
         .accessibilityHidden(true)
         .allowsHitTesting(false)
-        .onAppear { visible = true }
-        .onDisappear { visible = false }
-        .onChange(of: moving) { _, active in
-            if active { started = .now }
-            else if let started {
-                held = (held + max(0, Date().timeIntervalSince(started))).truncatingRemainder(dividingBy: 12)
-                self.started = nil
-            }
+        .onAppear {
+            withAnimation(RecordMotion.animation(reduced: !canAnimate)) { settled = true }
         }
+        .onDisappear { settled = false }
+    }
+
+    private func artwork(height: CGFloat, angle: Double, lift: CGFloat) -> some View {
+        ZStack {
+            orbit(height: height)
+            orbit(height: height).rotationEffect(.degrees(180))
+        }
+        .rotationEffect(.degrees(angle))
+        .opacity(connected ? 1 : 0.5)
+        .overlay {
+            Image("TrainingReadyWatch")
+                .resizable()
+                .scaledToFit()
+                .frame(height: max(0, height - 4))
+                .mask {
+                    LinearGradient(stops: [
+                        .init(color: .clear, location: 0),
+                        .init(color: .black, location: 0.12),
+                        .init(color: .black, location: 0.87),
+                        .init(color: .clear, location: 1)
+                    ], startPoint: .top, endPoint: .bottom)
+                }
+                .brightness(appearance == .dark ? 0.028 : 0)
+                .saturation(connected ? 1 : 0.55)
+                .overlay {
+                    Image("TrainingWatchAppIcon")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: height * 0.22)
+                        .clipShape(Circle())
+                        .offset(x: -height * 0.01)
+                }
+                .offset(x: 2, y: lift)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func orbit(height: CGFloat) -> some View {

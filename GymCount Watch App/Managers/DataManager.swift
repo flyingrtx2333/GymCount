@@ -20,8 +20,10 @@ struct WorkoutWeightRequest: Identifiable {
 class DataManager: ObservableObject {
     static let shared = DataManager()
     
+    private var cachedGroupCounts: (sets: Int, reps: Int?)?
     @Published private(set) var currentSession: WorkoutSession? {
         didSet {
+            cachedGroupCounts = nil
             if wholeWorkoutIdlePrompt, let last = currentSession?.repRecords.last?.timestamp,
                Date().timeIntervalSince(last) < Self.wholeIdleWarning {
                 wholeWorkoutIdlePrompt = false
@@ -842,12 +844,16 @@ class DataManager: ObservableObject {
 extension DataManager {
     var isWholeWorkout: Bool { currentSession?.wholeDraft != nil }
     var isWholeWorkoutPaused: Bool { currentSession?.wholeDraft?.pausedAt != nil }
-    private var currentWholeSets: [WorkoutReport.SetRecord] {
-        guard let session = currentSession else { return [] }
-        return WorkoutReport.group(session.repRecords, exercise: session.exerciseType)
+    private var currentGroupCounts: (sets: Int, reps: Int?) {
+        guard let session = currentSession else { return (0, nil) }
+        if let cachedGroupCounts { return cachedGroupCounts }
+        let sets = WorkoutReport.group(session.repRecords, exercise: session.exerciseType)
+        let counts = (sets: sets.count, reps: sets.last?.totalReps)
+        cachedGroupCounts = counts
+        return counts
     }
-    var currentGroupNumber: Int { (currentSession?.wholeDraft?.completedSets.count ?? 0) + max(1, currentWholeSets.count) }
-    var currentGroupReps: Int { currentWholeSets.last?.totalReps ?? 0 }
+    var currentGroupNumber: Int { (currentSession?.wholeDraft?.completedSets.count ?? 0) + max(1, currentGroupCounts.sets) }
+    var currentGroupReps: Int { currentGroupCounts.reps ?? 0 }
     var wholeTotalReps: Int { (currentSession?.wholeDraft?.completedSets.reduce(0) { $0 + $1.totalReps } ?? 0) + (currentSession?.totalReps ?? 0) }
     var restStartedAt: Date? {
         guard !isWholeWorkoutPaused else { return nil }
@@ -861,7 +867,7 @@ extension DataManager {
     func liveWorkout(at now: Date) -> (state: LiveWorkoutState, nextUpdate: Date?)? {
         guard let session = currentSession, !requiresWorkoutRecovery else { return nil }
         let draft = session.wholeDraft
-        let sets = draft == nil ? [] : currentWholeSets
+        let counts = draft == nil ? (sets: 0, reps: nil) : currentGroupCounts
         let previousSets = draft?.completedSets ?? []
         let lastRep = session.repRecords.last?.timestamp ?? previousSets.last?.endedAt
         let activity = max(lastRep ?? session.startTime, draft?.segmentStartedAt ?? session.resumedAt ?? session.startTime)
@@ -886,10 +892,10 @@ extension DataManager {
         }
         let liveRepetition = session.repRecords.last?.id == livePhoneRepetition ? livePhoneRepetition : nil
         // Closing the final segment moves its reps into completedSets. There is no next set.
-        let closingSet = isFinishingWorkout && sets.isEmpty ? previousSets.last : nil
+        let closingSet = isFinishingWorkout && counts.sets == 0 ? previousSets.last : nil
         return (LiveWorkoutState(id: session.id, startedAt: session.startTime, exercise: session.exerciseType,
-            weight: session.weight, group: closingSet == nil ? previousSets.count + max(1, sets.count) : previousSets.count,
-            repetitions: draft == nil ? session.totalReps : (sets.last?.totalReps ?? closingSet?.totalReps ?? 0),
+            weight: session.weight, group: closingSet == nil ? previousSets.count + max(1, counts.sets) : previousSets.count,
+            repetitions: draft == nil ? session.totalReps : (counts.reps ?? closingSet?.totalReps ?? 0),
             total: previousSets.reduce(session.totalReps) { $0 + $1.totalReps },
             activityAt: max(activity, session.startTime), phase: phase, liveRepetition: liveRepetition), next)
     }
