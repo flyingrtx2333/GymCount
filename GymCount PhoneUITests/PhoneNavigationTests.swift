@@ -19,11 +19,11 @@ final class PhoneNavigationTests: XCTestCase {
             XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 5))
             let total = app.staticTexts["voice-recording-total"]
             XCTAssertTrue(total.waitForExistence(timeout: 5))
-            XCTAssertTrue(total.label.contains("228"))
+            XCTAssertTrue(total.label.contains("297"))
             let xiaoY = app.buttons["小Y"]
             xiaoY.tap()
             XCTAssertTrue(xiaoY.isSelected)
-            let updated = NSPredicate(format: "label CONTAINS '228'")
+            let updated = NSPredicate(format: "label CONTAINS '297'")
             expectation(for: updated, evaluatedWith: total)
             waitForExpectations(timeout: 5)
             let encouragement = app.buttons["voice-clip-encourage-rhythm"]
@@ -38,7 +38,13 @@ final class PhoneNavigationTests: XCTestCase {
             XCTAssertTrue(count.label.contains("五"))
             count.tap()
             field.tap()
-            field.typeText(XCUIKeyboardKey.delete.rawValue + "60")
+            field.typeText(XCUIKeyboardKey.delete.rawValue + "99")
+            let ninetyNine = app.buttons["voice-clip-count-99"]
+            XCTAssertTrue(ninetyNine.waitForExistence(timeout: 5))
+            XCTAssertTrue(ninetyNine.label.contains("九十九"))
+            ninetyNine.tap()
+            field.tap()
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 2) + "60")
             let completion = app.buttons["voice-clip-finish-60"]
             XCTAssertTrue(completion.waitForExistence(timeout: 5))
             XCTAssertTrue(completion.label.contains("六十次"))

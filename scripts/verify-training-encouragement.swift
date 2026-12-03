@@ -62,6 +62,8 @@ import AVFAudio
             let sections = try await MandarinRecordingSection.load(voice: voice, traditional: false)
             let recordings = sections.flatMap(\.recordings)
             try check(recordings.count == bank.count && Set(recordings.map(\.id)) == Set(bank.keys), "Library omitted or duplicated a clip")
+            let counting = sections.first { $0.id == .counting }?.recordings ?? []
+            try check(counting.map(\.id) == (1...99).map { "count-\($0)" }, "Missing or misordered counts for \(voice)")
             let completions = sections.first { $0.id == .completion }?.recordings ?? []
             try check(Set(completions.map(\.id)) == Set((0...60).map { "finish-\($0)" }), "Missing complete spoken summaries for \(voice)")
             for recording in recordings {
@@ -86,7 +88,7 @@ import AVFAudio
             for line in TrainingVoice.Encouragement.allCases {
                 try check(bank["encourage-\(line.rawValue)"]?.isEmpty == false, "Missing \(line) in \(voice)")
             }
-            for key in ["count-31", "group-13", "reps-102", "finish-9999"] {
+            for key in ["count-100", "group-13", "reps-102", "finish-9999"] {
                 let parts = TrainingVoice.mandarinFragments(for: key, in: bank)
                 try check(!parts.isEmpty && parts.allSatisfy { bank[$0]?.isEmpty == false }, "Missing pieces for \(key) in \(voice)")
             }
@@ -169,24 +171,34 @@ import AVFAudio
         }
         try verifySpacing(audible)
 
-        // Two fast reps queue the latest count. A silent save must cancel optional coaching.
+        // Several counts arrive while "four" is playing. A silent save suppresses coaching.
         id = UUID()
         send(.training, reps: 0, total: 0, announce: false)
         live.toggleVoice()
-        for i in 1...2 { send(.training, reps: i, total: i, marker: UUID()) }
+        for i in 1...3 { send(.training, reps: i, total: i, marker: UUID()) }
         live.toggleVoice()
         let saving = history.count
-        for i in 3...4 { send(.training, reps: i, total: i, marker: UUID()) }
-        send(.saving, reps: 4, total: 4, announce: false)
-        try await Task.sleep(for: .milliseconds(1400))
+        for i in 4...8 { send(.training, reps: i, total: i, marker: UUID()) }
+        send(.saving, reps: 8, total: 8, announce: false)
+        let countsDeadline = ContinuousClock.now + .seconds(8)
+        while history.last != countText(8), ContinuousClock.now < countsDeadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try await Task.sleep(for: .seconds(1))
         let tail = Array(history.dropFirst(saving))
-        try check(tail == [countText(3), countText(4)], "Save interrupted counts or leaked encouragement: \(tail)")
+        try check(tail == (4...8).map(countText), "Counts were skipped, repeated or interrupted by coaching: \(tail)")
+
+        // Finishing with counts still queued must give the completion report priority.
+        id = UUID()
+        send(.training, reps: 8, total: 8, announce: false)
+        for i in 9...12 { send(.training, reps: i, total: i, marker: UUID()) }
+        send(.saving, reps: 12, total: 12, announce: false)
         let finishStart = history.count
         let now = Date()
         let final = LiveWorkoutState(id: id, startedAt: start, exercise: .lateralRaise, weight: 5,
             group: 1, repetitions: 12, total: 12, activityAt: now, phase: .finished,
             completedExercises: [.init(exercise: .lateralRaise, reps: 12)])
-        live.receive(.init(sentAt: now.timeIntervalSince1970, state: final), announce: true)
+        live.receive(.init(sentAt: max(now.timeIntervalSince1970, lastSent + 0.00001), state: final), announce: true)
         live.setConnection(.waiting)
         live.dismissFinishedWorkout()
         live.reset()

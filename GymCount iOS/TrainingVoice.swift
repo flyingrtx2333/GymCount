@@ -137,8 +137,7 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
     private let synthesizer = AVSpeechSynthesizer()
     private var player: AVAudioPlayer?
     private var currentSpeech: ObjectIdentifier?
-    private var pending: (prompt: Prompt, date: ContinuousClock.Instant)?
-    private var remaining: ArraySlice<Prompt> = []
+    private var queuedPrompts: ArraySlice<Prompt> = []
     private var remainingAudio: ArraySlice<Data> = []
     private var playing: Prompt.Kind?
     private var repsUntilEncouragement = Int.random(in: 3...4)
@@ -205,20 +204,18 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
             return
         }
         if next.kind == .count, let playing, playing != .encouragement {
-            // Keep the last live count responsive when two repetitions arrive close together.
-            pending = (next, .now)
+            // Watch updates can arrive in a burst. Speak every accepted count in order.
+            queuedPrompts.append(next)
             return
         }
-        pending = nil
         cancelPlayback()
-        remaining = prompts.dropFirst()
+        queuedPrompts = prompts.dropFirst()
         play(next)
     }
 
     func stop() {
         captionExpiry?.cancel()
         onCaption?(nil)
-        pending = nil
         encouragementDue = false
         cancelPlayback()
         releaseAudio()
@@ -326,7 +323,7 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
     private func cancelPlayback() {
         if previewingClip != nil { previewingClip = nil }
         playing = nil
-        remaining = []
+        queuedPrompts = []
         remainingAudio = []
         player?.stop()
         player = nil
@@ -347,12 +344,7 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
         remainingAudio = []
         let finishedCount = completed && playing == .count
         playing = nil
-        if let next = remaining.popFirst() { play(next); return }
-        if let next = pending {
-            pending = nil
-            if next.date.duration(to: .now) < .seconds(1) { play(next.prompt); return }
-            encouragementDue = false
-        }
+        if let next = queuedPrompts.popFirst() { play(next); return }
         if finishedCount, let line = takeEncouragement() { play(line); return }
         releaseAudio()
     }
