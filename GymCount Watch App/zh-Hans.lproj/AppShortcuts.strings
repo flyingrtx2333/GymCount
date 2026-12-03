@@ -7,3 +7,6 @@
 "Finish ${applicationName}" = "结束${applicationName}";
 "End workout with ${applicationName}" = "用${applicationName}结束训练";
 "Stop counting with ${applicationName}" = "用${applicationName}停止计数";
+
+"Start a ${exerciseType} workout with ${applicationName}" = "用${applicationName}开始${exerciseType}训练";
+"Begin ${exerciseType} in ${applicationName}" = "在${applicationName}里开始${exerciseType}";

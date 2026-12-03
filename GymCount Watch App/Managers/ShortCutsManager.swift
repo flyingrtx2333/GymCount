@@ -9,48 +9,69 @@ import Foundation
 import AppIntents
 import SwiftUI
 
-// MARK: - 运动类型实体（用于快捷指令）
+// Keep IDs stable for shortcuts saved on either device.
 struct ExerciseTypeEntity: AppEntity {
-    let id: String
-    let displayName: String
-    
-    static var typeDisplayRepresentation: TypeDisplayRepresentation {
-        TypeDisplayRepresentation(name: "运动类型")
-    }
-    
+    let exercise: ExerciseType
+    var id: String { exercise.rawValue }
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation { "运动类型" }
+    static let defaultQuery = ExerciseTypeQuery()
+
+    init(from exercise: ExerciseType) { self.exercise = exercise }
+
     var displayRepresentation: DisplayRepresentation {
-        DisplayRepresentation(title: "\(displayName)")
+        DisplayRepresentation(title: LocalizedStringResource(String.LocalizationValue(stringLiteral: id)),
+                              synonyms: spokenAliases)
     }
-    
-    static var defaultQuery = ExerciseTypeQuery()
-    
-    // 从 ExerciseType 转换
-    init(from exerciseType: ExerciseType) {
-        self.id = exerciseType.rawValue
-        self.displayName = exerciseType.displayName
-    }
-    
-    // 转换为 ExerciseType
-    func toExerciseType() -> ExerciseType? {
-        return ExerciseType(rawValue: id)
+
+    private var spokenAliases: [LocalizedStringResource] {
+        switch exercise {
+        case .benchPress: ["杠铃卧推", "平板卧推", "平板杠铃卧推"]
+        case .squat: ["杠铃深蹲", "背蹲", "杠铃背蹲"]
+        case .lateralRaise: ["侧平举", "哑铃侧举", "侧举"]
+        case .bicepCurl: ["弯举", "二头弯举", "哑铃二头弯举"]
+        case .dumbbellShoulderPress: ["肩推", "哑铃肩推", "哑铃肩上推举"]
+        case .hammerCurl: ["锤式弯举", "锤举", "哑铃锤举"]
+        case .deadlift, .barbellRow, .overheadPress: []
+        }
     }
 }
 
-// MARK: - 运动类型查询
-struct ExerciseTypeQuery: EntityQuery {
+struct ExerciseTypeQuery: EntityStringQuery {
     func entities(for identifiers: [String]) async throws -> [ExerciseTypeEntity] {
-        return ExerciseType.allCases
-            .filter { identifiers.contains($0.rawValue) }
-            .map { ExerciseTypeEntity(from: $0) }
+        identifiers.compactMap(ExerciseType.init(rawValue:)).map(ExerciseTypeEntity.init(from:))
     }
-    
+
     func suggestedEntities() async throws -> [ExerciseTypeEntity] {
-        return ExerciseType.trainingOptions.filter(\.hasCalibratedCounting).map { ExerciseTypeEntity(from: $0) }
+        ExerciseType.trainingOptions.filter(\.hasCalibratedCounting).map(ExerciseTypeEntity.init(from:))
     }
-    
-    func defaultResult() async -> ExerciseTypeEntity? {
-        nil
+
+    // Siri's language can differ from the app language. Match any shipped localization.
+    func entities(matching string: String) async throws -> [ExerciseTypeEntity] {
+        let query = Self.searchKey(string)
+        guard !query.isEmpty else { return [] }
+        let bundles = Bundle.main.localizations.compactMap { language in
+            Bundle.main.url(forResource: language, withExtension: "lproj").flatMap(Bundle.init(url:))
+        }
+        var exact: [ExerciseTypeEntity] = []
+        var partial: [ExerciseTypeEntity] = []
+        for entity in try await suggestedEntities() {
+            let display = entity.displayRepresentation
+            let names = ([display.title] + display.synonyms).flatMap { resource in
+                bundles.map { Self.searchKey($0.localizedString(forKey: resource.key, value: nil, table: nil)) }
+            }
+            if names.contains(query) { exact.append(entity) }
+            else if names.contains(where: { $0.contains(query) }) { partial.append(entity) }
+        }
+        return exact.isEmpty ? partial : exact
     }
+
+    private static func searchKey(_ string: String) -> String {
+        string.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: .current)
+            .filter { !$0.isWhitespace }
+    }
+
+    func defaultResult() async -> ExerciseTypeEntity? { nil }
 }
 
 // MARK: - 开始锻炼 Intent
@@ -59,6 +80,10 @@ struct StartWorkoutIntent: AppIntent {
     static var description = IntentDescription("开始记录指定的锻炼动作")
     static var openAppWhenRun: Bool = true
     
+    #if os(iOS)
+    @Dependency private var capture: PhoneCaptureStore
+    #endif
+
     @Parameter(title: "运动类型", requestValueDialog: "要计数哪个动作？")
     var exerciseType: ExerciseTypeEntity
     
@@ -73,6 +98,10 @@ struct StartWorkoutIntent: AppIntent {
     
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
+        let exercise = exerciseType.exercise
+        guard exercise.hasCalibratedCounting else { throw StartWorkoutError.uncalibrated }
+        if let weight, !WorkoutWeight.range.contains(weight) { throw StartWorkoutError.invalidWeight }
+        #if os(watchOS)
         let dataManager = DataManager.shared
         guard !dataManager.isSavingWorkout else { throw StartWorkoutError.saving }
         guard !dataManager.requiresDraftRecovery, !dataManager.requiresWorkoutRecovery else {
@@ -84,16 +113,12 @@ struct StartWorkoutIntent: AppIntent {
             throw StartWorkoutError.captureActive
         }
         #endif
-        guard let exercise = exerciseType.toExerciseType() else {
-            throw StartWorkoutError.invalidExercise
-        }
         if dataManager.pendingWorkoutWeight != nil {
             throw StartWorkoutError.confirmWeightOnWatch
         }
-        if weight == nil, exercise.hasCalibratedCounting, dataManager.settings.defaultWeight(for: exercise) == nil {
+        if weight == nil, dataManager.settings.defaultWeight(for: exercise) == nil {
             throw $weight.needsValueError(exercise.equipment == .dumbbell ? "单只哑铃是多少公斤？" : "杠铃是多少公斤？")
         }
-        if let weight, !WorkoutWeight.range.contains(weight) { throw StartWorkoutError.invalidWeight }
         let started = await dataManager.startWholeWorkout(exerciseType: exercise, weight: weight)
         guard started, let session = dataManager.currentSession, session.exerciseType == exercise, session.isActive else {
             throw NSError(domain: "PowerReps.Siri", code: 1,
@@ -102,10 +127,17 @@ struct StartWorkoutIntent: AppIntent {
         #if DEBUG || GYMCOUNT_INTERNAL_CAPTURE
         WatchCaptureLink.shared.showingCapture = false
         #endif
-        return .result(dialog: "已开始\(exercise.displayName)计数")
+        #else
+        let outcome: PhoneCaptureStore.WorkoutStartOutcome
+        do { outcome = try await capture.startLiveWorkout(exercise, weight: weight) }
+        catch { throw StartWorkoutError.watchResponse(error.localizedDescription) }
+        guard outcome == .started else { throw StartWorkoutError.alreadyActive }
+        #endif
+        return .result(dialog: "已开始\(exerciseType.displayRepresentation.title)训练")
     }
 }
 
+#if os(watchOS)
 // MARK: - 停止锻炼 Intent
 struct StopWorkoutIntent: AppIntent {
     static var title: LocalizedStringResource = "结束训练"
@@ -210,11 +242,14 @@ struct GetWorkoutStatusIntent: AppIntent {
     }
 }
 
+#endif
+
 // MARK: - 错误定义
 enum StartWorkoutError: Error, CustomLocalizedStringResourceConvertible {
     case confirmWeightOnWatch
     case alreadyActive
-    case invalidExercise
+    case uncalibrated
+    case watchResponse(String)
     case invalidWeight
     case recoveryRequired
     case captureActive
@@ -226,8 +261,10 @@ enum StartWorkoutError: Error, CustomLocalizedStringResourceConvertible {
             return "请在手表上确认器械重量"
         case .alreadyActive:
             return "已有正在进行的锻炼，请先停止当前锻炼"
-        case .invalidExercise:
-            return "无效的运动类型"
+        case .watchResponse(let message):
+            return "\(message)"
+        case .uncalibrated:
+            return "手表计数仍在校准"
         case .invalidWeight:
             return "重量须在 0–500 公斤之间"
         case .recoveryRequired:
@@ -240,6 +277,7 @@ enum StartWorkoutError: Error, CustomLocalizedStringResourceConvertible {
     }
 }
 
+#if os(watchOS)
 enum StopWorkoutError: Error, CustomLocalizedStringResourceConvertible {
     case noActiveWorkout
     
@@ -262,6 +300,8 @@ enum AddRepError: Error, CustomLocalizedStringResourceConvertible {
     }
 }
 
+#endif
+
 // MARK: - 快捷指令提供者
 struct GymCountShortcutsProvider: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
@@ -271,12 +311,15 @@ struct GymCountShortcutsProvider: AppShortcutsProvider {
                 "Start \(.applicationName)",
                 "Start counting with \(.applicationName)",
                 "Start \(\.$exerciseType) with \(.applicationName)",
+                "Start a \(\.$exerciseType) workout with \(.applicationName)",
+                "Begin \(\.$exerciseType) in \(.applicationName)",
                 "Start recording workout with \(.applicationName)",
                 "Begin workout using \(.applicationName)"
             ],
             shortTitle: LocalizedStringResource("shortcut_title_start_workout"),
             systemImageName: "figure.strengthtraining.traditional"
         )
+        #if os(watchOS)
         AppShortcut(
             intent: StopWorkoutIntent(),
             phrases: [
@@ -287,5 +330,6 @@ struct GymCountShortcutsProvider: AppShortcutsProvider {
             shortTitle: LocalizedStringResource("shortcut_title_end_workout"),
             systemImageName: "stop.circle"
         )
+        #endif
     }
 }

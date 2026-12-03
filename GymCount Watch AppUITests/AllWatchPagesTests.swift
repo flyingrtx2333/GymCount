@@ -182,7 +182,7 @@ final class AllWatchPagesTests: XCTestCase {
         shot(app, "all-help-" + language)
         for text in [english ? "Tap an exercise on the home screen." : "在首页点选动作",
                      english ? "Tap Finish to save." : "点「结束」保存",
-                     english ? "Ask Siri on your watch" : "对手表说「开始健身计数」"] {
+                     english ? "Start dumbbell lateral raise with PowerReps" : "用健身计数器开始哑铃侧平举"] {
             let tip = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
             reveal(tip, app)
             XCTAssertTrue(tip.isHittable)

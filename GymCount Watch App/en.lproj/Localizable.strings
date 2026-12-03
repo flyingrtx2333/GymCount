@@ -563,3 +563,25 @@
 "隐私政策" = "Privacy Policy";
 "完整隐私政策" = "Full privacy policy";
 "训练保存在手表和配对的 iPhone 上。你可以授权同步至 Apple 健康。" = "Workouts are stored on your watch and paired iPhone. You can also sync them with Apple Health.";
+
+"杠铃卧推" = "Barbell Bench Press";
+"平板卧推" = "Flat Bench Press";
+"杠铃深蹲" = "Barbell Squat";
+"背蹲" = "Back Squat";
+"侧平举" = "Lateral Raise";
+"哑铃侧举" = "Lateral Raises";
+"二头弯举" = "Dumbbell Biceps Curl";
+"肩推" = "Shoulder Press";
+"哑铃肩推" = "Dumbbell Overhead Press";
+"锤式弯举" = "Hammer Curl";
+"锤举" = "Hammer Curls";
+"说「用健身计数器开始哑铃侧平举」。要设置更短的口令，见 iPhone 的「设置 → 使用帮助」。" = "Say “Start dumbbell lateral raise with PowerReps.” For shorter phrases, see Settings → Help on iPhone.";
+"已开始%@训练" = "Started your %@ workout.";
+"平板杠铃卧推" = "Barbell Bench Presses";
+"杠铃背蹲" = "Barbell Squats";
+"侧举" = "Dumbbell Lateral Raises";
+"哑铃二头弯举" = "Dumbbell Curls";
+"哑铃肩上推举" = "Dumbbell Shoulder Presses";
+"哑铃锤举" = "Dumbbell Hammer Curls";
+"Siri" = "Siri";
+"—" = "—";
