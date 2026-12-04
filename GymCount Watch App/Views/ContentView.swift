@@ -37,7 +37,7 @@ extension View {
     }
 
     func gymNavigationTitle(_ title: String, back: (() -> Void)? = nil,
-                            backIdentifier: String = "watch.back") -> some View {
+                            backIdentifier: String = "watch.back", titleFont: Font = .body) -> some View {
         frame(maxWidth: .infinity)
             .clipped()
             .padding(.top, back == nil ? 32 : GymStyle.buttonHeight)
@@ -48,7 +48,7 @@ extension View {
                             HStack(spacing: 4) {
                                 Image(systemName: "chevron.left").font(.caption.weight(.semibold))
                                 ViewThatFits(in: .horizontal) {
-                                    Text(title).font(.body).fixedSize()
+                                    Text(title).font(titleFont).fixedSize()
                                     Text(title).font(.footnote).lineLimit(2)
                                         .minimumScaleFactor(0.8).multilineTextAlignment(.leading)
                                 }
@@ -62,7 +62,7 @@ extension View {
                         .accessibilityValue(title)
                         .accessibilityIdentifier(backIdentifier)
                     } else {
-                        Text(title).font(.body).lineLimit(1).minimumScaleFactor(0.75)
+                        Text(title).font(titleFont).lineLimit(1).minimumScaleFactor(0.75)
                             .frame(width: max(60, WKInterfaceDevice.current().screenBounds.width - 76),
                                    height: GymStyle.buttonHeight, alignment: .leading)
                             .accessibilityAddTraits(.isHeader)
@@ -268,56 +268,123 @@ struct MainMenuView: View {
     @Binding var showingHistory: Bool
     @Binding var showingSettings: Bool
     @State private var startingWorkout = false
+    @State private var showingFilter = false
+    @AppStorage("watch.home.exerciseFilter") private var savedFilter: Data?
+    @ScaledMetric(relativeTo: .headline) private var headingSize: CGFloat = 18
+    @ScaledMetric(relativeTo: .footnote) private var streakSize: CGFloat = 13
+
+    private var exerciseFilter: ExerciseTagFilter {
+        savedFilter.flatMap { try? JSONDecoder().decode(ExerciseTagFilter.self, from: $0) } ?? ExerciseTagFilter()
+    }
+
+    private func applyFilter(_ filter: ExerciseTagFilter) {
+        savedFilter = filter.isEmpty ? nil : try? JSONEncoder().encode(filter)
+    }
 
     var body: some View {
+        let filter = exerciseFilter
+        let exercises = ExerciseType.trainingOptions.filter(filter.matches)
         ScrollView {
             VStack(spacing: 0) {
-                HStack(spacing: 0) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        TimelineView(.periodic(from: .now, by: 60)) { context in
-                            let streak = TrainingStreak(dates: dataManager.trainingDates, now: context.date)
-                            Label(String(localized: "\(streak.current) 天"), systemImage: "flame")
-                                .font(GymStyle.detail).lineLimit(1).minimumScaleFactor(0.8)
-                                .foregroundStyle(streak.current > 0 ? GymStyle.accent : GymStyle.muted)
-                                .accessibilityElement(children: .ignore)
-                                .accessibilityLabel(String(localized: "连续 \(streak.current) 天"))
-                                .accessibilityIdentifier("workout.streak")
-                        }
+                homeControls(filter: filter)
+                VStack(spacing: 0) {
+                    if exercises.isEmpty {
+                        Text(String(localized: "没有匹配的动作"))
+                            .font(GymStyle.body).foregroundStyle(GymStyle.muted)
+                            .frame(maxWidth: .infinity, minHeight: GymStyle.buttonHeight)
                     }
-                    Spacer(minLength: 0)
-                    Button { showingHistory = true } label: {
-                        Image(systemName: "chart.bar.fill")
-                            .frame(width: 44, height: 44, alignment: .trailing).contentShape(Rectangle())
-                    }.accessibilityLabel(String(localized: "历史"))
-                    Button { showingSettings = true } label: {
-                        Image(systemName: "gearshape")
-                            .frame(width: 44, height: 44, alignment: .trailing).contentShape(Rectangle())
-                    }.accessibilityLabel(String(localized: "设置"))
+                    ForEach(exercises, id: \.self) { exercise in
+                        ExerciseCard(exercise: exercise, isSelected: selectedExercise == exercise) {
+                            selectedExercise = exercise
+                            guard !startingWorkout else { return }
+                            startingWorkout = true
+                            Task { @MainActor in
+                                _ = await dataManager.startWholeWorkout(exerciseType: exercise)
+                                startingWorkout = false
+                            }
+                        }.disabled(startingWorkout)
+                        .accessibilityIdentifier("workout.start." + exercise.rawValue)
+                    }
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(GymStyle.ink)
-                .frame(maxWidth: .infinity, minHeight: 44, maxHeight: 44)
-                ForEach(ExerciseType.trainingOptions, id: \.self) { exercise in
-                    ExerciseCard(
-                        exercise: exercise,
-                        isSelected: selectedExercise == exercise
-                    ) {
-                        selectedExercise = exercise
-                        guard !startingWorkout else { return }
-                        startingWorkout = true
-                        Task { @MainActor in
-                            _ = await dataManager.startWholeWorkout(exerciseType: exercise)
-                            startingWorkout = false
-                        }
-                    }.disabled(startingWorkout)
-                    .accessibilityIdentifier("workout.start." + exercise.rawValue)
-                }
+                .gymPageContent()
             }
-            .gymPageContent()
         }
         .navigationBarBackButtonHidden(true)
         .gymPage()
-        .gymNavigationTitle(String(localized: "选择动作"))
+        .gymNavigationTitle(filter.isEmpty ? String(localized: "选择动作") : filter.titles.joined(separator: " · "),
+                            back: filter.isEmpty ? nil : { applyFilter(ExerciseTagFilter()) },
+                            backIdentifier: "workout.filter.clear", titleFont: .system(size: headingSize, weight: .semibold))
+        .sheet(isPresented: $showingFilter) {
+            WorkoutExerciseFilterSheet(selection: Binding(get: { exerciseFilter }, set: applyFilter))
+        }
+    }
+
+    private func homeControls(filter: ExerciseTagFilter) -> some View {
+        HStack(spacing: 0) {
+            TimelineView(.periodic(from: .now, by: 60)) { context in
+                streakLabel(TrainingStreak(dates: dataManager.trainingDates, now: context.date).current)
+            }
+            .frame(maxWidth: .infinity)
+
+            HStack(spacing: 0) {
+                toolbarButton("line.3.horizontal.decrease", label: String(localized: "筛选"), selected: !filter.isEmpty) {
+                    showingFilter = true
+                }
+                .accessibilityValue(filter.isEmpty ? String(localized: "全部动作") : filter.titles.joined(separator: " · "))
+                .accessibilityIdentifier("workout.filter")
+                toolbarButton("clock.arrow.circlepath", label: String(localized: "历史")) { showingHistory = true }
+                toolbarButton("gearshape", label: String(localized: "设置")) { showingSettings = true }
+            }
+            .background {
+                Capsule().fill(GymStyle.surface).frame(height: 28).padding(.horizontal, 8)
+            }
+        }
+        .padding(.leading, 2)
+    }
+
+    private func streakLabel(_ days: Int) -> some View {
+        let flame = Image(systemName: "flame.fill").font(.system(size: 11, weight: .medium))
+        let duration = Text(String(localized: "\(days)天"))
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 2) {
+                flame
+                duration
+            }
+            .fixedSize()
+            VStack(spacing: 1) {
+                flame
+                duration
+            }
+            .fixedSize()
+            VStack(spacing: 1) {
+                Text(days, format: .number.grouping(.never)).lineLimit(1).minimumScaleFactor(0.6)
+                HStack(spacing: 2) {
+                    flame
+                    Text("天").font(.system(size: 10, weight: .medium))
+                }
+            }
+        }
+        .font(.system(size: streakSize, weight: .semibold, design: .rounded))
+        .monospacedDigit()
+        .foregroundStyle(days > 0 ? GymStyle.accent : GymStyle.muted)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(String(localized: "连续 \(days) 天"))
+        .accessibilityIdentifier("workout.streak")
+    }
+
+    private func toolbarButton(_ symbol: String, label: String, selected: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(selected ? GymStyle.onAccent : GymStyle.ink)
+                .frame(width: 24, height: 24)
+                .background { if selected { Circle().fill(GymStyle.accent) } }
+                .frame(width: GymStyle.buttonHeight, height: GymStyle.buttonHeight)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 

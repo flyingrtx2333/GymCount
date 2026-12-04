@@ -37,7 +37,8 @@ final class WorkoutLiveActivity {
             return
         }
         let state = WorkoutActivityAttributes.ContentState(workoutID: workout.id, startedAt: workout.startedAt,
-            exercise: workout.exercise.recordName, group: workout.group, repetitions: workout.repetitions,
+            exercise: workout.exercise.recordName, exerciseIcon: workout.exercise.icon,
+            group: workout.group, repetitions: workout.repetitions,
             status: workout.phase.title, symbol: workout.phase.activitySymbol)
         let content = ActivityContent(state: state, staleDate: date.addingTimeInterval(5 * 60))
         let change = Change.show(workout.id, content, canStart: workout.phase != .saving)
@@ -124,7 +125,7 @@ final class WorkoutLiveActivity {
             guard let mirror = mirroredStart, mirror.startedAt == start, mirror.deadline > .now,
                   activities.isEmpty, !alreadyPresented(start) else { return }
             let state = WorkoutActivityAttributes.ContentState(workoutID: nil, startedAt: start,
-                exercise: String(localized: "训练"), group: 0, repetitions: 0,
+                exercise: String(localized: "训练"), exerciseIcon: nil, group: 0, repetitions: 0,
                 status: String(localized: "等待手表更新"), symbol: "dumbbell.fill")
             request(Content(state: state, staleDate: .now.addingTimeInterval(60)))
         case .endPendingMirror(let start):

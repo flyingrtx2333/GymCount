@@ -607,6 +607,7 @@
 "最近采样" = "Recent samples";
 
 "在手表上开始训练" = "Start training on your watch";
+"在手表上打开健身计数器" = "Open GymCount on your Apple Watch";
 "打开手表上的健身计数器。" = "Open PowerReps on your Apple Watch.";
 "配对 Apple Watch" = "Pair your Apple Watch";
 "打开 iPhone 上的 Watch App 完成配对。" = "Open the Watch app on your iPhone to pair.";
@@ -626,7 +627,6 @@
 "看一下手表上的次数。" = "Check the rep count on your watch.";
 "从手表开始" = "Start on your watch";
 "已连接" = "Connected";
-"等待连接" = "Waiting to connect";
 
 "按标签筛选" = "Filter by tags";
 "搜索动作" = "Search exercises";
@@ -691,7 +691,6 @@
 "workout.activity.repUnit.one" = "rep";
 "查看刚补记的记录" = "View new record";
 "传感器数据" = "Sensor data";
-"重新连接" = "Reconnect";
 "清除动作筛选" = "Clear exercise filter";
 "记录条数" = "Record count";
 "每天 20:00" = "Daily at 20:00";
@@ -792,3 +791,54 @@
 "返回训练" = "Back to training";
 "末段运动波形" = "Last motion samples";
 "最近 %lld 组" = "Last %lld sets";
+
+"肱二头肌" = "Biceps";
+"肱三头肌" = "Triceps";
+"前臂" = "Forearms";
+"上背部" = "Upper back";
+"下背部" = "Lower back";
+"大腿前侧" = "Front thighs";
+"臀腿后侧" = "Glutes & back of legs";
+"正面" = "Front";
+"背面" = "Back";
+"侧面" = "Side";
+"转到正面" = "Show front view";
+"转到背面" = "Show back view";
+"拖动旋转，双指缩放" = "Drag to rotate, pinch to zoom";
+"三维肌群模型" = "3D muscle model";
+"肌肉模型改编自 [Écorché](https://github.com/Charleeh/ecorche)，基于 BodyParts3D 和 Z-Anatomy，采用 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) 授权" = "Muscle model adapted from [Écorché](https://github.com/Charleeh/ecorche), based on BodyParts3D and Z-Anatomy, under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)";
+"放大肌群模型" = "Expand muscle model";
+
+"胸大肌胸肋部" = "Pectoralis major · sternocostal part";
+"胸大肌锁骨部" = "Pectoralis major · clavicular part";
+"胸大肌腹部" = "Pectoralis major · abdominal part";
+"三角肌前束" = "Anterior deltoid";
+"三角肌中束" = "Lateral deltoid";
+"三角肌后束" = "Posterior deltoid";
+"肱二头肌长头" = "Biceps brachii · long head";
+"肱二头肌短头" = "Biceps brachii · short head";
+"肱肌" = "Brachialis";
+"肱桡肌" = "Brachioradialis";
+"肱三头肌外侧头" = "Triceps · lateral head";
+"肱三头肌长头" = "Triceps · long head";
+"肱三头肌内侧头" = "Triceps · medial head";
+"背阔肌" = "Latissimus dorsi";
+"斜方肌中束" = "Middle trapezius";
+"大菱形肌" = "Rhomboid major";
+"小菱形肌" = "Rhomboid minor";
+"髂肋肌腰部" = "Iliocostalis lumborum";
+"髂肋肌胸部" = "Iliocostalis thoracis";
+"胸最长肌" = "Longissimus thoracis";
+"胸棘肌" = "Spinalis thoracis";
+"股直肌" = "Rectus femoris";
+"股外侧肌" = "Vastus lateralis";
+"股内侧肌" = "Vastus medialis";
+"股中间肌" = "Vastus intermedius";
+"臀大肌" = "Gluteus maximus";
+"股二头肌长头" = "Biceps femoris · long head";
+"股二头肌短头" = "Biceps femoris · short head";
+"半腱肌" = "Semitendinosus";
+"半膜肌" = "Semimembranosus";
+"选择肌肉" = "Choose a muscle";
+"显示全身" = "Show full body";
+"单看这块肌肉" = "Isolate muscle";

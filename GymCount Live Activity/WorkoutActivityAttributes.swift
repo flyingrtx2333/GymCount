@@ -6,6 +6,7 @@ struct WorkoutActivityAttributes: ActivityAttributes {
         let workoutID: UUID?
         let startedAt: Date
         let exercise: String
+        let exerciseIcon: String?
         let group: Int
         let repetitions: Int
         let status: String

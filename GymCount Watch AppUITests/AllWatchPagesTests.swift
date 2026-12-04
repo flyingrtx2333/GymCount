@@ -5,6 +5,94 @@ final class AllWatchPagesTests: XCTestCase {
     @MainActor func testSecondaryPagesChinese() { visit(english: false) }
     @MainActor func testSecondaryPagesEnglish() { visit(english: true) }
 
+    @MainActor func testHomeEquipmentAndMuscleFilters() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        let settings = Data(#"{"defaultWeight":70,"dumbbellWeight":0,"autoDetectionEnabled":true,"healthKitSyncEnabled":false}"#.utf8)
+        app.launchArguments = ["-is_first_launch", "YES", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN",
+                               "-app_settings", "<" + settings.map { String(format: "%02x", $0) }.joined() + ">"]
+        app.launch()
+        defer { app.terminate() }
+
+        let filter = app.buttons["workout.filter"]
+        let clear = app.buttons["workout.filter.clear"]
+        let bench = app.buttons["workout.start.bench_press"]
+        let press = app.buttons["workout.start.dumbbell_shoulder_press"]
+        let lateral = app.buttons["workout.start.lateral_raise"]
+        XCTAssertTrue(filter.waitForExistence(timeout: 10))
+        if clear.exists { clear.tap() }
+        XCTAssertTrue(bench.isHittable)
+        XCTAssertLessThanOrEqual(bench.frame.minY, 86)
+        let history = app.buttons["历史"]
+        let settingsButton = app.buttons["设置"]
+        for button in [filter, history, settingsButton] {
+            XCTAssertTrue(button.isHittable)
+            XCTAssertGreaterThanOrEqual(button.frame.width, 44)
+            XCTAssertGreaterThanOrEqual(button.frame.height, 44)
+            XCTAssertEqual(button.frame.midY, filter.frame.midY, accuracy: 1)
+        }
+        XCTAssertLessThanOrEqual(filter.frame.maxX, history.frame.minX)
+        XCTAssertLessThanOrEqual(history.frame.maxX, settingsButton.frame.minX)
+        shot(app, "home-filter-default")
+        history.tap()
+        close(app, title: "历史")
+        settingsButton.tap()
+        close(app, title: "设置")
+
+        filter.tap()
+        let dumbbell = app.buttons["workout.filter.equipment.dumbbell"]
+        dumbbell.tap()
+        shot(app, "home-filter-options")
+        close(app, title: "筛选")
+        XCTAssertTrue(clear.waitForExistence(timeout: 5))
+        XCTAssertTrue(filter.isSelected)
+        XCTAssertEqual(filter.value as? String, "哑铃")
+        XCTAssertTrue(press.isHittable)
+        XCTAssertTrue(lateral.exists)
+        XCTAssertFalse(bench.exists)
+        shot(app, "home-filter-dumbbells")
+
+        filter.tap()
+        let chest = app.buttons["workout.filter.muscle.chest"]
+        chest.tap()
+        close(app, title: "筛选")
+        let empty = app.staticTexts["没有匹配的动作"]
+        XCTAssertTrue(empty.waitForExistence(timeout: 5))
+        XCTAssertFalse(press.exists)
+        filter.tap()
+        app.buttons["workout.filter.equipment.barbell"].tap()
+        close(app, title: "筛选")
+        XCTAssertTrue(bench.waitForExistence(timeout: 5))
+        XCTAssertFalse(press.exists)
+
+        filter.tap()
+        dumbbell.tap()
+        let arms = app.buttons["workout.filter.muscle.arms"]
+        reveal(arms, app)
+        arms.tap()
+        close(app, title: "筛选")
+        XCTAssertTrue(press.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["workout.start.bicep_curl"].exists)
+        XCTAssertTrue(app.buttons["workout.start.hammer_curl"].exists)
+        XCTAssertFalse(lateral.exists)
+        XCTAssertFalse(bench.exists)
+        XCTAssertEqual(clear.value as? String, "胸部 · 手臂 · 哑铃")
+
+        press.tap()
+        let weightBack = app.buttons["weight-input-back"]
+        XCTAssertTrue(weightBack.waitForExistence(timeout: 6))
+        weightBack.tap()
+        XCTAssertTrue(press.waitForExistence(timeout: 5))
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(clear.waitForExistence(timeout: 10))
+        XCTAssertEqual(filter.value as? String, "胸部 · 手臂 · 哑铃")
+        clear.tap()
+        XCTAssertTrue(bench.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["workout.start.barbell_row"].isEnabled)
+        XCTAssertFalse(clear.exists)
+    }
+
     @MainActor func testReadPrivacyPolicyFromSettings() {
         continueAfterFailure = false
         let app = XCUIApplication()

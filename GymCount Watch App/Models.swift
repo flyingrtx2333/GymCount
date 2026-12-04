@@ -125,7 +125,7 @@ enum ExerciseType: String, CaseIterable, Codable, Sendable {
         case .deadlift: [.legs, .back]
         case .overheadPress, .dumbbellShoulderPress: [.shoulders, .arms]
         case .lateralRaise: [.shoulders]
-        case .barbellRow: [.back, .arms]
+        case .barbellRow: [.back, .shoulders, .arms]
         case .bicepCurl, .hammerCurl: [.arms]
         }
     }

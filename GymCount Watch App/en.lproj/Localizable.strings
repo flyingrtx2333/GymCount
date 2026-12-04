@@ -585,3 +585,12 @@
 "哑铃锤举" = "Dumbbell Hammer Curls";
 "Siri" = "Siri";
 "—" = "—";
+
+"筛选" = "Filters";
+"全部动作" = "All exercises";
+"清除筛选" = "Clear filters";
+"没有匹配的动作" = "No matching exercises";
+"器械" = "Equipment";
+"肌群" = "Muscle Groups";
+"%lld天" = "%lldd";
+"天" = "days";

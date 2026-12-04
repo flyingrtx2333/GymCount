@@ -223,7 +223,7 @@ private struct RecordsWorkspace: View {
         TabView(selection: $tab) {
             #if GYMCOUNT_SYNC
             PhoneLiveTrainingView(live: capture.liveTraining, isSelected: tab == 4, subscribe: capture.subscribeToMotionPreview,
-                                  reconnect: capture.requestLiveWorkout, start: { _ = try await capture.startLiveWorkout($0) },
+                                  refreshConnection: capture.requestLiveWorkout, start: { _ = try await capture.startLiveWorkout($0) },
                                   openRecord: openFinishedRecord)
                 .tabItem { Label(String(localized: "训练"), systemImage: "dumbbell") }.tag(4)
             #endif

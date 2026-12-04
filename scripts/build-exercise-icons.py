@@ -6,6 +6,7 @@ import json
 import math
 import zipfile
 import xml.etree.ElementTree as ET
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT/'design/exercise-icons'
@@ -13,8 +14,10 @@ catalog = json.loads((SOURCE/'catalog.json').read_text())
 portraits = {path.stem: path for path in (SOURCE/'native-poses').glob('*.png')}
 assert portraits.keys() == {item['id'] for item in catalog['icons'] if item['group'] != 'sample'}
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument('--native-only', action='store_true', help='Update only iPhone and Apple Watch assets')
+parser.add_argument('--native-only', action='store_true', help='Update iPhone, Apple Watch and Live Activity assets')
 args = parser.parse_args()
+activity_icons = ROOT/'GymCount Live Activity'/'ExerciseIcons'
+activity_icons.mkdir(exist_ok=True)
 categories = {'barbell':'杠铃','dumbbell':'哑铃','machine':'器械与绳索','bodyweight':'自重与壶铃','sample':'采集类别'}
 icons, symbols, seen = [], [], set()
 for item in catalog['icons']:
@@ -31,6 +34,10 @@ for item in catalog['icons']:
         filename = 'icon.png'
         payload = portrait.read_bytes()
         properties = {'template-rendering-intent': 'original'}
+        # The largest Live Activity presentation uses a 28-point icon.
+        with Image.open(portrait) as image:
+            icon = image.convert('RGBA').resize((84, 84), Image.Resampling.LANCZOS)
+            icon.save(activity_icons/(item['asset']+'@3x.png'), optimize=True)
     else:
         filename = 'icon.svg'
         payload = artwork.replace('currentColor', '#81818A').encode()
@@ -55,7 +62,7 @@ for target in ['GymCount Watch App','GymCount iOS']:
     contents = ROOT/target/'Assets.xcassets/Contents.json'
     if not contents.exists(): contents.write_text('{"info":{"author":"xcode","version":1}}\n')
 if args.native_only:
-    print(f'Built {len(icons)} Watch/iPhone assets')
+    print(f'Built {len(icons)} Watch/iPhone assets and {len(portraits)} Live Activity icons')
     raise SystemExit
 (SOURCE/'sprite.svg').write_text('<svg xmlns="http://www.w3.org/2000/svg"><defs>'+''.join(symbols)+'</defs></svg>')
 cards = ''.join(f'<button class="card" data-id="{i["id"]}" data-category="{i["category"]}" data-name="{i["name"]}" aria-pressed="false"><span class="glyph">{i["inline"]}</span><strong>{i["name"]}</strong><small>{categories[i["category"]]}</small></button>' for i in icons)
