@@ -227,16 +227,14 @@ struct RecordNumberText: View {
     var body: some View { Text(attributed).monospacedDigit() }
 }
 
-// The same vector asset names are owned by shared ExerciseType and used by Watch.
 struct RecordExerciseIcon: View {
     let exercise: ExerciseType
     var size: CGFloat = 24
-    var color: Color = Studio.accent
     @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 1
     private var dimension: CGFloat { max(26, size) * min(1.3, max(1, textScale)) }
     var body: some View {
-        Image(exercise.icon).renderingMode(.template).resizable().scaledToFit()
-            .frame(width: dimension, height: dimension).foregroundStyle(color)
+        Image(exercise.icon).renderingMode(.original).resizable().scaledToFit()
+            .frame(width: dimension, height: dimension)
             .accessibilityHidden(true)
     }
 }
@@ -244,10 +242,9 @@ struct RecordExerciseIcon: View {
 struct RecordExerciseLabel: View {
     let exercise: ExerciseType
     var size: CGFloat = 24
-    var color: Color = Studio.accent
     var body: some View {
         HStack(spacing: 8) {
-            RecordExerciseIcon(exercise: exercise, size: size, color: color)
+            RecordExerciseIcon(exercise: exercise, size: size)
             Text(exercise.recordName).fixedSize(horizontal: false, vertical: true)
         }.accessibilityElement(children: .combine)
     }
@@ -259,7 +256,7 @@ struct RecordFilterLabel: View {
     var body: some View {
         HStack(spacing: 4) {
             if let exercise {
-                RecordExerciseIcon(exercise: exercise, size: 20, color: exercise.hasCalibratedCounting ? Studio.accent : Studio.muted)
+                RecordExerciseIcon(exercise: exercise, size: 20)
             }
             Text(title).font(Studio.Fonts.control).fixedSize(horizontal: false, vertical: true)
             Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold)).foregroundStyle(Studio.muted)
@@ -574,7 +571,11 @@ struct RecordChoiceButton: View {
         let tint = calibrated ? Studio.accent : Studio.muted
         Button(action: action) {
             HStack(spacing: 5) {
-                if let exercise { RecordExerciseIcon(exercise: exercise, size: 19, color: tint) }
+                if let exercise {
+                    RecordExerciseIcon(exercise: exercise, size: 44)
+                        .saturation(calibrated ? 1 : 0)
+                        .opacity(calibrated ? 1 : 0.6)
+                }
                 Text(title).fixedSize(horizontal: false, vertical: true)
             }
             .font(Studio.Fonts.control)

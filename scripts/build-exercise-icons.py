@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Build native template assets, searchable gallery, SVG sprite and ZIP."""
+"""Build native muscle-highlight assets, searchable source gallery, SVG sprite and ZIP."""
+import argparse
 from pathlib import Path
 import json
 import math
@@ -9,28 +10,53 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT/'design/exercise-icons'
 catalog = json.loads((SOURCE/'catalog.json').read_text())
+portraits = {path.stem: path for path in (SOURCE/'native-poses').glob('*.png')}
+assert portraits.keys() == {item['id'] for item in catalog['icons'] if item['group'] != 'sample'}
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--native-only', action='store_true', help='Update only iPhone and Apple Watch assets')
+args = parser.parse_args()
 categories = {'barbell':'杠铃','dumbbell':'哑铃','machine':'器械与绳索','bodyweight':'自重与壶铃','sample':'采集类别'}
 icons, symbols, seen = [], [], set()
 for item in catalog['icons']:
     assert item['id'] not in seen
     seen.add(item['id'])
     source = SOURCE/item['file']
-    svg = ET.fromstring(source.read_text())
+    artwork = source.read_text()
+    svg = ET.fromstring(artwork)
     assert svg.get('viewBox') == '0 0 64 64'
     assert any(node.tag.endswith('path') for node in svg.iter())
     assert not any(node.tag.endswith(('script','image','foreignObject','mask')) for node in svg.iter())
+    portrait = portraits.get(item['id'])
+    if portrait:
+        filename = 'icon.png'
+        payload = portrait.read_bytes()
+        properties = {'template-rendering-intent': 'original'}
+    else:
+        filename = 'icon.svg'
+        payload = artwork.replace('currentColor', '#81818A').encode()
+        properties = {'template-rendering-intent': 'original', 'preserves-vector-representation': True}
+    contents = {
+        'images': [{'filename': filename, 'idiom': 'universal'}],
+        'info': {'author': 'xcode', 'version': 1},
+        'properties': properties,
+    }
     for target in ['GymCount Watch App','GymCount iOS']:
         asset = ROOT/target/'Assets.xcassets'/(item['asset']+'.imageset')
         asset.mkdir(parents=True,exist_ok=True)
-        (asset/'icon.svg').write_text(source.read_text().replace('currentColor','#000000'))
-        (asset/'Contents.json').write_text(json.dumps(dict(images=[dict(filename='icon.svg',idiom='universal')],info=dict(author='xcode',version=1),properties={'preserves-vector-representation':True,'template-rendering-intent':'template'}),indent=2)+'\n')
-    inline = source.read_text().replace('role="img"','aria-hidden="true"').replace(f'aria-labelledby="{item["id"]}-title"','').replace(f'id="{item["id"]}-title"','')
+        (asset/filename).write_bytes(payload)
+        stale = 'icon.svg' if portrait else 'icon.png'
+        (asset/stale).unlink(missing_ok=True)
+        (asset/'Contents.json').write_text(json.dumps(contents,indent=2)+'\n')
+    inline = artwork.replace('role="img"','aria-hidden="true"').replace(f'aria-labelledby="{item["id"]}-title"','').replace(f'id="{item["id"]}-title"','')
     icons.append(dict(item,inline=inline))
     inner = ''.join(ET.tostring(child,encoding='unicode') for child in svg if not child.tag.endswith('title'))
     symbols.append(f'<symbol id="exercise-{item["id"]}" viewBox="0 0 64 64">{inner}</symbol>')
 for target in ['GymCount Watch App','GymCount iOS']:
     contents = ROOT/target/'Assets.xcassets/Contents.json'
     if not contents.exists(): contents.write_text('{"info":{"author":"xcode","version":1}}\n')
+if args.native_only:
+    print(f'Built {len(icons)} Watch/iPhone assets')
+    raise SystemExit
 (SOURCE/'sprite.svg').write_text('<svg xmlns="http://www.w3.org/2000/svg"><defs>'+''.join(symbols)+'</defs></svg>')
 cards = ''.join(f'<button class="card" data-id="{i["id"]}" data-category="{i["category"]}" data-name="{i["name"]}" aria-pressed="false"><span class="glyph">{i["inline"]}</span><strong>{i["name"]}</strong><small>{categories[i["category"]]}</small></button>' for i in icons)
 filters = '<button class="filter active" data-filter="all" aria-pressed="true">全部 · 43</button>'
@@ -69,4 +95,4 @@ with zipfile.ZipFile(SOURCE/'gymcount-exercise-icons.zip','w',zipfile.ZIP_DEFLAT
     portable = page.replace('FILTERS',filters).replace('CARDS',cards)
     portable = portable.replace('href="gymcount-exercise-icons.zip"','href="catalog.json"').replace('下载整套 SVG','下载动作清单')
     archive.writestr('index.html',portable)
-print(f'Built {len(icons)} Watch/iPhone vector assets, gallery, sprite and ZIP')
+print(f'Built {len(icons)} Watch/iPhone assets, gallery, sprite and ZIP')

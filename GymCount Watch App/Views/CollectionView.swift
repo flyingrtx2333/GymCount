@@ -567,7 +567,7 @@ struct CollectionPanel: View {
                     Button { choosingExercise = true } label: {
                         HStack(spacing: 8) {
                             Image("Exercise-\(exercise)")
-                                .renderingMode(.template)
+                                .renderingMode(.original)
                                 .resizable()
                                 .scaledToFit()
                                 .frame(width: 36, height: 36)
@@ -760,7 +760,7 @@ struct CollectionPanel: View {
         } label: {
             HStack(spacing: 8) {
                 Image("Exercise-\(value)")
-                    .renderingMode(.template)
+                    .renderingMode(.original)
                     .resizable()
                     .scaledToFit()
                     .frame(width: 32, height: 32)
