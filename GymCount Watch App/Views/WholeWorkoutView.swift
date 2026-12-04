@@ -275,9 +275,9 @@ struct WholeWorkoutSummaryView: View {
                     let sets = report.sets.filter { $0.exercise == exercise }
                     if !sets.isEmpty {
                         HStack(spacing: 6) {
-                            Image(exercise.icon).resizable().renderingMode(.template)
+                            Image(exercise.icon).renderingMode(.original).resizable()
                                 .scaledToFit().frame(width: 28, height: 28)
-                                .foregroundStyle(GymStyle.accent).accessibilityHidden(true)
+                                .accessibilityHidden(true)
                             Text(exercise.displayName).font(GymStyle.body).lineLimit(2).minimumScaleFactor(0.8)
                             Spacer(minLength: 0)
                             Text(String(localized: "\(sets.reduce(0) { $0 + $1.totalReps }) 次"))

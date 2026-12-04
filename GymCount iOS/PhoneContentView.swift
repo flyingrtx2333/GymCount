@@ -680,7 +680,7 @@ private struct RecordRow: View {
             (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))) {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(values.exercises, id: \.self) { exercise in
-                        RecordExerciseLabel(exercise: exercise, size: 30, color: Studio.ink)
+                        RecordExerciseLabel(exercise: exercise, size: 30)
                     }
                 }.font(Studio.Fonts.body.weight(.medium))
                 if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }

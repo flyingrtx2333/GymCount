@@ -108,7 +108,14 @@ struct RecordExerciseDistribution: View {
                 let selected = highlighted == exercise
                 Button { toggle(exercise) } label: {
                     HStack(spacing: 8) {
-                        RecordExerciseIcon(exercise: exercise, color: exercise.trendColor)
+                        RecordExerciseIcon(exercise: exercise)
+                            .overlay(alignment: .bottomTrailing) {
+                                Circle()
+                                    .fill(exercise.trendColor)
+                                    .overlay { Circle().strokeBorder(Studio.background, lineWidth: 1) }
+                                    .frame(width: 9, height: 9)
+                                    .accessibilityHidden(true)
+                            }
                         let name = Text(exercise.recordName)
                             .font(selected ? Studio.Fonts.body.weight(.semibold) : Studio.Fonts.body)
                             .foregroundStyle(selected ? exercise.trendColor : Studio.ink)

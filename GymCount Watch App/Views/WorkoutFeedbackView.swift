@@ -13,8 +13,8 @@ struct WorkoutFeedbackView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: GymStyle.spacing) {
                 HStack(spacing: 6) {
-                    Image(workout.exerciseType.icon).resizable().renderingMode(.template).scaledToFit()
-                        .frame(width: 22, height: 22).foregroundStyle(GymStyle.accent).accessibilityHidden(true)
+                    Image(workout.exerciseType.icon).renderingMode(.original).resizable().scaledToFit()
+                        .frame(width: 22, height: 22).accessibilityHidden(true)
                     Text(workout.exerciseType.displayName).font(GymStyle.body)
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 6) {

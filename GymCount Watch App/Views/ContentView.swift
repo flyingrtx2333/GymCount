@@ -218,8 +218,8 @@ struct WorkoutRecoveryView: View {
             VStack(spacing: GymStyle.spacing) {
                 if let session = dataManager.currentSession {
                     HStack(spacing: 6) {
-                        Image(session.exerciseType.icon).resizable().renderingMode(.template).scaledToFit()
-                            .frame(width: 22, height: 22).foregroundStyle(GymStyle.accent).accessibilityHidden(true)
+                        Image(session.exerciseType.icon).renderingMode(.original).resizable().scaledToFit()
+                            .frame(width: 22, height: 22).accessibilityHidden(true)
                         Text(session.exerciseType.displayName).font(GymStyle.body)
                             .lineLimit(1).minimumScaleFactor(0.75)
                         Spacer(minLength: 0)
@@ -335,11 +335,12 @@ struct ExerciseCard: View {
             HStack(spacing: 6) {
                 // 图标
                 Image(exercise.icon)
-                    .renderingMode(.template)
+                    .renderingMode(.original)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
                     .frame(width: 36, height: 36)
-                    .foregroundStyle(tint)
+                    .saturation(exercise.hasCalibratedCounting ? 1 : 0)
+                    .opacity(exercise.hasCalibratedCounting ? 1 : 0.6)
                     .accessibilityHidden(true)
 
                 // 名称

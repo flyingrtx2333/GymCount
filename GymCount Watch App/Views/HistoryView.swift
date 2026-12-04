@@ -97,11 +97,10 @@ struct HistoryView: View {
                         } label: {
                             HStack(spacing: 8) {
                                 Image(exercise.icon)
-                                    .renderingMode(.template)
+                                    .renderingMode(.original)
                                     .resizable()
                                     .aspectRatio(contentMode: .fit)
                                     .frame(width: 28, height: 28)
-                                    .foregroundStyle(GymStyle.ink)
                                     .accessibilityHidden(true)
                                 Text(exercise.displayName)
                                 Spacer(minLength: 0)
@@ -156,8 +155,8 @@ struct HistoryView: View {
             Button { showingExercisePicker = true } label: {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 3) {
-                        Image(selectedExercise.icon).renderingMode(.template).resizable().scaledToFit()
-                            .frame(width: 16, height: 16).foregroundStyle(GymStyle.accent).accessibilityHidden(true)
+                        Image(selectedExercise.icon).renderingMode(.original).resizable().scaledToFit()
+                            .frame(width: 16, height: 16).accessibilityHidden(true)
                         Text(selectedExercise.displayName).font(GymStyle.caption)
                         Image(systemName: "chevron.down").font(.system(size: 7, weight: .semibold))
                     }.fixedSize(horizontal: true, vertical: false)

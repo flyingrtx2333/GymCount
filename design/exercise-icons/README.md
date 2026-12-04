@@ -32,7 +32,7 @@
 <span>单臂哑铃划船</span>
 ```
 
-嵌入单个 SVG 或 sprite 后可通过 CSS color 着色；作为普通 img 使用时默认为黑色。Apple image set 使用 universal SVG，保留矢量并按 template 着色。
+iPhone 和 Apple Watch 共用 `native-poses/{id}.png` 中的 40 张透明底肌群插画。每个动作单独取景，用红色标出主要发力位置。新增插画后运行 `python3 scripts/build-exercise-icons.py --native-only` 同步两端资源。静止、走动和其他非训练使用灰色 SVG。网页下载包提供原有轮廓矢量图。
 
 ## 维护与复现
 
