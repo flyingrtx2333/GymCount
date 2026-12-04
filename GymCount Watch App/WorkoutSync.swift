@@ -510,6 +510,21 @@ struct LiveWorkoutState: Codable, Equatable, Sendable {
     let phase: Phase
     var liveRepetition: UUID? = nil
     var completedExercises: [ExerciseTotal]? = nil
+    var completedActiveDuration: TimeInterval? = nil
+    var completedSetReps: [Int]? = nil
+
+    static let recapSetLimit = 6
+
+    func finishing(with saved: WorkoutHistory) -> Self {
+        let sets = saved.workoutReport?.sets ?? []
+        return Self(id: id, startedAt: startedAt, exercise: exercise, weight: weight,
+                    group: sets.isEmpty ? group : sets.count,
+                    repetitions: min(sets.last?.totalReps ?? repetitions, saved.totalReps),
+                    total: saved.totalReps, activityAt: activityAt, phase: .finished,
+                    completedExercises: ExerciseTotal.from(saved),
+                    completedActiveDuration: saved.activeDuration ?? saved.workoutReport?.activeDuration,
+                    completedSetReps: sets.isEmpty ? nil : sets.suffix(Self.recapSetLimit).map(\.totalReps))
+    }
 
     struct ExerciseTotal: Codable, Equatable, Sendable {
         let exercise: ExerciseType
@@ -529,6 +544,14 @@ struct LiveWorkoutState: Codable, Equatable, Sendable {
     }
 
     var isValid: Bool {
+        if let duration = completedActiveDuration {
+            guard phase == .finished, duration.isFinite, duration >= 0 else { return false }
+        }
+        if let counts = completedSetReps {
+            guard phase == .finished, !counts.isEmpty, counts.count <= min(group, Self.recapSetLimit),
+                  counts.allSatisfy({ (0...10_000).contains($0) }), counts.reduce(0, +) <= total else { return false }
+            if counts.count == group && counts.reduce(0, +) != total { return false }
+        }
         if let completedExercises {
             guard phase == .finished, !completedExercises.isEmpty,
                   Set(completedExercises.map(\.exercise)).count == completedExercises.count,
@@ -605,6 +628,10 @@ enum LiveWorkoutCue: Equatable {
 struct LiveMotionPacket: Codable {
     static let kind = "gymcount.workout.motion.v1"
     static let subscription = "gymcount.workout.motion.preview.v1"
+    static let subscribe = Data((subscription + ".on").utf8)
+    static let unsubscribe = Data((subscription + ".off").utf8)
+    // At 320 ms per packet this leaves headroom for counts within HealthKit's 100 KB / 10 s limit.
+    private static let mirroredByteLimit = 2_304
 
     struct Frame: Codable {
         let acceleration: WorkoutTimeline.VectorSample
@@ -626,8 +653,60 @@ struct LiveMotionPacket: Codable {
     static func decode(_ message: [String: Any]) -> Self? {
         guard message["kind"] as? String == kind, let data = message["payload"] as? Data,
               data.count <= 16_384, let packet = try? JSONDecoder().decode(Self.self, from: data),
-              (1...12).contains(packet.frames.count), packet.frames.allSatisfy(\.valid),
-              zip(packet.frames, packet.frames.dropFirst()).allSatisfy({ $0.time < $1.time }) else { return nil }
+              packet.isValid else { return nil }
         return packet
+    }
+
+    private var isValid: Bool {
+        (1...12).contains(frames.count) && frames.allSatisfy(\.valid) &&
+            zip(frames, frames.dropFirst()).allSatisfy { $0.time < $1.time }
+    }
+
+    var mirroredData: Data? {
+        let encoder = PropertyListEncoder()
+        encoder.outputFormat = .binary
+        let recent = Self(workoutID: workoutID, frames: Array(frames.suffix(5)))
+        guard let data = try? encoder.encode(recent), data.count <= Self.mirroredByteLimit else { return nil }
+        return data
+    }
+
+    static func decodeMirrored(_ data: Data) -> Self? {
+        guard data.count <= mirroredByteLimit, let packet = try? PropertyListDecoder().decode(Self.self, from: data),
+              packet.isValid else { return nil }
+        return packet
+    }
+}
+
+enum MirroredWorkoutPayload {
+    case state(LiveWorkoutUpdate), motion(LiveMotionPacket)
+
+    init?(_ data: Data) {
+        if data.starts(with: "bplist00".utf8) {
+            guard let packet = LiveMotionPacket.decodeMirrored(data) else { return nil }
+            self = .motion(packet)
+        } else {
+            guard let update = LiveWorkoutUpdate.decode(data) else { return nil }
+            self = .state(update)
+        }
+    }
+}
+
+struct MotionPreviewSubscription {
+    enum Route { case mirror, connectivity }
+    private var mirrorUntil: ContinuousClock.Instant?
+    private var connectivityUntil: ContinuousClock.Instant?
+
+    mutating func set(_ active: Bool, via route: Route, at now: ContinuousClock.Instant = .now) {
+        let until = active ? now.advanced(by: .seconds(12)) : nil
+        switch route {
+        case .mirror: mirrorUntil = until
+        case .connectivity: connectivityUntil = until
+        }
+    }
+
+    func route(mirroring: Bool, reachable: Bool, at now: ContinuousClock.Instant = .now) -> Route? {
+        if mirroring, let mirrorUntil, mirrorUntil > now { return .mirror }
+        if reachable, let connectivityUntil, connectivityUntil > now { return .connectivity }
+        return nil
     }
 }

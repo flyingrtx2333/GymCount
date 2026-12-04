@@ -178,7 +178,9 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
 
     func subscribeToMotionPreview(_ active: Bool) {
         motionPreviewRequested = active
-        guard connectivityEnabled, WCSession.isSupported() else { return }
+        guard connectivityEnabled else { return }
+        mirroredWorkout?.sendToRemoteWorkoutSession(data: active ? LiveMotionPacket.subscribe : LiveMotionPacket.unsubscribe) { _, _ in }
+        guard WCSession.isSupported() else { return }
         let session = WCSession.default
         guard session.activationState == .activated, session.isReachable else { return }
         session.sendMessage(["kind": LiveMotionPacket.subscription, "active": active], replyHandler: nil, errorHandler: nil)
@@ -332,6 +334,12 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
             }
             let records = try WorkoutSync.decode(payload)
             try await workoutStore.receiveWatchHistory(records)
+            #if GYMCOUNT_SYNC
+            if let id = liveTraining.workout?.id, records.contains(where: { $0.id == id }),
+               let saved = workoutStore.history.first(where: { $0.id == id })?.watchSummary {
+                liveTraining.confirmSavedWorkout(saved)
+            }
+            #endif
             watchAppPresence.confirmPreviousUse()
             if watchSetupState == .notInstalled {
                 _ = refreshWatchSetup()
@@ -1096,7 +1104,11 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
         if message["kind"] as? String == LiveMotionPacket.kind {
             let packet = LiveMotionPacket.decode(message)
             replyHandler([:])
-            if let packet { Task { @MainActor in self.liveTraining.motion.accept(packet) } }
+            if let packet {
+                Task { @MainActor in
+                    if self.motionPreviewRequested { self.liveTraining.motion.accept(packet) }
+                }
+            }
             return
         }
         #endif
@@ -1227,6 +1239,9 @@ extension PhoneCaptureStore: HKWorkoutSessionDelegate {
         liveTraining.liveActivity.mirrorBegan(at: session.startDate ?? .now, until: deadline)
         if let state = liveTraining.workout { matchMirroredStart(state) }
         session.sendToRemoteWorkoutSession(data: LiveWorkoutUpdate.mirrorRequest) { _, _ in }
+        if motionPreviewRequested {
+            session.sendToRemoteWorkoutSession(data: LiveMotionPacket.subscribe) { _, _ in }
+        }
     }
 
     private func matchMirroredStart(_ state: LiveWorkoutState) {
@@ -1238,14 +1253,20 @@ extension PhoneCaptureStore: HKWorkoutSessionDelegate {
     }
 
     nonisolated func workoutSession(_ workoutSession: HKWorkoutSession, didReceiveDataFromRemoteWorkoutSession data: [Data]) {
-        let updates = data.compactMap(LiveWorkoutUpdate.decode)
+        let messages = data.compactMap(MirroredWorkoutPayload.init)
         Task { @MainActor in
             guard mirroredWorkout === workoutSession else { return }
-            for update in updates {
-                guard let state = update.state, mirroredWorkoutID == nil || mirroredWorkoutID == state.id else { continue }
-                mirroredWorkoutID = state.id
-                liveTraining.liveActivity.bindMirroredWorkout(state.id)
-                receiveConfirmedWorkout(update, announce: true)
+            for message in messages {
+                switch message {
+                case .state(let update):
+                    guard let state = update.state, mirroredWorkoutID == nil || mirroredWorkoutID == state.id else { continue }
+                    mirroredWorkoutID = state.id
+                    liveTraining.liveActivity.bindMirroredWorkout(state.id)
+                    receiveConfirmedWorkout(update, announce: true)
+                case .motion(let packet):
+                    guard motionPreviewRequested, mirroredWorkoutID == packet.workoutID else { continue }
+                    liveTraining.motion.accept(packet)
+                }
             }
         }
     }

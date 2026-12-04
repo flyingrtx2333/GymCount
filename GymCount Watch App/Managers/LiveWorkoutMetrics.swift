@@ -292,8 +292,7 @@ final class LiveWorkoutMetrics: NSObject, ObservableObject {
 extension LiveWorkoutMetrics: HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDelegate {
     #if DEBUG || GYMCOUNT_CAPTURE
     nonisolated func workoutSession(_ workoutSession: HKWorkoutSession, didReceiveDataFromRemoteWorkoutSession data: [Data]) {
-        guard data.contains(LiveWorkoutUpdate.mirrorRequest) else { return }
-        Task { @MainActor in WatchCaptureLink.shared.replyToMirror(workoutSession) }
+        Task { @MainActor in WatchCaptureLink.shared.receiveMirrorRequests(data, from: workoutSession) }
     }
     #endif
 
