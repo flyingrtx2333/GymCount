@@ -183,7 +183,7 @@ struct PhoneLiveTrainingView: View {
     @ObservedObject var live: PhoneLiveTraining
     let isSelected: Bool
     let subscribe: (Bool) -> Void
-    let reconnect: () -> Void
+    let refreshConnection: () -> Void
     let start: (ExerciseType) async throws -> Void
     @State private var selectedExercise = ExerciseType.benchPress
     @State private var starting = false
@@ -198,8 +198,8 @@ struct PhoneLiveTrainingView: View {
 
     private var dataMotion: Animation? { RecordMotion.press(reduced: reduceMotion) }
 
-    private var canCheckConnection: Bool {
-        live.connection != .connected && live.connection != .checking
+    private var showsConnectionOnWatchFace: Bool {
+        live.connection == .connected || live.connection == .checking
     }
 
     private var previewWorkoutID: UUID? {
@@ -320,7 +320,7 @@ struct PhoneLiveTrainingView: View {
                 .overlay {
                     GeometryReader { geometry in
                         let height = min(geometry.size.height, geometry.size.width / 0.78)
-                        if !canCheckConnection {
+                        if showsConnectionOnWatchFace {
                             connectionStatus
                                 .frame(width: height * 0.39, alignment: .trailing)
                                 .position(x: geometry.size.width / 2 - height * 0.01,
@@ -330,7 +330,7 @@ struct PhoneLiveTrainingView: View {
                 }
                 .containerRelativeFrame(.vertical) { height, _ in
                     if typeSize.isAccessibilitySize { return min(230, max(140, height * 0.37)) }
-                    let fraction = canCheckConnection ? 0.44 : 0.526
+                    let fraction = showsConnectionOnWatchFace ? 0.526 : 0.44
                     return min(320, max(176, height * fraction))
                 }
             let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
@@ -357,18 +357,12 @@ struct PhoneLiveTrainingView: View {
             .frame(maxWidth: 390)
             .background(Studio.surface, in: RoundedRectangle(cornerRadius: Studio.mediaRadius))
             .overlay(RoundedRectangle(cornerRadius: Studio.mediaRadius).strokeBorder(Studio.line, lineWidth: Studio.hairline))
-            if canCheckConnection {
-                Button(action: reconnect) {
-                    Label(String(localized: "重新连接"), systemImage: "arrow.clockwise")
-                        .frame(minHeight: Studio.controlHeight)
-                }
-                .buttonStyle(RecordPressStyle())
-                .accessibilityValue(idleStatus)
-                .accessibilityIdentifier("live-training-reconnect")
-            }
             if let detail = startError ?? waitingDetail {
-                Text(detail).font(Studio.Fonts.body).foregroundStyle(Studio.ink)
+                Text(detail)
+                    .font(Studio.Fonts.body)
+                    .foregroundStyle(startError == nil ? Studio.muted : Studio.ink)
                     .multilineTextAlignment(.center)
+                    .accessibilityIdentifier("live-training-guidance")
             }
         }
         .frame(maxWidth: .infinity)
@@ -383,7 +377,7 @@ struct PhoneLiveTrainingView: View {
             do { try await start(selectedExercise) }
             catch {
                 startError = error.localizedDescription
-                reconnect()
+                refreshConnection()
             }
         }
     }
@@ -399,7 +393,7 @@ struct PhoneLiveTrainingView: View {
                     .frame(width: 4, height: 4)
                     .accessibilityHidden(true)
             }
-            Text(idleStatus).font(Studio.Fonts.caption)
+            Text(live.connection.title).font(Studio.Fonts.caption)
                 .lineLimit(2)
                 .minimumScaleFactor(0.7)
         }
@@ -411,16 +405,10 @@ struct PhoneLiveTrainingView: View {
         .accessibilityIdentifier("live-training-status")
     }
 
-    private var idleStatus: String {
-        switch live.connection {
-        case .waiting, .notInstalled: String(localized: "等待连接")
-        default: live.connection.title
-        }
-    }
-
     private var waitingDetail: String? {
         switch live.connection {
-        case .connected, .checking, .waiting: nil
+        case .connected, .checking: nil
+        case .waiting: String(localized: "在手表上打开健身计数器")
         case .unpaired: String(localized: "打开 iPhone 上的 Watch App 完成配对。")
         case .notInstalled: String(localized: "若手表上没有健身计数器，可在手表 App Store 安装。")
         case .updateRequired: String(localized: "在手表的 App Store 搜索「健身计数器」。")

@@ -39,6 +39,9 @@ struct RecordHelpView: View {
                 .buttonStyle(RecordPressStyle())
                 .accessibilityIdentifier("help-watch-sync")
                 #endif
+                Text("肌肉模型改编自 [Écorché](https://github.com/Charleeh/ecorche)，基于 BodyParts3D 和 Z-Anatomy，采用 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) 授权")
+                    .font(Studio.Fonts.caption).foregroundStyle(Studio.muted).tint(Studio.accent)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(Studio.inset)
             .frame(maxWidth: 640, alignment: .leading)

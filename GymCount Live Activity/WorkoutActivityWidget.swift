@@ -1,5 +1,6 @@
 import ActivityKit
 import SwiftUI
+import UIKit
 import WidgetKit
 
 @main
@@ -9,7 +10,7 @@ struct WorkoutActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: WorkoutActivityAttributes.self) { context in
             HStack(spacing: 14) {
-                indicator(context).font(.title2)
+                indicator(context, in: .detail).font(.title2).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 5) {
                     Text(verbatim: context.state.exercise)
                         .font(.headline).lineLimit(2)
@@ -27,7 +28,7 @@ struct WorkoutActivityWidget: Widget {
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     HStack(spacing: 8) {
-                        indicator(context)
+                        indicator(context, in: .detail).accessibilityHidden(true)
                         Text(verbatim: context.state.exercise)
                             .font(.headline).lineLimit(1).minimumScaleFactor(0.75)
                     }
@@ -39,15 +40,11 @@ struct WorkoutActivityWidget: Widget {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             } compactLeading: {
-                indicator(context)
+                indicator(context, in: .compact)
             } compactTrailing: {
                 compactCount(context)
             } minimal: {
-                if context.isStale || (context.state.workoutID != nil && context.state.symbol != "dumbbell.fill") {
-                    indicator(context)
-                } else {
-                    compactCount(context)
-                }
+                indicator(context, in: .minimal)
             }
             .keylineTint(gold)
             .widgetURL(WorkoutActivityAttributes.trainingURL)
@@ -56,10 +53,44 @@ struct WorkoutActivityWidget: Widget {
 
     private typealias Context = ActivityViewContext<WorkoutActivityAttributes>
 
-    private func indicator(_ context: Context) -> some View {
-        Image(systemName: context.isStale ? "clock" : context.state.symbol)
-            .foregroundStyle(gold)
-            .accessibilityLabel(context.isStale ? Text("等待手表更新") : Text(verbatim: context.state.status))
+    private enum IndicatorPlacement { case detail, compact, minimal }
+
+    @ViewBuilder
+    private func indicator(_ context: Context, in placement: IndicatorPlacement) -> some View {
+        let state = context.state
+        let symbol = context.isStale ? "clock" : state.symbol
+        if let name = state.exerciseIcon,
+           let artwork = UIImage(named: "ExerciseIcons/" + name, in: .main, compatibleWith: nil) {
+            let size: CGFloat = placement == .detail ? 28 : 24
+            Image(uiImage: artwork)
+                .renderingMode(.original).resizable().scaledToFit()
+                .frame(width: size, height: size)
+                .overlay(alignment: .bottomTrailing) {
+                    if placement != .detail && symbol != "dumbbell.fill" {
+                        Image(systemName: symbol)
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundStyle(gold)
+                            .frame(width: 12, height: 12)
+                            .background(.black, in: Circle())
+                    }
+                }
+                .accessibilityRepresentation {
+                    VStack {
+                        Text(verbatim: state.exercise)
+                        statusText(context)
+                        if placement == .minimal { repetitionLabel(context) }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+        } else if placement == .minimal && !context.isStale && (state.workoutID == nil || symbol == "dumbbell.fill") {
+            compactCount(context)
+        } else {
+            Image(systemName: symbol).foregroundStyle(gold).accessibilityLabel(statusText(context))
+        }
+    }
+
+    private func statusText(_ context: Context) -> Text {
+        context.isStale ? Text("等待手表更新") : Text(verbatim: context.state.status)
     }
 
     @ViewBuilder private func compactCount(_ context: Context) -> some View {
@@ -97,11 +128,7 @@ struct WorkoutActivityWidget: Widget {
     private func details(_ context: Context) -> some View {
         HStack(spacing: 8) {
             if context.state.workoutID != nil { Text("第 \(context.state.group) 组").monospacedDigit() }
-            if context.isStale {
-                Text("等待手表更新")
-            } else {
-                Text(verbatim: context.state.status)
-            }
+            statusText(context)
         }
         .font(.caption).foregroundStyle(.secondary)
     }

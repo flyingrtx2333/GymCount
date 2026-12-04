@@ -31,7 +31,12 @@ final class TrainingInsightsTests: XCTestCase {
             if exists, item.isHittable, frame.minY >= upper, frame.maxY <= lower { return }
             let down = fromBelow || (exists && frame.minY < upper)
             let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.52, dy: down ? 0.32 : 0.77))
-            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.52, dy: down ? 0.77 : 0.32))
+            // Tall sections on a small phone can jump from below the tab bar to above
+            // the header in one full swipe. Move only the remaining distance into view.
+            let remaining = down ? upper - frame.minY : frame.maxY - lower
+            let fullStep = app.frame.height * 0.45
+            let distance = exists && !fromBelow ? min(fullStep, max(48, remaining + 16)) : fullStep
+            let end = start.withOffset(CGVector(dx: 0, dy: down ? distance : -distance))
             start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
         }
         XCTAssertTrue(item.isHittable, "The control must be reachable")
@@ -369,6 +374,68 @@ final class TrainingInsightsTests: XCTestCase {
         }
     }
 
+    @MainActor func testCanInspectAnIndividualPectoralAndRestoreTheAtlas() {
+        let app = launch(dark: true)
+        let chest = app.buttons["trend-muscle-chest"]
+        reveal(chest, app)
+        chest.tap()
+        app.buttons["trend-muscle-expand"].tap()
+        let picker = app.buttons["trend-muscle-picker"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 5))
+        XCTAssertTrue(picker.label.contains("胸大肌胸肋部"))
+        let isolate = app.buttons["trend-muscle-isolate"]
+        isolate.tap()
+        XCTAssertEqual(isolate.label, "显示全身")
+        isolate.tap()
+        XCTAssertEqual(isolate.label, "单看这块肌肉")
+        app.buttons["trend-muscle-close"].tap()
+        XCTAssertTrue(app.buttons["trend-muscle-chest"].isSelected)
+    }
+
+    @MainActor func testMuscleModelTurnsPicksAndScrolls() {
+        let app = launch(dark: true)
+        let model = element("trend-muscle-model", app)
+        reveal(model, app)
+        XCTAssertEqual(model.value as? String, "正面")
+        let turn = app.buttons["trend-muscle-turn"]
+        turn.tap()
+        XCTAssertEqual(model.value as? String, "背面")
+        shot(app, "muscle-3d-back")
+        turn.tap()
+        let chest = app.buttons["trend-muscle-chest"]
+        chest.tap()
+        XCTAssertTrue(chest.isSelected)
+        XCTAssertTrue(element("trend-muscle-detail", app).exists)
+        chest.tap()
+        XCTAssertFalse(element("trend-muscle-detail", app).exists)
+        let middle = model.coordinate(withNormalizedOffset: CGVector(dx: 0.46, dy: 0.245))
+        middle.tap()
+        XCTAssertTrue(element("trend-muscle-detail", app).exists)
+        let left = model.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.46))
+        let right = model.coordinate(withNormalizedOffset: CGVector(dx: 0.78, dy: 0.46))
+        left.press(forDuration: 0.1, thenDragTo: right)
+        XCTAssertEqual(model.value as? String, "背面")
+        model.pinch(withScale: 1.7, velocity: 1.3)
+        XCTAssertTrue((model.value as? String)?.contains("×") == true)
+        turn.tap()
+        XCTAssertEqual(model.value as? String, "正面")
+        let inlineHeight = model.frame.height
+        app.buttons["trend-muscle-expand"].tap()
+        let close = app.buttons["trend-muscle-close"]
+        XCTAssertTrue(close.waitForExistence(timeout: 3))
+        let largeModel = app.scrollViews["trend-muscle-inspector"].descendants(matching: .any)
+            .matching(identifier: "trend-muscle-model").firstMatch
+        XCTAssertGreaterThan(largeModel.frame.height, inlineHeight + 60)
+        app.navigationBars.buttons["trend-muscle-turn"].tap()
+        XCTAssertEqual(largeModel.value as? String, "背面")
+        close.tap()
+        XCTAssertFalse(close.exists)
+        XCTAssertEqual(model.value as? String, "背面")
+        let startY = model.frame.midY
+        model.swipeUp()
+        XCTAssertTrue(!model.exists || model.frame.midY < startY - 20)
+    }
+
     @MainActor func testTrendChartEdgeTapsToggleSelection() {
         let app = launch()
         app.buttons["trend-period-filter"].tap()
@@ -399,7 +466,12 @@ final class TrainingInsightsTests: XCTestCase {
         }
         XCTAssertTrue((chart.value as? String ?? "").hasPrefix("2025年10月13日"))
         func tapSlot(_ index: Int) {
-            chart.coordinate(withNormalizedOffset: CGVector(dx: (CGFloat(index) + 0.5) / 30, dy: 0.5)).tap()
+            // The chart reserves a 12 pt margin before its first bar.
+            let inset: CGFloat = 12
+            let slotWidth = (chart.frame.width - 2 * inset) / 30
+            let x = inset + (CGFloat(index) + 0.5) * slotWidth
+            chart.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: x, dy: chart.frame.height / 2)).tap()
         }
         let calendar = element("trend-training-heatmap", app)
         let calendarDay = try XCTUnwrap(calendar.value as? String)
