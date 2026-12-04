@@ -113,6 +113,8 @@ private struct LiveWaveformPlot {
 struct PhoneLiveWaveform: View {
     @ObservedObject var motion: PhoneLiveMotion
     let streaming: Bool
+    var isRecap = false
+    var waitingForConnection = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .caption2) private var axisWidth: CGFloat = 45
@@ -149,10 +151,12 @@ struct PhoneLiveWaveform: View {
                         .id(selected)
                         .transition(.opacity)
                 }
-                .containerRelativeFrame(.vertical) { height, _ in min(228, max(159, height * 0.31)) }
+                .containerRelativeFrame(.vertical) { height, _ in
+                    isRecap ? min(150, max(112, height * 0.20)) : min(228, max(159, height * 0.31))
+                }
                 .animation(RecordMotion.press(reduced: reduceMotion), value: selected)
                 legend(selected, latest: latest.time)
-                if !data.rotationMagnitude.points.isEmpty {
+                if !isRecap, !data.rotationMagnitude.points.isEmpty {
                     let layout = typeSize.isAccessibilitySize
                         ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
                         : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
@@ -165,7 +169,8 @@ struct PhoneLiveWaveform: View {
                     .padding(.top, 6)
                 }
             } else {
-                RecordInlineState(title: String(localized: "等待手表采样"), systemImage: "waveform.path")
+                RecordInlineState(title: waitingForConnection ? String(localized: "等待手表连接") : String(localized: "等待手表采样"),
+                                  systemImage: waitingForConnection ? "applewatch" : "waveform.path")
                     .accessibilityIdentifier("live-waveform-empty")
             }
         }
@@ -173,8 +178,9 @@ struct PhoneLiveWaveform: View {
 
     private var heading: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(String(localized: "运动波形")).font(Studio.Fonts.section).accessibilityAddTraits(.isHeader)
-            if let latest = motion.frames.last {
+            Text(isRecap ? String(localized: "末段运动波形") : String(localized: "运动波形"))
+                .font(Studio.Fonts.section).accessibilityAddTraits(.isHeader)
+            if !isRecap, let latest = motion.frames.last {
                 TimelineView(.periodic(from: .now, by: 1)) { clock in
                     let recent = streaming && abs(clock.date.timeIntervalSince1970 - latest.time) < 2.5
                     HStack(spacing: 5) {

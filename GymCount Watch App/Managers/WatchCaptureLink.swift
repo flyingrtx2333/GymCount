@@ -56,9 +56,10 @@ final class WatchCaptureLink: NSObject, ObservableObject, WCSessionDelegate, HKW
     private weak var mirroredWorkout: HKWorkoutSession?
     private var mirroredWorkoutID: UUID?
     private var mirrorStatus = MirrorStatus.unavailable
-    private var motionPreviewUntil: ContinuousClock.Instant?
+    private var motionSubscription = MotionPreviewSubscription()
     private var motionPreviewTask: Task<Void, Never>?
-    private var motionInFlight: UUID?
+    private var motionInFlight: (token: UUID, route: MotionPreviewSubscription.Route, sent: ContinuousClock.Instant)?
+    private var retryMotionMirrorAt: ContinuousClock.Instant?
     private var sampleOrigin: Double?
     private var completedFiles: [UUID: URL] = [:]
     private var phoneRequestID: UUID?
@@ -112,6 +113,10 @@ final class WatchCaptureLink: NSObject, ObservableObject, WCSessionDelegate, HKW
     }
 
     func mirrorWorkout(_ session: HKWorkoutSession, id: UUID) {
+        if mirroredWorkout !== session {
+            motionSubscription.set(false, via: .mirror)
+            retryMotionMirrorAt = nil
+        }
         mirroredWorkout = session
         mirroredWorkoutID = id
         mirrorStatus = .starting
@@ -130,11 +135,24 @@ final class WatchCaptureLink: NSObject, ObservableObject, WCSessionDelegate, HKW
         }
     }
 
-    func replyToMirror(_ session: HKWorkoutSession) {
+    private func replyToMirror(_ session: HKWorkoutSession) {
         guard mirroredWorkout === session else { return }
         mirrorStatus = .active
         publishLiveWorkout(send: false)
         sendMirroredUpdate()
+    }
+
+    func receiveMirrorRequests(_ messages: [Data], from session: HKWorkoutSession) {
+        guard mirroredWorkout === session else { return }
+        for message in messages {
+            if message == LiveWorkoutUpdate.mirrorRequest {
+                replyToMirror(session)
+            } else if message == LiveMotionPacket.subscribe || message == LiveMotionPacket.unsubscribe {
+                mirrorStatus = .active
+                motionSubscription.set(message == LiveMotionPacket.subscribe, via: .mirror)
+                updateMotionPreview(for: liveWorkoutUpdate.state)
+            }
+        }
     }
 
     private func sendMirroredUpdate() {
@@ -167,11 +185,7 @@ final class WatchCaptureLink: NSObject, ObservableObject, WCSessionDelegate, HKW
             if previous.phase == .finished {
                 state = previous
             } else if workouts.currentSession == nil, let saved = workouts.workoutHistory.first(where: { $0.id == previous.id }) {
-                state = LiveWorkoutState(id: previous.id, startedAt: previous.startedAt, exercise: previous.exercise,
-                    weight: previous.weight, group: max(1, saved.workoutReport?.sets.count ?? previous.group),
-                    repetitions: min(saved.workoutReport?.sets.last?.totalReps ?? previous.repetitions, saved.totalReps),
-                    total: saved.totalReps, activityAt: previous.activityAt, phase: .finished,
-                    completedExercises: LiveWorkoutState.ExerciseTotal.from(saved))
+                state = previous.finishing(with: saved)
             }
         }
         updateMotionPreview(for: state)
@@ -185,12 +199,19 @@ final class WatchCaptureLink: NSObject, ObservableObject, WCSessionDelegate, HKW
         }
     }
 
-    private func updateMotionPreview(for state: LiveWorkoutState?) {
+    private func motionRoute(for state: LiveWorkoutState?) -> MotionPreviewSubscription.Route? {
+        guard let state, state.phase != .finished, state.phase != .paused, state.phase != .saving else { return nil }
         let session = WCSession.default
+        let reachable = session.activationState == .activated && session.isReachable
+        let canMirror = mirroredWorkoutID == state.id && mirrorStatus == .active && mirroredWorkout?.state == .running
+        let backingOff = retryMotionMirrorAt.map { $0 > .now } ?? false
+        if backingOff, let fallback = motionSubscription.route(mirroring: false, reachable: reachable) { return fallback }
+        return motionSubscription.route(mirroring: canMirror, reachable: reachable)
+    }
+
+    private func updateMotionPreview(for state: LiveWorkoutState?) {
         let buffer = DataManager.shared.motionDetector.liveMotion
-        guard let state, state.phase != .finished, state.phase != .paused, state.phase != .saving,
-              let until = motionPreviewUntil, until > .now,
-              session.activationState == .activated, session.isReachable else {
+        guard let state, motionRoute(for: state) != nil else {
             buffer.selectWorkout(nil)
             motionPreviewTask?.cancel()
             motionPreviewTask = nil
@@ -203,25 +224,38 @@ final class WatchCaptureLink: NSObject, ObservableObject, WCSessionDelegate, HKW
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .milliseconds(320)) } catch { return }
                 guard let self else { return }
-                guard let expiry = self.motionPreviewUntil, expiry > .now, session.isReachable else {
+                guard let route = self.motionRoute(for: self.liveWorkoutUpdate.state) else {
                     self.updateMotionPreview(for: nil)
                     return
                 }
-                self.sendMotionPreview(from: buffer, via: session)
+                self.sendMotionPreview(from: buffer, via: route)
             }
         }
     }
 
-    private func sendMotionPreview(from buffer: LiveMotionBuffer, via session: WCSession) {
-        guard motionInFlight == nil, let packet = buffer.drain() else { return }
+    private func sendMotionPreview(from buffer: LiveMotionBuffer, via route: MotionPreviewSubscription.Route) {
+        let now = ContinuousClock.now
+        if route == .mirror, let retryMotionMirrorAt, retryMotionMirrorAt > now { return }
+        if let flight = motionInFlight, flight.route == route, flight.sent.duration(to: now) < .seconds(2) { return }
+        guard let packet = buffer.drain() else { return }
         let token = UUID()
-        motionInFlight = token
-        let complete: () -> Void = { [weak self] in
+        motionInFlight = (token, route, now)
+        let complete: @Sendable (Bool) -> Void = { [weak self] success in
             Task { @MainActor in
-                if self?.motionInFlight == token { self?.motionInFlight = nil }
+                guard let self, self.motionInFlight?.token == token else { return }
+                self.motionInFlight = nil
+                if route == .mirror {
+                    self.retryMotionMirrorAt = success ? nil : .now.advanced(by: .seconds(2))
+                }
             }
         }
-        session.sendMessage(packet.message, replyHandler: { _ in complete() }, errorHandler: { _ in complete() })
+        switch route {
+        case .mirror:
+            guard let workout = mirroredWorkout, let data = packet.mirroredData else { complete(false); return }
+            workout.sendToRemoteWorkoutSession(data: data) { success, _ in complete(success) }
+        case .connectivity:
+            WCSession.default.sendMessage(packet.message, replyHandler: { _ in complete(true) }, errorHandler: { _ in complete(false) })
+        }
     }
 
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
@@ -328,7 +362,7 @@ final class WatchCaptureLink: NSObject, ObservableObject, WCSessionDelegate, HKW
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
         Task { @MainActor in
             if message["kind"] as? String == LiveMotionPacket.subscription {
-                self.motionPreviewUntil = message["active"] as? Bool == true ? .now.advanced(by: .seconds(12)) : nil
+                self.motionSubscription.set(message["active"] as? Bool == true, via: .connectivity)
                 self.updateMotionPreview(for: self.liveWorkoutUpdate.state)
                 return
             }

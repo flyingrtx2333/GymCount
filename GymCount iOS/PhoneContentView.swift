@@ -222,7 +222,7 @@ private struct RecordsWorkspace: View {
     var body: some View {
         TabView(selection: $tab) {
             #if GYMCOUNT_SYNC
-            PhoneLiveTrainingView(live: capture.liveTraining, subscribe: capture.subscribeToMotionPreview,
+            PhoneLiveTrainingView(live: capture.liveTraining, isSelected: tab == 4, subscribe: capture.subscribeToMotionPreview,
                                   reconnect: capture.requestLiveWorkout, start: { _ = try await capture.startLiveWorkout($0) },
                                   openRecord: openFinishedRecord)
                 .tabItem { Label(String(localized: "训练"), systemImage: "dumbbell") }.tag(4)
@@ -287,8 +287,12 @@ private struct RecordsWorkspace: View {
             guard tab == 4 else { return }
             pendingFinishedRecord = id
             openPendingFinishedRecord()
+            if pendingFinishedRecord != nil { capture.requestWorkoutHistory() }
         }
         .onChange(of: store.historyRevision) { _, _ in openPendingFinishedRecord() }
+        .onChange(of: capture.liveTraining.workout?.id) { _, id in
+            if pendingFinishedRecord != id { pendingFinishedRecord = nil }
+        }
         .onChange(of: tab) { _, destination in
             if destination != 4 { pendingFinishedRecord = nil }
         }
@@ -316,7 +320,7 @@ private struct RecordsWorkspace: View {
     }
     #if GYMCOUNT_SYNC
     private func openPendingFinishedRecord() {
-        guard tab == 4, let id = pendingFinishedRecord else { return }
+        guard tab == 4, let id = pendingFinishedRecord, capture.liveTraining.workout?.id == id else { return }
         if store.wasDeleted(id) { pendingFinishedRecord = nil; return }
         if store.history.contains(where: { $0.id == id }) { openFinishedRecord(id) }
     }

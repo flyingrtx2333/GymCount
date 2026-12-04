@@ -30,6 +30,7 @@ final class PhoneLiveTraining: ObservableObject {
     private let defaults: UserDefaults
     private let voice: TrainingVoice
     private var lastUpdate: TimeInterval = 0
+    private var finishedWorkoutID: UUID?
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
@@ -57,6 +58,7 @@ final class PhoneLiveTraining: ObservableObject {
     }
 
     func receive(_ update: LiveWorkoutUpdate, announce: Bool, now: Date = Date()) {
+        if let state = update.state, state.id == finishedWorkoutID, state.phase != .finished { return }
         let wasConnected = connection == .connected
         setConnection(.connected)
         guard update.sentAt > lastUpdate else {
@@ -67,8 +69,21 @@ final class PhoneLiveTraining: ObservableObject {
             return
         }
         lastUpdate = update.sentAt
-        let previous = workout
         guard let current = update.state else { reset(); lastUpdate = update.sentAt; return }
+        apply(current, sentAt: update.sentAt, announce: announce, wasConnected: wasConnected, now: now)
+    }
+
+    // The durable record can arrive after the Watch has already ended the mirrored session.
+    func confirmSavedWorkout(_ saved: WorkoutHistory, now: Date = .now) {
+        guard let current = workout, current.id == saved.id, current.phase != .finished else { return }
+        let finished = current.finishing(with: saved)
+        guard finished.isValid else { return }
+        apply(finished, sentAt: saved.date.addingTimeInterval(saved.duration).timeIntervalSince1970,
+              announce: true, wasConnected: connection == .connected, now: now)
+    }
+
+    private func apply(_ current: LiveWorkoutState, sentAt: TimeInterval, announce: Bool, wasConnected: Bool, now: Date) {
+        let previous = workout
         liveActivity.receive(current, at: now)
         guard current.phase != .finished || previous?.id == current.id else { return }
         voice.updateWorkout(from: previous, to: current)
@@ -78,8 +93,11 @@ final class PhoneLiveTraining: ObservableObject {
         }
         if previous != current { workout = current }
         if previous?.id != current.id, current.phase != .finished { started.send() }
-        if current.phase == .finished, previous?.phase != .finished { finished.send(current.id) }
-        let age = now.timeIntervalSince1970 - update.sentAt
+        if current.phase == .finished, previous?.phase != .finished {
+            finishedWorkoutID = current.id
+            finished.send(current.id)
+        }
+        let age = now.timeIntervalSince1970 - sentAt
         guard (-5...4).contains(age),
               let cue = LiveWorkoutCue.transition(from: previous, to: current) else { return }
         if !announce {
@@ -163,6 +181,7 @@ private struct TrainingWelcome: View {
 
 struct PhoneLiveTrainingView: View {
     @ObservedObject var live: PhoneLiveTraining
+    let isSelected: Bool
     let subscribe: (Bool) -> Void
     let reconnect: () -> Void
     let start: (ExerciseType) async throws -> Void
@@ -183,9 +202,12 @@ struct PhoneLiveTrainingView: View {
         live.connection != .connected && live.connection != .checking
     }
 
-    private var needsMotionPreview: Bool {
-        scenePhase == .active && live.connection == .connected && live.workout?.phase != nil &&
-            live.workout?.phase != .paused && live.workout?.phase != .saving && live.workout?.phase != .finished
+    private var previewWorkoutID: UUID? {
+        guard isSelected, scenePhase == .active, let workout = live.workout else { return nil }
+        switch workout.phase {
+        case .training, .resting, .idle, .review: return workout.id
+        case .paused, .saving, .finished: return nil
+        }
     }
 
     var body: some View {
@@ -199,6 +221,10 @@ struct PhoneLiveTrainingView: View {
                     }
                     .padding(.horizontal, Studio.inset)
                     .buttonStyle(RecordPressStyle())
+                } else if live.workout?.phase == .finished {
+                    RecordPageHeader(title: String(localized: "训练完成"), identifier: "live-training-status") {
+                        voiceButton
+                    }
                 } else {
                     HStack(alignment: .top, spacing: 12) {
                         Text(live.caption ?? String(localized: "训练"))
@@ -213,9 +239,8 @@ struct PhoneLiveTrainingView: View {
                 }
                 Divider().overlay(Studio.line)
                 if let workout = live.workout, workout.phase == .finished {
-                    FinishedTrainingSummary(workout: workout, openRecord: openRecord)
-                    Button(String(localized: "选择动作"), action: live.dismissFinishedWorkout)
-                        .buttonStyle(RecordPressStyle())
+                    FinishedTrainingSummary(workout: workout, motion: live.motion, openRecord: openRecord,
+                                            returnToTraining: live.dismissFinishedWorkout)
                 } else {
                     liveContent
                 }
@@ -225,8 +250,8 @@ struct PhoneLiveTrainingView: View {
             .background(Studio.background)
             .toolbar(.hidden, for: .navigationBar)
         }
-        .task(id: needsMotionPreview) {
-            guard needsMotionPreview else { subscribe(false); return }
+        .task(id: previewWorkoutID) {
+            guard previewWorkoutID != nil else { subscribe(false); return }
             while !Task.isCancelled {
                 subscribe(true)
                 let delay: Duration = live.motion.frames.isEmpty ? .seconds(1) : .seconds(6)
@@ -255,7 +280,8 @@ struct PhoneLiveTrainingView: View {
                     if let workout = live.workout {
                         VStack(spacing: 12) {
                             active(workout)
-                            PhoneLiveWaveform(motion: live.motion, streaming: needsMotionPreview)
+                            PhoneLiveWaveform(motion: live.motion, streaming: previewWorkoutID != nil,
+                                              waitingForConnection: live.connection != .connected)
                                 .transition(.opacity)
                         }
                     } else {
@@ -514,119 +540,160 @@ struct PhoneLiveTrainingView: View {
 
 private struct FinishedTrainingSummary: View {
     let workout: LiveWorkoutState
+    let motion: PhoneLiveMotion
     let openRecord: (UUID) -> Void
+    let returnToTraining: () -> Void
     @EnvironmentObject private var store: PhoneWorkoutStore
     @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .largeTitle) private var countSize: CGFloat = 78
 
     var body: some View {
         let record = store.history.first { $0.id == workout.id }
         let report = record?.workoutReport
         let sets = record?.reportMatchesCorrection == true ? report?.sets : nil
-        let exercises = record?.exercises ?? [workout.exercise]
+        let setCount = sets?.count ?? (record == nil || record?.reportMatchesCorrection == true ? workout.group : nil)
+        let counts = record == nil ? workout.completedSetReps ?? [] : sets?.suffix(LiveWorkoutState.recapSetLimit).map(\.totalReps) ?? []
+        let exercises = record?.exercises ?? workout.completedExercises?.map(\.exercise) ?? []
         let total = record?.totalReps ?? workout.total
+        let duration = record == nil ? workout.completedActiveDuration : record?.displayDuration
 
-        VStack(spacing: 0) {
-            GeometryReader { viewport in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: Studio.spacing) {
-                        ViewThatFits(in: .horizontal) {
-                            HStack {
-                                heading.fixedSize(horizontal: true, vertical: false)
-                                Spacer(minLength: 8)
-                                startDate.fixedSize()
-                            }
-                            VStack(alignment: .leading, spacing: 4) { heading; startDate }
-                        }
-                        Divider().overlay(Studio.line)
-                        if workout.completedExercises == nil, !exercises.isEmpty {
-                            HStack(spacing: 10) {
-                                if exercises.count == 1, let exercise = exercises.first, !typeSize.isAccessibilitySize {
-                                    RecordExerciseIcon(exercise: exercise, size: 48)
-                                }
-                                Text(record == nil ? String(localized: "最后动作：\(workout.exercise.recordName)") : exercises.map(\.recordName).joined(separator: " · "))
-                                    .font(Studio.Fonts.section)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
-                        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-                            : AnyLayout(HStackLayout(alignment: .top, spacing: Studio.spacing))
-                        layout {
-                            RecordMetric(title: String(localized: "累计次数"), value: total.formatted(), labelFont: Studio.Fonts.body)
-                                .accessibilityIdentifier("live-training-count")
-                            if let sets {
-                                RecordMetric(title: String(localized: "组数"), value: sets.count.formatted(), labelFont: Studio.Fonts.body)
-                                    .accessibilityIdentifier("live-finished-sets")
-                            }
-                            if let duration = record?.displayDuration {
-                                RecordMetric(title: String(localized: "训练时长"), value: RecordTrendMetric.clock(duration), labelFont: Studio.Fonts.body)
-                                    .accessibilityIdentifier("live-finished-duration")
-                            }
-                        }
-                        if let sets, !sets.isEmpty {
-                            Divider().overlay(Studio.line)
-                            setPreview(sets)
-                        }
-                    }
-                    .padding(.vertical, Studio.spacing)
-                    .frame(maxWidth: 540)
-                    .padding(.horizontal, Studio.inset)
-                    .frame(maxWidth: .infinity, minHeight: viewport.size.height, alignment: .center)
-                }
-            }
-            VStack(spacing: 0) {
-                Divider().overlay(Studio.line)
-                if let record {
-                    Button { openRecord(record.id) } label: {
-                        HStack {
-                            Text(report == nil ? String(localized: "查看训练记录") : String(localized: "查看训练报告"))
-                            Spacer()
-                            Image(systemName: "chevron.forward").font(Studio.Fonts.body)
-                        }.font(Studio.Fonts.section).contentShape(Rectangle())
-                    }
-                    .buttonStyle(RecordPressStyle())
-                    .accessibilityIdentifier("live-finished-open")
-                } else {
-                    Text(store.wasDeleted(workout.id) ? String(localized: "记录已删除") : String(localized: "训练记录尚未同步"))
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(workout.startedAt, format: .dateTime.month().day().weekday().hour().minute())
                         .font(Studio.Fonts.body).foregroundStyle(Studio.muted)
-                        .frame(maxWidth: .infinity, minHeight: Studio.controlHeight, alignment: .leading)
-                        .accessibilityIdentifier("live-finished-status")
+                        .accessibilityIdentifier("live-finished-date")
+                    let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                        : AnyLayout(HStackLayout(alignment: .center, spacing: 18))
+                    layout {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(String(localized: "累计次数")).font(Studio.Fonts.section).foregroundStyle(Studio.muted)
+                            RecordNumberText(value: String(localized: "\(total) 次"),
+                                             numberFont: .system(size: min(countSize, 108), weight: .semibold),
+                                             unitFont: Studio.Fonts.section)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("live-training-count")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        if setCount != nil || duration != nil {
+                            VStack(alignment: .leading, spacing: 10) {
+                                if let setCount {
+                                    figure(String(localized: "组数"), setCount.formatted(), id: "live-finished-sets")
+                                }
+                                if let duration {
+                                    figure(String(localized: "训练时长"), RecordTrendMetric.clock(duration), id: "live-finished-duration")
+                                }
+                            }
+                            .padding(.leading, 14)
+                            .overlay(alignment: .leading) { Rectangle().fill(Studio.accent).frame(width: 2) }
+                        }
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    sectionTitle(String(localized: "动作"))
+                    if exercises.isEmpty {
+                        HStack(spacing: 12) {
+                            RecordExerciseIcon(exercise: workout.exercise, size: 40)
+                            Text(String(localized: "最后动作：\(workout.exercise.recordName)")).font(Studio.Fonts.body)
+                        }
+                    } else {
+                        ForEach(exercises, id: \.self) { exercise in
+                            let count: Int? = if let record {
+                                record.canAttributeTotalsToExercises ? record.repetitions(for: exercise) : nil
+                            } else {
+                                workout.completedExercises?.first(where: { $0.exercise == exercise })?.reps
+                            }
+                            HStack(spacing: 12) {
+                                RecordExerciseIcon(exercise: exercise, size: 42)
+                                Text(exercise.recordName).font(Studio.Fonts.section)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                if let count {
+                                    Text(String(localized: "\(count) 次"))
+                                        .font(Studio.Fonts.body).monospacedDigit().foregroundStyle(Studio.muted)
+                                }
+                            }
+                            .padding(.vertical, 2).accessibilityElement(children: .combine)
+                        }
+                    }
+                }
+
+                if !counts.isEmpty, let setCount {
+                    VStack(alignment: .leading, spacing: 12) {
+                        sectionTitle(counts.count == setCount ? String(localized: "每组次数")
+                                     : String(localized: "最近 \(counts.count) 组"))
+                        setPreview(counts, groups: setCount)
+                    }
+                }
+
+                if !motion.frames.isEmpty {
+                    PhoneLiveWaveform(motion: motion, streaming: false, isRecap: true)
+                }
+
+                let actions = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                    : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+                actions {
+                    if let record {
+                        Button { openRecord(record.id) } label: {
+                            Label(report == nil ? String(localized: "查看训练记录") : String(localized: "查看训练报告"),
+                                  systemImage: "list.bullet.rectangle")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(StudioPrimaryButton()).accessibilityIdentifier("live-finished-open")
+                    } else {
+                        let deleted = store.wasDeleted(workout.id)
+                        Label(deleted ? String(localized: "记录已删除") : String(localized: "等待手表同步记录"),
+                              systemImage: deleted ? "trash" : "clock.arrow.circlepath")
+                            .font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .accessibilityIdentifier("live-finished-status")
+                    }
+                    Button(action: returnToTraining) {
+                        Text(String(localized: "返回训练"))
+                    }
+                    .buttonStyle(StudioSecondaryButton()).accessibilityIdentifier("live-finished-return")
                 }
             }
-            .frame(maxWidth: 540)
-            .padding(.horizontal, Studio.inset)
+            .foregroundStyle(Studio.ink)
+            .frame(maxWidth: 540, alignment: .leading)
+            .padding(Studio.inset)
+            .frame(maxWidth: .infinity)
+        }
+        .contentMargins(.bottom, Studio.spacing, for: .scrollContent)
+    }
+
+    private func sectionTitle(_ title: String) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Divider().overlay(Studio.line)
+            Text(title).font(Studio.Fonts.section).accessibilityAddTraits(.isHeader)
         }
     }
 
-    private var heading: some View {
-        let title = workout.completedExercises?.map(\.completionText).joined(separator: " ") ?? String(localized: "训练结束")
-        return Label(title, systemImage: "checkmark")
-            .font(Studio.Fonts.section).accessibilityAddTraits(.isHeader)
-            .accessibilityIdentifier("live-training-status")
+    private func figure(_ title: String, _ value: String, id: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(title).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+            Text(value).font(Studio.Fonts.rowMetric).monospacedDigit()
+        }
+        .accessibilityElement(children: .combine).accessibilityIdentifier(id)
     }
 
-    private var startDate: some View {
-        Text(workout.startedAt, format: .dateTime.month().day().hour().minute())
-            .font(Studio.Fonts.body).foregroundStyle(Studio.muted)
-    }
-
-    private func setPreview(_ sets: [WorkoutReport.SetRecord]) -> some View {
-        let visible = sets.prefix(4)
-        let maximum = visible.map(\.totalReps).max() ?? 0
-        return Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 9) {
-            ForEach(visible.indices, id: \.self) { index in
-                let reps = visible[index].totalReps
+    private func setPreview(_ counts: [Int], groups: Int) -> some View {
+        let peak = max(1, counts.max() ?? 0)
+        return Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
+            ForEach(counts.indices, id: \.self) { index in
                 GridRow {
-                    Text(String(localized: "第 \(index + 1) 组")).font(Studio.Fonts.body).foregroundStyle(Studio.muted)
+                    Text(String(localized: "第 \(groups - counts.count + index + 1) 组"))
+                        .font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
                     if !typeSize.isAccessibilitySize {
                         GeometryReader { proxy in
-                            Rectangle().fill(Studio.accent)
-                                .frame(width: proxy.size.width * CGFloat(reps) / CGFloat(max(1, maximum)))
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(Studio.line)
+                            Capsule().fill(Studio.line)
+                            Capsule().fill(Studio.accent)
+                                .frame(width: proxy.size.width * CGFloat(counts[index]) / CGFloat(peak))
                         }
-                        .frame(height: 4).accessibilityHidden(true)
+                        .frame(height: 5).accessibilityHidden(true)
                     }
-                    Text(String(localized: "\(reps) 次")).font(Studio.Fonts.body).monospacedDigit()
+                    Text(String(localized: "\(counts[index]) 次")).monospacedDigit().font(Studio.Fonts.body)
                         .gridColumnAlignment(.trailing)
                 }
                 .accessibilityElement(children: .combine)
