@@ -11,7 +11,6 @@ struct RecordTrendChartSection: View {
     var open: (DateInterval) -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.horizontalSizeClass) private var widthClass
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var selectedDate: Date?
     // Charts owns continuous panning. Publish only calendar-day changes to
     // the SwiftUI axis labels, which have no sub-day precision.
@@ -94,7 +93,9 @@ struct RecordTrendChartSection: View {
                 Button { selectedDate = nil } label: { Image(systemName: "xmark").frame(width: Studio.controlHeight, height: Studio.controlHeight) }
                     .accessibilityLabel(String(localized: "清除选择")).accessibilityIdentifier("trend-clear-selection")
             }
-        }.buttonStyle(RecordPressStyle())
+        }
+        .frame(minHeight: Studio.controlHeight)
+        .buttonStyle(RecordPressStyle())
     }
 
     @ViewBuilder private var selectedSummaryValue: some View {
@@ -166,7 +167,7 @@ struct RecordTrendChartSection: View {
             .chartXSelection(value: Binding(get: { selectedDate }, set: { select($0, toggle: true) }))
             .chartGesture { proxy in
                 SpatialTapGesture().onEnded { event in
-                    withAnimation(RecordMotion.animation(reduced: reduceMotion)) { proxy.selectXValue(at: event.location.x) }
+                    proxy.selectXValue(at: event.location.x)
                 }
             }
             .chartOverlay { proxy in
@@ -217,7 +218,6 @@ struct RecordTrendChartSection: View {
             .onChange(of: domain, initial: true) { _, value in
                 updateScroll(value.upperBound.addingTimeInterval(-visibleLength))
             }
-            .animation(RecordMotion.animation(reduced: reduceMotion), value: selectedID)
     }
 
 }
