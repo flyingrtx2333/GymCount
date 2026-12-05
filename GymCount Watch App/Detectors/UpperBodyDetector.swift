@@ -127,7 +127,7 @@ private struct GravityArcStream {
 }
 
 private struct DumbbellPressStream {
-    static let version = "dumbbell-press-vertical-20261122-v1"
+    static let version = "dumbbell-press-vertical-20261205-v2"
 
     private enum Phase { case ready, lifting, lowering }
     private var phase = Phase.ready
@@ -179,9 +179,10 @@ private struct DumbbellPressStream {
         case .lifting:
             upwardImpulse += max(0, acceleration) * interval
             if acceleration <= -0.06 { braked = true }
-            if acceleration > 0.45 {
+            // Small rebounds around the top should not restart confirmation.
+            if acceleration > 0.70 {
                 topSince = nil
-            } else if topSince == nil {
+            } else if topSince == nil && acceleration <= 0.45 {
                 topSince = time
             }
             if let topSince, time - topSince >= 0.09 {

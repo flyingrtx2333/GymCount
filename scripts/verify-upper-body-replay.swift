@@ -59,6 +59,34 @@ enum VerifyUpperBodyReplay {
         }
         precondition(press.repCount == 3, "dumbbell_shoulder_press: \(press.repCount)")
         precondition(press.cycles.last.map { $0.end < 8.2 } ?? false)
+
+        // A small positive rebound follows the first deceleration at the top.
+        // It should neither delay a full press nor turn a weak pulse into one.
+        for effort in [2.4, 0.9] {
+            press.resetCount()
+            var previous = 0.0
+            for index in 0...160 {
+                let filtered: Double
+                switch index {
+                case 40..<54: filtered = effort
+                case 54: filtered = 0.05
+                case 55..<70: filtered = 0.57
+                default: filtered = 0
+                }
+                let upward = previous + (filtered - previous) * 0.09 * 40
+                previous = filtered
+                let angle = 0.14 * min(1, max(0, Double(index - 45) / 8))
+                let gravity = BenchVector(x: sin(angle), y: 0, z: -cos(angle))
+                let linear = gravity.value * (-upward / 9.80665)
+                _ = press.append(BenchMotionSample(t: Double(index) / 40, gravity: gravity,
+                    user_acceleration: BenchVector(x: linear.x, y: linear.y, z: linear.z), rotation_rate: zero))
+            }
+            if effort > 1 {
+                precondition(press.repCount == 1 && press.cycles[0].end < 1.55)
+            } else {
+                precondition(press.cycles.isEmpty)
+            }
+        }
     }
 
     static func main() throws {
