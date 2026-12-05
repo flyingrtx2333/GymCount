@@ -78,7 +78,12 @@
 - CoreMotion 两路回调绑定启动代次，停止阶段的关闭错误不得污染检测器；真实运动中错误与实际采样缺口继续保留。共享代次与停止标记通过锁读写，诊断分类使用 `MotionLifecycle`。
 - 11 条真实卧推录制回放与配套 Release 构建通过；6 条迟收尾误报、2 条真实内部缺口及停止前尾部缺口分别验证。未取得用户本次 Watch 日志，不把检测器回放当作 CoreMotion 实机验收。见 [停止边界修复](docs/sampling-stop-fix-20261109.md)。已随双端 1.1.8 (58) 发布，57 版不包含本修复。
 
-## 最新 TestFlight 2026-12-05（108）
+## 最新 TestFlight 2026-12-05（109）
+
+- 1.1.10（109），源码 `bb27151`，包含趋势柱状图和肌群热力图调整 `22e6b48`。iPhone 和 Watch 的签名归档通过，界面改动已通过两种尺寸的 iPhone 模拟器验证。
+- Apple 返回 `BUILD-STATUS: VALID`，接收文件与 IPA 校验一致。`flyingrtx` 内部组为 `IN_BETA_TESTING`，四语测试说明已回读。Delivery UUID 为 `45db0016-7fb8-4e97-be36-43dccacd5617`，归档及凭证位于 `/Volumes/江波龙/GymCount-TestFlight-1.1.10-109/`。
+
+## 历史 TestFlight 2026-12-05（108）
 
 - 1.1.10（108），发布源码 `259b910`，包含肌群热力图提交 `7ab413f`。训练时长从蓝到红显示，未训练区域保留灰色。
 - iPhone 和 Watch 的签名归档及 IPA 版本核对通过。热力图改动已通过 iPhone 模拟器明暗模式界面验证。108 待配对真机实练验收。
