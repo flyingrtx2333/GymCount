@@ -5,7 +5,8 @@ extension ExerciseType {
         switch self {
         case .benchPress: BenchAnalysis.version
         case .squat: SquatStream.version
-        case .frontRaise, .bulgarianSplitSquat: "capture-only-v1"
+        case .frontRaise: "front-raise-gravity-arc-20261205-v1"
+        case .bulgarianSplitSquat: "capture-only-v1"
         case .deadlift: "rules-20261007"
         case .overheadPress, .barbellRow: UpperBodyDetector.version
         case .dumbbellShoulderPress: DumbbellPressStream.version
@@ -16,14 +17,14 @@ extension ExerciseType {
     }
     var usesUpperBodyDetector: Bool {
         switch self {
-        case .benchPress, .squat, .deadlift, .frontRaise, .bulgarianSplitSquat: false
-        case .overheadPress, .dumbbellShoulderPress, .barbellRow, .bicepCurl, .lateralRaise, .hammerCurl: true
+        case .benchPress, .squat, .deadlift, .bulgarianSplitSquat: false
+        case .overheadPress, .dumbbellShoulderPress, .barbellRow, .bicepCurl, .lateralRaise, .frontRaise, .hammerCurl: true
         }
     }
     var completionFeedbackVersion: String? {
         switch self {
         case .benchPress: BenchPressFeedback.version
-        case .deadlift, .frontRaise, .bulgarianSplitSquat: nil
+        case .deadlift, .bulgarianSplitSquat: nil
         default: countingAlgorithmVersion
         }
     }
@@ -243,8 +244,8 @@ final class UpperBodyDetector {
         case .bicepCurl: arc = GravityArcStream(minimumSwing: 1.65)
         case .hammerCurl: arc = GravityArcStream(minimumSwing: 1.90)
         case .dumbbellShoulderPress: press = DumbbellPressStream()
-        // A lateral raise starts with the arm hanging and ends near horizontal.
-        case .lateralRaise: arc = GravityArcStream(minimumSwing: 1.12, returnSwing: 0.42, maximumRotationRatio: 1.50)
+        // Both raises start with the arm hanging and end near horizontal.
+        case .lateralRaise, .frontRaise: arc = GravityArcStream(minimumSwing: 1.12, returnSwing: 0.42, maximumRotationRatio: 1.50)
         default: break
         }
     }

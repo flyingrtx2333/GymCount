@@ -16,7 +16,10 @@ enum VerifyUpperBodyReplay {
         precondition(legacy.preferredForNewWorkout == .dumbbellShoulderPress)
         precondition(ExerciseType.trainingOptions.contains(.lateralRaise) && ExerciseType.lateralRaise.hasCalibratedCounting)
 
-        for (exercise, amplitude) in [(ExerciseType.lateralRaise, 0.79), (.hammerCurl, 1.1)] {
+        precondition(ExerciseType.trainingOptions.contains(.frontRaise) && ExerciseType.frontRaise.hasCalibratedCounting)
+        precondition(ExerciseType.frontRaise.completionFeedbackVersion == ExerciseType.frontRaise.countingAlgorithmVersion)
+
+        for (exercise, amplitude) in [(ExerciseType.lateralRaise, 0.79), (.frontRaise, 0.79), (.hammerCurl, 1.1)] {
             let detector = UpperBodyDetector(exercise: exercise)!
             let period = 1.4, activeStart = 2.0, activeEnd = 10.4
             for index in 0...500 {
@@ -61,7 +64,7 @@ enum VerifyUpperBodyReplay {
     static func main() throws {
         try checkDumbbellRoutes()
         if CommandLine.arguments[1] == "--self-check" {
-            print("Dumbbell routes: 3 presses, 6 lateral raises, 6 hammer curls")
+            print("Dumbbell routes: 3 presses, 6 lateral raises, 6 front raises, 6 hammer curls")
             return
         }
         let source = URL(fileURLWithPath: CommandLine.arguments[1])
