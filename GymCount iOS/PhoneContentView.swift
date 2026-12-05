@@ -680,25 +680,37 @@ private struct RecordRow: View {
 
     var body: some View {
         let values = RecordRowValues(item: item, filter: filter)
-        VStack(alignment: .leading, spacing: 4) {
-            (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))) {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(values.exercises, id: \.self) { exercise in
-                        RecordExerciseLabel(exercise: exercise, size: 30)
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
+        layout {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(values.exercises, id: \.self) { exercise in
+                    HStack(alignment: .center, spacing: 8) {
+                        RecordExerciseIcon(exercise: exercise, size: 44)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(exercise.recordName)
+                                .font(Studio.Fonts.body.weight(.medium))
+                                .fixedSize(horizontal: false, vertical: true)
+                            if exercise == values.exercises.last { metadata(values) }
+                        }
                     }
-                }.font(Studio.Fonts.body.weight(.medium))
-                if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
-                RecordNumberText(value: values.count, numberFont: Studio.Fonts.rowMetric, unitFont: Studio.Fonts.caption)
+                }
+                if values.exercises.isEmpty { metadata(values) }
             }
-            HStack(spacing: 8) {
-                Text(verbatim: values.metadata.joined(separator: typeSize.isAccessibilitySize ? "\n" : "   "))
-                    .monospacedDigit().fixedSize(horizontal: false, vertical: true)
-                if values.hasNote { Image(systemName: "text.alignleft") }
-            }.font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
-                .padding(.leading, typeSize.isAccessibilitySize ? 0 : 38)
+            if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
+            RecordNumberText(value: values.count, numberFont: Studio.Fonts.rowMetric, unitFont: Studio.Fonts.caption)
         }.frame(minHeight: Studio.rowHeight).foregroundStyle(Studio.ink)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(values.spokenLabel)
+    }
+
+    private func metadata(_ values: RecordRowValues) -> some View {
+        HStack(spacing: 8) {
+            Text(verbatim: values.metadata.joined(separator: typeSize.isAccessibilitySize ? "\n" : "   "))
+                .monospacedDigit().fixedSize(horizontal: false, vertical: true)
+            if values.hasNote { Image(systemName: "text.alignleft") }
+        }.font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
     }
 }
 

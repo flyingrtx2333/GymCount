@@ -474,7 +474,7 @@ struct PhoneLiveTrainingView: View {
         let weight = Text(workout.weight.formatted(.number.precision(.fractionLength(0...2))) + " " + String(localized: "公斤"))
             .font(Studio.Fonts.control).monospacedDigit().foregroundStyle(Studio.muted)
         return HStack(spacing: 10) {
-            RecordExerciseIcon(exercise: workout.exercise, size: 34)
+            RecordExerciseIcon(exercise: workout.exercise, size: 44)
                 .id(workout.exercise)
                 .transition(.opacity)
             ViewThatFits(in: .horizontal) {
