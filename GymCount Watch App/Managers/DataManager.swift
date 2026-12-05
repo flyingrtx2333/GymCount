@@ -852,8 +852,20 @@ extension DataManager {
         cachedGroupCounts = counts
         return counts
     }
-    var currentGroupNumber: Int { (currentSession?.wholeDraft?.completedSets.count ?? 0) + max(1, currentGroupCounts.sets) }
-    var currentGroupReps: Int { currentGroupCounts.reps ?? 0 }
+    private var displayedGroup: (number: Int, reps: Int) {
+        guard let session = currentSession, let draft = session.wholeDraft else {
+            return (1, currentSession?.totalReps ?? 0)
+        }
+        let counts = currentGroupCounts
+        // Closing moves the final group into completedSets before HealthKit and history finish saving.
+        if counts.sets == 0, isFinishingWorkout || draft.pendingReport != nil,
+           let last = draft.completedSets.last, last.exercise == session.exerciseType {
+            return (draft.completedSets.count, last.totalReps)
+        }
+        return (draft.completedSets.count + max(1, counts.sets), counts.reps ?? 0)
+    }
+    var currentGroupNumber: Int { displayedGroup.number }
+    var currentGroupReps: Int { displayedGroup.reps }
     var wholeTotalReps: Int { (currentSession?.wholeDraft?.completedSets.reduce(0) { $0 + $1.totalReps } ?? 0) + (currentSession?.totalReps ?? 0) }
     var restStartedAt: Date? {
         guard !isWholeWorkoutPaused else { return nil }
@@ -867,7 +879,6 @@ extension DataManager {
     func liveWorkout(at now: Date) -> (state: LiveWorkoutState, nextUpdate: Date?)? {
         guard let session = currentSession, !requiresWorkoutRecovery else { return nil }
         let draft = session.wholeDraft
-        let counts = draft == nil ? (sets: 0, reps: nil) : currentGroupCounts
         let previousSets = draft?.completedSets ?? []
         let lastRep = session.repRecords.last?.timestamp ?? previousSets.last?.endedAt
         let activity = max(lastRep ?? session.startTime, draft?.segmentStartedAt ?? session.resumedAt ?? session.startTime)
@@ -891,11 +902,9 @@ extension DataManager {
             phase = .training; next = restAt.flatMap { $0 > now ? min($0, idleAt) : nil } ?? idleAt
         }
         let liveRepetition = session.repRecords.last?.id == livePhoneRepetition ? livePhoneRepetition : nil
-        // Closing the final segment moves its reps into completedSets. There is no next set.
-        let closingSet = isFinishingWorkout && counts.sets == 0 ? previousSets.last : nil
+        let group = displayedGroup
         return (LiveWorkoutState(id: session.id, startedAt: session.startTime, exercise: session.exerciseType,
-            weight: session.weight, group: closingSet == nil ? previousSets.count + max(1, counts.sets) : previousSets.count,
-            repetitions: draft == nil ? session.totalReps : (counts.reps ?? closingSet?.totalReps ?? 0),
+            weight: session.weight, group: group.number, repetitions: group.reps,
             total: previousSets.reduce(session.totalReps) { $0 + $1.totalReps },
             activityAt: max(activity, session.startTime), phase: phase, liveRepetition: liveRepetition), next)
     }

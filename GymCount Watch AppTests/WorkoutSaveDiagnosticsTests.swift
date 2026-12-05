@@ -103,6 +103,10 @@ struct WorkoutSaveDiagnosticsTests {
             if let saved = store.workoutHistory.first(where: { $0.id == id }) { store.deleteHistoryItem(saved) }
         }
         store.addRep()
+        try #require(await store.nextWholeWorkoutSet())
+        #expect(store.currentGroupNumber == 2 && store.currentGroupReps == 0)
+        store.addRep()
+        store.addRep()
         let (entered, signal) = AsyncStream<Void>.makeStream()
         let release = DispatchSemaphore(value: 0)
         let scan = Task.detached {
@@ -117,7 +121,13 @@ struct WorkoutSaveDiagnosticsTests {
         // @Published emits before assignment. When the session clears, the store
         // still exposes the final live snapshot of the closed segment.
         var closingState: LiveWorkoutState?
+        var watchClosingCounts: [Int] = []
         let observation = store.$currentSession.sink { session in
+            if store.isSavingWorkout, let state = store.liveWorkout(at: .now)?.state, state.phase == .saving {
+                watchClosingCounts.append(store.currentGroupReps)
+                #expect(store.currentGroupNumber == state.group)
+                #expect(store.currentGroupReps == state.repetitions)
+            }
             if session == nil { closingState = store.liveWorkout(at: .now)?.state }
         }
         defer { observation.cancel() }
@@ -126,13 +136,14 @@ struct WorkoutSaveDiagnosticsTests {
         let elapsed = ProcessInfo.processInfo.systemUptime - started
         let closing = try #require(closingState)
         #expect(closing.phase == .saving)
-        #expect(closing.group == 1 && closing.repetitions == 1)
+        #expect(closing.group == 2 && closing.repetitions == 2 && closing.total == 3)
+        #expect(!watchClosingCounts.isEmpty && watchClosingCounts.allSatisfy { $0 == 2 })
         print("SAVE_WITH_BUSY_SYNC_SECONDS", elapsed)
         #expect(elapsed < 1)
         release.signal()
         try await scan.value
-        #expect(store.completedWholeWorkout?.totalReps == 1)
-        #expect(store.workoutHistory.first(where: { $0.id == id })?.totalReps == 1)
+        #expect(store.completedWholeWorkout?.sets.map(\.totalReps) == [1, 2])
+        #expect(store.workoutHistory.first(where: { $0.id == id })?.totalReps == 3)
         let historyFile = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("WatchHistory/history-v1.json")
         let reloaded = try JSONDecoder().decode([WorkoutHistory].self, from: Data(contentsOf: historyFile))
