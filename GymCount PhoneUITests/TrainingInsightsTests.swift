@@ -379,7 +379,9 @@ final class TrainingInsightsTests: XCTestCase {
         let chest = app.buttons["trend-muscle-chest"]
         reveal(chest, app)
         chest.tap()
-        app.buttons["trend-muscle-expand"].tap()
+        let expand = app.buttons["trend-muscle-expand"]
+        reveal(expand, app)
+        expand.tap()
         let picker = app.buttons["trend-muscle-picker"]
         XCTAssertTrue(picker.waitForExistence(timeout: 5))
         XCTAssertTrue(picker.label.contains("胸大肌胸肋部"))
@@ -397,11 +399,12 @@ final class TrainingInsightsTests: XCTestCase {
         let model = element("trend-muscle-model", app)
         reveal(model, app)
         XCTAssertEqual(model.value as? String, "正面")
-        let turn = app.buttons["trend-muscle-turn"]
-        turn.tap()
-        XCTAssertEqual(model.value as? String, "背面")
-        shot(app, "muscle-3d-back")
-        turn.tap()
+        XCTAssertFalse(app.staticTexts["肌群热力图"].exists)
+        XCTAssertFalse(app.buttons["trend-muscle-turn"].exists)
+        let expand = app.buttons["trend-muscle-expand"]
+        XCTAssertTrue(expand.isHittable)
+        XCTAssertEqual(expand.frame.minY, model.frame.minY, accuracy: 1)
+        XCTAssertEqual(expand.frame.maxX, model.frame.maxX, accuracy: 1)
         let chest = app.buttons["trend-muscle-chest"]
         chest.tap()
         XCTAssertTrue(chest.isSelected)
@@ -417,20 +420,19 @@ final class TrainingInsightsTests: XCTestCase {
         XCTAssertEqual(model.value as? String, "背面")
         model.pinch(withScale: 1.7, velocity: 1.3)
         XCTAssertTrue((model.value as? String)?.contains("×") == true)
-        turn.tap()
-        XCTAssertEqual(model.value as? String, "正面")
         let inlineHeight = model.frame.height
-        app.buttons["trend-muscle-expand"].tap()
+        expand.tap()
         let close = app.buttons["trend-muscle-close"]
         XCTAssertTrue(close.waitForExistence(timeout: 3))
         let largeModel = app.scrollViews["trend-muscle-inspector"].descendants(matching: .any)
             .matching(identifier: "trend-muscle-model").firstMatch
         XCTAssertGreaterThan(largeModel.frame.height, inlineHeight + 60)
-        app.navigationBars.buttons["trend-muscle-turn"].tap()
         XCTAssertEqual(largeModel.value as? String, "背面")
+        app.navigationBars.buttons["trend-muscle-turn"].tap()
+        XCTAssertEqual(largeModel.value as? String, "正面")
         close.tap()
         XCTAssertFalse(close.exists)
-        XCTAssertEqual(model.value as? String, "背面")
+        XCTAssertEqual(model.value as? String, "正面")
         let startY = model.frame.midY
         model.swipeUp()
         XCTAssertTrue(!model.exists || model.frame.midY < startY - 20)
@@ -444,13 +446,21 @@ final class TrainingInsightsTests: XCTestCase {
         XCTAssertTrue(chart.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["trend-toggle-chart"].exists)
         let clear = app.buttons["trend-clear-selection"]
+        let chartTop = chart.frame.minY
         for x: CGFloat in [0.08, 0.98] {
             let edge = chart.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.5))
             edge.tap()
             XCTAssertTrue(clear.waitForExistence(timeout: 3))
+            XCTAssertEqual(chart.frame.minY, chartTop, accuracy: 1)
             edge.tap()
             XCTAssertFalse(clear.exists)
+            XCTAssertEqual(chart.frame.minY, chartTop, accuracy: 1)
         }
+        chart.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(clear.waitForExistence(timeout: 3))
+        clear.tap()
+        XCTAssertFalse(clear.exists)
+        XCTAssertEqual(chart.frame.minY, chartTop, accuracy: 1)
     }
 
     @MainActor func testTapDayFiltersDetailsAndTapAgainRestoresThem() throws {

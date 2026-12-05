@@ -212,24 +212,6 @@ struct RecordMuscleHeatmap: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            HStack {
-                Text("肌群热力图").font(Studio.Fonts.section).accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 8)
-                if !needsFlatMap {
-                    turnButton
-                    Button {
-                        turn(toBack: showingBack)
-                        expanded = true
-                    } label: {
-                        Image(systemName: "arrow.up.left.and.arrow.down.right")
-                            .font(Studio.Fonts.control).foregroundStyle(Studio.accent)
-                            .frame(width: Studio.controlHeight, height: Studio.controlHeight)
-                    }
-                    .buttonStyle(RecordPressStyle())
-                    .accessibilityLabel(String(localized: "放大肌群模型"))
-                    .accessibilityIdentifier("trend-muscle-expand")
-                }
-            }
             if typeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 8) { diagram(height: 234); legend }
             } else {
@@ -243,6 +225,7 @@ struct RecordMuscleHeatmap: View {
         }
         .foregroundStyle(Studio.ink)
         .accessibilityElement(children: .contain)
+        .accessibilityLabel(String(localized: "肌群热力图"))
         .accessibilityIdentifier("trend-muscle-heatmap")
         .accessibilityHidden(expanded)
         .sheet(isPresented: $expanded, onDismiss: {
@@ -393,6 +376,19 @@ struct RecordMuscleHeatmap: View {
                               reduceMotion: reduceMotion, pick: select, didTurn: { showingBack = $0 },
                               unavailable: { needsFlatMap = true })
                 .frame(maxWidth: .infinity).frame(height: height)
+                .overlay(alignment: .topTrailing) {
+                    if !inspector {
+                        Button {
+                            turn(toBack: showingBack)
+                            expanded = true
+                        } label: {
+                            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        }
+                        .buttonStyle(RecordPressStyle())
+                        .accessibilityLabel(String(localized: "放大肌群模型"))
+                        .accessibilityIdentifier("trend-muscle-expand")
+                    }
+                }
         }
     }
 
