@@ -316,6 +316,78 @@
     "text": "完成"
   },
   {
+    "id": "encourage-benchBeat",
+    "text": "卧推节奏正好，保持住。"
+  },
+  {
+    "id": "encourage-squatBeat",
+    "text": "深蹲一下一下，节奏真稳。"
+  },
+  {
+    "id": "encourage-deadliftBeat",
+    "text": "这组硬拉，节奏很稳。"
+  },
+  {
+    "id": "encourage-barPressBeat",
+    "text": "杠铃推举，保持这个节奏。"
+  },
+  {
+    "id": "encourage-shoulderBeat",
+    "text": "哑铃推举，一下一下跟上了。"
+  },
+  {
+    "id": "encourage-rowBeat",
+    "text": "这几下划船节奏很好。"
+  },
+  {
+    "id": "encourage-curlBeat",
+    "text": "哑铃弯举，就照这个节奏来。"
+  },
+  {
+    "id": "encourage-hammerBeat",
+    "text": "锤式弯举，这几下很有节奏。"
+  },
+  {
+    "id": "encourage-frontBeat",
+    "text": "前平举，保持这几下的节奏。"
+  },
+  {
+    "id": "encourage-lateralBeat",
+    "text": "侧平举，这组节奏真稳。"
+  },
+  {
+    "id": "encourage-splitBeat",
+    "text": "分腿蹲，这几下节奏正好。"
+  },
+  {
+    "id": "encourage-pressSteady",
+    "text": "这几下推得很稳。"
+  },
+  {
+    "id": "encourage-curlSteady",
+    "text": "弯举节奏很好。"
+  },
+  {
+    "id": "encourage-squatSteady",
+    "text": "这几下深蹲节奏很好。"
+  },
+  {
+    "id": "encourage-raiseSteady",
+    "text": "平举节奏很稳。"
+  },
+  {
+    "id": "encourage-slower",
+    "text": "慢一点也好，按自己的节奏。"
+  },
+  {
+    "id": "encourage-backAgain",
+    "text": "好，接上了。"
+  },
+  {
+    "id": "encourage-matchedSet",
+    "text": "追平上一组了！"
+  },
+  {
     "id": "encourage-rhythm",
     "text": "加油，保持节奏！"
   },

@@ -101,12 +101,14 @@ enum ExerciseType: String, CaseIterable, Codable, Sendable {
     case barbellRow = "barbell_row"
     case bicepCurl = "bicep_curl"
     case dumbbellShoulderPress = "dumbbell_shoulder_press"
+    case frontRaise = "front_raise"
+    case bulgarianSplitSquat = "bulgarian_split_squat"
     case lateralRaise = "lateral_raise"
     case hammerCurl = "hammer_curl"
 
     // Keep the original barbell key decodable and filterable in history.
     static var trainingOptions: [Self] {
-        [.benchPress, .squat, .deadlift, .dumbbellShoulderPress, .lateralRaise, .barbellRow, .bicepCurl, .hammerCurl]
+        [.benchPress, .squat, .deadlift, .dumbbellShoulderPress, .lateralRaise, .frontRaise, .bulgarianSplitSquat, .barbellRow, .bicepCurl, .hammerCurl]
     }
 
     var preferredForNewWorkout: Self { self == .overheadPress ? .dumbbellShoulderPress : self }
@@ -121,10 +123,10 @@ enum ExerciseType: String, CaseIterable, Codable, Sendable {
     var muscles: [ExerciseMuscle] {
         switch self {
         case .benchPress: [.chest, .shoulders, .arms]
-        case .squat: [.legs]
+        case .squat, .bulgarianSplitSquat: [.legs]
         case .deadlift: [.legs, .back]
         case .overheadPress, .dumbbellShoulderPress: [.shoulders, .arms]
-        case .lateralRaise: [.shoulders]
+        case .lateralRaise, .frontRaise: [.shoulders]
         case .barbellRow: [.back, .shoulders, .arms]
         case .bicepCurl, .hammerCurl: [.arms]
         }
@@ -133,7 +135,7 @@ enum ExerciseType: String, CaseIterable, Codable, Sendable {
     var equipment: ExerciseEquipment {
         switch self {
         case .benchPress, .squat, .deadlift, .overheadPress, .barbellRow: .barbell
-        case .bicepCurl, .dumbbellShoulderPress, .lateralRaise, .hammerCurl: .dumbbell
+        case .bulgarianSplitSquat, .frontRaise, .bicepCurl, .dumbbellShoulderPress, .lateralRaise, .hammerCurl: .dumbbell
         }
     }
     

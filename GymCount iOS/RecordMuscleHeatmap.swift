@@ -116,13 +116,14 @@ enum MuscleMapRegion: String, CaseIterable {
             [.sternocostalPec, .clavicularPec, .abdominalPec, .anteriorDeltoid, .lateralTriceps, .longTriceps, .medialTriceps]
         case .overheadPress, .dumbbellShoulderPress:
             [.anteriorDeltoid, .middleDeltoid, .lateralTriceps, .longTriceps, .medialTriceps]
+        case .frontRaise: [.anteriorDeltoid]
         case .lateralRaise:
             [.middleDeltoid]
         case .bicepCurl:
             [.longBiceps, .shortBiceps, .brachialis]
         case .hammerCurl:
             [.brachialis, .brachioradialis, .longBiceps, .shortBiceps]
-        case .squat:
+        case .squat, .bulgarianSplitSquat:
             [.rectusFemoris, .vastusLateralis, .vastusMedialis, .vastusIntermedius, .gluteusMaximus]
         case .deadlift:
             [.gluteusMaximus, .longBicepsFemoris, .semitendinosus, .semimembranosus,

@@ -86,7 +86,7 @@ final class PhoneLiveTraining: ObservableObject {
         let previous = workout
         liveActivity.receive(current, at: now)
         guard current.phase != .finished || previous?.id == current.id else { return }
-        voice.updateWorkout(from: previous, to: current)
+        voice.updateWorkout(from: previous, to: current, freshRep: (-5...4).contains(now.timeIntervalSince(current.activityAt)) && (-5...4).contains(now.timeIntervalSince1970 - sentAt))
         motion.selectWorkout(current.id)
         if let rep = current.liveRepetition, previous?.liveRepetition != rep {
             motion.mark(id: rep, at: current.activityAt.timeIntervalSince1970)

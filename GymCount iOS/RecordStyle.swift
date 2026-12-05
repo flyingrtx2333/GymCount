@@ -134,6 +134,8 @@ extension ExerciseType {
         case .squat: String(localized: "深蹲")
         case .deadlift: String(localized: "硬拉")
         case .overheadPress: String(localized: "杠铃推举")
+        case .frontRaise: String(localized: "哑铃前平举")
+        case .bulgarianSplitSquat: String(localized: "哑铃保加利亚深蹲")
         case .barbellRow: String(localized: "杠铃划船")
         case .bicepCurl: String(localized: "哑铃弯举")
         case .dumbbellShoulderPress: String(localized: "哑铃推举")

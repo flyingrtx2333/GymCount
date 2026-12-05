@@ -842,3 +842,33 @@
 "选择肌肉" = "Choose a muscle";
 "显示全身" = "Show full body";
 "单看这块肌肉" = "Isolate muscle";
+
+"front_raise" = "Dumbbell Front Raise";
+
+"哑铃前平举" = "Dumbbell Front Raise";
+
+"traditional_strength_training_front_raise" = "Dumbbell Front Raise";
+
+"bulgarian_split_squat" = "Dumbbell Bulgarian Split Squat";
+
+"哑铃保加利亚深蹲" = "Dumbbell Bulgarian Split Squat";
+
+"traditional_strength_training_bulgarian_split_squat" = "Dumbbell Bulgarian Split Squat";
+"这几下推得很稳。" = "Those presses are steady.";
+"弯举节奏很好。" = "Good curl rhythm.";
+"这几下深蹲节奏很好。" = "Good rhythm on those squats.";
+"平举节奏很稳。" = "Steady rhythm on those raises.";
+"慢一点也好，按自己的节奏。" = "Take your time. Go at your pace.";
+"好，接上了。" = "Nice, back at it.";
+"追平上一组了！" = "You matched your last set!";
+"卧推节奏正好，保持住。" = "Good rhythm on the bench press.";
+"深蹲一下一下，节奏真稳。" = "Steady squats, rep after rep.";
+"这组硬拉，节奏很稳。" = "Steady deadlifts this set.";
+"杠铃推举，保持这个节奏。" = "Keep that barbell press rhythm.";
+"哑铃推举，一下一下跟上了。" = "Nice rhythm on those dumbbell presses.";
+"这几下划船节奏很好。" = "Nice rhythm on those rows.";
+"哑铃弯举，就照这个节奏来。" = "Keep that dumbbell curl rhythm.";
+"锤式弯举，这几下很有节奏。" = "Nice rhythm on the hammer curls.";
+"前平举，保持这几下的节奏。" = "Keep that front raise rhythm.";
+"侧平举，这组节奏真稳。" = "Steady lateral raises this set.";
+"分腿蹲，这几下节奏正好。" = "Good pace on the split squats.";
