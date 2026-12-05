@@ -42,8 +42,30 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
         case inGroove, eachRep, goodSet, withYou, bravo
         case oneByOne, ownRhythm, cheer, keepItUp, energy
 
+        case benchBeat, squatBeat, deadliftBeat, barPressBeat, shoulderBeat, rowBeat, curlBeat, hammerBeat, frontBeat, lateralBeat, splitBeat
+        case pressSteady, curlSteady, squatSteady, raiseSteady, slower, backAgain, matchedSet
+
+        static let neutral: [Self] = [.nice, .steady, .going, .lovely, .yourPace, .greatRep, .breathe, .focus, .eachRep, .goodSet, .withYou, .bravo, .oneByOne, .cheer, .keepItUp, .energy]
         var text: String {
             switch self {
+            case .benchBeat: String(localized: "卧推节奏正好，保持住。")
+            case .squatBeat: String(localized: "深蹲一下一下，节奏真稳。")
+            case .deadliftBeat: String(localized: "这组硬拉，节奏很稳。")
+            case .barPressBeat: String(localized: "杠铃推举，保持这个节奏。")
+            case .shoulderBeat: String(localized: "哑铃推举，一下一下跟上了。")
+            case .rowBeat: String(localized: "这几下划船节奏很好。")
+            case .curlBeat: String(localized: "哑铃弯举，就照这个节奏来。")
+            case .hammerBeat: String(localized: "锤式弯举，这几下很有节奏。")
+            case .frontBeat: String(localized: "前平举，保持这几下的节奏。")
+            case .lateralBeat: String(localized: "侧平举，这组节奏真稳。")
+            case .splitBeat: String(localized: "分腿蹲，这几下节奏正好。")
+            case .pressSteady: String(localized: "这几下推得很稳。")
+            case .curlSteady: String(localized: "弯举节奏很好。")
+            case .squatSteady: String(localized: "这几下深蹲节奏很好。")
+            case .raiseSteady: String(localized: "平举节奏很稳。")
+            case .slower: String(localized: "慢一点也好，按自己的节奏。")
+            case .backAgain: String(localized: "好，接上了。")
+            case .matchedSet: String(localized: "追平上一组了！")
             case .rhythm: String(localized: "加油，保持节奏！")
             case .nice: String(localized: "做得好！")
             case .steady: String(localized: "稳稳来！")
@@ -142,6 +164,9 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
     private var playing: Prompt.Kind?
     private var repsUntilEncouragement = Int.random(in: 3...4)
     private var encouragementDue = false
+    private var intervals: [TimeInterval] = []
+    private var contextualLine: Encouragement?
+    private var lastRepTime: Date?
     private var encouragementDeck: [Encouragement] = []
     private var lastEncouragement: Encouragement?
     private var audioActive = false
@@ -159,25 +184,88 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
             }
     }
 
-    func updateWorkout(from previous: LiveWorkoutState?, to current: LiveWorkoutState) {
+    func updateWorkout(from previous: LiveWorkoutState?, to current: LiveWorkoutState, freshRep: Bool = true) {
+        let sameSet = previous?.id == current.id && previous?.exercise == current.exercise && previous?.group == current.group
         if previous?.id != current.id {
             stop()
             repsUntilEncouragement = Int.random(in: 3...4)
-        } else if current.phase != .training || current.exercise != previous?.exercise || current.group != previous?.group {
+        }
+        if !sameSet || current.phase != .training {
+            contextualLine = nil
             encouragementDue = false
+            intervals.removeAll()
+            if !sameSet || (current.phase != .resting && current.phase != .idle) { lastRepTime = nil }
             if playing == .encouragement { stop() }
+        }
+        guard current.phase == .training else { return }
+        guard let marker = current.liveRepetition, marker != previous?.liveRepetition else {
+            if previous?.repetitions != current.repetitions {
+                lastRepTime = nil
+                intervals.removeAll()
+                contextualLine = nil
+            }
+            return
+        }
+        contextualLine = nil
+        guard freshRep else {
+            lastRepTime = nil
+            intervals.removeAll()
+            encouragementDue = false
+            return
+        }
+        if sameSet, current.repetitions == (previous?.repetitions ?? 0) + 1, let lastRepTime {
+            let dt = current.activityAt.timeIntervalSince(lastRepTime)
+            if dt >= 10 {
+                contextualLine = .backAgain
+                intervals.removeAll()
+            } else if (0.4..<10).contains(dt) {
+                intervals.append(dt)
+                intervals = Array(intervals.suffix(3))
+                if intervals.count == 3 {
+                    let baseline = (intervals[0] + intervals[1]) / 2
+                    if max(intervals[0], intervals[1]) <= min(intervals[0], intervals[1]) * 1.4, dt > baseline * 1.5 { contextualLine = .slower }
+                    else if intervals.max()! <= intervals.min()! * 1.25 {
+                        switch current.exercise {
+                        case .benchPress: contextualLine = lastEncouragement == .benchBeat ? .pressSteady : .benchBeat
+                        case .squat: contextualLine = lastEncouragement == .squatBeat ? .squatSteady : .squatBeat
+                        case .deadlift: contextualLine = lastEncouragement == .deadliftBeat ? .pace : .deadliftBeat
+                        case .overheadPress: contextualLine = lastEncouragement == .barPressBeat ? .pressSteady : .barPressBeat
+                        case .dumbbellShoulderPress: contextualLine = lastEncouragement == .shoulderBeat ? .pressSteady : .shoulderBeat
+                        case .barbellRow: contextualLine = lastEncouragement == .rowBeat ? .pace : .rowBeat
+                        case .bicepCurl: contextualLine = lastEncouragement == .curlBeat ? .curlSteady : .curlBeat
+                        case .hammerCurl: contextualLine = lastEncouragement == .hammerBeat ? .curlSteady : .hammerBeat
+                        case .frontRaise: contextualLine = lastEncouragement == .frontBeat ? .raiseSteady : .frontBeat
+                        case .lateralRaise: contextualLine = lastEncouragement == .lateralBeat ? .raiseSteady : .lateralBeat
+                        case .bulgarianSplitSquat: contextualLine = lastEncouragement == .splitBeat ? .squatSteady : .splitBeat
+                        }
+                    }
+                }
+            } else { intervals.removeAll() }
+        } else { intervals.removeAll() }
+        lastRepTime = current.activityAt
+        if current.group > 1, current.repetitions >= 3, current.repetitions == current.previousSetReps {
+            contextualLine = .matchedSet
         }
     }
 
     private func takeEncouragement() -> Prompt? {
         guard encouragementDue else { return nil }
         if encouragementDeck.isEmpty {
-            encouragementDeck = Encouragement.allCases.shuffled()
+            encouragementDeck = Encouragement.neutral.shuffled()
             if encouragementDeck.last == lastEncouragement {
                 encouragementDeck.swapAt(0, encouragementDeck.count - 1)
             }
         }
-        let line = encouragementDeck.removeLast()
+        let line: Encouragement
+        if let contextualLine, contextualLine != lastEncouragement || contextualLine == .matchedSet {
+            line = contextualLine
+        } else {
+            switch contextualLine {
+            case .pressSteady, .curlSteady, .raiseSteady, .squatSteady: line = .rhythm
+            case .slower: line = .easy
+            default: line = encouragementDeck.removeLast()
+            }
+        }
         encouragementDue = false
         repsUntilEncouragement = Int.random(in: 5...8)
         lastEncouragement = line
@@ -194,7 +282,7 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
         guard let next = prompts.first else { return }
         if next.kind == .count && duringTraining {
             repsUntilEncouragement = max(0, repsUntilEncouragement - 1)
-            encouragementDue = repsUntilEncouragement == 0
+            encouragementDue = repsUntilEncouragement == 0 || contextualLine == .matchedSet
         } else {
             encouragementDue = false
         }

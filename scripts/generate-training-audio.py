@@ -33,6 +33,26 @@ EXERCISES = {
     "hammer_curl": ("锤式弯举", "hammer curl"),
 }
 KEYS = {
+    "encourage-benchBeat": ("卧推节奏正好，保持住。", "Good rhythm on the bench press."),
+    "encourage-squatBeat": ("深蹲一下一下，节奏真稳。", "Steady squats, rep after rep."),
+    "encourage-deadliftBeat": ("这组硬拉，节奏很稳。", "Steady deadlifts this set."),
+    "encourage-barPressBeat": ("杠铃推举，保持这个节奏。", "Keep that barbell press rhythm."),
+    "encourage-shoulderBeat": ("哑铃推举，一下一下跟上了。", "Nice rhythm on those dumbbell presses."),
+    "encourage-rowBeat": ("这几下划船节奏很好。", "Nice rhythm on those rows."),
+    "encourage-curlBeat": ("哑铃弯举，就照这个节奏来。", "Keep that dumbbell curl rhythm."),
+    "encourage-hammerBeat": ("锤式弯举，这几下很有节奏。", "Nice rhythm on the hammer curls."),
+    "encourage-frontBeat": ("前平举，保持这几下的节奏。", "Keep that front raise rhythm."),
+    "encourage-lateralBeat": ("侧平举，这组节奏真稳。", "Steady lateral raises this set."),
+    "encourage-splitBeat": ("分腿蹲，这几下节奏正好。", "Good pace on the split squats."),
+
+    "encourage-pressSteady": ("这几下推得很稳。", "Those presses are steady."),
+    "encourage-curlSteady": ("弯举节奏很好。", "Good curl rhythm."),
+    "encourage-squatSteady": ("这几下深蹲节奏很好。", "Good rhythm on those squats."),
+    "encourage-raiseSteady": ("平举节奏很稳。", "Steady rhythm on those raises."),
+    "encourage-slower": ("慢一点也好，按自己的节奏。", "Take your time. Go at your pace."),
+    "encourage-backAgain": ("好，接上了。", "Nice, back at it."),
+    "encourage-matchedSet": ("追平上一组了！", "You matched your last set!"),
+
     "encourage-rhythm": ("加油，保持节奏！", "Keep that rhythm!"),
     "encourage-nice": ("做得好！", "Nice work!"),
     "encourage-steady": ("稳稳来！", "Nice and steady!"),

@@ -32,7 +32,7 @@ struct ExerciseTypeEntity: AppEntity {
         case .bicepCurl: ["弯举", "二头弯举", "哑铃二头弯举"]
         case .dumbbellShoulderPress: ["肩推", "哑铃肩推", "哑铃肩上推举"]
         case .hammerCurl: ["锤式弯举", "锤举", "哑铃锤举"]
-        case .deadlift, .barbellRow, .overheadPress: []
+        case .frontRaise, .bulgarianSplitSquat, .deadlift, .barbellRow, .overheadPress: []
         }
     }
 }

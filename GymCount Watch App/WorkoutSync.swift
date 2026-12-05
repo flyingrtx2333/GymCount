@@ -511,6 +511,7 @@ struct LiveWorkoutState: Codable, Equatable, Sendable {
     var liveRepetition: UUID? = nil
     var completedExercises: [ExerciseTotal]? = nil
     var completedActiveDuration: TimeInterval? = nil
+    var previousSetReps: Int? = nil
     var completedSetReps: [Int]? = nil
 
     static let recapSetLimit = 6

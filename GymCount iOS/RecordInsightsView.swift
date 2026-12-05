@@ -11,6 +11,8 @@ extension ExerciseType {
         case .barbellRow: Studio.adaptive(0x8058A5, 0xBB9ADA)
         case .bicepCurl: Studio.adaptive(0xB04972, 0xE994BA)
         case .dumbbellShoulderPress: Studio.adaptive(0x946021, 0xE9B66C)
+        case .frontRaise: Studio.adaptive(0x835C30, 0xF0A782)
+        case .bulgarianSplitSquat: Studio.adaptive(0x427538, 0xA3CC89)
         case .lateralRaise: Studio.adaptive(0x317E88, 0x7ED1DA)
         case .hammerCurl: Studio.adaptive(0x645291, 0xB8A1F0)
         }

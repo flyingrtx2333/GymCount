@@ -20,7 +20,7 @@ struct WorkoutWeightRequest: Identifiable {
 class DataManager: ObservableObject {
     static let shared = DataManager()
     
-    private var cachedGroupCounts: (sets: Int, reps: Int?)?
+    private var cachedGroupCounts: (sets: Int, reps: Int?, prior: Int?)?
     @Published private(set) var currentSession: WorkoutSession? {
         didSet {
             cachedGroupCounts = nil
@@ -844,11 +844,11 @@ class DataManager: ObservableObject {
 extension DataManager {
     var isWholeWorkout: Bool { currentSession?.wholeDraft != nil }
     var isWholeWorkoutPaused: Bool { currentSession?.wholeDraft?.pausedAt != nil }
-    private var currentGroupCounts: (sets: Int, reps: Int?) {
-        guard let session = currentSession else { return (0, nil) }
+    private var currentGroupCounts: (sets: Int, reps: Int?, prior: Int?) {
+        guard let session = currentSession else { return (0, nil, nil) }
         if let cachedGroupCounts { return cachedGroupCounts }
         let sets = WorkoutReport.group(session.repRecords, exercise: session.exerciseType)
-        let counts = (sets: sets.count, reps: sets.last?.totalReps)
+        let counts = (sets: sets.count, reps: sets.last?.totalReps, prior: sets.dropLast().last?.totalReps)
         cachedGroupCounts = counts
         return counts
     }
@@ -903,10 +903,13 @@ extension DataManager {
         }
         let liveRepetition = session.repRecords.last?.id == livePhoneRepetition ? livePhoneRepetition : nil
         let group = displayedGroup
+        let prior = draft == nil ? nil : currentGroupCounts.prior ?? previousSets.last.flatMap {
+            $0.exercise == session.exerciseType ? $0.totalReps : nil
+        }
         return (LiveWorkoutState(id: session.id, startedAt: session.startTime, exercise: session.exerciseType,
             weight: session.weight, group: group.number, repetitions: group.reps,
             total: previousSets.reduce(session.totalReps) { $0 + $1.totalReps },
-            activityAt: max(activity, session.startTime), phase: phase, liveRepetition: liveRepetition), next)
+            activityAt: max(activity, session.startTime), phase: phase, liveRepetition: liveRepetition, previousSetReps: prior), next)
     }
     #endif
 

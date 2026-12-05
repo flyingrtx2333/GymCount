@@ -5,6 +5,7 @@ extension ExerciseType {
         switch self {
         case .benchPress: BenchAnalysis.version
         case .squat: SquatStream.version
+        case .frontRaise, .bulgarianSplitSquat: "capture-only-v1"
         case .deadlift: "rules-20261007"
         case .overheadPress, .barbellRow: UpperBodyDetector.version
         case .dumbbellShoulderPress: DumbbellPressStream.version
@@ -15,14 +16,14 @@ extension ExerciseType {
     }
     var usesUpperBodyDetector: Bool {
         switch self {
-        case .benchPress, .squat, .deadlift: false
+        case .benchPress, .squat, .deadlift, .frontRaise, .bulgarianSplitSquat: false
         case .overheadPress, .dumbbellShoulderPress, .barbellRow, .bicepCurl, .lateralRaise, .hammerCurl: true
         }
     }
     var completionFeedbackVersion: String? {
         switch self {
         case .benchPress: BenchPressFeedback.version
-        case .deadlift: nil
+        case .deadlift, .frontRaise, .bulgarianSplitSquat: nil
         default: countingAlgorithmVersion
         }
     }

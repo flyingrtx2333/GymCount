@@ -39,7 +39,7 @@ import AVFAudio
         let observation = live.$caption.compactMap { $0 }.sink { history.append($0) }
         defer { observation.cancel(); live.reset() }
         let lines = Set(TrainingVoice.Encouragement.allCases.map(\.text))
-        try check(lines.count == 24, "Expected 24 distinct localized encouragements")
+        try check(lines.count == 42, "Expected 42 distinct localized encouragements")
         try check(MandarinCoachingVoice.resolve("removed-pack") == .original, "Unavailable voice fallback")
         if Bundle.main.preferredLocalizations.first?.hasPrefix("zh") == true {
             let probe = TrainingVoice(defaults: defaults)
@@ -139,7 +139,7 @@ import AVFAudio
             if reps == 2 { send(.resting, group: group, reps: reps, total: i, marker: marker) }
         }
         try verifySpacing(silent)
-        try check(Set(silent.prefix(lines.count).map(\.1)) == lines, "The first cycle skipped or repeated a phrase")
+        try check(Set(silent.prefix(TrainingVoice.Encouragement.neutral.count).map(\.1)) == Set(TrainingVoice.Encouragement.neutral.map(\.text)), "The first cycle skipped or repeated a phrase")
 
         id = UUID()
         send(.training, reps: 0, total: 0, announce: false)
@@ -150,6 +150,53 @@ import AVFAudio
         for i in 9...10 {
             send(.training, reps: i, total: i, marker: UUID())
             try check(live.caption == countText(i), "A stale update advanced the encouragement schedule")
+        }
+
+        // Use Watch timestamps even when the device delivers all updates together.
+        for (exercise, expected) in [(ExerciseType.benchPress, TrainingVoice.Encouragement.benchBeat),
+                                     (.squat, .squatBeat),
+                                     (.deadlift, .deadliftBeat),
+                                     (.overheadPress, .barPressBeat),
+                                     (.dumbbellShoulderPress, .shoulderBeat),
+                                     (.barbellRow, .rowBeat),
+                                     (.bicepCurl, .curlBeat),
+                                     (.hammerCurl, .hammerBeat),
+                                     (.frontRaise, .frontBeat),
+                                     (.lateralRaise, .lateralBeat),
+                                     (.bulgarianSplitSquat, .splitBeat)] {
+            let voice = TrainingVoice()
+            var caption = ""
+            voice.onCaption = { caption = $0 ?? "" }
+            var previous: LiveWorkoutState?
+            var observed: [String] = []
+            for rep in 0...24 {
+                let current = LiveWorkoutState(id: id, startedAt: start, exercise: exercise, weight: 10,
+                    group: 2, repetitions: rep, total: 24 + rep, activityAt: start.addingTimeInterval(Double(rep * 2)),
+                    phase: .training, liveRepetition: rep == 0 ? nil : UUID(), previousSetReps: 24)
+                voice.updateWorkout(from: previous, to: current)
+                if rep > 0 { voice.speak(.count(rep), audible: false, duringTraining: true); observed.append(caption) }
+                previous = current
+            }
+            try check(observed.contains { $0.hasSuffix(expected.text) }, "Missing exercise-specific cadence")
+            try check(caption.hasSuffix(TrainingVoice.Encouragement.matchedSet.text), "Missing previous-set milestone")
+        }
+
+        for (gap, expected) in [(5.0, TrainingVoice.Encouragement.slower), (12.0, .backAgain)] {
+            let voice = TrainingVoice()
+            var captions: [String] = []
+            voice.onCaption = { if let text = $0 { captions.append(text) } }
+            var previous: LiveWorkoutState?
+            var time = start
+            for rep in 1...15 {
+                let delayed = rep.isMultiple(of: 3)
+                time.addTimeInterval(delayed ? gap : 2)
+                let current = LiveWorkoutState(id: id, startedAt: start, exercise: .bicepCurl, weight: 5,
+                    group: 1, repetitions: rep, total: rep, activityAt: time, phase: .training, liveRepetition: UUID())
+                voice.updateWorkout(from: previous, to: current)
+                if delayed { voice.speak(.count(rep), audible: false, duringTraining: true) }
+                previous = current
+            }
+            try check(captions.contains { $0.hasSuffix(expected.text) }, "Missing slow or resumed cadence cue")
         }
 
         live.toggleVoice()

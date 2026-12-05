@@ -594,3 +594,15 @@
 "肌群" = "Muscle Groups";
 "%lld天" = "%lldd";
 "天" = "days";
+
+"front_raise" = "Dumbbell Front Raise";
+
+"哑铃前平举" = "Dumbbell Front Raise";
+
+"traditional_strength_training_front_raise" = "Dumbbell Front Raise";
+
+"bulgarian_split_squat" = "Dumbbell Bulgarian Split Squat";
+
+"哑铃保加利亚深蹲" = "Dumbbell Bulgarian Split Squat";
+
+"traditional_strength_training_bulgarian_split_squat" = "Dumbbell Bulgarian Split Squat";
