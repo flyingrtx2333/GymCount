@@ -170,8 +170,8 @@ class MotionDetector: ObservableObject {
                         switch self.currentExerciseType {
                         case .benchPress: self.benchPressDetector?.markInterrupted()
                         case .squat: self.squatDetector?.markInterrupted()
-                        case .overheadPress, .dumbbellShoulderPress, .barbellRow, .bicepCurl, .lateralRaise, .hammerCurl: self.upperBodyDetector?.markInterrupted()
-                        case .frontRaise, .bulgarianSplitSquat, .deadlift: break
+                        case .overheadPress, .dumbbellShoulderPress, .barbellRow, .bicepCurl, .lateralRaise, .frontRaise, .hammerCurl: self.upperBodyDetector?.markInterrupted()
+                        case .bulgarianSplitSquat, .deadlift: break
                         }
                         DispatchQueue.main.async {
                             guard self.generation == runID, self.isDetecting else { return }
@@ -184,8 +184,8 @@ class MotionDetector: ObservableObject {
                 switch self.currentExerciseType {
                 case .benchPress: self.benchPressDetector?.processMotion(data)
                 case .squat: self.squatDetector?.processMotion(data)
-                case .overheadPress, .dumbbellShoulderPress, .barbellRow, .bicepCurl, .lateralRaise, .hammerCurl: self.processUpperBodyMotion(data)
-                case .frontRaise, .bulgarianSplitSquat, .deadlift: break
+                case .overheadPress, .dumbbellShoulderPress, .barbellRow, .bicepCurl, .lateralRaise, .frontRaise, .hammerCurl: self.processUpperBodyMotion(data)
+                case .bulgarianSplitSquat, .deadlift: break
                 }
                 #if DEBUG || GYMCOUNT_CAPTURE
                 self.liveMotion.append(data)
@@ -252,9 +252,9 @@ class MotionDetector: ObservableObject {
             let finalCount: Int
             switch currentExerciseType {
             case .squat: finalCount = final.squatCount
-            case .frontRaise, .bulgarianSplitSquat: finalCount = 0
+            case .bulgarianSplitSquat: finalCount = 0
             case .deadlift: finalCount = final.deadliftCount
-            case .overheadPress, .dumbbellShoulderPress, .barbellRow, .bicepCurl, .lateralRaise, .hammerCurl: finalCount = final.upperCycles.count
+            case .overheadPress, .dumbbellShoulderPress, .barbellRow, .bicepCurl, .lateralRaise, .frontRaise, .hammerCurl: finalCount = final.upperCycles.count
             case .benchPress: finalCount = repCount
             }
             let pending = max(0, finalCount - repCount)
@@ -287,9 +287,9 @@ class MotionDetector: ObservableObject {
             break // Bench press uses fused motion, never raw X-axis stability.
         case .squat:
             break // Squat uses the same fused stream in training and collection.
-        case .overheadPress, .dumbbellShoulderPress, .barbellRow, .bicepCurl, .lateralRaise, .hammerCurl:
+        case .overheadPress, .dumbbellShoulderPress, .barbellRow, .bicepCurl, .lateralRaise, .frontRaise, .hammerCurl:
             break // Upper-body movements also require the fused stream.
-        case .frontRaise, .bulgarianSplitSquat: break
+        case .bulgarianSplitSquat: break
         case .deadlift:
             deadliftDetector?.processAccelerometerData(data)
         }
@@ -368,11 +368,11 @@ class MotionDetector: ObservableObject {
         case .squat:
             guard let detector = squatDetector, let cycle = detector.cycles.last else { return }
             publishRepetition(.squat(cycle), sensorTime: sensorTime, count: detector.repCount, date: detector.lastRepTime)
-        case .frontRaise, .bulgarianSplitSquat: break
+        case .bulgarianSplitSquat: break
         case .deadlift:
             guard let detector = deadliftDetector else { return }
             publishRepetition(.deadlift, sensorTime: sensorTime, count: detector.repCount, date: detector.lastRepTime)
-        case .overheadPress, .dumbbellShoulderPress, .barbellRow, .bicepCurl, .lateralRaise, .hammerCurl: return
+        case .overheadPress, .dumbbellShoulderPress, .barbellRow, .bicepCurl, .lateralRaise, .frontRaise, .hammerCurl: return
         }
     }
 
@@ -382,10 +382,10 @@ class MotionDetector: ObservableObject {
             benchPressDetector?.resetCount()
         case .squat:
             squatDetector?.resetCount()
-        case .frontRaise, .bulgarianSplitSquat: break
+        case .bulgarianSplitSquat: break
         case .deadlift:
             deadliftDetector?.resetCount()
-        case .overheadPress, .dumbbellShoulderPress, .barbellRow, .bicepCurl, .lateralRaise, .hammerCurl:
+        case .overheadPress, .dumbbellShoulderPress, .barbellRow, .bicepCurl, .lateralRaise, .frontRaise, .hammerCurl:
             upperBodyDetector?.resetCount()
         }
     }
