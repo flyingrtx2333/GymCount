@@ -173,7 +173,28 @@ struct RecordMuscleActivity {
             regions.merge(localRegions) { metric == .weight ? max($0, $1) : $0 + $1 }
             muscles.merge(localMuscles) { metric == .weight ? max($0, $1) : $0 + $1 }
         }
-        maximum = regions.values.max() ?? 0
+        maximum = max(regions.values.max() ?? 0, muscles.values.max() ?? 0)
+    }
+}
+
+enum MuscleHeatPalette {
+    static func color(for amount: Double, maximum: Double) -> UInt32 {
+        guard amount.isFinite, amount > 0, maximum > 0 else { return 0x9BA9C0 }
+        let fraction = min(1, amount / maximum)
+        switch fraction {
+        case ..<0.35: return mix(0x3065DB, 0x9D8BE0, fraction / 0.35)
+        case ..<0.70: return mix(0x9D8BE0, 0xF59A79, (fraction - 0.35) / 0.35)
+        default: return mix(0xF59A79, 0xDE2C4A, (fraction - 0.70) / 0.30)
+        }
+    }
+
+    static func mix(_ from: UInt32, _ to: UInt32, _ fraction: Double) -> UInt32 {
+        func channel(_ shift: Int) -> UInt32 {
+            let a = Double((from >> shift) & 255)
+            let b = Double((to >> shift) & 255)
+            return UInt32((a + (b - a) * fraction).rounded()) << shift
+        }
+        return channel(16) | channel(8) | channel(0)
     }
 }
 
@@ -353,8 +374,7 @@ struct RecordMuscleHeatmap: View {
 
     private func tint(_ amount: Double?) -> Color {
         guard let amount else { return Studio.muted.opacity(0.28) }
-        let ratio = activity.maximum > 0 ? min(1, amount / activity.maximum) : 0.45
-        return Studio.accent.opacity(0.52 + 0.48 * ratio.squareRoot())
+        return Color(uiColor: Studio.uiColor(MuscleHeatPalette.color(for: amount, maximum: activity.maximum)))
     }
 
     @ViewBuilder private func diagram(height: CGFloat, inspector: Bool = false) -> some View {

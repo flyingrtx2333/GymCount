@@ -17,7 +17,6 @@ struct MuscleAnatomyView: UIViewRepresentable {
     let didTurn: (Bool) -> Void
     let unavailable: () -> Void
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.recordPalette) private var palette
 
     func makeUIView(context: Context) -> MuscleSceneView {
         let view = MuscleSceneView(frame: .zero, options: nil)
@@ -29,7 +28,7 @@ struct MuscleAnatomyView: UIViewRepresentable {
         view.pick = pick
         view.didTurn = didTurn
         view.update(regions: activity.regions, maximum: activity.maximum, selection: selected, isolated: isolated,
-                    colors: palette.colors(dark: scheme == .dark), dark: scheme == .dark)
+                    dark: scheme == .dark)
         view.apply(target, animated: !reduceMotion)
     }
 }
@@ -58,7 +57,6 @@ final class MuscleSceneView: SCNView, UIGestureRecognizerDelegate {
     private var displayedRegions: [MuscleMapRegion: Double] = [:]
     private var maximum: Double = 0
     private var selection: MuscleMapRegion?
-    private var colors = RecordPalette.platinum.colors(dark: false)
     private var dark = false
     private var cameraRevision = 0
     private var yaw: Float = 0.20
@@ -198,15 +196,13 @@ final class MuscleSceneView: SCNView, UIGestureRecognizerDelegate {
     }
 
     func update(regions: [MuscleMapRegion: Double], maximum: Double, selection: MuscleMapRegion?, isolated: Bool,
-                colors: RecordPalette.Colors, dark: Bool) {
+                dark: Bool) {
         guard displayedRegions != regions || self.selection != selection || self.maximum != maximum ||
-                self.isolated != isolated || self.colors.accent != colors.accent ||
-                self.colors.background != colors.background || self.dark != dark else { return }
+                self.isolated != isolated || self.dark != dark else { return }
         displayedRegions = regions
         self.maximum = maximum
         self.selection = selection
         self.isolated = isolated
-        self.colors = colors
         self.dark = dark
         recolor()
     }
@@ -214,23 +210,21 @@ final class MuscleSceneView: SCNView, UIGestureRecognizerDelegate {
     private func recolor() {
         let neutral: UInt32 = dark ? 0x697984 : 0x7D8A91
         let support: [String: UInt32] = [
-            "Neutral0": neutral, "Neutral1": Self.mix(neutral, 0x294250, 0.12),
-            "Neutral2": Self.mix(neutral, 0xABB8BD, 0.10),
+            "Neutral0": neutral, "Neutral1": MuscleHeatPalette.mix(neutral, 0x294250, 0.12),
+            "Neutral2": MuscleHeatPalette.mix(neutral, 0xABB8BD, 0.10),
             "Landmarks": dark ? 0x616E79 : 0x869097,
             "Fascia": dark ? 0x47555F : 0x6A7781, "Bone": dark ? 0x495661 : 0x62717A
         ]
-        let amber = Self.mix(0xE99D49, colors.accent, 0.36)
         for (name, material) in materials {
             let region = MuscleMapRegion(rawValue: name)
             let focused = region != nil && region == selection
             let color: UInt32
             if let region, let amount = displayedRegions[region] {
-                let fraction = maximum > 0 ? sqrt(min(1, max(0, amount) / maximum)) : 0.5
-                let active = Self.mix(0xBB743D, amber, 0.46 + 0.54 * fraction)
-                color = focused ? Self.mix(active, 0xFFEDD0, 0.35) : active
+                let active = MuscleHeatPalette.color(for: amount, maximum: maximum)
+                color = focused ? MuscleHeatPalette.mix(active, 0xFFFFFF, 0.23) : active
             } else {
                 let resting = support[name] ?? neutral
-                color = focused ? Self.mix(resting, 0xCED9E4, 0.42) : resting
+                color = focused ? MuscleHeatPalette.mix(resting, 0xCED9E4, 0.42) : resting
             }
             material.diffuse.contents = Studio.uiColor(color)
             for surface in surfaces[name] ?? [] {
@@ -276,15 +270,6 @@ final class MuscleSceneView: SCNView, UIGestureRecognizerDelegate {
         guard bounds.size != lastViewport else { return }
         lastViewport = bounds.size
         if framedRegion != nil { setPose() }
-    }
-
-    private static func mix(_ from: UInt32, _ to: UInt32, _ fraction: Double) -> UInt32 {
-        func channel(_ shift: Int) -> UInt32 {
-            let a = Double((from >> shift) & 255)
-            let b = Double((to >> shift) & 255)
-            return UInt32((a + (b - a) * fraction).rounded()) << shift
-        }
-        return channel(16) | channel(8) | channel(0)
     }
 
     override func didMoveToWindow() {
