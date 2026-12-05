@@ -1,6 +1,8 @@
 #if DEBUG || GYMCOUNT_INTERNAL_CAPTURE
 import SwiftUI
 import AVKit
+import AVFAudio
+import UIKit
 
 struct PhoneCaptureView: View {
     @EnvironmentObject var capture: PhoneCaptureStore
@@ -264,6 +266,7 @@ struct VideoCaptureDetailView: View {
     @EnvironmentObject var capture: PhoneCaptureStore
     let id: UUID
     @State private var player: AVPlayer?
+    @State private var markTone: AVAudioPlayer?
     @State private var videoAspect: CGFloat = 9.0 / 16.0
     @State private var viewport: CGSize = .zero
     @State private var headerHeight: CGFloat = 36
@@ -325,8 +328,10 @@ struct VideoCaptureDetailView: View {
                             Divider().overlay(Studio.line)
                             (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))) {
                                 Button {
-                                    if let player {
-                                        capture.markReference(id, at: CMTimeGetSeconds(player.currentTime()))
+                                    if let player, capture.markReference(id, at: CMTimeGetSeconds(player.currentTime())) {
+                                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                        markTone?.currentTime = 0
+                                        markTone?.play()
                                         actual = capture.history.first(where: { $0.id == id })?.actualCount ?? actual
                                     }
                                 } label: {
@@ -408,6 +413,10 @@ struct VideoCaptureDetailView: View {
                 .padding(.bottom, 8)
                 .task(id: id) { await capture.reviewBench(id) }
                 .onAppear {
+                    if markTone == nil, let tone = NSDataAsset(name: "CaptureMarkTone") {
+                        markTone = try? AVAudioPlayer(data: tone.data)
+                        markTone?.prepareToPlay()
+                    }
                     capture.prepareUploadNetworkCheck()
                     actual = isNonTraining(item) ? 0 : item.actualCount ?? 0
                 }

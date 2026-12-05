@@ -705,14 +705,18 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
             sampleReceiveStates[id] = .failed(error.localizedDescription)
         }
     }
-    func markReference(_ id: UUID, at seconds: Double) {
-        guard var item = history.first(where: { $0.id == id }), seconds.isFinite, seconds >= 0,
+    func markReference(_ id: UUID, at seconds: Double) -> Bool {
+        guard !uploading, var item = history.first(where: { $0.id == id }), seconds.isFinite, seconds >= 0,
               !["rest", "walking", "other"].contains(item.exercise),
               item.referenceEvents.count < 500,
               item.videoDuration.map({ seconds <= $0 }) ?? false,
-              item.referenceEvents.last.map({ seconds > $0 + 0.2 }) ?? true else { return }
-        item.referenceEvents.append(seconds); item.actualCount = item.referenceEvents.count; save(item)
-        setActual(item.referenceEvents.count, for: id)
+              item.referenceEvents.last.map({ seconds > $0 + 0.2 }) ?? true else { return false }
+        item.referenceEvents.append(seconds); item.actualCount = item.referenceEvents.count
+        guard save(item) else {
+            actualCountErrors[id] = message
+            return false
+        }
+        return setActual(item.referenceEvents.count, for: id)
     }
     func undoReference(_ id: UUID) {
         guard var item = history.first(where: { $0.id == id }), !item.referenceEvents.isEmpty else { return }

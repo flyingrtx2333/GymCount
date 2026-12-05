@@ -23,7 +23,7 @@ struct BenchCycle: Codable, Equatable {
 }
 
 struct BenchAnalysis {
-    static let version = "bench-top-return-20261018-v8"
+    static let version = "bench-top-return-20261205-v9"
     var cycles: [BenchCycle] = []
     var status = "needs_review"
     var lastCandidateEnd: Double?
@@ -155,13 +155,16 @@ enum BenchPressAnalysis {
                 let unit = direction/span
                 func progress(_ k: Int) -> Double { sx[k]*unit.x + sy[k]*unit.y + sz[k]*unit.z }
                 let peak = quantile((item.end..<stop).map(progress), 0.98), margin = 0.1*span
-                for k in item.end..<stop {
-                    if quantile((k...k+hold).map(progress), 0.1) >= peak - margin,
-                       quantile((k...k+hold).map { angle(posture[$0], top) }, 0.9) <= 0.15 {
-                        lastEnd = k + hold
-                        confirmed.append(BenchCycle(start: times[start], turn: times[item.turn], end: times[lastEnd]))
-                        break
-                    }
+                func heldAtTop(from k: Int) -> Bool {
+                    quantile((k...k+hold).map(progress), 0.1) >= peak - margin &&
+                        quantile((k...k+hold).map { angle(posture[$0], top) }, 0.9) <= 0.15
+                }
+                // The wrist can settle before the velocity proxy crosses its rest threshold.
+                // Accept a hold spanning that crossing if no later plateau confirms it.
+                let overlap = max(item.turn, item.end - hold)..<item.end
+                if let entry = (item.end..<stop).first(where: heldAtTop) ?? overlap.reversed().first(where: heldAtTop) {
+                    lastEnd = entry + hold
+                    confirmed.append(BenchCycle(start: times[start], turn: times[item.turn], end: times[lastEnd]))
                 }
             }
             if confirmed.count >= 2 { result.cycles += confirmed }
@@ -233,7 +236,7 @@ final class BenchPressStream {
 // Causal feedback only. Never called by finish(), count reconciliation or video
 // labels. A full lower/press/held return is required before emitting one event.
 final class BenchPressFeedback {
-    static let version = "bench-live-top-return-20261119-v2"
+    static let version = "bench-live-top-return-20261205-v3"
     private(set) var lastCycle: BenchCycle?
     private var last: Double?
     private var top: SIMD3<Double>?
@@ -243,12 +246,14 @@ final class BenchPressFeedback {
     private var start = 0.0, turn = 0.0, span = 0.0, down = 0.0, up = 0.0
     private var strictTopSince: Double?
     private var heldSince: Double?
+    private var skippedTopRotation = false
 
     private func dot(_ a: SIMD3<Double>, _ b: SIMD3<Double>) -> Double { a.x*b.x + a.y*b.y + a.z*b.z }
     private func norm(_ v: SIMD3<Double>) -> Double { sqrt(dot(v, v)) }
     private func angle(_ a: SIMD3<Double>, _ b: SIMD3<Double>) -> Double { acos(max(-1, min(1, dot(a, b)))) }
     private func clearPhase() {
         top = nil; quiet = []; state = 0; velocity = 0; acceleration = 0; heldSince = nil; strictTopSince = nil; lastCycle = nil
+        skippedTopRotation = false
     }
     func reset() { clearPhase(); last = nil }
 
@@ -275,7 +280,15 @@ final class BenchPressFeedback {
             return nil
         }
         let distance = angle(g, top)
+        if rate > 3, state == 2, distance < 0.10, !skippedTopRotation {
+            // One sharp wrist adjustment at lockout must be followed by a fresh top hold.
+            skippedTopRotation = true
+            heldSince = nil
+            strictTopSince = nil
+            return nil
+        }
         guard distance <= 0.7, rate <= 3 else { clearPhase(); return nil }
+        skippedTopRotation = false
         if state == 0 {
             if distance < 0.07, rate < 0.35, abs(acceleration) < 0.5 { velocity *= 0.6 }
             // An unrack moving away from the reference is not a repetition.
