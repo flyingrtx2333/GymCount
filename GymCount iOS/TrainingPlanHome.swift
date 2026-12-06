@@ -162,11 +162,11 @@ struct TrainingPlanHome: View {
             metricLayout {
                 Text(isToday && finished ? String(localized: "今日已达标") : plan.title).font(Studio.Fonts.title)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Text("\(done)/\(plan.target) 组").font(Studio.Fonts.metric.monospacedDigit())
+                setCountBadge(done, target: plan.target, font: Studio.Fonts.metric)
                     .accessibilityIdentifier("plan-progress")
             }
             ProgressView(value: Double(done), total: Double(plan.target))
-                .tint(Studio.accent).scaleEffect(x: 1, y: hasRoom ? 2.6 : 1.65)
+                .tint(setProgressColor(done, target: plan.target)).scaleEffect(x: 1, y: hasRoom ? 2.6 : 1.65)
                 .padding(.top, hasRoom ? 11 : 3).padding(.bottom, 3).accessibilityHidden(true)
                 .animation(RecordMotion.press(reduced: reduceMotion), value: done)
             VStack(spacing: 0) {
@@ -215,6 +215,32 @@ struct TrainingPlanHome: View {
             AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 4))
     }
 
+    private func setProgressColor(_ completed: Int, target: Int) -> Color {
+        if completed >= target { return Studio.adaptive(0x19643B, 0x80DDA1) }
+        if completed > 0 { return Studio.adaptive(0x855000, 0xF5C16E) }
+        return Studio.muted
+    }
+
+    private func setCountBadge(_ completed: Int, target: Int, font: Font) -> some View {
+        let finished = completed >= target
+        let symbol = finished ? "checkmark.circle.fill" : completed > 0 ? "circle.lefthalf.filled" : "circle"
+        let state = finished ? String(localized: "已完成") : completed > 0 ? String(localized: "进行中") : String(localized: "未开始")
+        let color = setProgressColor(completed, target: target)
+        return Label {
+            Text("\(completed)/\(target) 组").font(font.monospacedDigit())
+        } icon: {
+            Image(systemName: symbol).font(Studio.Fonts.caption)
+        }
+        .labelStyle(.titleAndIcon)
+        .foregroundStyle(color)
+        .padding(.horizontal, 9).padding(.vertical, 4)
+        .background(color.opacity(0.12), in: Capsule())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("\(completed)/\(target) 组"))
+        .accessibilityValue(Text(state))
+        .accessibilityAddTraits(.isStaticText)
+    }
+
     private func exerciseRow(_ item: PlannedExercise, completed: Int, iconSize: CGFloat) -> some View {
         let canLog = isToday || inPast
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) :
@@ -234,7 +260,7 @@ struct TrainingPlanHome: View {
                         } else { Text("手动补记").font(Studio.Fonts.caption).foregroundStyle(Studio.muted) }
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading)
-                Text("\(completed)/\(item.sets) 组").font(Studio.Fonts.rowMetric.monospacedDigit())
+                setCountBadge(completed, target: item.sets, font: Studio.Fonts.rowMetric)
                     .fixedSize(horizontal: true, vertical: false).accessibilityIdentifier("plan-count-\(item.exercise.rawValue)")
             }
         }

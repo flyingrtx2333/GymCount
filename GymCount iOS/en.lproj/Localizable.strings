@@ -931,3 +931,9 @@
 "结束训练" = "End Workout";
 
 "正在等待手表启动训练" = "Waiting for Apple Watch to start training";
+
+"已完成" = "Completed";
+
+"进行中" = "In progress";
+
+"未开始" = "Not started";
