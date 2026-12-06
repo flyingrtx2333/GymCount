@@ -751,6 +751,7 @@ struct RecordDetailView: View {
     @State private var timelineLoading = true
     @State private var timelineLoadID = UUID()
     @State private var requestedTimeline = false
+    private let exerciseIconSize: CGFloat = 72
     let id: UUID
     var edit: (PhoneTrainingSession) -> Void
     var delete: (PhoneTrainingSession) -> Void
@@ -766,7 +767,7 @@ struct RecordDetailView: View {
                                 if !groupedDetail {
                                     ForEach(item.exercises, id: \.self) { exercise in
                                         HStack(alignment: .center, spacing: 12) {
-                                            RecordExerciseIcon(exercise: exercise, size: 40)
+                                            RecordExerciseIcon(exercise: exercise, size: exerciseIconSize)
                                             VStack(alignment: .leading, spacing: 3) {
                                                 Text(exercise.recordName).font(Studio.Fonts.title)
                                                 Text((exercise.muscles.map(\.title) + [exercise.equipment.title]).joined(separator: " · "))
@@ -779,7 +780,7 @@ struct RecordDetailView: View {
                                 }
                                 Text(item.startTime.formatted(date: .abbreviated, time: .shortened))
                                     .font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
-                                    .padding(.leading, groupedDetail || item.exercises.isEmpty ? 0 : 52)
+                                    .padding(.leading, groupedDetail || item.exercises.isEmpty || typeSize.isAccessibilitySize ? 0 : exerciseIconSize + 12)
                             }
                             if let report = item.workoutReport {
                                 RecordWholeWorkoutReport(report: report, totalReps: item.totalReps,
@@ -883,7 +884,7 @@ struct RecordDetailView: View {
                                         .accessibilityValue(String(localized: "\(set.weight.formatted()) 公斤 · \(set.reps) 次"))
                                         .accessibilityIdentifier("record-set-\(index + 1)")
                                 }
-                            } header: { RecordExerciseLabel(exercise: exercise, size: 20) }
+                            } header: { RecordExerciseLabel(exercise: exercise, size: 48) }
                                 .listRowInsets(EdgeInsets(top: 12, leading: Studio.inset, bottom: 12, trailing: Studio.inset))
                                 .listRowBackground(Color.clear)
                         }
