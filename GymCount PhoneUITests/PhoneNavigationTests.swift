@@ -69,7 +69,7 @@ final class PhoneNavigationTests: XCTestCase {
         app.launchArguments = ["--isolated-ui-test", "--ui-test-storage-id=" + UUID().uuidString,
                                "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN",
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"]
-        app.launch()
+        app.launchOnRecords()
         let menu = app.buttons["record-more-menu"]
         XCTAssertTrue(menu.waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["record-exercise-filter"].isHittable)
@@ -89,7 +89,7 @@ final class PhoneNavigationTests: XCTestCase {
             app.launchArguments = ["--isolated-ui-test", "--ui-test-storage-id=" + UUID().uuidString,
                                    "-AppleLanguages", "(" + language + ")", "-AppleLocale", locale,
                                    "-records.appearance", language == "en" ? "dark" : "light"]
-            app.launch()
+            app.launchOnRecords()
             XCTAssertTrue(app.buttons["watch-setup-open"].waitForExistence(timeout: 15))
             let heading = app.staticTexts["records-heading"].frame
             let add = app.buttons["add-record"].frame
@@ -116,7 +116,7 @@ final class PhoneNavigationTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--isolated-ui-test", "--ui-test-storage-id=" + UUID().uuidString,
                                "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-records.appearance", "light"]
-        app.launch()
+        app.launchOnRecords()
         XCTAssertTrue(app.buttons["add-record"].waitForExistence(timeout: 15))
         XCTAssertFalse(app.buttons["开始训练"].exists)
         app.buttons["add-record"].tap()
@@ -143,7 +143,7 @@ final class PhoneNavigationTests: XCTestCase {
         app.buttons["取消"].tap()
         app.buttons["保留草稿"].tap()
         XCTAssertEqual(app.descendants(matching: .any)["record-total-reps"].value as? String, "14 次")
-        app.terminate(); app.launch()
+        app.terminate(); app.launchOnRecords()
         XCTAssertTrue(app.buttons["resume-record-draft"].waitForExistence(timeout: 10))
         app.buttons["resume-record-draft"].tap()
         XCTAssertEqual(app.textFields.matching(identifier: "次数").firstMatch.value as? String, "10")
@@ -174,7 +174,7 @@ final class PhoneNavigationTests: XCTestCase {
         let app = XCUIApplication()
         let base = ["--isolated-ui-test", "--ui-test-storage-id=pro-records-review", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
         app.launchArguments = base + ["-records.appearance", "light"]
-        app.launch()
+        app.launchOnRecords()
         XCTAssertTrue(app.buttons["add-record"].waitForExistence(timeout: 15))
         try requireRealHistory(app)
         XCTAssertTrue(app.cells.containing(.staticText, identifier: "卧推").firstMatch.exists)
@@ -185,12 +185,12 @@ final class PhoneNavigationTests: XCTestCase {
         snapshot(app, "pro-settings-light")
         app.terminate()
         app.launchArguments = base + ["-records.appearance", "dark"]
-        app.launch()
+        app.launchOnRecords()
         XCTAssertTrue(app.buttons["add-record"].waitForExistence(timeout: 15))
         snapshot(app, "pro-real-history-dark")
         app.terminate()
         app.launchArguments = ["--isolated-ui-test", "--ui-test-storage-id=pro-records-review", "-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-records.appearance", "light", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-UIAccessibilityReduceMotionEnabled", "YES"]
-        app.launch()
+        app.launchOnRecords()
         XCTAssertTrue(app.buttons["add-record"].waitForExistence(timeout: 15))
         snapshot(app, "pro-real-history-accessibility")
         app.swipeUp()
@@ -264,7 +264,7 @@ final class PhoneNavigationTests: XCTestCase {
     func testRealRecordFiltersAndChartNavigation() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--isolated-ui-test", "--ui-test-storage-id=pro-records-review", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-records.appearance", "light"]
-        app.launch()
+        app.launchOnRecords()
         XCTAssertTrue(app.buttons["record-exercise-filter"].waitForExistence(timeout: 15))
         try requireRealHistory(app)
         app.applyExerciseFilter("深蹲", in: "record")
@@ -319,7 +319,7 @@ final class PhoneNavigationTests: XCTestCase {
     func testRecordAccessibility() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--isolated-ui-test", "--ui-test-storage-id=pro-records-review", "-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-records.appearance", "light"]
-        app.launch()
+        app.launchOnRecords()
         XCTAssertTrue(app.buttons["add-record"].waitForExistence(timeout: 15))
         try requireRealHistory(app)
         snapshot(app, "pro-real-history-english")
@@ -462,7 +462,7 @@ final class PhoneNavigationTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--isolated-ui-test", "--ui-test-storage-id=" + UUID().uuidString,
                                "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
-        app.launch()
+        app.launchOnRecords()
         XCTAssertTrue(app.buttons["record-more-menu"].waitForExistence(timeout: 15))
         XCTAssertTrue(app.buttons["record-more-menu"].exists)
         XCTAssertFalse(app.buttons["tab-0"].exists)

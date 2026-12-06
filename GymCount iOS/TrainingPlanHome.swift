@@ -1,0 +1,292 @@
+import SwiftUI
+
+struct TrainingPlanHome: View {
+    @EnvironmentObject private var store: PhoneWorkoutStore
+    @EnvironmentObject private var plans: TrainingPlanStore
+    @EnvironmentObject private var reminder: PhoneTrainingReminder
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let start: ((ExerciseType) async throws -> Void)?
+    var connectionDetail: String?
+    let freeTraining: () -> Void
+    let logSet: (ExerciseType, Date) -> Void
+    let showRecords: (Date) -> Void
+
+    private enum Sheet: String, Identifiable {
+        case week, recommendation, editDay
+        var id: Self { self }
+    }
+    private struct ActivityRequest: Equatable {
+        var revision: Int
+        var asOf: Date
+        var countFrom: Int
+        var zone: String
+    }
+    @State private var sheet: Sheet?
+    @State private var now = Date()
+    @State private var selected: Date?
+    @State private var activity = TrainingPlanActivity()
+    @State private var loaded: ActivityRequest?
+    @State private var starting = false
+    @State private var startError: String?
+    private var calendar: Calendar { TrainingPlanCalendar.local }
+    private var date: Date { selected ?? now }
+    private var isToday: Bool { calendar.isDate(date, inSameDayAs: now) }
+    private var inPast: Bool { date < calendar.startOfDay(for: now) }
+    private var request: ActivityRequest {
+        .init(revision: store.historyRevision, asOf: now, countFrom: plans.schedule.startsOn ?? TrainingPlanCalendar.key(now, in: calendar),
+              zone: calendar.timeZone.identifier)
+    }
+
+    var body: some View {
+        GeometryReader { viewport in content(height: viewport.size.height) }
+        .recordCanvasSpacing().background(Studio.background)
+        .toolbar(.hidden, for: .navigationBar)
+        .task(id: request) {
+            guard loaded != request else { return }
+            let revision = request, records = store.history, moment = Date(), zone = calendar
+            let task = Task.detached(priority: .userInitiated) {
+                TrainingPlanActivity(records: records, now: moment, calendar: zone, countingFrom: revision.countFrom)
+            }
+            let result = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+            guard !Task.isCancelled, revision == request else { return }
+            activity = result
+            loaded = revision
+        }
+        .onChange(of: store.historyRevision) { _, _ in refreshDate() }
+        .onChange(of: scenePhase) { _, phase in if phase == .active { refreshDate() } }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in refreshDate() }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in refreshDate() }
+        .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in selected = nil; refreshDate() }
+        .sheet(item: $sheet) { destination in
+            switch destination {
+            case .week: TrainingWeekEditor(today: now, activity: activity)
+            case .recommendation:
+                NavigationStack {
+                    TrainingRecommendationSetup(today: now, recent: activity.recent) { sheet = nil; selected = nil }
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button(String(localized: "取消")) { sheet = nil } } }
+                }
+            case .editDay:
+                NavigationStack {
+                    TrainingDayEditor(date: date, initial: plans.schedule.day(on: date, in: calendar), canSetScope: true) { edited, repeating in
+                        plans.save(edited, on: date, repeating: repeating)
+                    }.toolbar { ToolbarItem(placement: .cancellationAction) { Button(String(localized: "取消")) { sheet = nil } } }
+                }
+            }
+        }
+    }
+
+    private func content(height: CGFloat) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                RecordPageHeader(title: isToday ? String(localized: "今日训练") : date.formatted(.dateTime.month().day().weekday()),
+                                 identifier: "plan-heading") {
+                    Button { sheet = .week } label: {
+                        HStack(spacing: 4) { Text("周计划"); Image(systemName: "chevron.forward") }
+                            .foregroundStyle(Studio.accent).frame(minHeight: Studio.controlHeight)
+                    }.accessibilityIdentifier("plan-week")
+                }
+                weekStrip.padding(.horizontal, Studio.inset).padding(.vertical, height > 680 ? 10 : 3)
+                Divider()
+                VStack(alignment: .leading, spacing: Studio.spacing) {
+                    if let error = plans.error {
+                        Text(error)
+                        Button(String(localized: "重试")) { plans.reload() }.buttonStyle(StudioSecondaryButton())
+                    } else if let plan = plans.schedule.day(on: date, in: calendar) {
+                        if loaded != request { ProgressView().frame(maxWidth: .infinity, minHeight: Studio.rowHeight) }
+                        else if plan.isRest { restDay }
+                        else { trainingDay(plan, height: height) }
+                    } else { unplanned }
+                }
+                .padding(Studio.inset)
+                .padding(.top, height > 680 ? 12 : 0)
+            }
+            .frame(maxWidth: 640).frame(maxWidth: .infinity)
+        }
+    }
+
+    @ViewBuilder private var weekStrip: some View {
+        let dates = TrainingPlanCalendar.week(of: now, in: calendar)
+        if typeSize.isAccessibilitySize {
+            Menu {
+                ForEach(dates, id: \.self) { day in
+                    Button(day.formatted(.dateTime.month().day().weekday(.wide))) { select(day) }
+                }
+            } label: {
+                Label(date.formatted(.dateTime.weekday(.wide)), systemImage: "calendar")
+                    .font(Studio.Fonts.body).frame(minHeight: Studio.controlHeight)
+            }.accessibilityIdentifier("plan-week-menu")
+        } else {
+            HStack(spacing: 1) {
+                ForEach(dates, id: \.self) { day in
+                    let current = calendar.isDate(day, inSameDayAs: date)
+                    let plan = plans.schedule.day(on: day, in: calendar)
+                    let weekday = calendar.component(.weekday, from: day)
+                    Button { select(day) } label: {
+                        VStack(spacing: 3) {
+                            Text(day, format: .dateTime.weekday(.narrow))
+                                .font(Studio.Fonts.body.weight(current ? .semibold : .regular))
+                                .padding(.horizontal, 5).padding(.vertical, 2)
+                                .background(current ? Studio.accent : .clear, in: RoundedRectangle(cornerRadius: 5))
+                                .foregroundStyle(current ? Studio.onAccent : Studio.ink)
+                            Capsule().fill(plan?.isRest == false ? Studio.accent : .clear).frame(width: 8, height: 2)
+                        }.frame(maxWidth: .infinity, minHeight: Studio.controlHeight).contentShape(Rectangle())
+                    }.buttonStyle(RecordPressStyle()).accessibilityAddTraits(current ? .isSelected : [])
+                        .accessibilityLabel(day.formatted(.dateTime.month().day().weekday(.wide)))
+                        .accessibilityValue(plan?.title ?? String(localized: "待安排"))
+                        .accessibilityIdentifier("plan-weekday-\(weekday)")
+                }
+            }
+        }
+    }
+
+    private func select(_ day: Date) {
+        withAnimation(RecordMotion.press(reduced: reduceMotion)) { selected = day }
+        startError = nil
+    }
+
+    private func trainingDay(_ plan: PlannedTrainingDay, height: CGFloat) -> some View {
+        let day = activity.day(on: date, in: calendar)
+        let done = day.completed(plan), finished = done == plan.target
+        let iconSize = min(112, max(48, (height - 410) / CGFloat(max(3, plan.exercises.count))))
+        let hasRoom = height > 680 && plan.exercises.count <= 3 && !typeSize.isAccessibilitySize
+        let actionHeight = Studio.controlHeight + (hasRoom ? 10 : 0)
+        return VStack(alignment: .leading, spacing: Studio.spacing) {
+            metricLayout {
+                Text(isToday && finished ? String(localized: "今日已达标") : plan.title).font(Studio.Fonts.title)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text("\(done)/\(plan.target) 组").font(Studio.Fonts.metric.monospacedDigit())
+                    .accessibilityIdentifier("plan-progress")
+            }
+            ProgressView(value: Double(done), total: Double(plan.target))
+                .tint(Studio.accent).scaleEffect(x: 1, y: hasRoom ? 2.6 : 1.65)
+                .padding(.top, hasRoom ? 11 : 3).padding(.bottom, 3).accessibilityHidden(true)
+                .animation(RecordMotion.press(reduced: reduceMotion), value: done)
+            VStack(spacing: 0) {
+                ForEach(plan.exercises) { item in
+                    Divider()
+                    exerciseRow(item, completed: day.completed(item), iconSize: iconSize)
+                }
+                Divider()
+            }
+            metricLayout {
+                Text("动作时长").font(Studio.Fonts.body)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                let minutes = day.duration.map { ($0 / 60).rounded(.down).formatted(.number.grouping(.never)) } ?? (day.hasRecords ? "—" : "0")
+                Text("\(minutes)/\(reminder.goalMinutes) 分钟").font(Studio.Fonts.body.monospacedDigit())
+            }.foregroundStyle(Studio.muted).padding(.bottom, hasRoom ? 10 : 0)
+            if isToday {
+                if let next = plan.exercises.first(where: { day.completed($0) < $0.sets }) {
+                    if let start, next.exercise.hasCalibratedCounting {
+                        primary(done == 0 ? String(localized: "开始训练") : String(localized: "继续训练"), height: actionHeight) {
+                            begin(next.exercise, using: start)
+                        }.disabled(starting)
+                    } else {
+                        primary(String(localized: "手动补记"), height: actionHeight) { logSet(next.exercise, date) }
+                    }
+                    if next.exercise.hasCalibratedCounting, let message = startError ?? connectionDetail {
+                        Text(message).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                            .accessibilityIdentifier("plan-connection")
+                    }
+                    if startError != nil, start != nil, next.exercise.hasCalibratedCounting {
+                        Button(String(localized: "手动补记")) { logSet(next.exercise, date) }.buttonStyle(StudioSecondaryButton())
+                    }
+                } else {
+                    primary(String(localized: "查看今日记录"), height: actionHeight) { showRecords(date) }
+                }
+                freeButton
+            } else if inPast {
+                primary(String(localized: "查看记录")) { showRecords(date) }
+            } else {
+                primary(String(localized: "编辑这天")) { sheet = .editDay }
+            }
+        }
+    }
+
+    private var metricLayout: AnyLayout {
+        typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) :
+            AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 4))
+    }
+
+    private func exerciseRow(_ item: PlannedExercise, completed: Int, iconSize: CGFloat) -> some View {
+        let canLog = isToday || inPast
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) :
+            AnyLayout(HStackLayout(spacing: 8))
+        return HStack(spacing: Studio.spacing) {
+            RecordExerciseIcon(exercise: item.exercise, size: typeSize.isAccessibilitySize ? 42 : iconSize)
+                .background(Studio.surface.opacity(0.6), in: RoundedRectangle(cornerRadius: Studio.controlRadius))
+            layout {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(item.exercise.recordName).font(Studio.Fonts.modalTitle)
+                    Text("\(item.reps) 次/组").font(Studio.Fonts.body).foregroundStyle(Studio.muted)
+                    if !item.exercise.hasCalibratedCounting {
+                        if canLog {
+                            Button(String(localized: "手动补记")) { logSet(item.exercise, date) }
+                                .font(Studio.Fonts.control).foregroundStyle(Studio.accent)
+                                .frame(minHeight: Studio.controlHeight).accessibilityIdentifier("plan-log-\(item.exercise.rawValue)")
+                        } else { Text("手动补记").font(Studio.Fonts.caption).foregroundStyle(Studio.muted) }
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                Text("\(completed)/\(item.sets) 组").font(Studio.Fonts.rowMetric.monospacedDigit())
+                    .fixedSize(horizontal: true, vertical: false).accessibilityIdentifier("plan-count-\(item.exercise.rawValue)")
+            }
+        }
+        .padding(.vertical, 9).contentShape(Rectangle())
+        .contextMenu {
+            if canLog { Button(String(localized: "手动补记")) { logSet(item.exercise, date) } }
+        }
+    }
+
+    @ViewBuilder private var restDay: some View {
+        Text(isToday ? String(localized: "今天休息") : String(localized: "休息日")).font(Studio.Fonts.title)
+        if let (next, plan) = plans.schedule.nextTraining(after: date, in: calendar) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("下次训练").font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                Text(next.formatted(.dateTime.month().day().weekday(.wide)) + " · " + plan.title).font(Studio.Fonts.section)
+            }
+        }
+        if isToday { freeButton }
+        if !inPast { Button(String(localized: "编辑这天")) { sheet = .editDay }.buttonStyle(StudioSecondaryButton()) }
+        else { Button(String(localized: "查看记录")) { showRecords(date) }.buttonStyle(StudioSecondaryButton()) }
+    }
+
+    @ViewBuilder private var unplanned: some View {
+        if plans.schedule.startsOn == nil {
+            Image(systemName: "calendar.badge.plus").font(.largeTitle).foregroundStyle(Studio.accent).accessibilityHidden(true)
+            Text("安排每周训练").font(Studio.Fonts.title)
+            primary(String(localized: "用推荐方案")) { sheet = .recommendation }
+            Button { sheet = .week } label: { Text("自己安排").frame(maxWidth: .infinity) }.buttonStyle(StudioSecondaryButton())
+                .accessibilityIdentifier("plan-create")
+            freeButton
+        } else {
+            Text("当日没有计划").font(Studio.Fonts.section)
+            Button(String(localized: "查看记录")) { showRecords(date) }.buttonStyle(StudioSecondaryButton())
+        }
+    }
+    private func primary(_ title: String, height: CGFloat = Studio.controlHeight, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack { if starting { ProgressView().tint(Studio.onAccent) }; Text(title) }.frame(maxWidth: .infinity, minHeight: height)
+        }.buttonStyle(StudioPrimaryButton()).accessibilityIdentifier("plan-primary")
+    }
+    private var freeButton: some View {
+        Button(action: freeTraining) {
+            HStack(spacing: 4) { Text("自由训练"); Image(systemName: "chevron.forward").font(.caption2) }
+                .frame(maxWidth: .infinity, minHeight: Studio.controlHeight)
+        }.buttonStyle(RecordPressStyle()).foregroundStyle(Studio.accent).accessibilityIdentifier("plan-free")
+    }
+    private func begin(_ exercise: ExerciseType, using start: @escaping (ExerciseType) async throws -> Void) {
+        guard !starting else { return }
+        starting = true
+        startError = nil
+        Task { @MainActor in
+            defer { starting = false }
+            do { try await start(exercise) } catch { startError = error.localizedDescription }
+        }
+    }
+    private func refreshDate() {
+        let moment = Date()
+        if !calendar.isDate(moment, inSameDayAs: now) { selected = nil; startError = nil }
+        now = moment
+    }
+}

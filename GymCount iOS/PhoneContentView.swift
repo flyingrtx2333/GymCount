@@ -172,7 +172,7 @@ private struct RecordsWorkspace: View {
     @AppStorage("records.appearance") private var appearance = RecordAppearance.system.rawValue
     @AppStorage("records.palette") private var palette = RecordPalette.platinum.rawValue
     @AppStorage("records.history") private var savedHistory = Data()
-    @State private var tab = 1
+    @State private var tab = 4
     @State private var filter = RecordFilter()
     @State private var restoredHistory = false
     @State private var rangeOrigin: RecordFilter?
@@ -224,7 +224,12 @@ private struct RecordsWorkspace: View {
             #if GYMCOUNT_SYNC
             PhoneLiveTrainingView(live: capture.liveTraining, isSelected: tab == 4, subscribe: capture.subscribeToMotionPreview,
                                   refreshConnection: capture.requestLiveWorkout, start: { _ = try await capture.startLiveWorkout($0) },
-                                  openRecord: openFinishedRecord)
+                                  openRecord: openFinishedRecord, logSet: openPlanEntry, showRecords: openPlanRecords)
+                .tabItem { Label(String(localized: "训练"), systemImage: "dumbbell") }.tag(4)
+            #else
+            NavigationStack {
+                TrainingPlanHome(start: nil, freeTraining: { openEditor() }, logSet: openPlanEntry, showRecords: openPlanRecords)
+            }
                 .tabItem { Label(String(localized: "训练"), systemImage: "dumbbell") }.tag(4)
             #endif
             history
@@ -330,6 +335,7 @@ private struct RecordsWorkspace: View {
         selectedRecordID = id
         preferredHistoryColumn = .detail
         tab = 1
+        capture.liveTraining.dismissFinishedWorkout()
     }
     #endif
 
@@ -638,10 +644,25 @@ private struct RecordsWorkspace: View {
         rangeDestination = destination
         filter = destination
     }
-    private func openEditor(_ record: PhoneTrainingSession? = nil, source: RecordFilter? = nil) {
-        if let saved = store.editorDrafts.first(where: { $0.recordID == record?.id }) { editor = saved; return }
-        let exercise = record?.exercise ?? (source ?? filter).exerciseForNewRecord(lastExercise: store.lastExercise)
-        var draft = RecordEditorDraft(recordID: record?.id, date: record?.startTime ?? Date(), sets: record?.sets.map(RecordSetDraft.init) ?? [RecordSetDraft(exercise: exercise, weight: store.suggestedWeight(for: exercise).map { WorkoutWeight.inputText($0) } ?? "")])
+    private func openPlanRecords(_ date: Date) {
+        guard let interval = Calendar.current.dateInterval(of: .day, for: date) else { return }
+        openRange(interval, source: RecordFilter())
+        selectedRecordID = nil
+        preferredHistoryColumn = .sidebar
+        tab = 1
+    }
+    private func openPlanEntry(_ exercise: ExerciseType, _ date: Date) {
+        openEditor(plannedExercise: exercise, date: Calendar.current.isDateInToday(date) ? .now : date)
+    }
+    private func openEditor(_ record: PhoneTrainingSession? = nil, source: RecordFilter? = nil,
+                            plannedExercise: ExerciseType? = nil, date: Date = .now) {
+        if let saved = store.editorDrafts.first(where: { draft in
+            guard draft.recordID == record?.id else { return false }
+            guard let plannedExercise else { return true }
+            return draft.sets.first?.exercise == plannedExercise && Calendar.current.isDate(draft.date, inSameDayAs: date)
+        }) { editor = saved; return }
+        let exercise = record?.exercise ?? plannedExercise ?? (source ?? filter).exerciseForNewRecord(lastExercise: store.lastExercise)
+        var draft = RecordEditorDraft(recordID: record?.id, date: record?.startTime ?? date, sets: record?.sets.map(RecordSetDraft.init) ?? [RecordSetDraft(exercise: exercise, weight: store.suggestedWeight(for: exercise).map { WorkoutWeight.inputText($0) } ?? "")])
         draft.duration = record?.recordedDuration.map { ($0 / 60).formatted(.number.grouping(.never)) } ?? ""
         draft.summaryReps = record.map { String($0.totalReps) } ?? ""
         draft.summaryWeight = record.flatMap { $0.hasKnownWeight ? WorkoutWeight.inputText($0.maxWeight) : nil } ?? ""

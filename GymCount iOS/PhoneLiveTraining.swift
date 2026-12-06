@@ -188,7 +188,10 @@ struct PhoneLiveTrainingView: View {
     @State private var selectedExercise = ExerciseType.benchPress
     @State private var starting = false
     @State private var startError: String?
+    @State private var freeTraining = false
     let openRecord: (UUID) -> Void
+    let logSet: (ExerciseType, Date) -> Void
+    let showRecords: (Date) -> Void
     @Environment(\.colorScheme) private var appearance
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var scenePhase
@@ -212,43 +215,17 @@ struct PhoneLiveTrainingView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                if live.workout == nil {
-                    HStack(spacing: 12) {
-                        TrainingWelcome()
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        voiceButton
-                    }
-                    .padding(.horizontal, Studio.inset)
-                    .buttonStyle(RecordPressStyle())
-                } else if live.workout?.phase == .finished {
-                    RecordPageHeader(title: String(localized: "训练完成"), identifier: "live-training-status") {
-                        voiceButton
-                    }
-                } else {
-                    HStack(alignment: .top, spacing: 12) {
-                        Text(live.caption ?? String(localized: "训练"))
-                            .font(Studio.Fonts.title)
-                            .lineLimit(typeSize.isAccessibilitySize ? 3 : 2, reservesSpace: true)
-                            .frame(maxWidth: .infinity, alignment: .topLeading)
-                            .accessibilityAddTraits(.isHeader)
-                            .accessibilityIdentifier("live-training-heading")
-                        voiceButton
-                    }
-                    .padding(.horizontal, Studio.inset)
-                }
-                Divider().overlay(Studio.line)
-                if let workout = live.workout, workout.phase == .finished {
-                    FinishedTrainingSummary(workout: workout, motion: live.motion, openRecord: openRecord,
-                                            returnToTraining: live.dismissFinishedWorkout)
-                } else {
-                    liveContent
-                }
+            if live.workout == nil && !freeTraining {
+                TrainingPlanHome(start: [.unpaired, .notInstalled, .updateRequired].contains(live.connection) ? nil : start,
+                                 connectionDetail: waitingDetail, freeTraining: { freeTraining = true },
+                                 logSet: logSet, showRecords: showRecords)
+            } else {
+                workoutScreen
             }
-            .onChange(of: live.workout?.id) { _, _ in startError = nil }
-            .recordCanvasSpacing()
-            .background(Studio.background)
-            .toolbar(.hidden, for: .navigationBar)
+        }
+        .onChange(of: live.workout?.id) { _, id in
+            startError = nil
+            if id != nil { freeTraining = false }
         }
         .task(id: previewWorkoutID) {
             guard previewWorkoutID != nil else { subscribe(false); return }
@@ -259,6 +236,49 @@ struct PhoneLiveTrainingView: View {
             }
         }
         .onDisappear { subscribe(false) }
+    }
+
+    private var workoutScreen: some View {
+        VStack(spacing: 0) {
+            if live.workout == nil {
+                HStack(spacing: 12) {
+                    Button { freeTraining = false; startError = nil } label: {
+                        Image(systemName: "chevron.backward")
+                            .frame(width: Studio.controlHeight, height: Studio.controlHeight)
+                    }.accessibilityLabel(String(localized: "今日训练")).accessibilityIdentifier("free-training-back")
+                    TrainingWelcome()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    voiceButton
+                }
+                .padding(.horizontal, Studio.inset)
+                .buttonStyle(RecordPressStyle())
+            } else if live.workout?.phase == .finished {
+                RecordPageHeader(title: String(localized: "训练完成"), identifier: "live-training-status") {
+                    voiceButton
+                }
+            } else {
+                HStack(alignment: .top, spacing: 12) {
+                    Text(live.caption ?? String(localized: "训练"))
+                        .font(Studio.Fonts.title)
+                        .lineLimit(typeSize.isAccessibilitySize ? 3 : 2, reservesSpace: true)
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("live-training-heading")
+                    voiceButton
+                }
+                .padding(.horizontal, Studio.inset)
+            }
+            Divider().overlay(Studio.line)
+            if let workout = live.workout, workout.phase == .finished {
+                FinishedTrainingSummary(workout: workout, motion: live.motion, openRecord: openRecord,
+                                        returnToTraining: live.dismissFinishedWorkout)
+            } else {
+                liveContent
+            }
+        }
+        .recordCanvasSpacing()
+        .background(Studio.background)
+        .toolbar(.hidden, for: .navigationBar)
     }
 
     private var voiceButton: some View {
@@ -364,6 +384,9 @@ struct PhoneLiveTrainingView: View {
                     .multilineTextAlignment(.center)
                     .accessibilityIdentifier("live-training-guidance")
             }
+            Button(String(localized: "手动补记")) { logSet(selectedExercise, .now) }
+                .buttonStyle(RecordPressStyle()).foregroundStyle(Studio.accent)
+                .frame(minHeight: Studio.controlHeight)
         }
         .frame(maxWidth: .infinity)
     }

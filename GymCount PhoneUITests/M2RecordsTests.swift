@@ -51,7 +51,7 @@ final class VisualRefinementPhoneTests: XCTestCase {
             "-AppleLanguages", english ? "(en)" : "(zh-Hans)", "-AppleLocale", english ? "en_US" : "zh_CN",
             "-records.appearance", dark ? "dark" : "light"]
         if large { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-UIAccessibilityReduceMotionEnabled", "YES"] }
-        app.launch()
+        app.launchOnRecords()
         XCTAssertTrue(app.buttons["add-record"].waitForExistence(timeout: 15))
         XCTAssertTrue(recordCount(75, in: app).waitForExistence(timeout: 5), "Use the preserved real history snapshot")
         return app
@@ -195,7 +195,7 @@ final class CommercialRepairPhoneTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--isolated-ui-test", "--ui-test-storage-id=" + id, "--reset-record-view-preferences",
             "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-records.appearance", "light"]
-        app.launch()
+        app.launchOnRecords()
         XCTAssertTrue(app.buttons["add-record"].waitForExistence(timeout: 15))
         return app
     }
@@ -253,7 +253,7 @@ final class M2RecordsTests: XCTestCase {
             "-AppleLanguages", englishLarge || english ? "(en)" : "(zh-Hans)", "-AppleLocale", englishLarge || english ? "en_US" : "zh_CN",
             "-records.appearance", dark ? "dark" : "light"]
         if englishLarge { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-UIAccessibilityReduceMotionEnabled", "YES"] }
-        app.launch()
+        app.launchOnRecords()
         app.launchArguments.removeAll { $0 == "--reset-record-view-preferences" }
         XCTAssertTrue(app.buttons["add-record"].waitForExistence(timeout: 15))
         return app
@@ -326,7 +326,7 @@ final class M2RecordsTests: XCTestCase {
         XCTAssertEqual(app.textFields.matching(identifier: "重量（公斤）").element(boundBy: 1).value as? String, "42.5")
         shot(app, "m2-integrated-entry-light")
         app.buttons["取消"].tap(); app.buttons["保留草稿"].tap()
-        app.terminate(); app.launch()
+        app.terminate(); app.launchOnRecords()
         XCTAssertTrue(app.buttons["resume-record-draft"].waitForExistence(timeout: 10))
         app.buttons["resume-record-draft"].tap()
         XCTAssertEqual(app.textFields.matching(identifier: "次数").element(boundBy: 1).value as? String, "6")
@@ -354,7 +354,7 @@ final class M2RecordsTests: XCTestCase {
         app.buttons["record-more-menu"].tap(); app.buttons["record-select"].tap(); app.buttons["全选"].tap()
         app.buttons["删除所选记录"].tap(); app.alerts.buttons["删除"].tap()
         XCTAssertTrue(app.staticTexts["暂无记录"].waitForExistence(timeout: 5))
-        app.terminate(); app.launch()
+        app.terminate(); app.launchOnRecords()
         XCTAssertTrue(app.staticTexts["暂无记录"].waitForExistence(timeout: 10))
     }
     @MainActor func testM2PresentationVariants() {
@@ -408,7 +408,7 @@ final class M2RecordsTests: XCTestCase {
         XCTAssertGreaterThan(note.frame.height, 44)
         shot(app, "entry-optional-fields-filled")
         app.buttons["取消"].tap(); app.buttons["保留草稿"].tap()
-        app.terminate(); app.launch()
+        app.terminate(); app.launchOnRecords()
         XCTAssertTrue(app.buttons["resume-record-draft"].waitForExistence(timeout: 10))
         app.buttons["resume-record-draft"].tap()
         XCTAssertEqual(duration.value as? String, "7.5")
@@ -485,7 +485,7 @@ final class M2RecordsTests: XCTestCase {
         app.recordTab(3).tap()
         selectTrendMetric(app, "reps")
         app.buttons["trend-metric"].tap(); app.buttons["trend-grouping"].tap(); app.buttons["trend-granularity-week"].tap()
-        app.terminate(); app.launch()
+        app.terminate(); app.launchOnRecords()
         XCTAssertTrue(recordCount(75, in: app).waitForExistence(timeout: 10))
         assertRecordsHaveNoCharts(app)
         app.recordTab(3).tap()
@@ -556,7 +556,7 @@ final class M2RecordsTests: XCTestCase {
         app.buttons["trend-period-filter"].tap(); app.buttons["全部时间"].tap()
         selectTrendMetric(app, "reps")
         app.buttons["trend-metric"].tap(); app.buttons["trend-grouping"].tap(); app.buttons["trend-granularity-month"].tap()
-        app.terminate(); app.launch()
+        app.terminate(); app.launchOnRecords()
         XCTAssertTrue(recordCount(5, in: app).waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["record-exercise-filter"].label.contains("卧推"))
         XCTAssertTrue(app.buttons["record-period-filter"].label.contains("近30天"))
@@ -589,7 +589,7 @@ final class M2RecordsTests: XCTestCase {
         app.buttons["trend-open-day"].tap()
         XCTAssertTrue(recordCount(4, in: app).waitForExistence(timeout: 5))
         shot(app, "interactions-return-range")
-        app.terminate(); app.launch()
+        app.terminate(); app.launchOnRecords()
         XCTAssertTrue(app.buttons["record-return-range"].waitForExistence(timeout: 10))
         app.buttons["record-return-range"].tap()
         XCTAssertTrue(recordCount(75, in: app).waitForExistence(timeout: 5))
@@ -655,7 +655,7 @@ final class M2RecordsTests: XCTestCase {
         XCTAssertTrue(last.waitForExistence(timeout: 10))
         let savedLabel = last.label
         shot(app, "interactions-backup-confirmed")
-        app.terminate(); app.launch(); app.recordTab(2).tap()
+        app.terminate(); app.launchOnRecords(); app.recordTab(2).tap()
         XCTAssertTrue(last.waitForExistence(timeout: 10))
         XCTAssertEqual(last.label, savedLabel)
     }

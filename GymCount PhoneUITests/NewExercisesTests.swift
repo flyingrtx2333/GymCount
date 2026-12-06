@@ -13,7 +13,7 @@ final class NewExercisesTests: XCTestCase {
             app.launchArguments = ["--isolated-ui-test", "--ui-test-storage-id=" + UUID().uuidString,
                                    "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
             if largeText { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] }
-            app.launch()
+            app.launchOnRecords()
             let add = app.buttons["add-record"]
             XCTAssertTrue(add.waitForExistence(timeout: 12))
             add.tap()
@@ -41,7 +41,7 @@ final class NewExercisesTests: XCTestCase {
         app.launchArguments = ["--isolated-ui-test", "--ui-test-storage-id=" + UUID().uuidString,
                                "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN",
                                "-records.appearance", "dark"]
-        app.launch()
+        app.launchOnRecords()
         let opener = app.buttons["record-exercise-filter"]
         XCTAssertTrue(opener.waitForExistence(timeout: 12))
         opener.tap()
@@ -84,7 +84,7 @@ final class NewExercisesTests: XCTestCase {
                                "--reset-record-view-preferences", "-AppleLanguages", english ? "(en)" : "(zh-Hans)",
                                "-AppleLocale", english ? "en_US" : "zh_CN", "-records.appearance", english ? "dark" : "light"]
         if english { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] }
-        app.launch()
+        app.launchOnRecords()
         let add = app.buttons["add-record"]
         XCTAssertTrue(add.waitForExistence(timeout: 15)); add.tap()
         let names = english ? ["Dumbbell Shoulder Press", "Barbell Row", "Dumbbell Curl"] : ["哑铃推举", "杠铃划船", "哑铃弯举"]
@@ -128,7 +128,7 @@ final class NewExercisesTests: XCTestCase {
             app.swipeUp()
         }
         XCTAssertTrue(remaining.isEmpty, "Missing exercise sections: \(remaining)")
-        app.terminate(); app.launch()
+        app.terminate(); app.launchOnRecords()
         XCTAssertTrue(app.buttons["history-record"].firstMatch.waitForExistence(timeout: 12))
         let filter = app.buttons["record-exercise-filter"]
         for name in names {
