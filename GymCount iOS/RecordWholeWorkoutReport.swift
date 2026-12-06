@@ -163,7 +163,7 @@ struct RecordWholeWorkoutReport: View {
             ForEach(exercises, id: \.self) { exercise in
                 let sets = report.sets.filter { $0.exercise == exercise }
                 HStack(spacing: 8) {
-                    RecordExerciseLabel(exercise: exercise, size: 22)
+                    RecordExerciseLabel(exercise: exercise, size: 40)
                     Text(setCount(sets.count)).foregroundStyle(Studio.muted)
                     Spacer(minLength: 8)
                     Text(String(localized: "\(sets.reduce(0) { $0 + $1.totalReps }) 次")).monospacedDigit()
@@ -243,7 +243,7 @@ struct RecordWholeWorkoutReport: View {
                     HStack(spacing: 0) {
                     Button { selectedSet = selectedSet == set.id ? nil : set.id } label: {
                         HStack(spacing: 10) {
-                            if exercises.count > 1 { RecordExerciseIcon(exercise: set.exercise, size: 24) }
+                            if exercises.count > 1 { RecordExerciseIcon(exercise: set.exercise, size: 40) }
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(exercises.count > 1 ? set.exercise.recordName : setName(index))
                                     .font(Studio.Fonts.body.weight(.medium))
@@ -338,7 +338,7 @@ struct RecordWholeWorkoutReport: View {
                 ForEach(comparisons, id: \.exercise) { value in
                     VStack(alignment: .leading, spacing: 5) {
                         HStack {
-                            RecordExerciseLabel(exercise: value.exercise, size: 20).font(Studio.Fonts.body.weight(.medium))
+                            RecordExerciseLabel(exercise: value.exercise, size: 36).font(Studio.Fonts.body.weight(.medium))
                             Spacer(minLength: 8)
                             Text(value.previousDate.formatted(date: .abbreviated, time: .omitted)).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
                         }

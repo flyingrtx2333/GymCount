@@ -30,6 +30,8 @@ struct TrainingPlanHome: View {
     @State private var loaded: ActivityRequest?
     @State private var starting = false
     @State private var startError: String?
+    @State private var failedRow: ExerciseType?
+    @State private var rowError = ""
     private var calendar: Calendar { TrainingPlanCalendar.local }
     private var date: Date { selected ?? now }
     private var isToday: Bool { calendar.isDate(date, inSameDayAs: now) }
@@ -59,6 +61,10 @@ struct TrainingPlanHome: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in refreshDate() }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in refreshDate() }
         .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in selected = nil; refreshDate() }
+        .alert(rowError, isPresented: Binding(get: { failedRow != nil }, set: { if !$0 { failedRow = nil } }), presenting: failedRow) { exercise in
+            Button(String(localized: "手动补记")) { logSet(exercise, date) }
+            Button(String(localized: "取消"), role: .cancel) {}
+        }
         .sheet(item: $sheet) { destination in
             switch destination {
             case .week: TrainingWeekEditor(today: now, activity: activity)
@@ -213,7 +219,7 @@ struct TrainingPlanHome: View {
         let canLog = isToday || inPast
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) :
             AnyLayout(HStackLayout(spacing: 8))
-        return HStack(spacing: Studio.spacing) {
+        let row = HStack(spacing: Studio.spacing) {
             RecordExerciseIcon(exercise: item.exercise, size: typeSize.isAccessibilitySize ? 42 : iconSize)
                 .background(Studio.surface.opacity(0.6), in: RoundedRectangle(cornerRadius: Studio.controlRadius))
             layout {
@@ -221,7 +227,7 @@ struct TrainingPlanHome: View {
                     Text(item.exercise.recordName).font(Studio.Fonts.modalTitle)
                     Text("\(item.reps) 次/组").font(Studio.Fonts.body).foregroundStyle(Studio.muted)
                     if !item.exercise.hasCalibratedCounting {
-                        if canLog {
+                        if inPast {
                             Button(String(localized: "手动补记")) { logSet(item.exercise, date) }
                                 .font(Studio.Fonts.control).foregroundStyle(Studio.accent)
                                 .frame(minHeight: Studio.controlHeight).accessibilityIdentifier("plan-log-\(item.exercise.rawValue)")
@@ -233,6 +239,17 @@ struct TrainingPlanHome: View {
             }
         }
         .padding(.vertical, 9).contentShape(Rectangle())
+        return Group {
+            if isToday {
+                Button {
+                    if let start, item.exercise.hasCalibratedCounting {
+                        begin(item.exercise, using: start, fromRow: true)
+                    } else { logSet(item.exercise, date) }
+                } label: { row }
+                .buttonStyle(.plain).disabled(starting)
+                .accessibilityIdentifier("plan-train-\(item.exercise.rawValue)")
+            } else { row }
+        }
         .contextMenu {
             if canLog { Button(String(localized: "手动补记")) { logSet(item.exercise, date) } }
         }
@@ -271,17 +288,30 @@ struct TrainingPlanHome: View {
     }
     private var freeButton: some View {
         Button(action: freeTraining) {
-            HStack(spacing: 4) { Text("自由训练"); Image(systemName: "chevron.forward").font(.caption2) }
-                .frame(maxWidth: .infinity, minHeight: Studio.controlHeight)
-        }.buttonStyle(RecordPressStyle()).foregroundStyle(Studio.accent).accessibilityIdentifier("plan-free")
+            HStack(spacing: 12) {
+                Image(systemName: "dumbbell.fill").accessibilityHidden(true)
+                Text("自由训练")
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.forward").font(Studio.Fonts.control).accessibilityHidden(true)
+            }
+            .font(Studio.Fonts.modalTitle)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: 56)
+            .contentShape(Rectangle())
+        }.buttonStyle(StudioSecondaryButton()).accessibilityIdentifier("plan-free")
     }
-    private func begin(_ exercise: ExerciseType, using start: @escaping (ExerciseType) async throws -> Void) {
+    private func begin(_ exercise: ExerciseType, using start: @escaping (ExerciseType) async throws -> Void, fromRow: Bool = false) {
         guard !starting else { return }
         starting = true
         startError = nil
         Task { @MainActor in
             defer { starting = false }
-            do { try await start(exercise) } catch { startError = error.localizedDescription }
+            do { try await start(exercise) } catch {
+                if fromRow {
+                    rowError = error.localizedDescription
+                    failedRow = exercise
+                } else { startError = error.localizedDescription }
+            }
         }
     }
     private func refreshDate() {
