@@ -84,6 +84,10 @@
 - 真实样本 39 回放 10/10，触发点平均偏差从 0.323 秒降至 0.117 秒。历史样本 32 回放 8/8，Watch 模拟器 26 项回归通过，佩戴真机实练待验收。
 - Apple 返回 `BUILD-STATUS: VALID`，接收文件与 IPA 校验一致，`flyingrtx` 内部组为 `IN_BETA_TESTING`，四语测试说明已回读。Delivery UUID 为 `eda0d4dc-0878-496c-8ee1-6cf44c0a86ec`，凭证位于 `/Volumes/江波龙/GymCount-TestFlight-1.1.10-111/`。
 
+## 内部 TestFlight 2026-12-06（112）
+
+1.1.10（112）包含 iPhone 周计划、推荐方案和今日达标进度，源码提交 `4d04fa6`。Apple 已返回 `BUILD-STATUS: VALID`、`ARTIFACT_MATCH`，内部组 `flyingrtx` 为 `IN_BETA_TESTING`，四语说明已回读。Delivery UUID 为 `deff486d-91eb-48db-b92c-158d9e0769bc`，归档与凭证位于 `/Volumes/江波龙/GymCount-TestFlight-1.1.10-112/`。
+
 ## 历史 TestFlight 2026-12-05（110）
 
 - 1.1.10（110），发布源码 `ec29c00`，前平举计数提交 `815c086`。Apple Watch 训练和采集已启用哑铃前平举计数。
