@@ -1,0 +1,418 @@
+{
+  "squat": {
+    "change": "重绘",
+    "check": "从站直开始，髋膝一起弯曲，下蹲至大腿接近平行，再用整脚掌支撑站起。杠铃随肩背移动。",
+    "sources": [
+      [
+        "真人示范",
+        "https://www.strengthlog.com/squat/"
+      ]
+    ]
+  },
+  "bench_press": {
+    "change": "重绘",
+    "check": "杠铃从肩上方降至胸前，手腕大致叠在肘上，再推回伸臂位。双脚和凳面提供固定支撑。",
+    "sources": [
+      [
+        "真人示范",
+        "https://www.strengthlog.com/bench-press/"
+      ]
+    ]
+  },
+  "deadlift": {
+    "change": "重绘",
+    "check": "杠铃从地面沿小腿拉至大腿，髋膝伸直后，再屈髋、屈膝放回地面。手臂始终伸长。",
+    "sources": [
+      [
+        "真人示范",
+        "https://www.strengthlog.com/deadlift/"
+      ]
+    ]
+  },
+  "bicep_curl": {
+    "change": "保留",
+    "check": "从手臂下垂开始，屈肘将哑铃举向肩，再伸肘放回大腿旁。上臂贴近躯干。",
+    "sources": [
+      [
+        "真人示范",
+        "https://www.strengthlog.com/dumbbell-curl/"
+      ]
+    ]
+  },
+  "front_squat": {
+    "change": "重绘",
+    "check": "杠铃架在肩前，双肘朝前。脚掌着地，髋膝同步屈伸，回到站直位。",
+    "sources": [
+      [
+        "真人示范",
+        "https://www.strengthlog.com/front-squat/"
+      ]
+    ]
+  },
+  "romanian_deadlift": {
+    "change": "重绘",
+    "check": "从站姿把髋向后送，膝微屈，杠铃贴腿降到小腿附近，再伸髋站直。",
+    "sources": [
+      [
+        "真人示范",
+        "https://www.strengthlog.com/romanian-deadlift/"
+      ]
+    ]
+  },
+  "sumo_deadlift": {
+    "change": "重绘",
+    "check": "宽站距，双手在两膝之间握杠。杠铃从地面贴身上升，髋膝伸直到站稳。",
+    "sources": [
+      [
+        "真人示范",
+        "https://www.strengthlog.com/sumo-deadlift/"
+      ]
+    ]
+  },
+  "barbell_row": {
+    "change": "重绘",
+    "check": "保持俯身角度，让双臂自然伸长，再把杠铃拉到腹部附近。肘向身后走。",
+    "sources": [
+      [
+        "真人示范",
+        "https://www.strengthlog.com/barbell-row/"
+      ]
+    ]
+  },
+  "overhead_press": {
+    "change": "重绘",
+    "check": "杠铃从肩前经过面前推到头顶，肘伸直后按原路线回到肩前，双腿保持稳定。",
+    "sources": [
+      [
+        "真人示范",
+        "https://www.strengthlog.com/overhead-press/"
+      ]
+    ]
+  },
+  "barbell_lunge": {
+    "change": "重绘",
+    "check": "杠铃放在上背，向前迈步，双膝屈曲让后膝接近地面，再由前腿推回起点。",
+    "sources": [
+      [
+        "真人示范",
+        "https://www.strengthlog.com/barbell-lunge/"
+      ]
+    ]
+  },
+  "hip_thrust": {
+    "change": "重绘",
+    "check": "上背抵凳、双脚踩稳。髋部带着杠铃上升，使肩、髋、膝接近一线，再有控制地下放。",
+    "sources": [
+      [
+        "真人示范",
+        "https://www.strengthlog.com/hip-thrust/"
+      ]
+    ]
+  },
+  "barbell_curl": {
+    "change": "重绘",
+    "check": "双手握杠，从大腿前方屈肘举向胸前，再伸肘下放。肘部保持在身侧。",
+    "sources": [
+      [
+        "真人示范",
+        "https://www.strengthlog.com/barbell-curl/"
+      ]
+    ]
+  },
+  "lying_triceps_extension": {
+    "change": "重绘",
+    "check": "仰卧时以上臂为支点，屈肘让杠铃接近头顶后方，再伸肘，杠铃全程避开面部。",
+    "sources": [
+      [
+        "真人示范",
+        "https://www.strengthlog.com/barbell-lying-triceps-extension/"
+      ]
+    ]
+  },
+  "dumbbell_bench_press": {
+    "change": "重绘",
+    "check": "双哑铃从胸两侧推到胸上方，伸肘后下放到原位。肩背和足底保持支撑。",
+    "sources": [
+      [
+        "真人示范",
+        "https://www.strengthlog.com/dumbbell-chest-press/"
+      ]
+    ]
+  },
+  "incline_dumbbell_press": {
+    "change": "重绘",
+    "check": "肩背靠在上斜凳上，从上胸两侧推起哑铃，再沿同一路线放下。",
+    "sources": [
+      [
+        "真人示范",
+        "https://www.strengthlog.com/dumbbell-incline-press/"
+      ]
+    ]
+  },
+  "dumbbell_fly": {
+    "change": "重绘",
+    "check": "双臂向两侧展开，再沿弧线合到胸部正上方。肘保留轻微弯曲，前后角度接近。",
+    "sources": [
+      [
+        "真人示范",
+        "https://www.strengthlog.com/dumbbell-chest-fly/"
+      ]
+    ]
+  },
+  "dumbbell_shoulder_press": {
+    "change": "重绘",
+    "check": "坐稳后把两只哑铃从肩高推至头顶，再回到肩旁，前臂在重量下方。",
+    "sources": [
+      [
+        "真人示范",
+        "https://www.strengthlog.com/seated-dumbbell-shoulder-press/"
+      ]
+    ]
+  },
+  "lateral_raise": {
+    "change": "保留",
+    "check": "从大腿旁向身体侧前方抬臂，接近肩高后完整放下。肘微屈，手腕与前臂保持自然对齐。",
+    "sources": [
+      [
+        "真人示范",
+        "https://www.strengthlog.com/dumbbell-lateral-raise/"
+      ],
+      [
+        "ACE 真人分解",
+        "https://www.acefitness.org/resources/everyone/exercise-library/26/lateral-raise/"
+      ]
+    ]
+  },
+  "front_raise": {
+    "change": "重绘",
+    "check": "两手从大腿前方把哑铃举到肩高，再放回原处。主要动作发生在肩。",
+    "sources": [
+      [
+        "真人示范",
+        "https://www.strengthlog.com/dumbbell-front-raise/"
+      ]
+    ]
+  },
+  "single_arm_row": {
+    "change": "重绘",
+    "check": "一手撑凳，另一侧手臂伸长后将哑铃拉向髋侧，肘向身后，躯干保持稳定。",
+    "sources": [
+      [
+        "真人示范",
+        "https://www.strengthlog.com/dumbbell-row/"
+      ]
+    ]
+  },
+  "hammer_curl": {
+    "change": "重绘",
+    "check": "掌心相对、拇指向上，从垂臂屈肘到肩旁，再完整伸肘放下。",
+    "sources": [
+      [
+        "真人示范",
+        "https://www.strengthlog.com/hammer-curl/"
+      ]
+    ]
+  },
+  "overhead_triceps_extension": {
+    "change": "重绘",
+    "check": "坐姿双手托一只哑铃，上臂靠近耳旁。屈肘让哑铃降至脑后，再伸肘推回头顶。",
+    "sources": [
+      [
+        "真人示范",
+        "https://www.strengthlog.com/dumbbell-standing-triceps-extension/"
+      ],
+      [
+        "双手持铃示范",
+        "https://www.muscleandstrength.com/exercises/two-arm-dumbbell-extension.html"
+      ]
+    ]
+  },
+  "lat_pulldown": {
+    "change": "重绘",
+    "check": "从头顶伸臂位将横杆拉向上胸，再伸肘还原。身体和座位保持稳定。",
+    "sources": [
+      [
+        "真人示范",
+        "https://www.strengthlog.com/lat-pulldown-with-pronated-grip/"
+      ]
+    ]
+  },
+  "seated_cable_row": {
+    "change": "重绘",
+    "check": "双手从前方伸出位把手柄拉向腹部，肘经过身侧，再让手臂有控制地伸长。",
+    "sources": [
+      [
+        "真人示范",
+        "https://www.strengthlog.com/cable-close-grip-seated-row/"
+      ]
+    ]
+  },
+  "cable_fly": {
+    "change": "重绘",
+    "check": "在两侧绳索张力下，双臂从展开位沿弧线合到胸前，再展开。手肘保持微屈。",
+    "sources": [
+      [
+        "真人示范",
+        "https://www.strengthlog.com/standing-cable-chest-fly/"
+      ]
+    ]
+  },
+  "cable_triceps_pushdown": {
+    "change": "重绘",
+    "check": "肘贴近躯干，从屈肘位向下伸肘，横杆到大腿前，再屈肘还原。",
+    "sources": [
+      [
+        "真人示范",
+        "https://www.strengthlog.com/tricep-pushdown-with-bar/"
+      ]
+    ]
+  },
+  "cable_biceps_curl": {
+    "change": "重绘",
+    "check": "低位滑轮的横杆从大腿前方上卷，肘弯曲后沿原路放下，上臂保持在身侧。",
+    "sources": [
+      [
+        "真人示范",
+        "https://www.strengthlog.com/cable-curl-with-bar/"
+      ]
+    ]
+  },
+  "cable_face_pull": {
+    "change": "重绘",
+    "check": "从前方伸臂位向面部拉绳，双手在脸侧分开，肘向外后方移动，再伸臂还原。",
+    "sources": [
+      [
+        "真人示范",
+        "https://www.strengthlog.com/face-pull/"
+      ]
+    ]
+  },
+  "leg_press": {
+    "change": "重绘",
+    "check": "背和骨盆靠住座垫，两脚始终贴住踏板。沿同一对滑轨推开踏板，再屈髋屈膝回程。",
+    "sources": [
+      [
+        "真人示范",
+        "https://www.strengthlog.com/leg-press/"
+      ]
+    ]
+  },
+  "leg_extension": {
+    "change": "重绘",
+    "check": "大腿贴住座面，从屈膝位伸膝，让胫骨前方的滚垫沿弧线上升，再慢慢回落。",
+    "sources": [
+      [
+        "真人示范",
+        "https://www.strengthlog.com/leg-extension/"
+      ]
+    ]
+  },
+  "leg_curl": {
+    "change": "重绘",
+    "check": "俯卧时保持髋部贴垫，屈膝让后跟带动滚垫向臀部上卷，再伸膝放回。",
+    "sources": [
+      [
+        "真人示范",
+        "https://www.strengthlog.com/lying-leg-curl/"
+      ]
+    ]
+  },
+  "pull_up": {
+    "change": "重绘",
+    "check": "从双臂伸直悬垂开始，身体向固定横杆上升，下巴越杆后再降回悬垂。",
+    "sources": [
+      [
+        "真人示范",
+        "https://www.strengthlog.com/pull-up/"
+      ]
+    ]
+  },
+  "push_up": {
+    "change": "重绘",
+    "check": "双手和脚尖支撑，头、躯干、大腿保持成线，屈肘让胸接近地面，再推到伸臂位。",
+    "sources": [
+      [
+        "真人示范",
+        "https://www.strengthlog.com/push-up/"
+      ]
+    ]
+  },
+  "dips": {
+    "change": "重绘",
+    "check": "手掌撑在双杠上，身体在两杠之间下降至肘接近直角，再伸肘撑起。",
+    "sources": [
+      [
+        "真人示范",
+        "https://www.strengthlog.com/bar-dip/"
+      ]
+    ]
+  },
+  "bulgarian_split_squat": {
+    "change": "重绘",
+    "check": "后脚搭凳、前脚踩实。髋部下降到前大腿接近水平，前腿发力回升。",
+    "sources": [
+      [
+        "真人示范",
+        "https://www.strengthlog.com/bulgarian-split-squat/"
+      ],
+      [
+        "哑铃分腿蹲示范",
+        "https://www.muscleandstrength.com/exercises/one-leg-dumbbell-squat-aka-bulgarian-squat.html"
+      ]
+    ]
+  },
+  "goblet_squat": {
+    "change": "重绘",
+    "check": "双手把同一只哑铃竖抱在胸前，下蹲到大腿接近水平，再站直，脚跟保持着地。",
+    "sources": [
+      [
+        "真人示范",
+        "https://www.strengthlog.com/goblet-squat/"
+      ]
+    ]
+  },
+  "kettlebell_swing": {
+    "change": "重绘",
+    "check": "壶铃从两腿间向后摆，随后伸髋将其送至胸高附近，再随铃回摆屈髋。",
+    "sources": [
+      [
+        "真人示范",
+        "https://www.strengthlog.com/kettlebell-swing/"
+      ]
+    ]
+  },
+  "calf_raise": {
+    "change": "重绘",
+    "check": "前脚掌踩在台阶上，脚跟从低位升到踮脚位，再降回台阶面以下，膝盖保持稳定。",
+    "sources": [
+      [
+        "真人示范",
+        "https://www.strengthlog.com/standing-calf-raise/"
+      ],
+      [
+        "台阶提踵示范",
+        "https://www.muscleandstrength.com/node/3779"
+      ]
+    ]
+  },
+  "plank": {
+    "change": "保留",
+    "check": "前臂和脚尖支撑，头、躯干和腿保持成线，循环中仅保留轻微呼吸起伏。",
+    "sources": [
+      [
+        "真人示范",
+        "https://www.strengthlog.com/plank/"
+      ]
+    ]
+  },
+  "sit_up": {
+    "change": "重绘",
+    "check": "屈膝，双脚踩地，从肩背接近地面卷起到坐姿，再控制躯干回落。",
+    "sources": [
+      [
+        "真人示范",
+        "https://www.strengthlog.com/sit-up/"
+      ]
+    ]
+  }
+}

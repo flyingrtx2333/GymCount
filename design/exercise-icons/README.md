@@ -45,3 +45,11 @@ iPhone 和 Apple Watch 共用 `native-poses/{id}.png` 中的 40 张透明底肌�
 当前转换脚本将 43 个的数量作为本轮完整性断言。扩展目录时同步更新数量断言和目录文案。
 
 图标库已接入 Watch 主菜单、采集动作选择和 iPhone 训练预览。新增图标作为资源库提供，并不改变 App 现有动作菜单、计数算法或云端动作支持。2026-10-09 已随 iOS 与 Watch 1.1.3 (10) 发布到内部 TestFlight，Apple 状态为 VALID，现有 flyingrtx 测试组可安装；发布凭证见项目 CAPTURE-TESTFLIGHT.md。
+
+## 动态动作图
+
+40 个动作的真人示范链接与逐项检查要点在 [核对清单](motion/review.json)。37 个动态动作使用 `motion/keyframes/{id}.webp` 中的六个对齐关键姿势；每组六姿共享一个相机视角和画布，按起点、四个中间位、终点排列。导出器保留六个原姿势，补足过渡帧，再按相反次序播放回程。哑铃侧平举和哑铃弯举沿用四姿原画与关节旋转。平板支撑保持原姿势，仅有轻微呼吸起伏。iPhone 使用的 11 张（含历史杠铃推举）放在 `GymCount iOS/ExerciseAnimations/`，其余放在 `design/exercise-icons/motion/gifs/`。系统开启减弱动态效果时显示原来的静态图。
+
+在仓库根目录运行 `uv run --with scipy --with numpy --with opencv-python-headless --with pillow python scripts/animate-exercise-icons.py` 可重建 GIF，并在 `build/exercise-motion/` 输出可单独打开的预览页与全套 ZIP。
+
+侧平举采用略带俯视的机位。上臂从身体正侧面向前约 25° 抬起，肘微屈，接近肩高后放下。GIF 的最高位同时用于原生静态图标。重新出图后运行 `python3 scripts/build-exercise-icons.py --native-only` 同步静态资源。[Ebenezer Samuel 的真人示范](https://www.menshealth.com/fitness/a19531818/lateral-raise/) · [ACE 动作分解](https://www.acefitness.org/resources/everyone/exercise-library/26/lateral-raise/)
