@@ -22,6 +22,7 @@ final class GymCountPhoneDelegate: NSObject, UIApplicationDelegate {
 struct GymCountPhoneApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var store: PhoneWorkoutStore
+    @StateObject private var trainingPlans: TrainingPlanStore
     @StateObject private var trainingReminder: PhoneTrainingReminder
     #if DEBUG || GYMCOUNT_INTERNAL_LEADERBOARD
     @StateObject private var weeklyBoard: WeeklyLeaderboard
@@ -50,6 +51,8 @@ struct GymCountPhoneApp: App {
         #endif
         trainingDefaults = defaults
         let workoutStore = PhoneWorkoutStore(defaults: defaults, reminderID: reminderID, watchArchiveURL: watchArchiveURL)
+        _trainingPlans = StateObject(wrappedValue: TrainingPlanStore(
+            url: workoutStore.snapshotURL.deletingLastPathComponent().appendingPathComponent("training-plan-v1.json")))
         #if DEBUG || GYMCOUNT_INTERNAL_LEADERBOARD
         _weeklyBoard = StateObject(wrappedValue: WeeklyLeaderboard(defaults: defaults, store: workoutStore))
         #endif
@@ -86,6 +89,7 @@ struct GymCountPhoneApp: App {
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in weeklyBoard.refresh() }
                 #endif
                 .environmentObject(store)
+                .environmentObject(trainingPlans)
                 .environmentObject(trainingReminder)
                 .defaultAppStorage(trainingDefaults)
                 .task { await store.enrichRetainedDurations() }

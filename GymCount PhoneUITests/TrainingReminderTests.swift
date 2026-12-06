@@ -9,7 +9,7 @@ final class TrainingReminderTests: XCTestCase {
             "-AppleLanguages", english ? "(en)" : "(zh-Hans)", "-AppleLocale", english ? "en_US" : "zh_CN",
             "-records.appearance", english ? "dark" : "light"]
         if large { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] }
-        app.launch()
+        app.launchOnRecords()
         XCTAssertTrue(app.recordTab(2).waitForExistence(timeout: 12))
         return app
     }

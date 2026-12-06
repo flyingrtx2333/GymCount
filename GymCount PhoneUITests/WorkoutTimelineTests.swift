@@ -10,7 +10,7 @@ final class WorkoutTimelinePhoneTests: XCTestCase {
                                "-AppleLanguages", english ? "(en)" : "(zh-Hans)", "-AppleLocale", english ? "en_US" : "zh_CN",
                                "-records.appearance", dark ? "dark" : "light"]
         if large { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-UIAccessibilityReduceMotionEnabled", "YES"] }
-        app.launch()
+        app.launchOnRecords()
         let record = app.buttons["history-record"].firstMatch
         XCTAssertTrue(record.waitForExistence(timeout: 15), "Seed the isolated store with the real capture before running")
         record.tap()

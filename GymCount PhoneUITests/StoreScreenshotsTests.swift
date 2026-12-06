@@ -8,7 +8,7 @@ final class StoreScreenshotsTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--isolated-ui-test", "--ui-test-storage-id=appstore-demo-20261024",
             "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-records.appearance", "light"]
-        app.launch()
+        app.launchOnRecords()
         XCTAssertTrue(app.staticTexts["12 条记录"].waitForExistence(timeout: 15), "Load only the labelled marketing examples")
         capture(app, "store-records")
         app.recordTab(3).tap()

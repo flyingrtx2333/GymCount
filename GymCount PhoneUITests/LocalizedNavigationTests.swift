@@ -25,6 +25,7 @@ final class LocalizedNavigationTests: XCTestCase {
         app.launchArguments = ["--isolated-ui-test", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
         app.buttons.matching(identifier: "Training").firstMatch.tap()
+        app.buttons["plan-free"].tap()
         let picker = app.buttons["live-training-exercise-picker"]
         XCTAssertTrue(picker.waitForExistence(timeout: 5))
         XCTAssertEqual(picker.value as? String, "Bench Press")
@@ -70,6 +71,7 @@ final class LocalizedNavigationTests: XCTestCase {
             }
             app.launch()
             app.buttons.matching(identifier: "训练").firstMatch.tap()
+            app.buttons["plan-free"].tap()
             let picker = app.buttons["live-training-exercise-picker"]
             XCTAssertTrue(picker.waitForExistence(timeout: 5))
             picker.tap()
@@ -104,6 +106,7 @@ final class LocalizedNavigationTests: XCTestCase {
         app.launchArguments = ["--isolated-ui-test", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
         app.buttons.matching(identifier: "Training").firstMatch.tap()
+        app.buttons["plan-free"].tap()
         let picker = app.buttons["live-training-exercise-picker"]
         XCTAssertTrue(picker.waitForExistence(timeout: 5))
         picker.tap()
@@ -191,6 +194,7 @@ final class LocalizedNavigationTests: XCTestCase {
         XCTAssertEqual(settingsTitle.label, settings)
 
         app.buttons.matching(identifier: training).firstMatch.tap()
+        app.buttons["plan-free"].tap()
         let picker = app.buttons["live-training-exercise-picker"]
         XCTAssertTrue(picker.waitForExistence(timeout: 5))
         XCTAssertEqual(picker.label, exercisePicker)

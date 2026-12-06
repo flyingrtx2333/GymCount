@@ -4,7 +4,7 @@ final class DuoLayoutTests: XCTestCase {
     @MainActor func testRecordsAndTrends() {
         let app = XCUIApplication()
         app.launchArguments = ["--isolated-ui-test", "--ui-test-storage-id=duo-real-v1", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-records.appearance", "light"]
-        app.launch()
+        app.launchOnRecords()
         XCTAssertTrue(app.buttons["add-record"].waitForExistence(timeout: 15))
         let rows = app.buttons.matching(identifier: "history-record")
         XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 10), "Requires real history in isolated storage")
@@ -42,7 +42,7 @@ final class DuoLayoutTests: XCTestCase {
     @MainActor func testEnglishDarkLargeText() {
         let app = XCUIApplication()
         app.launchArguments = ["--isolated-ui-test", "--ui-test-storage-id=duo-real-v1", "-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-records.appearance", "dark", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"]
-        app.launch()
+        app.launchOnRecords()
         XCTAssertTrue(app.buttons["add-record"].waitForExistence(timeout: 15))
         capture(app, "english-records")
         app.recordTab(3).tap()
@@ -55,7 +55,7 @@ final class DuoLayoutTests: XCTestCase {
     @MainActor func testResizeKeepsUnsavedInput() {
         let app = XCUIApplication()
         app.launchArguments = ["--isolated-ui-test", "--ui-test-storage-id=duo-resize-" + UUID().uuidString, "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-records.appearance", "light"]
-        app.launch()
+        app.launchOnRecords()
         XCTAssertTrue(app.buttons["add-record"].waitForExistence(timeout: 15))
         app.buttons["add-record"].tap()
         app.showOptionalRecordFields()
@@ -111,6 +111,11 @@ extension XCUIApplication {
     @MainActor func showOptionalRecordFields() {
         let note = descendants(matching: .any)["record-note-field"].firstMatch
         if !note.exists { buttons.matching(identifier: "record-optional-fields").firstMatch.tap() }
+    }
+
+    @MainActor func launchOnRecords() {
+        launch()
+        recordTab(1).tap()
     }
 
     @MainActor func recordTab(_ index: Int) -> XCUIElement {
