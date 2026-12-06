@@ -217,15 +217,34 @@ struct PhoneLiveTrainingView: View {
         }
     }
 
+    private var planStart: ((ExerciseType) async throws -> Void)? {
+        guard ![.unpaired, .notInstalled, .updateRequired].contains(live.connection) else { return nil }
+        return { exercise in try await startWithWatch(exercise) }
+    }
+
     var body: some View {
         NavigationStack {
             if live.workout == nil && !freeTraining {
-                TrainingPlanHome(start: [.unpaired, .notInstalled, .updateRequired].contains(live.connection) ? nil : start,
+                TrainingPlanHome(start: planStart,
                                  connectionDetail: waitingDetail, freeTraining: { freeTraining = true },
                                  logSet: logSet, showRecords: showRecords)
             } else {
                 workoutScreen
             }
+        }
+        .sheet(isPresented: $starting) {
+            VStack(spacing: 16) {
+                ProgressView().accessibilityHidden(true)
+                Text("正在等待手表启动训练")
+                    .font(.headline)
+                Text("在手表上打开健身计数器")
+                    .foregroundStyle(.secondary)
+            }
+            .multilineTextAlignment(.center)
+            .padding()
+            .presentationDetents([.medium])
+            .interactiveDismissDisabled()
+            .accessibilityIdentifier("watch-training-start-modal")
         }
         .alert(String(localized: "结束训练"), isPresented: Binding(get: { confirmingEnd != nil }, set: { if !$0 { confirmingEnd = nil } }), presenting: confirmingEnd) { id in
             Button(String(localized: "结束训练")) {
@@ -423,13 +442,19 @@ struct PhoneLiveTrainingView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func startSelectedExercise() {
+    @MainActor
+    private func startWithWatch(_ exercise: ExerciseType) async throws {
         guard !starting else { return }
         starting = true
+        defer { starting = false }
+        try await start(exercise)
+    }
+
+    private func startSelectedExercise() {
+        guard !starting else { return }
         startError = nil
         Task { @MainActor in
-            defer { starting = false }
-            do { try await start(selectedExercise) }
+            do { try await startWithWatch(selectedExercise) }
             catch {
                 startError = error.localizedDescription
                 refreshConnection()
