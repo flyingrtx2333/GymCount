@@ -189,6 +189,10 @@ struct PhoneLiveTrainingView: View {
     @State private var starting = false
     @State private var startError: String?
     @State private var freeTraining = false
+    let end: (UUID) async throws -> Void
+    @State private var confirmingEnd: UUID?
+    @State private var ending = false
+    @State private var endError: String?
     let openRecord: (UUID) -> Void
     let logSet: (ExerciseType, Date) -> Void
     let showRecords: (Date) -> Void
@@ -223,7 +227,23 @@ struct PhoneLiveTrainingView: View {
                 workoutScreen
             }
         }
+        .alert(String(localized: "结束训练"), isPresented: Binding(get: { confirmingEnd != nil }, set: { if !$0 { confirmingEnd = nil } }), presenting: confirmingEnd) { id in
+            Button(String(localized: "结束训练")) {
+                guard live.workout?.id == id, !ending else { return }
+                ending = true
+                endError = nil
+                Task { @MainActor in
+                    defer { ending = false }
+                    do { try await end(id) } catch {
+                        if live.workout?.id == id { endError = error.localizedDescription }
+                    }
+                }
+            }.accessibilityIdentifier("confirm-end-workout")
+            Button(String(localized: "取消"), role: .cancel) {}
+        }
         .onChange(of: live.workout?.id) { _, id in
+            confirmingEnd = nil
+            endError = nil
             startError = nil
             if id != nil { freeTraining = false }
         }
@@ -300,9 +320,21 @@ struct PhoneLiveTrainingView: View {
                     if let workout = live.workout {
                         VStack(spacing: 12) {
                             active(workout)
-                            PhoneLiveWaveform(motion: live.motion, streaming: previewWorkoutID != nil,
-                                              waitingForConnection: live.connection != .connected)
-                                .transition(.opacity)
+                            TimelineView(.periodic(from: .now, by: 5)) { timeline in
+                                let bpm = workout.heartRate.flatMap { value -> String? in
+                                    guard live.connection == .connected, value.isFinite, value > 0,
+                                          let date = workout.heartRateAt,
+                                          (-5...30).contains(timeline.date.timeIntervalSince(date)) else { return nil }
+                                    return value.formatted(.number.precision(.fractionLength(0)))
+                                }
+                                LabeledContent {
+                                    Text((bpm ?? "—") + " BPM").font(Studio.Fonts.metric.monospacedDigit())
+                                } label: { Label("心率", systemImage: "heart.fill") }
+                            }
+                            Button { confirmingEnd = workout.id } label: {
+                                Text("结束训练").frame(maxWidth: .infinity)
+                            }.accessibilityIdentifier("end-workout").buttonStyle(StudioSecondaryButton()).disabled(ending || workout.phase == .saving)
+                            if let endError { Text(endError).font(Studio.Fonts.caption) }
                         }
                     } else {
                         waiting.transition(.opacity)

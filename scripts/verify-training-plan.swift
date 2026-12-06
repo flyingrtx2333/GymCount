@@ -42,7 +42,7 @@ enum VerifyTrainingPlan {
         try records.acceptWatchHistory([watch])
         try records.acceptWatchHistory([watch])
         func day() -> TrainingPlanActivity.Day { TrainingPlanActivity(records: records.history, now: now).day(on: now, in: calendar) }
-        precondition(day().completed(upper) == 4 && day().duration == 180)
+        precondition(day().completed(upper) == 3 && day().duration == 180)
         precondition(upper.exercises.first { day().completed($0) < $0.sets }?.exercise == .dumbbellShoulderPress)
         let reopened = TrainingPlanStore(url: root.appendingPathComponent("training-plan-v1.json"))
         precondition(reopened.schedule.day(on: now, in: calendar) == upper)
@@ -56,9 +56,18 @@ enum VerifyTrainingPlan {
         let oldSummary = WorkoutSync.Record(id: UUID(), date: start, exercise: ExerciseType.lateralRaise.rawValue,
                                             totalReps: 24, maxWeight: 5, duration: 45)
         try records.acceptWatchHistory([oldSummary])
-        precondition(day().completed(upper) == 4)
+        precondition(day().completed(upper) == 3)
         precondition(records.updateReportGrouping(id: watch.id, groups: [[rep.id], [second.id]]))
-        precondition(day().completed(upper) == 5)
+        precondition(day().completed(upper) == 3)
+        let singleRepGoal = PlannedExercise(exercise: set.exercise, sets: 2, reps: 1)
+        precondition(day().completed(singleRepGoal) == 2)
+        let curls = PlannedExercise(exercise: .bicepCurl, sets: 2, reps: 10)
+        for (counts, expected) in [([1, 1], 0), ([5, 5], 0), ([9, 10], 1), ([11, 10], 2)] {
+            var entry = PhoneTrainingSession(startTime: start, exercise: .bicepCurl, weight: 5)
+            entry.sets = counts.map { PhoneTrainingSet(exercise: .bicepCurl, weight: 5, reps: $0) }
+            let activity = TrainingPlanActivity(records: [entry], now: now)
+            precondition(activity.day(on: now, in: calendar).completed(curls) == expected)
+        }
         precondition(records.updateRecord(id: watch.id, date: start, sets: [], duration: nil, summaryReps: 1, summaryWeight: 12))
         precondition(day().completed(upper) == 3)
         precondition(records.deleteRecords(ids: [manualID]))

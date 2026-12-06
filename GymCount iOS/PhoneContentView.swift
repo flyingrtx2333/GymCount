@@ -224,7 +224,7 @@ private struct RecordsWorkspace: View {
             #if GYMCOUNT_SYNC
             PhoneLiveTrainingView(live: capture.liveTraining, isSelected: tab == 4, subscribe: capture.subscribeToMotionPreview,
                                   refreshConnection: capture.requestLiveWorkout, start: { _ = try await capture.startLiveWorkout($0) },
-                                  openRecord: openFinishedRecord, logSet: openPlanEntry, showRecords: openPlanRecords)
+                                  end: capture.endLiveWorkout, openRecord: openFinishedRecord, logSet: openPlanEntry, showRecords: openPlanRecords)
                 .tabItem { Label(String(localized: "训练"), systemImage: "dumbbell") }.tag(4)
             #else
             NavigationStack {

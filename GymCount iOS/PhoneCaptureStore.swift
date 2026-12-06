@@ -176,6 +176,18 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
         return .started
     }
 
+    func endLiveWorkout(_ id: UUID) async throws {
+        let status = try await request(["kind": LiveWorkoutUpdate.requestKind])
+        guard status["supportsEnd"] as? Bool == true else {
+            throw CaptureError.text(String(localized: "请更新手表上的健身计数器"))
+        }
+        let reply = try await request(["kind": LiveWorkoutUpdate.endKind, "id": id.uuidString])
+        if let update = LiveWorkoutUpdate.decode(reply) {
+            receiveLiveWorkout(update, from: .default, announce: true)
+        }
+        requestWorkoutHistory()
+    }
+
     func subscribeToMotionPreview(_ active: Bool) {
         motionPreviewRequested = active
         guard connectivityEnabled else { return }

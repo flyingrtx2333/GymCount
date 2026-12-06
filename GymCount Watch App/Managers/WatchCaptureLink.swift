@@ -107,7 +107,7 @@ final class WatchCaptureLink: NSObject, ObservableObject, WCSessionDelegate, HKW
         let workouts = DataManager.shared
         liveWorkoutObservation = workouts.$currentSession
             .combineLatest(workouts.$requiresWorkoutRecovery, workouts.$countingFailed, workouts.$wholeWorkoutIdlePrompt)
-            .combineLatest(workouts.$isSavingWorkout)
+            .combineLatest(workouts.$isSavingWorkout, workouts.healthKitManager.liveWorkout.$currentHeartRate)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.publishLiveWorkout() }
     }
@@ -181,6 +181,11 @@ final class WatchCaptureLink: NSObject, ObservableObject, WCSessionDelegate, HKW
             }
         }
         var state = snapshot?.state
+        let metrics = workouts.healthKitManager.liveWorkout
+        if let id = state?.id, id == metrics.workoutID {
+            state?.heartRate = metrics.currentHeartRate
+            state?.heartRateAt = metrics.currentHeartRateAt
+        }
         if state == nil, let previous = liveWorkoutUpdate.state {
             if previous.phase == .finished {
                 state = previous
@@ -384,9 +389,21 @@ final class WatchCaptureLink: NSObject, ObservableObject, WCSessionDelegate, HKW
     }
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
         Task { @MainActor in
+            if message["kind"] as? String == LiveWorkoutUpdate.endKind {
+                let workouts = DataManager.shared
+                guard let raw = message["id"] as? String, let id = UUID(uuidString: raw),
+                      workouts.currentSession?.id == id, !workouts.isSavingWorkout,
+                      await workouts.endWorkout() else {
+                    replyHandler(["error": String(localized: "训练记录保存失败。")]); return
+                }
+                self.publishLiveWorkout()
+                replyHandler(self.liveWorkoutUpdate.message)
+                return
+            }
             if message["kind"] as? String == LiveWorkoutUpdate.requestKind {
                 self.publishLiveWorkout(send: false)
                 var reply = self.liveWorkoutUpdate.message
+                reply["supportsEnd"] = true
                 reply["supportsStart"] = true
                 reply["supportsStartWeight"] = true
                 replyHandler(reply)
