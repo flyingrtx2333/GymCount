@@ -192,12 +192,13 @@ final class TrainingPlanStore: ObservableObject {
 
 struct TrainingPlanActivity {
     struct Day {
-        var sets: [ExerciseType: Int] = [:]
+        var repsPerSet: [ExerciseType: [Int]] = [:]
         var duration: TimeInterval?
         var hasRecords = false
 
         func completed(_ item: PlannedExercise) -> Int {
-            min(sets[item.exercise, default: 0], item.sets)
+            let qualifying = repsPerSet[item.exercise, default: []].lazy.filter { $0 >= item.reps }
+            return qualifying.prefix(item.sets).count
         }
         func completed(_ plan: PlannedTrainingDay) -> Int {
             plan.exercises.reduce(0) { $0 + completed($1) }
@@ -230,11 +231,11 @@ struct TrainingPlanActivity {
                 // that disagrees with the report cannot be attributed to individual sets.
                 guard let report = record.workoutReport, report.totalReps == record.totalReps else { continue }
                 for set in report.sets where set.totalReps > 0 {
-                    days[key, default: Day()].sets[set.exercise, default: 0] += 1
+                    days[key, default: Day()].repsPerSet[set.exercise, default: []].append(set.totalReps)
                 }
             } else {
                 for set in record.sets where !set.imported && set.reps > 0 {
-                    days[key, default: Day()].sets[set.exercise, default: 0] += 1
+                    days[key, default: Day()].repsPerSet[set.exercise, default: []].append(set.reps)
                 }
             }
         }

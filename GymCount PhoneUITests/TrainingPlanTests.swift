@@ -73,7 +73,7 @@ final class TrainingPlanTests: XCTestCase {
         weight.tap()
         weight.typeText("10")
         reps.tap()
-        reps.typeText("4")
+        reps.typeText("8")
         app.buttons["save-record"].tap()
         XCTAssertTrue(app.staticTexts["Today's goal met"].waitForExistence(timeout: 8))
         XCTAssertEqual(app.staticTexts["plan-progress"].label, "1/1 sets")

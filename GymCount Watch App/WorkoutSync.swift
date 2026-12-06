@@ -508,6 +508,8 @@ struct LiveWorkoutState: Codable, Equatable, Sendable {
     let total: Int
     let activityAt: Date
     let phase: Phase
+    var heartRate: Double? = nil
+    var heartRateAt: Date? = nil
     var liveRepetition: UUID? = nil
     var completedExercises: [ExerciseTotal]? = nil
     var completedActiveDuration: TimeInterval? = nil
@@ -570,6 +572,7 @@ struct LiveWorkoutUpdate: Codable, Sendable {
     static let kind = "gymcount.workout.live.v1"
     static let requestKind = "gymcount.workout.live.request.v1"
     static let mirrorRequest = Data(requestKind.utf8)
+    static let endKind = "gymcount.workout.live.end.v1"
     static let startKind = "gymcount.workout.live.start.v1"
     let sentAt: TimeInterval
     let state: LiveWorkoutState?

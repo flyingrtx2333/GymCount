@@ -22,6 +22,7 @@ final class LiveWorkoutMetrics: NSObject, ObservableObject {
     @Published private(set) var isRunning = false
     @Published private(set) var isPaused = false
     @Published private(set) var isFinishing = false
+    private(set) var currentHeartRateAt: Date?
     @Published private(set) var currentHeartRate: Double?
     @Published private(set) var activeEnergyKilocalories: Double?
     @Published private(set) var errorMessage: String?
@@ -250,6 +251,7 @@ final class LiveWorkoutMetrics: NSObject, ObservableObject {
         maximumHeartRate = positive(stats.maximumQuantity()?.doubleValue(for: heartRateUnit))
         guard let value = positive(stats.mostRecentQuantity()?.doubleValue(for: heartRateUnit)),
               let date = stats.mostRecentQuantityDateInterval()?.end else { return }
+        currentHeartRateAt = date
         currentHeartRate = value
         let point = HeartRatePoint(date: date, beatsPerMinute: value)
         if let last = heartRateSamples.last, last.date == date {
