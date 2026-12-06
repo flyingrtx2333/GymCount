@@ -10,7 +10,7 @@ extension ExerciseType {
         case .deadlift: "rules-20261007"
         case .overheadPress, .barbellRow: UpperBodyDetector.version
         case .dumbbellShoulderPress: DumbbellPressStream.version
-        case .bicepCurl: "curl-gravity-arc-20261121-v1"
+        case .bicepCurl: "curl-gravity-arc-20261206-v2"
         case .lateralRaise: "lateral-raise-gravity-arc-20261122-v2"
         case .hammerCurl: "hammer-curl-gravity-arc-20261122-v2"
         }
@@ -44,14 +44,20 @@ private struct GravityArcStream {
     private let returnSwing: Double
     private let maximumRotationRatio: Double?
 
-    init(minimumSwing: Double, returnSwing: Double = 0.54, maximumRotationRatio: Double? = nil) {
+    private let rebaseAfterDescent: Bool
+    private var countedTop: SIMD3<Double>?
+    private var lowestGravity: SIMD3<Double>?
+    private var descent = 0.0
+
+    init(minimumSwing: Double, rebaseAfterDescent: Bool = false, returnSwing: Double = 0.54, maximumRotationRatio: Double? = nil) {
+        self.rebaseAfterDescent = rebaseAfterDescent
         self.minimumSwing = minimumSwing
         self.returnSwing = returnSwing
         self.maximumRotationRatio = maximumRotationRatio
     }
 
     mutating func reset() {
-        self = Self(minimumSwing: minimumSwing, returnSwing: returnSwing, maximumRotationRatio: maximumRotationRatio)
+        self = Self(minimumSwing: minimumSwing, rebaseAfterDescent: rebaseAfterDescent, returnSwing: returnSwing, maximumRotationRatio: maximumRotationRatio)
     }
     private enum Phase { case ready, lifting, returning }
     private var phase = Phase.ready
@@ -116,11 +122,25 @@ private struct GravityArcStream {
                     self.bottom = nil
                     return nil
                 }
+                countedTop = rebaseAfterDescent ? current : nil
+                lowestGravity = current
+                descent = 0
                 phase = .returning
                 return UpperBodyCycle(start: start, end: time)
             }
         case .returning:
-            if swing <= returnSwing { phase = .ready }
+            if swing <= returnSwing {
+                phase = .ready
+            } else if let countedTop {
+                let distance = angle(countedTop, current)
+                if distance >= descent {
+                    descent = distance
+                    lowestGravity = current
+                } else if descent >= 1.2, descent - distance >= 0.14, let lowestGravity {
+                    self.bottom = lowestGravity
+                    phase = .ready
+                }
+            }
         }
         return nil
     }
@@ -242,7 +262,7 @@ final class UpperBodyDetector {
         guard exercise.usesUpperBodyDetector else { return nil }
         self.exercise = exercise
         switch exercise {
-        case .bicepCurl: arc = GravityArcStream(minimumSwing: 1.65)
+        case .bicepCurl: arc = GravityArcStream(minimumSwing: 1.65, rebaseAfterDescent: true)
         case .hammerCurl: arc = GravityArcStream(minimumSwing: 1.90)
         case .dumbbellShoulderPress: press = DumbbellPressStream()
         // Both raises start with the arm hanging and end near horizontal.
