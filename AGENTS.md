@@ -84,6 +84,10 @@
 - 真实样本 39 回放 10/10，触发点平均偏差从 0.323 秒降至 0.117 秒。历史样本 32 回放 8/8，Watch 模拟器 26 项回归通过，佩戴真机实练待验收。
 - Apple 返回 `BUILD-STATUS: VALID`，接收文件与 IPA 校验一致，`flyingrtx` 内部组为 `IN_BETA_TESTING`，四语测试说明已回读。Delivery UUID 为 `eda0d4dc-0878-496c-8ee1-6cf44c0a86ec`，凭证位于 `/Volumes/江波龙/GymCount-TestFlight-1.1.10-111/`。
 
+## 内部 TestFlight 2026-12-06（114）
+
+1.1.10（114）按每组实际次数判定计划达标，在 iPhone 展示手表实时心率并支持结束训练。源码提交 `3a1e772`。Apple 返回 `BUILD-STATUS: VALID` 和 `ARTIFACT_MATCH`，内部组 `flyingrtx` 为 `IN_BETA_TESTING`，四语说明已回读。Delivery UUID 为 `27bcb8c2-fa11-4dff-bb89-0e66209a8bed`。归档及凭证位于 `/Volumes/江波龙/GymCount-TestFlight-1.1.10-114/`。
+
 ## 内部 TestFlight 2026-12-06（113）
 
 1.1.10（113）支持点选首页动作开练，放大自由训练按钮和详情动作图。源码提交 `5734a0a`。Apple 返回 `BUILD-STATUS: VALID` 和 `ARTIFACT_MATCH`，内部组 `flyingrtx` 为 `IN_BETA_TESTING`，四语说明已回读。Delivery UUID 为 `42dab862-f000-420f-839d-7c4c6520ab13`。归档及凭证位于 `/Volumes/江波龙/GymCount-TestFlight-1.1.10-113/`。
