@@ -26,3 +26,5 @@
 训练页顶部字幕随实际播报切换。手机特写使用独立模拟器训练页的 5 次和 6 次截图（`full-brand/caption-{5,6}.png`），由 `caption_phone.py` 将原生标题区与动态波形一起贴回手机。片尾先按内屏四角贴图，再把实拍画面和四角坐标同时转正，浮出动画沿校正后的四角起步。官网采用全屏背景视频，标题与下载按钮覆盖左侧。动作海报字在片内底部向中央收拢，「加油，保持节奏」排在右半幅；预览时用实际首页核对裁切与按钮遮挡。
 
 实时心率版制作与预览位于同级 `live-heart-preview/`。手机特写使用原生界面的 `heart-5.png` 和 `heart-6.png`，心率为模拟样本。运行本目录的 `counted-opening.py`，再用 `counted.ffconcat` 和原版 `score-counted.m4a` 合成。
+
+动作动图版位于同级 `exercise-motion-preview/`。实时训练、记录与趋势的动作图取自 iPhone 模拟器录屏。运行 `counted-opening.py` 和 `ending.py` 后，按 `counted.ffconcat` 拼接并配上 `full-brand/score-counted.m4a`，可重建《动作动图版预览》。

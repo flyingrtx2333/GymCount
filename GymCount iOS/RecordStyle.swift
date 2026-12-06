@@ -235,7 +235,7 @@ struct RecordExerciseIcon: View {
     @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 1
     private var dimension: CGFloat { max(26, size) * min(1.3, max(1, textScale)) }
     var body: some View {
-        Image(exercise.icon).renderingMode(.original).resizable().scaledToFit()
+        ExerciseMotionImage(exercise: exercise, dimension: dimension)
             .frame(width: dimension, height: dimension)
             .accessibilityHidden(true)
     }
