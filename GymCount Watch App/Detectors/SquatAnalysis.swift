@@ -10,6 +10,12 @@ struct SquatCycle: Codable {
 // sensor samples are inputs; no labels, video markers, or expected count.
 final class SquatStream {
     static let version = "squat-stand-return-20261021-v1"
+    static let splitVersion = "split-squat-stand-return-20261207-v1"
+    let splitStance: Bool
+    private var split = SplitSquatPhase()
+
+    init(splitStance: Bool = false) { self.splitStance = splitStance }
+
     private var last: Double?
     private var top: SIMD3<Double>?
     private var state = 0
@@ -24,6 +30,7 @@ final class SquatStream {
     private func norm(_ v: SIMD3<Double>) -> Double { sqrt(dot(v, v)) }
     private func angle(_ a: SIMD3<Double>, _ b: SIMD3<Double>) -> Double { acos(max(-1, min(1, dot(a, b)))) }
     private func clearPhase() {
+        split = SplitSquatPhase()
         top = nil; state = 0; acceleration = 0; velocity = 0
         quiet = []; heldSince = nil; start = 0; turn = 0; down = 0; up = 0
         peakDown = 0; peakUp = 0; braked = false
@@ -44,6 +51,10 @@ final class SquatStream {
         let vertical = dot(sample.user_acceleration.value, gravity)*9.80665
         acceleration += (vertical - acceleration)*(1-exp(-dt/0.08))
         velocity = velocity*exp(-dt/1.5) + acceleration*dt
+        if splitStance {
+            return split.append(t: sample.t, dt: dt, gravity: gravity, rotation: rate,
+                                velocity: velocity, acceleration: acceleration)
+        }
         quiet.append((sample.t, gravity, acceleration, rate))
         quiet.removeAll { sample.t - $0.0 > 0.5 }
         let stable = sample.t - quiet[0].0 >= 0.35 && quiet.allSatisfy {
@@ -79,6 +90,63 @@ final class SquatStream {
                     return cycle
                 }
             } else { heldSince = nil }
+        }
+        return nil
+    }
+}
+
+// Uses the same gravity-aligned velocity as the bilateral squat. A hanging
+// dumbbell can remain almost motionless at the bottom, so wrist angle alone
+// cannot distinguish a full rep from a balance adjustment.
+private struct SplitSquatPhase {
+    private enum Phase { case ready, descending, ascending }
+    private var phase = Phase.ready
+    private var standingGravity: SIMD3<Double>?
+    private var settled = 0.0
+    private var start = 0.0, turn = 0.0
+    private var down = 0.0, up = 0.0
+    private var fastestDown = 0.0, fastestUp = 0.0
+
+    mutating func append(t: Double, dt: Double, gravity: SIMD3<Double>, rotation: Double,
+                         velocity: Double, acceleration: Double) -> SquatCycle? {
+        if rotation > 1.7 || standingGravity.map({ ($0 * gravity).sum() < 0.86 }) == true {
+            self = Self()
+            return nil
+        }
+        switch phase {
+        case .ready:
+            settled = abs(velocity) < 0.18 && rotation < 0.75 ? settled + dt : 0
+            if settled >= 0.25 { standingGravity = gravity }
+            if standingGravity != nil, velocity < -0.20, acceleration < -0.35 {
+                phase = .descending
+                start = t
+                down = 0
+                fastestDown = velocity
+            }
+        case .descending:
+            down += max(0, -velocity) * dt
+            fastestDown = min(fastestDown, velocity)
+            if velocity >= 0.04 || t - start > 3.5 {
+                guard down >= 0.12, fastestDown < -0.28, (0.25..<3.5).contains(t - start) else {
+                    phase = .ready
+                    return nil
+                }
+                phase = .ascending
+                turn = t
+                up = 0
+                fastestUp = 0
+            }
+        case .ascending:
+            up += max(0, velocity) * dt
+            fastestUp = max(fastestUp, velocity)
+            if velocity < -0.14 || t - turn > 4 {
+                phase = .ready
+            } else if fastestUp > 0.25, velocity < 0.10, up > 0.12,
+                      (0.38..<2.6).contains(up / down), t - turn > 0.25 {
+                phase = .ready
+                standingGravity = gravity
+                return SquatCycle(start: start, turn: turn, end: t)
+            }
         }
         return nil
     }

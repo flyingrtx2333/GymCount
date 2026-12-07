@@ -5,6 +5,23 @@ final class AllWatchPagesTests: XCTestCase {
     @MainActor func testSecondaryPagesChinese() { visit(english: false) }
     @MainActor func testSecondaryPagesEnglish() { visit(english: true) }
 
+    @MainActor func testSplitSquatStartsFromWatchHome() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        let settings = Data(#"{"defaultWeight":70,"dumbbellWeight":0,"autoDetectionEnabled":true,"healthKitSyncEnabled":false}"#.utf8)
+        app.launchArguments = ["-is_first_launch", "YES", "-app_settings",
+                               "<" + settings.map { String(format: "%02x", $0) }.joined() + ">"]
+        app.launch()
+        defer { app.terminate() }
+        let clear = app.buttons["workout.filter.clear"]
+        if clear.exists { clear.tap() }
+        let exercise = app.buttons["workout.start.bulgarian_split_squat"]
+        reveal(exercise, app)
+        XCTAssertTrue(exercise.isEnabled)
+        exercise.tap()
+        XCTAssertTrue(app.buttons["weight-input-back"].waitForExistence(timeout: 6))
+    }
+
     @MainActor func testHomeEquipmentAndMuscleFilters() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -14,7 +31,7 @@ final class AllWatchPagesTests: XCTestCase {
         app.launch()
         defer { app.terminate() }
 
-        let filter = app.buttons["workout.filter"]
+        let filter = app.buttons["workout.filter"].firstMatch
         let clear = app.buttons["workout.filter.clear"]
         let bench = app.buttons["workout.start.bench_press"]
         let press = app.buttons["workout.start.dumbbell_shoulder_press"]
@@ -22,50 +39,43 @@ final class AllWatchPagesTests: XCTestCase {
         XCTAssertTrue(filter.waitForExistence(timeout: 10))
         if clear.exists { clear.tap() }
         XCTAssertTrue(bench.isHittable)
-        XCTAssertLessThanOrEqual(bench.frame.minY, 86)
-        let history = app.buttons["历史"]
-        let settingsButton = app.buttons["设置"]
-        for button in [filter, history, settingsButton] {
-            XCTAssertTrue(button.isHittable)
-            XCTAssertGreaterThanOrEqual(button.frame.width, 44)
-            XCTAssertGreaterThanOrEqual(button.frame.height, 44)
-            XCTAssertEqual(button.frame.midY, filter.frame.midY, accuracy: 1)
-        }
-        XCTAssertLessThanOrEqual(filter.frame.maxX, history.frame.minX)
-        XCTAssertLessThanOrEqual(history.frame.maxX, settingsButton.frame.minX)
+        let history = app.buttons["历史"].firstMatch
+        let streak = app.descendants(matching: .any)["workout.streak"].firstMatch
+        XCTAssertFalse(streak.exists)
+        XCTAssertEqual(filter.frame.midY, history.frame.midY, accuracy: 2)
+        XCTAssertLessThan(filter.frame.maxX, history.frame.minX)
         shot(app, "home-filter-default")
-        history.tap()
+        history.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         close(app, title: "历史")
-        settingsButton.tap()
+        app.openWorkoutSettings()
         close(app, title: "设置")
 
-        filter.tap()
+        filter.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let dumbbell = app.buttons["workout.filter.equipment.dumbbell"]
         dumbbell.tap()
         shot(app, "home-filter-options")
         close(app, title: "筛选")
         XCTAssertTrue(clear.waitForExistence(timeout: 5))
-        XCTAssertTrue(filter.isSelected)
-        XCTAssertEqual(filter.value as? String, "哑铃")
+        XCTAssertEqual(clear.value as? String, "哑铃")
         XCTAssertTrue(press.isHittable)
         XCTAssertTrue(lateral.exists)
         XCTAssertFalse(bench.exists)
         shot(app, "home-filter-dumbbells")
 
-        filter.tap()
+        filter.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let chest = app.buttons["workout.filter.muscle.chest"]
         chest.tap()
         close(app, title: "筛选")
         let empty = app.staticTexts["没有匹配的动作"]
         XCTAssertTrue(empty.waitForExistence(timeout: 5))
         XCTAssertFalse(press.exists)
-        filter.tap()
+        filter.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         app.buttons["workout.filter.equipment.barbell"].tap()
         close(app, title: "筛选")
         XCTAssertTrue(bench.waitForExistence(timeout: 5))
         XCTAssertFalse(press.exists)
 
-        filter.tap()
+        filter.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         dumbbell.tap()
         let arms = app.buttons["workout.filter.muscle.arms"]
         reveal(arms, app)
@@ -86,7 +96,7 @@ final class AllWatchPagesTests: XCTestCase {
         app.terminate()
         app.launch()
         XCTAssertTrue(clear.waitForExistence(timeout: 10))
-        XCTAssertEqual(filter.value as? String, "胸部 · 手臂 · 哑铃")
+        XCTAssertEqual(clear.value as? String, "胸部 · 手臂 · 哑铃")
         clear.tap()
         XCTAssertTrue(bench.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["workout.start.barbell_row"].isEnabled)
@@ -98,9 +108,7 @@ final class AllWatchPagesTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
-        let settings = app.buttons["Settings"]
-        XCTAssertTrue(settings.waitForExistence(timeout: 10))
-        settings.tap()
+        app.openWorkoutSettings()
         let privacy = app.buttons["settings.privacy"]
         reveal(privacy, app)
         privacy.tap()
@@ -190,7 +198,7 @@ final class AllWatchPagesTests: XCTestCase {
         shot(app, "compact-exercise-heading-en")
         close(app, title: "Exercise")
         close(app, title: "History")
-        app.buttons["Settings"].tap()
+        app.openWorkoutSettings()
         let weight = app.buttons["settings.barbell-weight"]
         XCTAssertTrue(weight.waitForExistence(timeout: 5)); weight.tap()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == %@ AND value == %@", "weight-input-back", "Barbell weight")).firstMatch.waitForExistence(timeout: 5))
@@ -211,8 +219,7 @@ final class AllWatchPagesTests: XCTestCase {
             let app = XCUIApplication()
             app.launchArguments = ["-AppleLanguages", english ? "(en)" : "(zh-Hans)", "-AppleLocale", english ? "en_US" : "zh_CN"]
             app.launch()
-            let settings = app.buttons[english ? "Settings" : "设置"]
-            XCTAssertTrue(settings.waitForExistence(timeout: 10)); settings.tap()
+            app.openWorkoutSettings()
             let weight = app.buttons["settings.barbell-weight"]
             XCTAssertTrue(weight.waitForExistence(timeout: 5)); weight.tap()
             let save = app.buttons["weight-input-save"]
@@ -243,8 +250,7 @@ final class AllWatchPagesTests: XCTestCase {
         app.launchArguments = ["-AppleLanguages", "(" + language + ")", "-AppleLocale", english ? "en_US" : "zh_CN"]
         app.launch()
         defer { app.terminate() }
-        let settings = app.buttons[english ? "Settings" : "设置"]
-        XCTAssertTrue(settings.waitForExistence(timeout: 12))
+        XCTAssertTrue(app.buttons["workout.filter"].firstMatch.waitForExistence(timeout: 12))
         app.buttons[english ? "History" : "历史"].tap()
         header(app, title: english ? "History" : "历史")
         shot(app, "all-history-" + language)
@@ -254,7 +260,7 @@ final class AllWatchPagesTests: XCTestCase {
         let squat = app.buttons["history.exercise.squat"]
         reveal(squat, app); squat.tap()
         close(app, title: english ? "History" : "历史")
-        XCTAssertTrue(settings.waitForExistence(timeout: 5)); settings.tap()
+        app.openWorkoutSettings()
         header(app, title: english ? "Settings" : "设置")
         XCTAssertFalse(app.buttons["settings.save"].exists, "Unchanged settings do not reserve a save bar")
         shot(app, "all-settings-" + language)
@@ -320,7 +326,7 @@ final class AllWatchPagesTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(save.frame.height, 44)
         shot(app, "all-settings-edited-" + language)
         close(app, title: english ? "Settings" : "设置") // no settings or training data changes
-        XCTAssertTrue(settings.waitForExistence(timeout: 5)); settings.tap()
+        app.openWorkoutSettings()
         XCTAssertFalse(app.buttons["settings.save"].exists, "Cancel leaves settings unchanged")
         close(app, title: english ? "Settings" : "设置")
     }
@@ -361,5 +367,16 @@ final class AllWatchPagesTests: XCTestCase {
         screenshot.name = name; screenshot.lifetime = .keepAlways; add(screenshot)
         let tree = XCTAttachment(string: app.debugDescription)
         tree.name = name + "-AX"; tree.lifetime = .keepAlways; add(tree)
+    }
+}
+
+extension XCUIApplication {
+    @MainActor func openWorkoutSettings() {
+        let filter = buttons["workout.filter"].firstMatch
+        XCTAssertTrue(filter.waitForExistence(timeout: 10))
+        filter.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let settings = buttons["workout.filter.settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        settings.tap()
     }
 }

@@ -104,7 +104,7 @@ final class CommercialRepairWatchTests: XCTestCase {
     }
     @MainActor func testSettingsHelpAndNamedSwitches() {
         let app = launch()
-        XCTAssertTrue(app.buttons["设置"].waitForExistence(timeout: 10)); app.buttons["设置"].tap()
+        app.openWorkoutSettings()
         let sync = app.switches["同步到运动圆环"].firstMatch
         for _ in 0..<3 { if sync.isHittable { break }; app.swipeUp() }
         XCTAssertTrue(sync.exists, "The health switch needs an accessibility name")
@@ -149,7 +149,7 @@ final class CommercialRepairWatchTests: XCTestCase {
             throw XCTSkip("Requires an enabled reminder with denied system permission in the isolated preview")
         }
         let app = launch()
-        XCTAssertTrue(app.buttons["设置"].waitForExistence(timeout: 10)); app.buttons["设置"].tap()
+        app.openWorkoutSettings()
         XCTAssertTrue(app.staticTexts["已拒绝"].exists, "The fixture must have denied notification permission")
         XCTAssertEqual(app.switches["每日提醒"].value as? String, "1")
         let equipment = app.buttons["settings.barbell-weight"]
@@ -158,7 +158,7 @@ final class CommercialRepairWatchTests: XCTestCase {
         app.buttons["weight-input-save"].tap()
         app.buttons["settings.save"].tap()
         XCTAssertTrue(app.buttons["workout.start.squat"].waitForExistence(timeout: 5))
-        app.terminate(); app.launch(); app.buttons["设置"].tap()
+        app.terminate(); app.launch(); app.openWorkoutSettings()
         XCTAssertTrue(equipment.waitForExistence(timeout: 5))
         XCTAssertTrue(equipment.label.contains("52.5"), "An unrelated setting must persist even when reminders are denied")
         shot(app, "watch-denied-reminder-settings-saved")

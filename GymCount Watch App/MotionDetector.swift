@@ -14,14 +14,14 @@ import os
 // Detection owns the movement decision; consumers own records and presentation.
 enum DetectedRepetition {
     case benchPress(BenchCycle)
-    case squat(SquatCycle)
+    case squat(ExerciseType, SquatCycle)
     case deadlift
     case upperBody(ExerciseType, UpperBodyCycle)
 
     var exercise: ExerciseType {
         switch self {
         case .benchPress: return .benchPress
-        case .squat: return .squat
+        case .squat(let exercise, _): return exercise
         case .deadlift: return .deadlift
         case .upperBody(let exercise, _): return exercise
         }
@@ -169,9 +169,9 @@ class MotionDetector: ObservableObject {
                     if let error, self.shouldReportMotionError(error, stream: "device_motion", runID: runID) {
                         switch self.currentExerciseType {
                         case .benchPress: self.benchPressDetector?.markInterrupted()
-                        case .squat: self.squatDetector?.markInterrupted()
+                        case .squat, .bulgarianSplitSquat: self.squatDetector?.markInterrupted()
                         case .overheadPress, .dumbbellShoulderPress, .barbellRow, .bicepCurl, .lateralRaise, .frontRaise, .hammerCurl: self.upperBodyDetector?.markInterrupted()
-                        case .bulgarianSplitSquat, .deadlift: break
+                        case .deadlift: break
                         }
                         DispatchQueue.main.async {
                             guard self.generation == runID, self.isDetecting else { return }
@@ -183,9 +183,9 @@ class MotionDetector: ObservableObject {
                 self.onRawDeviceMotion?(data)
                 switch self.currentExerciseType {
                 case .benchPress: self.benchPressDetector?.processMotion(data)
-                case .squat: self.squatDetector?.processMotion(data)
+                case .squat, .bulgarianSplitSquat: self.squatDetector?.processMotion(data)
                 case .overheadPress, .dumbbellShoulderPress, .barbellRow, .bicepCurl, .lateralRaise, .frontRaise, .hammerCurl: self.processUpperBodyMotion(data)
-                case .bulgarianSplitSquat, .deadlift: break
+                case .deadlift: break
                 }
                 #if DEBUG || GYMCOUNT_CAPTURE
                 self.liveMotion.append(data)
@@ -251,17 +251,16 @@ class MotionDetector: ObservableObject {
         } else if wasDetecting && countsRepetitions {
             let finalCount: Int
             switch currentExerciseType {
-            case .squat: finalCount = final.squatCount
-            case .bulgarianSplitSquat: finalCount = 0
+            case .squat, .bulgarianSplitSquat: finalCount = final.squatCount
             case .deadlift: finalCount = final.deadliftCount
             case .overheadPress, .dumbbellShoulderPress, .barbellRow, .bicepCurl, .lateralRaise, .frontRaise, .hammerCurl: finalCount = final.upperCycles.count
             case .benchPress: finalCount = repCount
             }
             let pending = max(0, finalCount - repCount)
             repCount = finalCount
-            if currentExerciseType == .squat {
+            if currentExerciseType == .squat || currentExerciseType == .bulgarianSplitSquat {
                 for cycle in final.cycles.suffix(pending) {
-                    onRepDetected?(.squat(cycle), false)
+                    onRepDetected?(.squat(currentExerciseType, cycle), false)
                 }
             } else if currentExerciseType == .deadlift {
                 for _ in 0..<pending { onRepDetected?(.deadlift, false) }
@@ -285,11 +284,10 @@ class MotionDetector: ObservableObject {
         switch currentExerciseType {
         case .benchPress:
             break // Bench press uses fused motion, never raw X-axis stability.
-        case .squat:
+        case .squat, .bulgarianSplitSquat:
             break // Squat uses the same fused stream in training and collection.
         case .overheadPress, .dumbbellShoulderPress, .barbellRow, .bicepCurl, .lateralRaise, .frontRaise, .hammerCurl:
             break // Upper-body movements also require the fused stream.
-        case .bulgarianSplitSquat: break
         case .deadlift:
             deadliftDetector?.processAccelerometerData(data)
         }
@@ -365,10 +363,9 @@ class MotionDetector: ObservableObject {
         onRawRepDetected?(sensorTime)
         switch currentExerciseType {
         case .benchPress: return
-        case .squat:
+        case .squat, .bulgarianSplitSquat:
             guard let detector = squatDetector, let cycle = detector.cycles.last else { return }
-            publishRepetition(.squat(cycle), sensorTime: sensorTime, count: detector.repCount, date: detector.lastRepTime)
-        case .bulgarianSplitSquat: break
+            publishRepetition(.squat(currentExerciseType, cycle), sensorTime: sensorTime, count: detector.repCount, date: detector.lastRepTime)
         case .deadlift:
             guard let detector = deadliftDetector else { return }
             publishRepetition(.deadlift, sensorTime: sensorTime, count: detector.repCount, date: detector.lastRepTime)
@@ -380,9 +377,8 @@ class MotionDetector: ObservableObject {
         switch currentExerciseType {
         case .benchPress:
             benchPressDetector?.resetCount()
-        case .squat:
+        case .squat, .bulgarianSplitSquat:
             squatDetector?.resetCount()
-        case .bulgarianSplitSquat: break
         case .deadlift:
             deadliftDetector?.resetCount()
         case .overheadPress, .dumbbellShoulderPress, .barbellRow, .bicepCurl, .lateralRaise, .frontRaise, .hammerCurl:
@@ -401,6 +397,7 @@ class MotionDetector: ObservableObject {
     }
     
     func configureForExercise(_ exerciseType: ExerciseType) {
+        squatDetector?.configure(splitStance: exerciseType == .bulgarianSplitSquat)
         currentExerciseType = exerciseType
         upperBodyDetector = UpperBodyDetector(exercise: exerciseType)
         print("🔄 切换到 \(exerciseType.displayName) 检测模式")

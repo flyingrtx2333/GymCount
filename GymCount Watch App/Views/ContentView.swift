@@ -270,8 +270,7 @@ struct MainMenuView: View {
     @State private var startingWorkout = false
     @State private var showingFilter = false
     @AppStorage("watch.home.exerciseFilter") private var savedFilter: Data?
-    @ScaledMetric(relativeTo: .headline) private var headingSize: CGFloat = 18
-    @ScaledMetric(relativeTo: .footnote) private var streakSize: CGFloat = 13
+    @State private var openSettingsAfterFilter = false
 
     private var exerciseFilter: ExerciseTagFilter {
         savedFilter.flatMap { try? JSONDecoder().decode(ExerciseTagFilter.self, from: $0) } ?? ExerciseTagFilter()
@@ -286,7 +285,16 @@ struct MainMenuView: View {
         let exercises = ExerciseType.trainingOptions.filter(filter.matches)
         ScrollView {
             VStack(spacing: 0) {
-                homeControls(filter: filter)
+                if !filter.isEmpty {
+                    Button { applyFilter(ExerciseTagFilter()) } label: {
+                        Label(filter.titles.joined(separator: " · "), systemImage: "xmark.circle")
+                            .font(.footnote)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(String(localized: "清除筛选"))
+                    .accessibilityValue(filter.titles.joined(separator: " · "))
+                    .accessibilityIdentifier("workout.filter.clear")
+                }
                 VStack(spacing: 0) {
                     if exercises.isEmpty {
                         Text(String(localized: "没有匹配的动作"))
@@ -311,81 +319,43 @@ struct MainMenuView: View {
         }
         .navigationBarBackButtonHidden(true)
         .gymPage()
-        .gymNavigationTitle(filter.isEmpty ? String(localized: "选择动作") : filter.titles.joined(separator: " · "),
-                            back: filter.isEmpty ? nil : { applyFilter(ExerciseTagFilter()) },
-                            backIdentifier: "workout.filter.clear", titleFont: .system(size: headingSize, weight: .semibold))
-        .sheet(isPresented: $showingFilter) {
-            WorkoutExerciseFilterSheet(selection: Binding(get: { exerciseFilter }, set: applyFilter))
-        }
-    }
-
-    private func homeControls(filter: ExerciseTagFilter) -> some View {
-        HStack(spacing: 0) {
-            TimelineView(.periodic(from: .now, by: 60)) { context in
-                streakLabel(TrainingStreak(dates: dataManager.trainingDates, now: context.date).current)
-            }
-            .frame(maxWidth: .infinity)
-
-            HStack(spacing: 0) {
-                toolbarButton("line.3.horizontal.decrease", label: String(localized: "筛选"), selected: !filter.isEmpty) {
-                    showingFilter = true
+        .tint(.primary)
+        .navigationTitle("")
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button { showingFilter = true } label: {
+                    Image(systemName: "line.3.horizontal.decrease")
+                        .foregroundStyle(filter.isEmpty ? GymStyle.ink : GymStyle.accent)
                 }
+                .tint(GymStyle.surface)
+                .accessibilityLabel(String(localized: "筛选"))
                 .accessibilityValue(filter.isEmpty ? String(localized: "全部动作") : filter.titles.joined(separator: " · "))
+                .accessibilityAddTraits(filter.isEmpty ? [] : .isSelected)
                 .accessibilityIdentifier("workout.filter")
-                toolbarButton("clock.arrow.circlepath", label: String(localized: "历史")) { showingHistory = true }
-                toolbarButton("gearshape", label: String(localized: "设置")) { showingSettings = true }
             }
-            .background {
-                Capsule().fill(GymStyle.surface).frame(height: 28).padding(.horizontal, 8)
-            }
-        }
-        .padding(.leading, 2)
-    }
-
-    private func streakLabel(_ days: Int) -> some View {
-        let flame = Image(systemName: "flame.fill").font(.system(size: 11, weight: .medium))
-        let duration = Text(String(localized: "\(days)天"))
-        return ViewThatFits(in: .horizontal) {
-            HStack(spacing: 2) {
-                flame
-                duration
-            }
-            .fixedSize()
-            VStack(spacing: 1) {
-                flame
-                duration
-            }
-            .fixedSize()
-            VStack(spacing: 1) {
-                Text(days, format: .number.grouping(.never)).lineLimit(1).minimumScaleFactor(0.6)
-                HStack(spacing: 2) {
-                    flame
-                    Text("天").font(.system(size: 10, weight: .medium))
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { showingHistory = true } label: {
+                    Image(systemName: "clock.arrow.circlepath")
+                        .foregroundStyle(GymStyle.ink)
                 }
+                .tint(GymStyle.surface)
+                .accessibilityLabel(String(localized: "历史"))
             }
         }
-        .font(.system(size: streakSize, weight: .semibold, design: .rounded))
-        .monospacedDigit()
-        .foregroundStyle(days > 0 ? GymStyle.accent : GymStyle.muted)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(String(localized: "连续 \(days) 天"))
-        .accessibilityIdentifier("workout.streak")
+        .sheet(isPresented: $showingFilter, onDismiss: {
+            if openSettingsAfterFilter {
+                openSettingsAfterFilter = false
+                showingSettings = true
+            }
+        }) {
+            WorkoutExerciseFilterSheet(selection: Binding(get: { exerciseFilter }, set: applyFilter)) {
+                openSettingsAfterFilter = true
+                showingFilter = false
+            }
+        }
     }
 
-    private func toolbarButton(_ symbol: String, label: String, selected: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(selected ? GymStyle.onAccent : GymStyle.ink)
-                .frame(width: 24, height: 24)
-                .background { if selected { Circle().fill(GymStyle.accent) } }
-                .frame(width: GymStyle.buttonHeight, height: GymStyle.buttonHeight)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
+
 }
 
 // MARK: - 运动卡片

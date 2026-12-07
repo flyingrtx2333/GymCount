@@ -105,7 +105,7 @@ class DataManager: ObservableObject {
             case .benchPress(let value):
                 self.automaticBenchCycles[id] = value
                 cycle = (value.start, value.end)
-            case .squat(let value):
+            case .squat(_, let value):
                 self.automaticSquatCycles[id] = value
                 cycle = (value.start, value.end)
             case .deadlift:
@@ -460,7 +460,7 @@ class DataManager: ObservableObject {
         if let id = session.repRecords.last?.id, automaticBenchCycles[id] != nil { removedBenchIDs.insert(id) }
         session.removeRep()
         session.activeDuration = nil
-        if session.exerciseType == .squat { session.activeDuration = squatDuration(for: session) }
+        if session.exerciseType == .squat || session.exerciseType == .bulgarianSplitSquat { session.activeDuration = squatDuration(for: session) }
         if session.exerciseType.usesUpperBodyDetector {
             session.activeDuration = measuredDuration(for: session)
         }

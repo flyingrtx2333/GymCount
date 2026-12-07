@@ -25,7 +25,7 @@ final class WeightEntryNativeTests: XCTestCase {
  @MainActor func testSettingsBoundsAndCancel() {
   continueAfterFailure=false
   let app=XCUIApplication();app.launchArguments=["-AppleLanguages","(en)","-AppleLocale","en_US"];app.launch()
-  XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 12));app.buttons["Settings"].tap()
+  app.openWorkoutSettings()
   let body=app.buttons.matching(NSPredicate(format:"label BEGINSWITH %@","My Weight")).firstMatch
   XCTAssertTrue(body.waitForExistence(timeout: 6));body.tap();enter("201",app,english:true)
   XCTAssertFalse(app.buttons.matching(identifier: "weight-input-save").element(boundBy: 0).isEnabled)
@@ -33,7 +33,7 @@ final class WeightEntryNativeTests: XCTestCase {
   XCTAssertTrue(body.label.contains("70"));body.tap();enter("72.25",app,english:true)
   app.buttons.matching(identifier: "weight-input-save").element(boundBy: 0).tap();XCTAssertTrue(body.label.contains("72.25"))
   shot(app,"weight-settings-decimal")
-  app.buttons.matching(identifier: "watch.back").element(boundBy: 0).tap();app.buttons["Settings"].tap()
+  app.buttons.matching(identifier: "watch.back").element(boundBy: 0).tap();app.openWorkoutSettings()
   XCTAssertTrue(body.label.contains("70"));XCTAssertFalse(body.label.contains("72.25"))
  }
  @MainActor func testEnglishDirectEntry() { run(english: true) }
