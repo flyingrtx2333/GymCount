@@ -86,92 +86,90 @@ struct RecordTrendsView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 header
-                List {
-                    VStack(alignment: .leading, spacing: Studio.spacing) {
-                        if snapshot == nil {
-                            ProgressView().frame(maxWidth: .infinity)
-                        } else if let snapshot, snapshot.details.insights.filteredRecords.isEmpty {
-                            if snapshot.hasHistory {
-                                trendChart(snapshot)
-                                RecordInlineState(title: String(localized: "当前筛选无记录"), systemImage: "line.3.horizontal.decrease")
-                                    .accessibilityIdentifier("trend-empty")
-                                RecordMuscleHeatmap(activity: snapshot.details.muscleActivity, metric: snapshot.request.metric)
-                                sectionDivider
-                                trainingCalendar(snapshot)
-                            }
-                        } else if let snapshot {
-                            let details = focus?.details ?? snapshot.details
-                            let insights = details.insights
-                            VStack(alignment: .leading, spacing: 6) {
-                                trendChart(snapshot)
-                                sectionDivider
-                                LazyVGrid(columns: supportingColumns, alignment: .leading,
-                                          spacing: widthClass == .regular ? Studio.wideInset : Studio.spacing) {
-                                    VStack(alignment: .leading, spacing: Studio.spacing) {
-                                        RecordExerciseDistribution(rows: details.breakdowns.exercises,
-                                                                   metric: snapshot.request.metric, filter: details.filter)
-                                        sectionDivider
-                                        RecordMuscleHeatmap(activity: details.muscleActivity, metric: snapshot.request.metric)
-                                        sectionDivider
-                                    }
-                                    VStack(alignment: .leading, spacing: Studio.spacing) {
-                                        trainingCalendar(snapshot)
-                                        sectionDivider
-                                        RecordWeightDistribution(rows: details.breakdowns.weights, metric: snapshot.request.metric)
-                                        sectionDivider
-                                    }
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        VStack(alignment: .leading, spacing: Studio.spacing) {
+                            if snapshot == nil {
+                                ProgressView().frame(maxWidth: .infinity)
+                            } else if let snapshot, snapshot.details.insights.filteredRecords.isEmpty {
+                                if snapshot.hasHistory {
+                                    trendChart(snapshot)
+                                    RecordInlineState(title: String(localized: "当前筛选无记录"), systemImage: "line.3.horizontal.decrease")
+                                        .accessibilityIdentifier("trend-empty")
+                                    RecordMuscleHeatmap(activity: snapshot.details.muscleActivity, metric: snapshot.request.metric)
+                                    sectionDivider
+                                    trainingCalendar(snapshot)
                                 }
-                                .onGeometryChange(for: SupportingSpacing.self) { geometry in
-                                    var spacing = SupportingSpacing()
-                                    if #available(iOS 27.1, *), let fold = geometry.reservedRegions(kind: .division).first(where: { $0.frame.height > $0.frame.width }) {
-                                        spacing.gap = max(Studio.wideInset, fold.frame.width + fold.margins.leading + fold.margins.trailing)
-                                        let leading = fold.frame.midX - spacing.gap / 2
-                                        if leading >= 240 && geometry.size.width - leading - spacing.gap >= 240 {
-                                            spacing.leadingWidth = leading
-                                        } else { spacing = SupportingSpacing() }
+                            } else if let snapshot {
+                                let details = focus?.details ?? snapshot.details
+                                let insights = details.insights
+                                VStack(alignment: .leading, spacing: 6) {
+                                    trendChart(snapshot)
+                                    sectionDivider
+                                    LazyVGrid(columns: supportingColumns, alignment: .leading,
+                                              spacing: widthClass == .regular ? Studio.wideInset : Studio.spacing) {
+                                        VStack(alignment: .leading, spacing: Studio.spacing) {
+                                            RecordExerciseDistribution(rows: details.breakdowns.exercises,
+                                                                       metric: snapshot.request.metric, filter: details.filter)
+                                            sectionDivider
+                                            RecordMuscleHeatmap(activity: details.muscleActivity, metric: snapshot.request.metric)
+                                            sectionDivider
+                                        }
+                                        VStack(alignment: .leading, spacing: Studio.spacing) {
+                                            trainingCalendar(snapshot)
+                                            sectionDivider
+                                            RecordWeightDistribution(rows: details.breakdowns.weights, metric: snapshot.request.metric)
+                                            sectionDivider
+                                        }
                                     }
-                                    return spacing
-                                } action: { supportingSpacing = $0 }
-                            }
-                            VStack(alignment: .leading, spacing: 0) {
-                                Button {
-                                    withAnimation(RecordMotion.animation(reduced: reduceMotion)) { showBreakdown.toggle() }
-                                } label: {
-                                    HStack {
-                                        Text(breakdownTitle(snapshot.grouping)).font(Studio.Fonts.section)
-                                        Spacer(minLength: 8)
-                                        Image(systemName: showBreakdown ? "chevron.up" : "chevron.down").font(Studio.Fonts.caption.weight(.semibold))
-                                    }.foregroundStyle(Studio.muted).frame(minHeight: Studio.controlHeight).contentShape(Rectangle())
-                                }.buttonStyle(RecordPressStyle()).accessibilityIdentifier("trend-breakdown-disclosure")
-                                if showBreakdown {
-                                    ViewThatFits(in: .horizontal) {
-                                        HStack(spacing: 12) { streaks(insights) }
-                                        VStack(alignment: .leading, spacing: 4) { streaks(insights) }
-                                    }.font(Studio.Fonts.caption).foregroundStyle(Studio.muted).padding(.vertical, 8)
+                                    .onGeometryChange(for: SupportingSpacing.self) { geometry in
+                                        var spacing = SupportingSpacing()
+                                        if #available(iOS 27.1, *), let fold = geometry.reservedRegions(kind: .division).first(where: { $0.frame.height > $0.frame.width }) {
+                                            spacing.gap = max(Studio.wideInset, fold.frame.width + fold.margins.leading + fold.margins.trailing)
+                                            let leading = fold.frame.midX - spacing.gap / 2
+                                            if leading >= 240 && geometry.size.width - leading - spacing.gap >= 240 {
+                                                spacing.leadingWidth = leading
+                                            } else { spacing = SupportingSpacing() }
+                                        }
+                                        return spacing
+                                    } action: { supportingSpacing = $0 }
                                 }
-                            }
-                        }
-                    }.padding(.horizontal, Studio.inset).padding(.top, 8)
-                    .listRowBackground(Color.clear).listRowSeparator(.hidden)
-                    .listRowInsets(EdgeInsets())
-                    if showBreakdown, let snapshot {
-                        Group {
-                            if let focus {
-                                let range = snapshot.grouping.interval(containing: focus.date)
-                                breakdown(snapshot.series.point(in: range, metric: snapshot.request.metric), snapshot: snapshot)
-                            } else {
-                                ForEach(snapshot.series.points.reversed()) { point in
-                                    breakdown(point, snapshot: snapshot)
+                                VStack(alignment: .leading, spacing: 0) {
+                                    Button {
+                                        withAnimation(RecordMotion.animation(reduced: reduceMotion)) { showBreakdown.toggle() }
+                                    } label: {
+                                        HStack {
+                                            Text(breakdownTitle(snapshot.grouping)).font(Studio.Fonts.section)
+                                            Spacer(minLength: 8)
+                                            Image(systemName: showBreakdown ? "chevron.up" : "chevron.down").font(Studio.Fonts.caption.weight(.semibold))
+                                        }.foregroundStyle(Studio.muted).frame(minHeight: Studio.controlHeight).contentShape(Rectangle())
+                                    }.buttonStyle(RecordPressStyle()).accessibilityIdentifier("trend-breakdown-disclosure")
+                                    if showBreakdown {
+                                        ViewThatFits(in: .horizontal) {
+                                            HStack(spacing: 12) { streaks(insights) }
+                                            VStack(alignment: .leading, spacing: 4) { streaks(insights) }
+                                        }.font(Studio.Fonts.caption).foregroundStyle(Studio.muted).padding(.vertical, 8)
+                                    }
                                 }
                             }
                         }
-                        .listRowBackground(Color.clear).listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 0, leading: Studio.inset, bottom: 0, trailing: Studio.inset))
+                        .padding(.horizontal, Studio.inset).padding(.top, 8)
+                        if showBreakdown, let snapshot {
+                            Group {
+                                if let focus {
+                                    let range = snapshot.grouping.interval(containing: focus.date)
+                                    breakdown(snapshot.series.point(in: range, metric: snapshot.request.metric), snapshot: snapshot)
+                                } else {
+                                    ForEach(snapshot.series.points.reversed()) { point in
+                                        breakdown(point, snapshot: snapshot)
+                                    }
+                                }
+                            }
+                            .padding(.horizontal, Studio.inset)
+                        }
                     }
                 }
-                .listStyle(.plain).scrollContentBackground(.hidden)
                 .contentMargins(.bottom, 20, for: .scrollContent)
-                .environment(\.defaultMinListRowHeight, 0)
                 .accessibilityIdentifier("trends-scroll")
                 .overlay {
                     if let snapshot, !snapshot.hasHistory {

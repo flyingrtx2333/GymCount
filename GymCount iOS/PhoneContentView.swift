@@ -3,148 +3,6 @@ import SwiftUI
 import Combine
 #endif
 
-struct RecordDateRequest: Identifiable {
-    let id = UUID()
-    let singleDay: Bool
-    let start: Date
-    let end: Date
-}
-
-struct RecordDateSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.calendar) private var calendar
-    @Environment(\.dynamicTypeSize) private var typeSize
-    let singleDay: Bool
-    let apply: (Date, Date) -> Void
-    @State var start: Date
-    @State var end: Date
-    @State private var visibleMonth: Date?
-    @State private var choosingEnd = false
-
-    private var today: Date { calendar.startOfDay(for: Date()) }
-    private var month: DateInterval {
-        calendar.dateInterval(of: .month, for: visibleMonth ?? min(start, today))!
-    }
-    private var dayLabels: [String] {
-        let names = calendar.veryShortStandaloneWeekdaySymbols
-        let offset = calendar.firstWeekday - 1
-        return Array(names[offset...] + names[..<offset])
-    }
-    private var startDay: Date { min(calendar.startOfDay(for: start), today) }
-    private var endDay: Date { singleDay ? startDay : max(startDay, min(calendar.startOfDay(for: end), today)) }
-    private var rangeTitle: String {
-        let first = startDay.formatted(date: .abbreviated, time: .omitted)
-        guard startDay != endDay else { return first }
-        return first + " – " + endDay.formatted(date: .abbreviated, time: .omitted)
-    }
-
-    var body: some View {
-        RecordSelectionSheet(title: singleDay ? String(localized: "选择日期") : String(localized: "日期范围")) {
-            VStack(alignment: .leading, spacing: 12) {
-                if !singleDay {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(rangeTitle)
-                            .font(Studio.Fonts.section).foregroundStyle(Studio.accent)
-                            .accessibilityIdentifier("record-date-range-preview")
-                        if choosingEnd {
-                            Text(String(localized: "选择结束日期"))
-                                .font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
-                        }
-                    }.fixedSize(horizontal: false, vertical: true)
-                }
-                calendarGrid
-            }
-        } actions: {
-            Spacer()
-            Button(String(localized: "完成")) { apply(startDay, singleDay ? startDay : endDay); dismiss() }
-                .buttonStyle(StudioPrimaryButton())
-                .accessibilityIdentifier("record-date-apply")
-        }
-        .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.height(460), .large])
-        .presentationDragIndicator(.visible)
-    }
-
-    private var calendarGrid: some View {
-        let gap = (calendar.component(.weekday, from: month.start) - calendar.firstWeekday + 7) % 7
-        let days = calendar.range(of: .day, in: .month, for: month.start)?.count ?? 0
-        let columns = Array(repeating: GridItem(.flexible(minimum: 0), spacing: 0), count: 7)
-        return VStack(spacing: 6) {
-            HStack(spacing: 0) {
-                Text(month.start, format: .dateTime.month(.wide).year())
-                    .font(Studio.Fonts.section).fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("record-calendar-month")
-                Spacer(minLength: 4)
-                monthButton(-1, symbol: "chevron.backward", label: String(localized: "上个月"))
-                monthButton(1, symbol: "chevron.forward", label: String(localized: "下个月"))
-                    .disabled(month.end > today)
-            }
-            LazyVGrid(columns: columns, spacing: 1) {
-                ForEach(dayLabels.indices, id: \.self) { index in
-                    Text(dayLabels[index]).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
-                        .accessibilityHidden(true)
-                }
-                ForEach(0..<(gap + days), id: \.self) { index in
-                    if index < gap {
-                        Color.clear.frame(height: Studio.controlHeight).accessibilityHidden(true)
-                    } else if let date = calendar.date(byAdding: .day, value: index - gap, to: month.start) {
-                        dayButton(date)
-                    }
-                }
-            }
-        }
-    }
-
-    private func monthButton(_ offset: Int, symbol: String, label: String) -> some View {
-        Button {
-            visibleMonth = calendar.date(byAdding: .month, value: offset, to: month.start)
-        } label: {
-            Image(systemName: symbol)
-                .font(Studio.Fonts.control)
-                .frame(width: Studio.controlHeight, height: Studio.controlHeight)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(RecordPressStyle())
-        .accessibilityLabel(label)
-    }
-
-    private func dayButton(_ date: Date) -> some View {
-        let selected = date >= startDay && date <= endDay
-        let boundary = date == startDay || date == endDay
-        return Button { select(date) } label: {
-            Text(calendar.component(.day, from: date), format: .number.grouping(.never))
-                .font(Studio.Fonts.body.monospacedDigit().weight(boundary ? .semibold : .regular))
-                .lineLimit(1).minimumScaleFactor(0.65)
-                .foregroundStyle(boundary ? Studio.onAccent : Studio.ink)
-                .frame(maxWidth: .infinity, minHeight: Studio.controlHeight)
-                .background {
-                    if boundary {
-                        RoundedRectangle(cornerRadius: Studio.controlRadius).fill(Studio.accent)
-                    } else if selected {
-                        Rectangle().fill(Studio.accent.opacity(0.16))
-                    }
-                }
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(RecordPressStyle())
-        .disabled(date > today)
-        .accessibilityLabel(date.formatted(.dateTime.weekday(.wide).year().month(.wide).day()))
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityIdentifier("record-calendar-day-\(calendar.component(.day, from: date))")
-    }
-
-    private func select(_ date: Date) {
-        if singleDay || !choosingEnd {
-            start = date
-            end = date
-        } else {
-            let first = startDay
-            start = min(first, date)
-            end = max(first, date)
-        }
-        choosingEnd = !singleDay && !choosingEnd
-    }
-}
-
 struct PhoneContentView: View {
     #if GYMCOUNT_SYNC
     let capture: PhoneCaptureStore
@@ -412,7 +270,7 @@ private struct RecordsWorkspace: View {
                             } else {
                                 (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))) {
                                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                        Text("近7天").font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                                        Text(String(localized: "近7天")).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
                                         RecordNumberText(value: String(localized: "\(presentation?.recentReps ?? 0) 次"), numberFont: .title3.weight(.semibold), unitFont: Studio.Fonts.caption)
                                     }
                                     if !typeSize.isAccessibilitySize { Spacer() }
@@ -469,25 +327,38 @@ private struct RecordsWorkspace: View {
                             }.listRowBackground(Color.clear)
                         }
                         if let presentation, filtered.isEmpty && !store.requiresRecovery {
-                            VStack(spacing: 8) {
+                            VStack(spacing: 12) {
+                                Image(systemName: presentation.hasHistory ? "line.3.horizontal.decrease" : "list.bullet.rectangle")
+                                    .font(.title).foregroundStyle(Studio.muted)
+                                    .accessibilityHidden(true)
                                 if !presentation.hasHistory {
                                 #if GYMCOUNT_SYNC
                                     if watchSetupState == .ready {
                                         Text(String(localized: "暂无记录，在 Apple Watch 上开始训练"))
+                                            .font(Studio.Fonts.section).foregroundStyle(Studio.ink)
                                     } else {
                                         Button(String(localized: "暂无记录，设置 Apple Watch 后开始记录")) { showingSync = true }
-                                            .buttonStyle(.plain).frame(minHeight: Studio.controlHeight)
+                                            .buttonStyle(.plain).font(Studio.Fonts.section).foregroundStyle(Studio.ink)
+                                            .frame(minHeight: Studio.controlHeight)
                                             .accessibilityIdentifier("watch-setup-open")
                                     }
                                 #else
                                     Text(String(localized: "暂无记录"))
+                                        .font(Studio.Fonts.section).foregroundStyle(Studio.ink)
                                 #endif
+                                    Button(String(localized: "补记训练")) { openEditor() }
+                                        .buttonStyle(StudioSecondaryButton())
+                                        .accessibilityIdentifier("records-empty-add")
                                 } else {
                                     Text(String(localized: "暂无记录"))
+                                        .font(Studio.Fonts.section).foregroundStyle(Studio.ink)
                                     Button(String(localized: "清除筛选")) { filter = RecordFilter() }
+                                        .buttonStyle(StudioSecondaryButton())
                                 }
                             }.font(Studio.Fonts.body).foregroundStyle(Studio.muted)
-                                .multilineTextAlignment(.center).frame(maxWidth: .infinity, minHeight: 120)
+                                .multilineTextAlignment(.center)
+                                .padding(.vertical, 32)
+                                .frame(maxWidth: .infinity, minHeight: 160)
                                 .listRowBackground(Color.clear).listRowSeparator(.hidden)
                         }
                         ForEach(presentation?.days ?? []) { day in
@@ -567,7 +438,7 @@ private struct RecordsWorkspace: View {
                     }.accessibilityLabel("更多").accessibilityIdentifier("record-more-menu")
                     .accessibilityValue(String(localized: "\(filtered.count) 条记录"))
                     Button { openEditor() } label: {
-                        Label("补记", systemImage: "plus").font(Studio.Fonts.control.weight(.semibold))
+                        Label(String(localized: "补记"), systemImage: "plus").font(Studio.Fonts.control.weight(.semibold))
                             .frame(minWidth: Studio.controlHeight, minHeight: Studio.controlHeight)
                     }.accessibilityLabel(String(localized: "补记训练")).accessibilityIdentifier("add-record")
                         .disabled(store.requiresRecovery)
@@ -728,243 +599,9 @@ private struct RecordRow: View {
 
     private func metadata(_ values: RecordRowValues) -> some View {
         HStack(spacing: 8) {
-            Text(verbatim: values.metadata.joined(separator: typeSize.isAccessibilitySize ? "\n" : "   "))
+            Text(verbatim: values.metadata.joined(separator: typeSize.isAccessibilitySize ? "\n" : " · "))
                 .monospacedDigit().fixedSize(horizontal: false, vertical: true)
             if values.hasNote { Image(systemName: "text.alignleft") }
         }.font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
-    }
-}
-
-struct RecordDetailView: View {
-    #if DEBUG || GYMCOUNT_INTERNAL_LEADERBOARD
-    @EnvironmentObject private var leaderboard: WeeklyLeaderboard
-    @State private var showingLeaderboard = false
-    #endif
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @EnvironmentObject private var store: PhoneWorkoutStore
-    #if GYMCOUNT_SYNC
-    @EnvironmentObject private var capture: PhoneCaptureStore
-    #endif
-    @State private var timeline: WorkoutTimeline?
-    @State private var showSensors = false
-    @State private var timelineFailed = false
-    @State private var timelineLoading = true
-    @State private var timelineLoadID = UUID()
-    @State private var requestedTimeline = false
-    private let exerciseIconSize: CGFloat = 72
-    let id: UUID
-    var edit: (PhoneTrainingSession) -> Void
-    var delete: (PhoneTrainingSession) -> Void
-    var body: some View {
-        Group {
-            if let item = store.history.first(where: { $0.id == id }) {
-                let groupedDetail = !item.isSummary && item.exercises.count > 1
-                List {
-                    if let error = store.storageError { Text(error).foregroundStyle(.red) }
-                    Section {
-                        VStack(alignment: .leading, spacing: Studio.spacing) {
-                            VStack(alignment: .leading, spacing: 6) {
-                                if !groupedDetail {
-                                    ForEach(item.exercises, id: \.self) { exercise in
-                                        HStack(alignment: .center, spacing: 12) {
-                                            RecordExerciseIcon(exercise: exercise, size: exerciseIconSize)
-                                            VStack(alignment: .leading, spacing: 3) {
-                                                Text(exercise.recordName).font(Studio.Fonts.title)
-                                                Text((exercise.muscles.map(\.title) + [exercise.equipment.title]).joined(separator: " · "))
-                                                    .font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
-                                                    .fixedSize(horizontal: false, vertical: true)
-                                                    .accessibilityIdentifier("exercise-tags-\(exercise.rawValue)")
-                                            }
-                                        }
-                                    }
-                                }
-                                Text(item.startTime.formatted(date: .abbreviated, time: .shortened))
-                                    .font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
-                                    .padding(.leading, groupedDetail || item.exercises.isEmpty || typeSize.isAccessibilitySize ? 0 : exerciseIconSize + 12)
-                            }
-                            if let report = item.workoutReport {
-                                RecordWholeWorkoutReport(report: report, totalReps: item.totalReps,
-                                                         maximumWeight: item.hasKnownWeight ? item.maxWeight : nil,
-                                                         sourceMatches: item.reportMatchesCorrection, history: store.history,
-                                                         groupingEdited: item.reportGrouping != nil,
-                                                         saveGrouping: { store.updateReportGrouping(id: item.id, groups: $0) })
-                            } else {
-                                (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16)) : AnyLayout(HStackLayout(spacing: 24))) {
-                                    RecordMetric(title: String(localized: "总次数"), value: String(localized: "\(item.totalReps) 次"))
-                                        .accessibilityElement(children: .ignore).accessibilityLabel(String(localized: "总次数"))
-                                        .accessibilityValue(String(localized: "\(item.totalReps) 次")).accessibilityIdentifier("record-total-reps")
-                                    if groupedDetail, let volume = item.volume {
-                                        RecordMetric(title: String(localized: "总训练量"), value: String(localized: "\(volume.formatted()) 公斤"))
-                                    }
-                                    if item.hasKnownWeight {
-                                        RecordMetric(title: String(localized: "最大重量"), value: String(localized: "\(item.maxWeight.formatted()) 公斤"))
-                                    }
-                                }
-                            }
-                        }
-                    }.listRowInsets(EdgeInsets(top: 12, leading: Studio.inset, bottom: 12, trailing: Studio.inset))
-                        .listRowBackground(Color.clear).listRowSeparator(.hidden)
-                    #if DEBUG || GYMCOUNT_INTERNAL_LEADERBOARD
-                    if leaderboard.enabled, let rank = leaderboard.rank, let week = leaderboard.week,
-                       week.contains(item.startTime), item.watchSummary != nil {
-                        Button { showingLeaderboard = true } label: {
-                            HStack {
-                                Label("每周训练榜", systemImage: "trophy")
-                                Spacer()
-                                Text(verbatim: "#"+String(rank))
-                                if leaderboard.gain > 0, leaderboard.improvedWorkoutID == item.id { Text(verbatim: "↑"+String(leaderboard.gain)) }
-                            }
-                        }.sheet(isPresented: $showingLeaderboard) { WeeklyLeaderboardView() }
-                    }
-                    #endif
-                    if let report = item.workoutReport {
-                        Section {
-                            DisclosureGroup(isExpanded: $showSensors) {
-                                RecordReportSensors(id: item.id, startedAt: item.startTime, sets: report.sets)
-                            } label: {
-                                Label(String(localized: "传感器数据"), systemImage: "waveform.path")
-                                    .font(Studio.Fonts.section).frame(minHeight: Studio.controlHeight)
-                            }.accessibilityIdentifier("record-sensors-disclosure")
-                        }.listRowInsets(EdgeInsets(top: 4, leading: Studio.inset, bottom: 12, trailing: Studio.inset))
-                            .listRowBackground(Color.clear).listRowSeparator(.hidden)
-                    } else if let timeline, timeline.id == item.id {
-                        Section {
-                            if item.reportMatchesCorrection, !timeline.isPartial,
-                               let bins = SessionHeatBins(duration: timeline.duration, completions: timeline.detectedEvents) {
-                                RecordSessionHeatmap(bins: bins)
-                            }
-                            DisclosureGroup(isExpanded: $showSensors) {
-                                RecordWorkoutTimeline(timeline: timeline)
-                            } label: {
-                                Label(String(localized: "传感器数据"), systemImage: "waveform.path")
-                                    .font(Studio.Fonts.section).frame(minHeight: Studio.controlHeight)
-                            }.accessibilityIdentifier("record-sensors-disclosure")
-                        }.listRowInsets(EdgeInsets(top: 4, leading: Studio.inset, bottom: 12, trailing: Studio.inset))
-                            .listRowBackground(Color.clear).listRowSeparator(.hidden)
-                    } else if timelineLoading && item.isSummary && item.workoutReport == nil {
-                        Section { ProgressView(String(localized: "时间轴")).accessibilityIdentifier("timeline-loading") }
-                            .listRowBackground(Color.clear)
-                    } else if timelineFailed {
-                        Section {
-                            HStack {
-                                Text(String(localized: "时间轴无法读取")).foregroundStyle(Studio.muted)
-                                Spacer()
-                                Button(String(localized: "重试")) { timelineLoadID = UUID() }
-                                    .frame(minHeight: Studio.controlHeight).accessibilityIdentifier("timeline-retry")
-                            }
-                        }.listRowBackground(Color.clear)
-                    } else if item.workoutReport == nil && (item.watchSummary != nil || item.legacySummary != nil) {
-                        Section {
-                            missingTimeline
-                        }.listRowInsets(EdgeInsets(top: 8, leading: Studio.inset, bottom: 8, trailing: Studio.inset))
-                            .listRowBackground(Color.clear).listRowSeparator(.hidden)
-                    }
-                    if item.workoutReport == nil && (item.displayDuration != nil || (!groupedDetail && item.volume != nil)) {
-                        Section {
-                            if let duration = item.displayDuration {
-                                LabeledContent(String(localized: "训练时长"), value: RecordTrendMetric.clock(duration))
-                                    .accessibilityIdentifier("record-training-duration")
-                            }
-                            if !groupedDetail, let volume = item.volume { LabeledContent(String(localized: "总训练量"), value: String(localized: "\(volume.formatted()) 公斤")) }
-                        }.font(Studio.Fonts.body)
-                            .listRowInsets(EdgeInsets(top: 12, leading: Studio.inset, bottom: 12, trailing: Studio.inset))
-                            .listRowBackground(Color.clear)
-                    }
-                    if !item.isSummary {
-                        ForEach(item.exercises, id: \.self) { exercise in
-                            Section {
-                                ForEach(Array(item.sets.filter { $0.exercise == exercise }.enumerated()), id: \.element.id) { index, set in
-                                    HStack {
-                                        Text("\(index + 1)").foregroundStyle(Studio.muted)
-                                        Spacer()
-                                        Text("\(set.weight.formatted()) 公斤 × \(set.reps) 次").monospacedDigit()
-                                    }.frame(minHeight: 28)
-                                        .accessibilityElement(children: .ignore)
-                                        .accessibilityLabel(String(localized: "第 \(index + 1) 组"))
-                                        .accessibilityValue(String(localized: "\(set.weight.formatted()) 公斤 · \(set.reps) 次"))
-                                        .accessibilityIdentifier("record-set-\(index + 1)")
-                                }
-                            } header: { RecordExerciseLabel(exercise: exercise, size: 48) }
-                                .listRowInsets(EdgeInsets(top: 12, leading: Studio.inset, bottom: 12, trailing: Studio.inset))
-                                .listRowBackground(Color.clear)
-                        }
-                    }
-                    if let note = item.note, !note.isEmpty {
-                        Section(String(localized: "备注")) { Text(note).textSelection(.enabled) }
-                            .listRowInsets(EdgeInsets(top: 12, leading: Studio.inset, bottom: 12, trailing: Studio.inset))
-                            .listRowBackground(Color.clear)
-                    }
-                }.listStyle(.plain)
-                    .listSectionSpacing(8)
-                    .contentMargins(.top, 0, for: .scrollContent)
-                    .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button(String(localized: "编辑")) { edit(item) }.accessibilityIdentifier("edit-record")
-                        }
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Menu {
-                                Button(String(localized: "删除记录"), role: .destructive) { delete(item) }
-                                    .accessibilityIdentifier("delete-record")
-                            } label: { Image(systemName: "ellipsis").frame(width: Studio.controlHeight, height: Studio.controlHeight) }
-                                .accessibilityLabel(String(localized: "更多操作")).accessibilityIdentifier("record-more-actions")
-                        }
-                    }
-            } else { ContentUnavailableView(String(localized: "记录不存在"), systemImage: "clock") }
-        }.recordListStyle().navigationTitle(typeSize.isAccessibilitySize ? String(localized: "详情") : String(localized: "训练详情")).navigationBarTitleDisplayMode(.inline)
-            .task(id: "\(id)/\(store.timelineRevision)/\(timelineLoadID)") {
-                guard store.history.first(where: { $0.id == id })?.workoutReport == nil else { return }
-                await loadTimeline()
-                #if GYMCOUNT_SYNC
-                if !Task.isCancelled, !requestedTimeline, timeline == nil,
-                   let item = store.history.first(where: { $0.id == id }), item.workoutReport == nil,
-                   item.watchSummary != nil || item.legacySummary != nil {
-                    requestedTimeline = true
-                    capture.requestWorkoutHistory(force: true, timelineID: id)
-                }
-                #endif
-            }
-    }
-    private var missingTimeline: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(String(localized: "时间轴")).font(Studio.Fonts.section)
-            HStack(spacing: 12) {
-                #if GYMCOUNT_SYNC
-                Text(missingTimelineStatus).font(Studio.Fonts.body).foregroundStyle(Studio.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("timeline-missing-status")
-                Spacer(minLength: 0)
-                Button { capture.requestWorkoutHistory(force: true, timelineID: id) } label: {
-                    Text(String(localized: "同步")).font(Studio.Fonts.body.weight(.medium))
-                        .frame(minWidth: Studio.controlHeight, minHeight: Studio.controlHeight).contentShape(Rectangle())
-                }.buttonStyle(RecordPressStyle())
-                    .accessibilityIdentifier("timeline-sync")
-                #else
-                Text(String(localized: "无传感器采样")).font(Studio.Fonts.body).foregroundStyle(Studio.muted)
-                #endif
-            }
-        }.accessibilityElement(children: .contain).accessibilityIdentifier("timeline-missing")
-    }
-    #if GYMCOUNT_SYNC
-    private var missingTimelineStatus: String {
-        if capture.unavailableTimelineIDs.contains(id) { return String(localized: "无传感器采样") }
-        switch capture.workoutSyncState {
-        case .idle, .succeeded: return String(localized: "未接收采样")
-        case .failed: return capture.workoutSyncMessage
-        default: return capture.workoutSyncState.title
-        }
-    }
-    #endif
-    @MainActor
-    private func loadTimeline() async {
-        timelineLoading = true
-        do {
-            let result = try await store.loadTimeline(id)
-            guard !Task.isCancelled else { return }
-            timeline = result
-            timelineFailed = false; timelineLoading = false
-        } catch {
-            guard !Task.isCancelled else { return }
-            timeline = nil; timelineFailed = true; timelineLoading = false
-        }
     }
 }

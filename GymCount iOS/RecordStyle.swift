@@ -46,6 +46,9 @@ enum Studio {
     static let accent = themed(.accent)
     static let line = themed(.line)
     static let onAccent = themed(.onAccent)
+    static let success = adaptive(0x19643B, 0x80DDA1)
+    static let warning = adaptive(0x855000, 0xF5C16E)
+    static let heartRate = adaptive(0xD9383A, 0xFF6B6B)
 }
 
 // All three root pages share the same title metrics and action alignment.
@@ -784,6 +787,41 @@ struct RecordPressStyle: ButtonStyle {
             .opacity(!enabled ? 0.4 : configuration.isPressed ? 0.76 : 1)
             .scaleEffect(reduced || !configuration.isPressed ? 1 : 0.99)
             .animation(RecordMotion.press(reduced: reduced), value: configuration.isPressed)
+    }
+}
+
+struct StudioRowPressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .contentShape(Rectangle())
+            .opacity(!enabled ? 0.4 : configuration.isPressed ? 0.76 : 1)
+            .scaleEffect(reduced || !configuration.isPressed ? 1 : 0.99)
+            .animation(RecordMotion.press(reduced: reduced), value: configuration.isPressed)
+    }
+}
+
+struct StudioProgressBar: View {
+    let value: Double
+    let total: Double
+    let tint: Color
+    var height: CGFloat = 6
+
+    private var ratio: CGFloat {
+        guard total > 0 else { return 0 }
+        return min(1, max(0, CGFloat(value / total)))
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Studio.line.opacity(0.6))
+                Capsule().fill(tint).frame(width: geometry.size.width * ratio)
+            }
+        }
+        .frame(height: height)
+        .accessibilityHidden(true)
     }
 }
 
