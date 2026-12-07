@@ -272,13 +272,16 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
         return Prompt("encourage-\(line.rawValue)", line.text, kind: .encouragement)
     }
 
-    func speak(_ cue: LiveWorkoutCue, audible: Bool, duringTraining: Bool) {
+    func speak(_ cue: LiveWorkoutCue, audible: Bool, duringTraining: Bool, reachedGoal: Bool = false) {
         if !audible, case .finish(let exercises?, _) = cue {
             showCaption(exercises.map(\.completionText).joined(separator: " "))
             return
         }
         if audible { loadVoiceIfNeeded() }
-        let prompts = prompts(for: cue)
+        var prompts = prompts(for: cue)
+        if reachedGoal {
+            prompts.append(prompt(for: .dailyGoal))
+        }
         guard let next = prompts.first else { return }
         if next.kind == .count && duringTraining {
             repsUntilEncouragement = max(0, repsUntilEncouragement - 1)
@@ -291,9 +294,9 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
             else { showCaption(next.caption) }
             return
         }
-        if next.kind == .count, let playing, playing != .encouragement {
+        if next.kind == .count || cue == .dailyGoal, let playing, playing != .encouragement {
             // Watch updates can arrive in a burst. Speak every accepted count in order.
-            queuedPrompts.append(next)
+            queuedPrompts.append(contentsOf: prompts)
             return
         }
         cancelPlayback()
@@ -500,6 +503,8 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
         case .count(let reps): count(reps)
         case .group(let group, let firstRep):
             firstRep.map(count) ?? .init("group-\(group)", String(localized: "第 \(group) 组。"))
+        case .dailyGoal: .init("daily-goal", String(localized: "今天的训练目标完成了！"), kind: .completion)
+        case .continueAfterRest: .init("rest-thirty", String(localized: "已休息三十秒，可以继续训练了。"))
         case .rest: .init("rest", String(localized: "这组不错，休息一下。"))
         case .idle: .init("idle", String(localized: "准备好了，再继续。"))
         case .pause: .init("pause", String(localized: "已暂停。"))

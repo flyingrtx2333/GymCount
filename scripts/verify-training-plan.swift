@@ -1,7 +1,7 @@
 import Foundation
 
 // From the repository root, run with the macOS SDK:
-// xcrun swiftc -parse-as-library "GymCount Watch App"/{Models,WorkoutReport,WorkoutSync,TrainingActivity,ActionTiming}.swift \
+// xcrun swiftc -D GYMCOUNT_SYNC -parse-as-library "GymCount Watch App"/{Models,WorkoutReport,WorkoutSync,TrainingActivity,ActionTiming}.swift \
 //   "GymCount Watch App/Detectors"/{SquatAnalysis,BenchPressAnalysis}.swift "GymCount iOS"/{PhoneWorkoutStore,TrainingPlan}.swift \
 //   scripts/verify-training-plan.swift -o /tmp/verify-training-plan && /tmp/verify-training-plan
 @main
@@ -68,6 +68,26 @@ enum VerifyTrainingPlan {
             let activity = TrainingPlanActivity(records: [entry], now: now)
             precondition(activity.day(on: now, in: calendar).completed(curls) == expected)
         }
+        #if GYMCOUNT_SYNC
+        let plan = PlannedTrainingDay(exercises: [curls])
+        let prior = TrainingPlanActivity.Day(repsPerSet: [.bicepCurl: [1, 10]])
+        let id = UUID()
+        func live(_ reps: Int, _ phase: LiveWorkoutState.Phase = .training) -> LiveWorkoutState {
+            LiveWorkoutState(id: id, startedAt: start, exercise: .bicepCurl, weight: 5, group: 2,
+                             repetitions: reps, total: 1 + reps, activityAt: now, phase: phase,
+                             closedPlanSets: ["bicep_curl": [1]])
+        }
+        precondition(!prior.reachesPlan(plan, previous: live(8), current: live(9)))
+        precondition(prior.reachesPlan(plan, previous: live(9), current: live(10)))
+        precondition(!prior.reachesPlan(plan, previous: live(10), current: live(11)))
+        precondition(!TrainingPlanActivity.Day().reachesPlan(plan, previous: live(9), current: live(10)))
+        let resting = live(10, .resting)
+        var reminder = resting
+        reminder.restReminderAt = now.addingTimeInterval(30)
+        precondition(LiveWorkoutCue.transition(from: resting, to: reminder) == .continueAfterRest)
+        precondition(LiveWorkoutCue.transition(from: reminder, to: reminder) == nil)
+        precondition(LiveWorkoutCue.transition(from: reminder, to: live(10, .paused)) == .pause)
+        #endif
         precondition(records.updateRecord(id: watch.id, date: start, sets: [], duration: nil, summaryReps: 1, summaryWeight: 12))
         precondition(day().completed(upper) == 3)
         precondition(records.deleteRecords(ids: [manualID]))
@@ -96,6 +116,14 @@ enum VerifyTrainingPlan {
             let selected = Set(gear)
             for weekdays in [Set([1]), [2, 5], [2, 4, 6], Set(1...7)] {
                 let week = TrainingPlanRecommendations.week(weekdays: weekdays, equipment: selected, recent: [:])
+                for level in TrainingVolume.allCases {
+                    let adjusted = TrainingPlanRecommendations.week(weekdays: weekdays, equipment: selected, recent: [:], volume: level)
+                    for (day, original) in week {
+                        var expected = original
+                        for i in expected.exercises.indices { expected.exercises[i].sets += level.rawValue }
+                        precondition(adjusted[day] == expected && expected.isValid)
+                    }
+                }
                 precondition(Set(week.keys) == weekdays)
                 precondition(week.values.allSatisfy { !$0.isRest && $0.exercises.allSatisfy {
                     $0.exercise.hasCalibratedCounting && selected.contains($0.exercise.equipment)

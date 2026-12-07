@@ -51,8 +51,9 @@ struct GymCountPhoneApp: App {
         #endif
         trainingDefaults = defaults
         let workoutStore = PhoneWorkoutStore(defaults: defaults, reminderID: reminderID, watchArchiveURL: watchArchiveURL)
-        _trainingPlans = StateObject(wrappedValue: TrainingPlanStore(
-            url: workoutStore.snapshotURL.deletingLastPathComponent().appendingPathComponent("training-plan-v1.json")))
+        let plans = TrainingPlanStore(
+            url: workoutStore.snapshotURL.deletingLastPathComponent().appendingPathComponent("training-plan-v1.json"))
+        _trainingPlans = StateObject(wrappedValue: plans)
         #if DEBUG || GYMCOUNT_INTERNAL_LEADERBOARD
         _weeklyBoard = StateObject(wrappedValue: WeeklyLeaderboard(defaults: defaults, store: workoutStore))
         #endif
@@ -64,6 +65,17 @@ struct GymCountPhoneApp: App {
         #if GYMCOUNT_SYNC
         let captureStore = PhoneCaptureStore(workoutStore: workoutStore, defaults: defaults,
             activateConnectivity: !ProcessInfo.processInfo.arguments.contains("--isolated-ui-test"))
+        captureStore.liveTraining.didReachDailyGoal = { previous, current, now in
+            let calendar = TrainingPlanCalendar.local
+            guard calendar.isDate(current.startedAt, inSameDayAs: now) else { return false }
+            let records = workoutStore.history.filter { $0.id != current.id && calendar.isDate($0.startTime, inSameDayAs: now) }
+            let day = TrainingPlanActivity(records: records, now: now, calendar: calendar).day(on: now, in: calendar)
+            if let plan = plans.schedule.day(on: now, in: calendar), !plan.isRest {
+                return day.reachesPlan(plan, previous: previous, current: current)
+            }
+            let remaining = Double(reminders.goalMinutes * 60) - (day.duration ?? 0)
+            return remaining > (previous?.currentMovementDuration ?? 0) && (current.currentMovementDuration ?? 0) >= remaining
+        }
         _capture = State(initialValue: captureStore)
         AppDependencyManager.shared.add(dependency: captureStore)
         GymCountShortcutsProvider.updateAppShortcutParameters()

@@ -50,6 +50,29 @@ final class TrainingPlanTests: XCTestCase {
         XCTAssertEqual(app.staticTexts["plan-progress"].label, "0/6 sets")
     }
 
+    func testQuickEditChangesMovementAndTargets() {
+        let app = launch()
+        let weekday = Calendar.current.component(.weekday, from: .now)
+        app.buttons["plan-primary"].tap()
+        if ![2, 4, 6].contains(weekday) { tap(app.buttons["plan-choose-weekday-\(weekday)"], in: app) }
+        tap(app.buttons["plan-gear-dumbbell"], in: app)
+        app.buttons["plan-preview"].tap()
+        app.buttons["plan-adopt"].tap()
+        tap(app.buttons["plan-adjust-squat"], in: app)
+        app.buttons["plan-movement-picker"].tap()
+        app.buttons["Deadlift"].tap()
+        app.buttons["plan-movement-sets-Increment"].tap()
+        app.buttons["plan-movement-reps-Increment"].tap()
+        app.buttons["plan-movement-save"].tap()
+        XCTAssertTrue(app.buttons["plan-train-deadlift"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["plan-train-squat"].exists)
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.buttons["plan-adjust-deadlift"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["plan-progress"].label, "0/7 sets")
+        XCTAssertTrue(app.buttons["plan-train-deadlift"].label.contains("9"))
+    }
+
     func testManualDayLogsOneSetAndOpensItsRecord() {
         let app = launch()
         let weekday = Calendar.current.component(.weekday, from: .now)

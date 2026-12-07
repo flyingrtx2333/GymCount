@@ -516,6 +516,11 @@ struct LiveWorkoutState: Codable, Equatable, Sendable {
     var previousSetReps: Int? = nil
     var completedSetReps: [Int]? = nil
 
+    // Largest closed sets per exercise suffice for every supported plan (up to 99 sets).
+    var closedPlanSets: [String: [Int]]? = nil
+    var currentMovementDuration: TimeInterval? = nil
+    var restReminderAt: Date? = nil
+
     static let recapSetLimit = 6
 
     func finishing(with saved: WorkoutHistory) -> Self {
@@ -595,7 +600,7 @@ struct LiveWorkoutUpdate: Codable, Sendable {
 
 enum LiveWorkoutCue: Equatable {
     case begin(ExerciseType), exercise(ExerciseType), count(Int), group(Int, Int?)
-    case rest, idle, pause, resume, review, finish([LiveWorkoutState.ExerciseTotal]?, Int)
+    case rest, continueAfterRest, dailyGoal, idle, pause, resume, review, finish([LiveWorkoutState.ExerciseTotal]?, Int)
 
     static func transition(from previous: LiveWorkoutState?, to current: LiveWorkoutState) -> Self? {
         guard let previous, previous.id == current.id else {
@@ -609,6 +614,8 @@ enum LiveWorkoutCue: Equatable {
         if current.phase == .review, newRep {
             return current.group > previous.group ? .group(current.group, current.repetitions) : .count(current.repetitions)
         }
+        if current.phase == .resting, let deadline = current.restReminderAt,
+           previous.restReminderAt != deadline { return .continueAfterRest }
         if previous.phase != current.phase {
             switch current.phase {
             case .finished: return .finish(current.completedExercises, current.total)

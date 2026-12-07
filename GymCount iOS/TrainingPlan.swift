@@ -200,6 +200,20 @@ struct TrainingPlanActivity {
             let qualifying = repsPerSet[item.exercise, default: []].lazy.filter { $0 >= item.reps }
             return qualifying.prefix(item.sets).count
         }
+        #if GYMCOUNT_SYNC
+        func reachesPlan(_ plan: PlannedTrainingDay, previous: LiveWorkoutState?, current: LiveWorkoutState) -> Bool {
+            guard let closed = current.closedPlanSets, !plan.isRest else { return false }
+            var progress = self
+            for item in plan.exercises {
+                progress.repsPerSet[item.exercise, default: []] += closed[item.exercise.rawValue] ?? []
+            }
+            guard let item = plan.exercises.first(where: { $0.exercise == current.exercise }),
+                  current.repetitions >= item.reps, progress.completed(item) == item.sets - 1,
+                  progress.completed(plan) == plan.target - 1 else { return false }
+            return previous?.group != current.group || previous?.exercise != current.exercise || (previous?.repetitions ?? 0) < item.reps
+        }
+        #endif
+
         func completed(_ plan: PlannedTrainingDay) -> Int {
             plan.exercises.reduce(0) { $0 + completed($1) }
         }
@@ -245,22 +259,42 @@ struct TrainingPlanActivity {
     }
 }
 
+enum TrainingVolume: Int, CaseIterable {
+    case light = -1, standard = 0, advanced = 1
+
+    var title: String {
+        switch self {
+        case .light: String(localized: "轻量")
+        case .standard: String(localized: "标准")
+        case .advanced: String(localized: "进阶")
+        }
+    }
+
+    func sets(for exercise: ExerciseType) -> Int {
+        let standard: Int = switch exercise {
+        case .bicepCurl, .hammerCurl, .frontRaise, .lateralRaise: 2
+        default: 3
+        }
+        return standard + rawValue
+    }
+}
+
 enum TrainingPlanRecommendations {
     static func week(weekdays: Set<Int>, equipment: Set<ExerciseEquipment>,
-                     recent: [ExerciseType: Int]) -> [Int: PlannedTrainingDay] {
+                     recent: [ExerciseType: Int], volume: TrainingVolume = .standard) -> [Int: PlannedTrainingDay] {
         let supported = ExerciseType.trainingOptions.filter { $0.hasCalibratedCounting && equipment.contains($0.equipment) }
         // Pick the most familiar eligible alternative in each movement slot. Template
         // order breaks ties, including for a first-time user without any history.
-        func slot(_ choices: [ExerciseType], _ sets: Int, _ reps: Int) -> PlannedExercise? {
+        func slot(_ choices: [ExerciseType], _ reps: Int) -> PlannedExercise? {
             let eligible = choices.filter(supported.contains)
             guard let best = eligible.sorted(by: { recent[$0, default: 0] > recent[$1, default: 0] }).first else { return nil }
-            return PlannedExercise(exercise: best, sets: sets, reps: reps)
+            return PlannedExercise(exercise: best, sets: volume.sets(for: best), reps: reps)
         }
-        let squat = slot([.squat, .bulgarianSplitSquat], 3, 8)
-        let bench = slot([.benchPress], 3, 8)
-        let press = slot([.dumbbellShoulderPress], 3, 10)
-        let raise = slot([.lateralRaise, .frontRaise], 2, 12)
-        let curl = slot([.bicepCurl, .hammerCurl], 2, 10)
+        let squat = slot([.squat, .bulgarianSplitSquat], 8)
+        let bench = slot([.benchPress], 8)
+        let press = slot([.dumbbellShoulderPress], 10)
+        let raise = slot([.lateralRaise, .frontRaise], 12)
+        let curl = slot([.bicepCurl, .hammerCurl], 10)
         let templates: [(TrainingDayTheme, [PlannedExercise?])]
         if squat != nil && curl != nil {
             templates = weekdays.count == 1 ? [(.strength, [squat, bench, curl])] :
