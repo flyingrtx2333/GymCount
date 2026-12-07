@@ -937,3 +937,18 @@
 "进行中" = "In progress";
 
 "未开始" = "Not started";
+
+"已休息三十秒，可以继续训练了。" = "Thirty seconds of rest. Ready for your next set?";
+"今天的训练目标完成了！" = "You’ve reached your training goal for today!";
+
+"轻量" = "Light";
+
+"标准" = "Standard";
+
+"进阶" = "Advanced";
+
+"训练量" = "Training volume";
+
+"自定义" = "Custom";
+
+"%@ · %lld 组" = "%@ · %lld sets";

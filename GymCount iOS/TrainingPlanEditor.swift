@@ -136,10 +136,11 @@ struct TrainingDayEditor: View {
     @State private var failed = false
 
     init(date: Date, initial: PlannedTrainingDay?, canSetScope: Bool, available: [ExerciseType] = ExerciseType.trainingOptions,
-         save: @escaping (PlannedTrainingDay, Bool) -> Bool) {
+         repeatsByDefault: Bool = true, save: @escaping (PlannedTrainingDay, Bool) -> Bool) {
         self.date = date
         self.canSetScope = canSetScope
         self.available = available
+        _repeating = State(initialValue: repeatsByDefault)
         self.save = save
         _draft = State(initialValue: initial ?? PlannedTrainingDay())
         _resting = State(initialValue: initial?.isRest ?? false)
@@ -159,6 +160,24 @@ struct TrainingDayEditor: View {
             }.recordSectionStyle()
             if !resting {
                 Section {
+                    if !draft.exercises.isEmpty {
+                        Picker(String(localized: "训练量"), selection: Binding<TrainingVolume?>(
+                            get: { TrainingVolume.allCases.first { level in
+                                draft.exercises.allSatisfy { $0.sets == level.sets(for: $0.exercise) }
+                            } },
+                            set: { level in
+                                guard let level else { return }
+                                for i in draft.exercises.indices {
+                                    draft.exercises[i].sets = level.sets(for: draft.exercises[i].exercise)
+                                }
+                            })) {
+                            Text("自定义").tag(nil as TrainingVolume?).disabled(true)
+                            ForEach(TrainingVolume.allCases, id: \.self) { level in
+                                let total = draft.exercises.reduce(0) { $0 + level.sets(for: $1.exercise) }
+                                Text("\(level.title) · \(total) 组").tag(Optional(level))
+                            }
+                        }.accessibilityIdentifier("plan-day-volume")
+                    }
                     ForEach(draft.exercises) { item in
                         HStack(spacing: 8) {
                             Button { changing = item } label: {
@@ -212,10 +231,11 @@ struct TrainingDayEditor: View {
         let options = available.filter { exercise in
             initial?.exercise == exercise || !draft.exercises.contains { $0.exercise == exercise }
         }
-        return TrainingMovementEditor(initial: initial, options: options) { updated in
+        return TrainingMovementEditor(initial: initial, options: options) { updated, _ in
             if let initial, let index = draft.exercises.firstIndex(where: { $0.id == initial.id }) {
                 draft.exercises[index] = updated
             } else { draft.exercises.append(updated) }
+            return true
         }
     }
     private func move(_ item: PlannedExercise, by offset: Int) {
@@ -225,12 +245,17 @@ struct TrainingDayEditor: View {
     }
 }
 
-private struct TrainingMovementEditor: View {
+struct TrainingMovementEditor: View {
     @Environment(\.dismiss) private var dismiss
     let options: [ExerciseType]
-    let save: (PlannedExercise) -> Void
+    @EnvironmentObject private var plans: TrainingPlanStore
+    let offersScope: Bool
+    let save: (PlannedExercise, Bool) -> Bool
+    @State private var repeating = false
+    @State private var failed = false
     @State private var item: PlannedExercise
-    init(initial: PlannedExercise?, options: [ExerciseType], save: @escaping (PlannedExercise) -> Void) {
+    init(initial: PlannedExercise?, options: [ExerciseType], offersScope: Bool = false, save: @escaping (PlannedExercise, Bool) -> Bool) {
+        self.offersScope = offersScope
         self.options = options
         self.save = save
         _item = State(initialValue: initial ?? PlannedExercise(exercise: options.first ?? .benchPress, sets: 3, reps: 8))
@@ -248,16 +273,27 @@ private struct TrainingMovementEditor: View {
                     .accessibilityIdentifier("plan-movement-sets")
                 Stepper(value: $item.reps, in: 1...999) { LabeledContent(String(localized: "每组次数"), value: "\(item.reps)") }
                     .accessibilityIdentifier("plan-movement-reps")
+                if offersScope {
+                    Picker(String(localized: "适用范围"), selection: $repeating) {
+                        Text("只改这一天").tag(false)
+                        Text("从这天起每周重复").tag(true)
+                    }
+                }
             }.recordListStyle()
             .navigationTitle(String(localized: "计划动作")).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(String(localized: "取消")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(String(localized: "完成")) { save(item); dismiss() }
+                    Button(String(localized: "完成")) {
+                        if save(item, repeating) { dismiss() } else { failed = true }
+                    }
                         .disabled(!options.contains(item.exercise)).accessibilityIdentifier("plan-movement-save")
                 }
             }
         }.presentationDetents([.medium, .large])
+        .alert(plans.error ?? String(localized: "训练计划保存失败，请重试"), isPresented: $failed) {
+            Button(String(localized: "好"), role: .cancel) {}
+        }
     }
 }
 
@@ -267,6 +303,7 @@ struct TrainingRecommendationSetup: View {
     let adopted: () -> Void
     @State private var weekdays: Set<Int> = [2, 4, 6]
     @State private var equipment: Set<ExerciseEquipment> = [.barbell, .dumbbell]
+    @State private var volume = TrainingVolume.standard
     @State private var previewing = false
     private var dates: [Date] {
         let calendar = TrainingPlanCalendar.local
@@ -296,6 +333,11 @@ struct TrainingRecommendationSetup: View {
                     }
                 }
             } header: { RecordSectionTitle(String(localized: "可用器械")) }.recordSectionStyle()
+            Section {
+                Picker(String(localized: "训练量"), selection: $volume) {
+                    ForEach(TrainingVolume.allCases, id: \.self) { Text($0.title).tag($0) }
+                }.pickerStyle(.segmented).accessibilityIdentifier("plan-recommended-volume")
+            } header: { RecordSectionTitle(String(localized: "训练量")) }.recordSectionStyle()
         }
         .recordListStyle().navigationTitle(String(localized: "推荐方案")).navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom) {
@@ -307,7 +349,7 @@ struct TrainingRecommendationSetup: View {
             TrainingRecommendationPreview(dates: dates, available: ExerciseType.trainingOptions.filter {
                 $0.hasCalibratedCounting && equipment.contains($0.equipment)
             }, week: TrainingPlanRecommendations.week(
-                weekdays: weekdays, equipment: equipment, recent: recent), adopted: adopted)
+                weekdays: weekdays, equipment: equipment, recent: recent, volume: volume), adopted: adopted)
         }
     }
     private func choice<T: Hashable>(_ title: String, value: T, in selection: Binding<Set<T>>) -> some View {

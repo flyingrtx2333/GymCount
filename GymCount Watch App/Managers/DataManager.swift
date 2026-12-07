@@ -20,10 +20,10 @@ struct WorkoutWeightRequest: Identifiable {
 class DataManager: ObservableObject {
     static let shared = DataManager()
     
-    private var cachedGroupCounts: (sets: Int, reps: Int?, prior: Int?)?
+    private var cachedSets: [WorkoutReport.SetRecord]?
     @Published private(set) var currentSession: WorkoutSession? {
         didSet {
-            cachedGroupCounts = nil
+            cachedSets = nil
             if wholeWorkoutIdlePrompt, let last = currentSession?.repRecords.last?.timestamp,
                Date().timeIntervalSince(last) < Self.wholeIdleWarning {
                 wholeWorkoutIdlePrompt = false
@@ -844,13 +844,16 @@ class DataManager: ObservableObject {
 extension DataManager {
     var isWholeWorkout: Bool { currentSession?.wholeDraft != nil }
     var isWholeWorkoutPaused: Bool { currentSession?.wholeDraft?.pausedAt != nil }
-    private var currentGroupCounts: (sets: Int, reps: Int?, prior: Int?) {
-        guard let session = currentSession else { return (0, nil, nil) }
-        if let cachedGroupCounts { return cachedGroupCounts }
+    private var currentSets: [WorkoutReport.SetRecord] {
+        if let cachedSets { return cachedSets }
+        guard let session = currentSession else { return [] }
         let sets = WorkoutReport.group(session.repRecords, exercise: session.exerciseType)
-        let counts = (sets: sets.count, reps: sets.last?.totalReps, prior: sets.dropLast().last?.totalReps)
-        cachedGroupCounts = counts
-        return counts
+        cachedSets = sets
+        return sets
+    }
+    private var currentGroupCounts: (sets: Int, reps: Int?, prior: Int?) {
+        let sets = currentSets
+        return (sets.count, sets.last?.totalReps, sets.dropLast().last?.totalReps)
     }
     private var displayedGroup: (number: Int, reps: Int) {
         guard let session = currentSession, let draft = session.wholeDraft else {
@@ -884,6 +887,7 @@ extension DataManager {
         let activity = max(lastRep ?? session.startTime, draft?.segmentStartedAt ?? session.resumedAt ?? session.startTime)
         let idleAt = max(activity, idleAcknowledgedAt).addingTimeInterval(Self.wholeIdleWarning)
         let restAt = lastRep.map { $0.addingTimeInterval(15) }
+        let reminderAt = lastRep?.addingTimeInterval(30)
         let phase: LiveWorkoutState.Phase
         let next: Date?
         if isFinishingWorkout {
@@ -897,7 +901,7 @@ extension DataManager {
         } else if now >= idleAt {
             phase = .idle; next = nil
         } else if let restAt, now >= restAt, lastRep ?? .distantPast >= idleAcknowledgedAt {
-            phase = .resting; next = idleAt
+            phase = .resting; next = reminderAt.flatMap { $0 > now ? min($0, idleAt) : nil } ?? idleAt
         } else {
             phase = .training; next = restAt.flatMap { $0 > now ? min($0, idleAt) : nil } ?? idleAt
         }
@@ -906,10 +910,19 @@ extension DataManager {
         let prior = draft == nil ? nil : currentGroupCounts.prior ?? previousSets.last.flatMap {
             $0.exercise == session.exerciseType ? $0.totalReps : nil
         }
+        let closed = draft == nil ? [] : previousSets + currentSets.dropLast()
+        let planSets = Dictionary(grouping: closed, by: { $0.exercise.rawValue }).mapValues {
+            Array($0.map(\.totalReps).sorted(by: >).prefix(99))
+        }
+        let durations = previousSets.compactMap(\.activeDuration)
+        let movement = durations.count == previousSets.count && (session.totalReps == 0 || session.activeDuration != nil)
+            ? durations.reduce(session.activeDuration ?? 0, +) : nil
         return (LiveWorkoutState(id: session.id, startedAt: session.startTime, exercise: session.exerciseType,
             weight: session.weight, group: group.number, repetitions: group.reps,
             total: previousSets.reduce(session.totalReps) { $0 + $1.totalReps },
-            activityAt: max(activity, session.startTime), phase: phase, liveRepetition: liveRepetition, previousSetReps: prior), next)
+            activityAt: max(activity, session.startTime), phase: phase, liveRepetition: liveRepetition, previousSetReps: prior,
+            closedPlanSets: draft == nil ? nil : planSets, currentMovementDuration: movement,
+            restReminderAt: phase == .resting ? reminderAt.flatMap { $0 <= now ? $0 : nil } : nil), next)
     }
     #endif
 

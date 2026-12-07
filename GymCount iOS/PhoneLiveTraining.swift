@@ -23,6 +23,7 @@ final class PhoneLiveTraining: ObservableObject {
     @Published private(set) var voiceEnabled: Bool
     @Published private(set) var caption: String?
     @Published private(set) var previewingClip: String?
+    var didReachDailyGoal: ((LiveWorkoutState?, LiveWorkoutState, Date) -> Bool)?
     let started = PassthroughSubject<Void, Never>()
     let finished = PassthroughSubject<UUID, Never>()
     let motion = PhoneLiveMotion()
@@ -98,20 +99,34 @@ final class PhoneLiveTraining: ObservableObject {
             finished.send(current.id)
         }
         let age = now.timeIntervalSince1970 - sentAt
-        guard (-5...4).contains(age),
-              let cue = LiveWorkoutCue.transition(from: previous, to: current) else { return }
+        guard (-5...4).contains(age) else { return }
+        let cue = LiveWorkoutCue.transition(from: previous, to: current)
         if !announce {
             // A status reply may deliver the final result or the latest rep ahead of the push.
             guard wasConnected else { return }
             switch cue {
-            case .finish: break
+            case .finish, .continueAfterRest, nil: break
             case .count, .group(_, .some):
                 guard previous?.id == current.id,
                       (-5...4).contains(now.timeIntervalSince(current.activityAt)) else { return }
             default: return
             }
         }
-        voice.speak(cue, audible: voiceEnabled, duringTraining: current.phase == .training)
+        if cue == .continueAfterRest {
+            guard let deadline = current.restReminderAt, (-1...4).contains(now.timeIntervalSince(deadline)) else { return }
+        }
+        let day = TrainingPlanCalendar.key(now, in: TrainingPlanCalendar.local)
+        let prior = previous?.id == current.id ? previous : nil
+        let progressChanged = current.liveRepetition != prior?.liveRepetition ||
+            current.currentMovementDuration != prior?.currentMovementDuration
+        let reached = progressChanged && current.liveRepetition != nil && (current.phase == .training || current.phase == .review)
+            && (-5...4).contains(now.timeIntervalSince(current.activityAt))
+            && defaults.integer(forKey: "training.voice.goalDay") != day
+            && didReachDailyGoal?(prior, current, now) == true
+        guard let message = cue ?? (reached ? .dailyGoal : nil) else { return }
+        if reached { defaults.set(day, forKey: "training.voice.goalDay") }
+        voice.speak(message, audible: voiceEnabled, duringTraining: current.phase == .training,
+                    reachedGoal: reached && message != .dailyGoal)
     }
 
     func dismissFinishedWorkout() {

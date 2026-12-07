@@ -17,6 +17,12 @@ struct TrainingPlanHome: View {
         case week, recommendation, editDay
         var id: Self { self }
     }
+    private struct MovementEdit: Identifiable {
+        let id = UUID()
+        let date: Date
+        let item: PlannedExercise
+    }
+    @State private var movementEdit: MovementEdit?
     private struct ActivityRequest: Equatable {
         var revision: Int
         var asOf: Date
@@ -65,6 +71,18 @@ struct TrainingPlanHome: View {
             Button(String(localized: "手动补记")) { logSet(exercise, date) }
             Button(String(localized: "取消"), role: .cancel) {}
         }
+        .sheet(item: $movementEdit) { edit in
+            let day = plans.schedule.day(on: edit.date, in: calendar)
+            let options = ExerciseType.trainingOptions.filter { exercise in
+                exercise == edit.item.exercise || day?.exercises.contains(where: { $0.exercise == exercise }) != true
+            }
+            TrainingMovementEditor(initial: edit.item, options: options, offersScope: true) { updated, repeating in
+                guard var current = plans.schedule.day(on: edit.date, in: calendar),
+                      let index = current.exercises.firstIndex(of: edit.item) else { return false }
+                current.exercises[index] = updated
+                return plans.save(current, on: edit.date, repeating: repeating)
+            }
+        }
         .sheet(item: $sheet) { destination in
             switch destination {
             case .week: TrainingWeekEditor(today: now, activity: activity)
@@ -75,7 +93,7 @@ struct TrainingPlanHome: View {
                 }
             case .editDay:
                 NavigationStack {
-                    TrainingDayEditor(date: date, initial: plans.schedule.day(on: date, in: calendar), canSetScope: true) { edited, repeating in
+                    TrainingDayEditor(date: date, initial: plans.schedule.day(on: date, in: calendar), canSetScope: true, repeatsByDefault: false) { edited, repeating in
                         plans.save(edited, on: date, repeating: repeating)
                     }.toolbar { ToolbarItem(placement: .cancellationAction) { Button(String(localized: "取消")) { sheet = nil } } }
                 }
@@ -160,8 +178,16 @@ struct TrainingPlanHome: View {
         let actionHeight = Studio.controlHeight + (hasRoom ? 10 : 0)
         return VStack(alignment: .leading, spacing: Studio.spacing) {
             metricLayout {
-                Text(isToday && finished ? String(localized: "今日已达标") : plan.title).font(Studio.Fonts.title)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                if isToday {
+                    Button { sheet = .editDay } label: {
+                        HStack(spacing: 6) {
+                            Text(finished ? String(localized: "今日已达标") : plan.title).font(Studio.Fonts.title)
+                            Image(systemName: "pencil").font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                        }.frame(minHeight: Studio.controlHeight)
+                    }.buttonStyle(.plain).accessibilityLabel(String(localized: "编辑这天"))
+                } else {
+                    Text(plan.title).font(Studio.Fonts.title)
+                }
                 setCountBadge(done, target: plan.target, font: Studio.Fonts.metric)
                     .accessibilityIdentifier("plan-progress")
             }
@@ -265,19 +291,34 @@ struct TrainingPlanHome: View {
             }
         }
         .padding(.vertical, 9).contentShape(Rectangle())
-        return Group {
-            if isToday {
+        return HStack(spacing: 4) {
+            Group {
+                if isToday {
+                    Button {
+                        if let start, item.exercise.hasCalibratedCounting {
+                            begin(item.exercise, using: start, fromRow: true)
+                        } else { logSet(item.exercise, date) }
+                    } label: { row }
+                    .buttonStyle(.plain).disabled(starting)
+                    .accessibilityIdentifier("plan-train-\(item.exercise.rawValue)")
+                } else { row }
+            }
+            .contextMenu {
+                if canLog { Button(String(localized: "手动补记")) { logSet(item.exercise, date) } }
+            }
+            if !inPast {
                 Button {
-                    if let start, item.exercise.hasCalibratedCounting {
-                        begin(item.exercise, using: start, fromRow: true)
-                    } else { logSet(item.exercise, date) }
-                } label: { row }
-                .buttonStyle(.plain).disabled(starting)
-                .accessibilityIdentifier("plan-train-\(item.exercise.rawValue)")
-            } else { row }
-        }
-        .contextMenu {
-            if canLog { Button(String(localized: "手动补记")) { logSet(item.exercise, date) } }
+                    movementEdit = MovementEdit(date: date, item: item)
+                } label: {
+                    Image(systemName: "slider.horizontal.3")
+                        .frame(width: Studio.controlHeight, height: Studio.controlHeight)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).foregroundStyle(Studio.accent)
+                .disabled(starting)
+                .accessibilityLabel(item.exercise.recordName + " · " + String(localized: "编辑"))
+                .accessibilityIdentifier("plan-adjust-\(item.exercise.rawValue)")
+            }
         }
     }
 
