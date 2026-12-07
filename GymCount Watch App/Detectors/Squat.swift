@@ -3,7 +3,12 @@ import CoreMotion
 import Combine
 
 final class SquatDetector: ObservableObject {
-    private let stream = SquatStream()
+    private var stream = SquatStream()
+    func configure(splitStance: Bool) {
+        guard stream.splitStance != splitStance else { return }
+        stream = SquatStream(splitStance: splitStance)
+        resetCount()
+    }
     @Published private(set) var repCount = 0
     @Published private(set) var lastRepTime: Date?
     private(set) var cycles: [SquatCycle] = []

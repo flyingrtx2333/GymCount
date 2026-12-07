@@ -27,6 +27,13 @@ struct HistoryView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
+                TimelineView(.periodic(from: .now, by: 60)) { context in
+                    let days = TrainingStreak(dates: dataManager.trainingDates, now: context.date).current
+                    Label(String(localized: "连续 \(days) 天"), systemImage: "flame.fill")
+                        .font(GymStyle.caption.weight(.semibold))
+                        .foregroundStyle(days > 0 ? GymStyle.accent : GymStyle.muted)
+                        .accessibilityIdentifier("workout.streak")
+                }
                 historyFilters
                 Rectangle().fill(GymStyle.line).frame(height: 0.5).accessibilityHidden(true)
 

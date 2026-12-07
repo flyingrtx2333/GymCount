@@ -115,7 +115,7 @@ enum ExerciseType: String, CaseIterable, Codable, Sendable {
 
     var hasCalibratedCounting: Bool {
         switch self {
-        case .benchPress, .squat, .bicepCurl, .dumbbellShoulderPress, .lateralRaise, .frontRaise, .hammerCurl: true
+        case .benchPress, .squat, .bulgarianSplitSquat, .bicepCurl, .dumbbellShoulderPress, .lateralRaise, .frontRaise, .hammerCurl: true
         default: false
         }
     }

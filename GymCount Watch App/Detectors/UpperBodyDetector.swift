@@ -6,7 +6,7 @@ extension ExerciseType {
         case .benchPress: BenchAnalysis.version
         case .squat: SquatStream.version
         case .frontRaise: "front-raise-gravity-arc-20261205-v1"
-        case .bulgarianSplitSquat: "capture-only-v1"
+        case .bulgarianSplitSquat: SquatStream.splitVersion
         case .deadlift: "rules-20261007"
         case .overheadPress, .barbellRow: UpperBodyDetector.version
         case .dumbbellShoulderPress: DumbbellPressStream.version
@@ -24,7 +24,7 @@ extension ExerciseType {
     var completionFeedbackVersion: String? {
         switch self {
         case .benchPress: BenchPressFeedback.version
-        case .deadlift, .bulgarianSplitSquat: nil
+        case .deadlift: nil
         default: countingAlgorithmVersion
         }
     }
