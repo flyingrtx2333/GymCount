@@ -162,12 +162,13 @@ struct RecordTrendSeries {
         self.points = points
         pointsByDate = Dictionary(uniqueKeysWithValues: points.map { ($0.id, $0) })
         let today = RecordChartGranularity.day.interval(containing: now, calendar: calendar)
-        let first = points.first?.range.start
-            ?? calendar.date(byAdding: .day, value: -29, to: today.start) ?? today.start
-        let dates = filter.period == .all ? DateInterval(start: first, end: today.end)
-            : filter.intersection(with: DateInterval(start: .distantPast, end: today.end), now: now, calendar: calendar) ?? today
-        let lower = grouping.interval(containing: dates.start, calendar: calendar).start
+        // The points are already filtered. A preset determines which records
+        // qualify, but should not add scrollable time before the first record.
+        let dates = filter.intersection(with: DateInterval(start: .distantPast, end: today.end),
+                                        now: now, calendar: calendar) ?? today
         let upper = grouping.interval(containing: dates.end.addingTimeInterval(-1), calendar: calendar).end
+        let lower = points.first?.range.start
+            ?? grouping.interval(containing: dates.end.addingTimeInterval(-1), calendar: calendar).start
         domain = lower...upper
         plotted = points.filter { $0.value != nil }
         let numbers = plotted.compactMap(\.value)

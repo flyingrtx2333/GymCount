@@ -21,7 +21,8 @@ struct RecordTrendChartSection: View {
     @State private var cursor = ScrollCursor()
     @State private var axisAnchor = Date()
 
-    private func updateScroll(_ date: Date) {
+    private func updateScroll(_ proposedDate: Date) {
+        let date = boundedScrollDate(proposedDate)
         cursor.date = date
         if let day = cursor.day, date >= day.start && date < day.end { return }
         cursor.day = Calendar.current.dateInterval(of: .day, for: date)
@@ -51,8 +52,12 @@ struct RecordTrendChartSection: View {
         return min(domain.upperBound.timeIntervalSince(domain.lowerBound), end.timeIntervalSince(domain.lowerBound))
     }
     private var visibleDomain: ClosedRange<Date> {
-        let first = min(max(domain.lowerBound, axisAnchor), domain.upperBound.addingTimeInterval(-visibleLength))
+        let first = boundedScrollDate(axisAnchor)
         return first...first.addingTimeInterval(visibleLength)
+    }
+    private func boundedScrollDate(_ date: Date) -> Date {
+        let latest = max(domain.lowerBound, domain.upperBound.addingTimeInterval(-visibleLength))
+        return min(max(domain.lowerBound, date), latest)
     }
     private var axisDates: [Date] {
         let first = visibleDomain.lowerBound, last = visibleDomain.upperBound.addingTimeInterval(-1)
@@ -186,7 +191,7 @@ struct RecordTrendChartSection: View {
                 .accessibilityHidden(true)
             }
             .chartXScale(domain: domain, range: .plotDimension(startPadding: 12, endPadding: 12))
-            .chartScrollableAxes(.horizontal)
+            .chartScrollableAxes(visibleLength < domain.upperBound.timeIntervalSince(domain.lowerBound) ? .horizontal : [])
             .chartXVisibleDomain(length: visibleLength)
             .chartScrollPosition(x: Binding(get: { cursor.date }, set: updateScroll))
             .chartYScale(domain: 0...max(metric.timeMetric == nil ? 1 : 2 / scale, maximum / scale * 1.1))
