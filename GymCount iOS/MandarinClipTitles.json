@@ -32,6 +32,14 @@
     "text": "完成，哑铃侧平举。"
   },
   {
+    "id": "completed-front_raise",
+    "text": "完成，哑铃前平举。"
+  },
+  {
+    "id": "completed-bulgarian_split_squat",
+    "text": "完成，保加利亚分腿蹲。"
+  },
+  {
     "id": "completed-hammer_curl",
     "text": "完成，哑铃锤式弯举。"
   },
@@ -316,6 +324,98 @@
     "text": "完成"
   },
   {
+    "id": "daily-goal-alt1",
+    "text": "达标了！今天的目标完成。"
+  },
+  {
+    "id": "daily-goal-alt2",
+    "text": "今天练到目标了，做得好！"
+  },
+  {
+    "id": "daily-goal-alt3",
+    "text": "今天的训练目标，拿下了！"
+  },
+  {
+    "id": "rest-thirty-alt1",
+    "text": "休息半分钟了，准备好就开始下一组。"
+  },
+  {
+    "id": "rest-thirty-alt2",
+    "text": "三十秒到了，按自己的节奏接着练。"
+  },
+  {
+    "id": "rest-thirty-alt3",
+    "text": "已经歇了三十秒，下一组准备好了吗？"
+  },
+  {
+    "id": "rest-alt1",
+    "text": "这组先歇一下。"
+  },
+  {
+    "id": "rest-alt2",
+    "text": "休息一下，下一组再接上。"
+  },
+  {
+    "id": "rest-alt3",
+    "text": "这几下记好了，歇会儿。"
+  },
+  {
+    "id": "idle-alt1",
+    "text": "休息得怎么样？准备好了就接着练。"
+  },
+  {
+    "id": "idle-alt2",
+    "text": "下一组，等你准备好。"
+  },
+  {
+    "id": "pause-alt1",
+    "text": "训练暂停了，按继续就能接上。"
+  },
+  {
+    "id": "pause-alt2",
+    "text": "已暂停，先歇会儿。"
+  },
+  {
+    "id": "resume-alt1",
+    "text": "回来了，继续这一组。"
+  },
+  {
+    "id": "resume-alt2",
+    "text": "训练恢复，按自己的节奏来。"
+  },
+  {
+    "id": "review-alt1",
+    "text": "看一眼手表，核对这组次数。"
+  },
+  {
+    "id": "review-alt2",
+    "text": "这组做了几次？请在手表上确认。"
+  },
+  {
+    "id": "encourage-tenReps",
+    "text": "这一组十次了！"
+  },
+  {
+    "id": "encourage-twentyReps",
+    "text": "这一组已经二十次了。"
+  },
+  {
+    "id": "encourage-surpassedSet",
+    "text": "比上一组多一次了！"
+  },
+  {
+    "id": "encourage-firstSetBack",
+    "text": "新的一组，开了个好头。"
+  },
+  {
+    "id": "daily-goal",
+    "text": "今天的训练目标完成了！"
+  },
+  {
+    "id": "rest-thirty",
+    "text": "已休息三十秒，可以继续训练了。"
+  },
+  {
     "id": "encourage-benchBeat",
     "text": "卧推节奏正好，保持住。"
   },
@@ -566,6 +666,22 @@
   {
     "id": "exercise-lateral_raise",
     "text": "哑铃侧平举。"
+  },
+  {
+    "id": "begin-front_raise",
+    "text": "哑铃前平举，开始。"
+  },
+  {
+    "id": "exercise-front_raise",
+    "text": "哑铃前平举。"
+  },
+  {
+    "id": "begin-bulgarian_split_squat",
+    "text": "保加利亚分腿蹲，开始。"
+  },
+  {
+    "id": "exercise-bulgarian_split_squat",
+    "text": "保加利亚分腿蹲。"
   },
   {
     "id": "begin-hammer_curl",

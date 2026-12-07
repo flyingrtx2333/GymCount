@@ -39,7 +39,7 @@ import AVFAudio
         let observation = live.$caption.compactMap { $0 }.sink { history.append($0) }
         defer { observation.cancel(); live.reset() }
         let lines = Set(TrainingVoice.Encouragement.allCases.map(\.text))
-        try check(lines.count == 42, "Expected 42 distinct localized encouragements")
+        try check(lines.count == TrainingVoice.Encouragement.allCases.count, "Expected distinct localized encouragements")
         try check(MandarinCoachingVoice.resolve("removed-pack") == .original, "Unavailable voice fallback")
         if Bundle.main.preferredLocalizations.first?.hasPrefix("zh") == true {
             let probe = TrainingVoice(defaults: defaults)
@@ -52,6 +52,33 @@ import AVFAudio
             }
             defaults.set(saved, forKey: MandarinCoachingVoice.preferenceKey)
         }
+        for (name, korean) in [("TrainingAudio-en", false), ("TrainingAudio-ko", true)] {
+            let bank = try TrainingVoice.loadRecordings(named: name)
+            for key in ["count-100", "group-101", "reps-10000", "finish-1234"] {
+                let fragments = TrainingVoice.numberFragments(for: key, korean: korean)
+                try check(!fragments.isEmpty && fragments.allSatisfy { bank[$0] != nil }, "Missing \(name) components for \(key)")
+            }
+            for cue in ["daily-goal", "rest-thirty", "encourage-tenReps", "completed-front_raise", "begin-bulgarian_split_squat"] {
+                try check(bank[cue] != nil, "Missing \(name) cue \(cue)")
+            }
+        }
+        let probe = TrainingVoice(defaults: defaults)
+        let language = Bundle.main.preferredLocalizations.first ?? "en"
+        let expectedResource = language.hasPrefix("zh")
+            ? MandarinCoachingVoice.resolve(defaults.string(forKey: MandarinCoachingVoice.preferenceKey)).resource
+            : (language == "ko" ? "TrainingAudio-ko" : "TrainingAudio-en")
+        probe.speak(.count(1), audible: true, duringTraining: true)
+        try check(probe.loadedResource == expectedResource, "Unexpected workout voice for \(language)")
+        probe.stop()
+        for (cue, variants) in [(LiveWorkoutCue.continueAfterRest, 4), (.dailyGoal, 4), (.rest, 4),
+                                (.idle, 3), (.pause, 3), (.resume, 3), (.review, 3)] {
+            var captions: [String] = []
+            probe.onCaption = { if let text = $0 { captions.append(text) } }
+            for _ in 0...variants { probe.speak(cue, audible: false, duringTraining: false) }
+            try check(Set(captions.prefix(variants)).count == variants && captions.first == captions.last,
+                      "Missing or repeated variation for \(cue)")
+        }
+        probe.onCaption = nil
         var previewSample: Data?
         for voice in MandarinCoachingVoice.available {
             try check(MandarinCoachingVoice.resolve(voice.rawValue) == voice, "Bundled voice not selectable: \(voice)")
@@ -149,7 +176,8 @@ import AVFAudio
         try check(history.count == before, "Corrections or stale messages spoke")
         for i in 9...10 {
             send(.training, reps: i, total: i, marker: UUID())
-            try check(live.caption == countText(i), "A stale update advanced the encouragement schedule")
+            let expected = i == 10 ? countText(i) + " · " + TrainingVoice.Encouragement.tenReps.text : countText(i)
+            try check(live.caption == expected, "Unexpected count or milestone after a stale update")
         }
 
         // Use Watch timestamps even when the device delivers all updates together.

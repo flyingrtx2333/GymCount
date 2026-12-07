@@ -30,9 +30,34 @@ EXERCISES = {
     "bicep_curl": ("哑铃弯举", "dumbbell curl"),
     "dumbbell_shoulder_press": ("哑铃推举", "dumbbell press"),
     "lateral_raise": ("哑铃侧平举", "lateral raise"),
+    "front_raise": ("哑铃前平举", "dumbbell front raise"),
+    "bulgarian_split_squat": ("保加利亚分腿蹲", "Bulgarian split squat"),
     "hammer_curl": ("锤式弯举", "hammer curl"),
 }
 KEYS = {
+    "daily-goal-alt1": ("达标了！今天的目标完成。", "Goal reached! You met the target for today."),
+    "daily-goal-alt2": ("今天练到目标了，做得好！", "You hit your goal for today. Nice work!"),
+    "daily-goal-alt3": ("今天的训练目标，拿下了！", "That is the training goal for today in the books!"),
+    "rest-thirty-alt1": ("休息半分钟了，准备好就开始下一组。", "Half a minute of rest. Start your next set when ready."),
+    "rest-thirty-alt2": ("三十秒到了，按自己的节奏接着练。", "Thirty seconds. Continue at your own pace."),
+    "rest-thirty-alt3": ("已经歇了三十秒，下一组准备好了吗？", "Thirty seconds of rest. Ready for another set?"),
+    "rest-alt1": ("这组先歇一下。", "Take a breather between sets."),
+    "rest-alt2": ("休息一下，下一组再接上。", "Take a break before the next set."),
+    "rest-alt3": ("这几下记好了，歇会儿。", "Those reps are logged. Take a moment."),
+    "idle-alt1": ("休息得怎么样？准备好了就接着练。", "How was your break? Pick up when ready."),
+    "idle-alt2": ("下一组，等你准备好。", "Your next set can wait until you are ready."),
+    "pause-alt1": ("训练暂停了，按继续就能接上。", "Workout paused. Tap resume to pick up here."),
+    "pause-alt2": ("已暂停，先歇会儿。", "Paused. Take a moment."),
+    "resume-alt1": ("回来了，继续这一组。", "Welcome back. Let us keep going."),
+    "resume-alt2": ("训练恢复，按自己的节奏来。", "Back to training. Go at your own pace."),
+    "review-alt1": ("看一眼手表，核对这组次数。", "Take a look at your watch and confirm this set."),
+    "review-alt2": ("这组做了几次？请在手表上确认。", "How many reps was that? Confirm on your watch."),
+    "encourage-tenReps": ("这一组十次了！", "Ten reps in this set!"),
+    "encourage-twentyReps": ("这一组已经二十次了。", "That is twenty in this set."),
+    "encourage-surpassedSet": ("比上一组多一次了！", "One more than your last set!"),
+    "encourage-firstSetBack": ("新的一组，开了个好头。", "A good start to the new set."),
+    "daily-goal": ("今天的训练目标完成了！", "You have reached your training goal for today!"),
+    "rest-thirty": ("已休息三十秒，可以继续训练了。", "Thirty seconds of rest. Ready for your next set?"),
     "encourage-benchBeat": ("卧推节奏正好，保持住。", "Good rhythm on the bench press."),
     "encourage-squatBeat": ("深蹲一下一下，节奏真稳。", "Steady squats, rep after rep."),
     "encourage-deadliftBeat": ("这组硬拉，节奏很稳。", "Steady deadlifts this set."),
@@ -118,6 +143,9 @@ def phrases(chinese):
             "number-wan": "万", "number-yi": "亿", "set-prefix": "第",
             "set-unit": "组", "rep-unit": "次", "finish-prefix": "完成",
         }.items()
+    else:
+        yield from {"number-zero": "zero", "number-hundred": "hundred", "number-thousand": "thousand",
+                    "set-prefix": "Set", "rep-unit": "reps", "finish-prefix": "Workout complete."}.items()
     index = 0 if chinese else 1
     for key, options in KEYS.items():
         yield key, options[index]
@@ -312,7 +340,7 @@ def main():
                 config.sid = speaker
                 config.speed = 1.12 if key.startswith("count-") else 1.03
                 config.silence_scale = 0.16
-                audio = tts.generate(phrase, config)
+                audio = tts.generate(phrase.replace("’", "'"), config)
                 bank[key] = base64.b64encode(encode(audio.samples, audio.sample_rate, m4a)).decode("ascii")
             save(path, bank)
             print(language, len(bank), path.stat().st_size, flush=True)
