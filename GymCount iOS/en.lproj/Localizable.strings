@@ -939,7 +939,7 @@
 "未开始" = "Not started";
 
 "已休息三十秒，可以继续训练了。" = "Thirty seconds of rest. Ready for your next set?";
-"今天的训练目标完成了！" = "You’ve reached your training goal for today!";
+"今天的训练目标完成了！" = "You have reached your training goal for today!";
 
 "轻量" = "Light";
 
@@ -952,3 +952,25 @@
 "自定义" = "Custom";
 
 "%@ · %lld 组" = "%@ · %lld sets";
+
+"这组先歇一下。" = "Take a breather between sets.";
+"休息一下，下一组再接上。" = "Take a break before the next set.";
+"这几下记好了，歇会儿。" = "Those reps are logged. Take a moment.";
+"休息半分钟了，准备好就开始下一组。" = "Half a minute of rest. Start your next set when ready.";
+"三十秒到了，按自己的节奏接着练。" = "Thirty seconds. Continue at your own pace.";
+"已经歇了三十秒，下一组准备好了吗？" = "Thirty seconds of rest. Ready for another set?";
+"休息得怎么样？准备好了就接着练。" = "How was your break? Pick up when ready.";
+"下一组，等你准备好。" = "Your next set can wait until you are ready.";
+"训练暂停了，按继续就能接上。" = "Workout paused. Tap resume to pick up here.";
+"已暂停，先歇会儿。" = "Paused. Take a moment.";
+"回来了，继续这一组。" = "Welcome back. Let us keep going.";
+"训练恢复，按自己的节奏来。" = "Back to training. Go at your own pace.";
+"看一眼手表，核对这组次数。" = "Take a look at your watch and confirm this set.";
+"这组做了几次？请在手表上确认。" = "How many reps was that? Confirm on your watch.";
+"达标了！今天的目标完成。" = "Goal reached! You met the target for today.";
+"今天练到目标了，做得好！" = "You hit your goal for today. Nice work!";
+"今天的训练目标，拿下了！" = "That is the training goal for today in the books!";
+"这一组十次了！" = "Ten reps in this set!";
+"这一组已经二十次了。" = "That is twenty in this set.";
+"比上一组多一次了！" = "One more than your last set!";
+"新的一组，开了个好头。" = "A good start to the new set.";
