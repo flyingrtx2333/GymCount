@@ -109,6 +109,7 @@ struct ContentView: View {
     @State private var selectedExercise: ExerciseType = .benchPress
     @State private var showingHistory = false
     @State private var showingSettings = false
+    @State private var showingLeaderboard = false
     @State private var feedbackWorkout: WorkoutHistory?
 
     var body: some View {
@@ -133,7 +134,8 @@ struct ContentView: View {
                 MainMenuView(
                     selectedExercise: $selectedExercise,
                     showingHistory: $showingHistory,
-                    showingSettings: $showingSettings
+                    showingSettings: $showingSettings,
+                    showingLeaderboard: $showingLeaderboard
                 )
             }
         }
@@ -142,6 +144,9 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showingSettings) {
             SettingsView()
+        }
+        .sheet(isPresented: $showingLeaderboard) {
+            NavigationStack { LeaderboardView(showingLeaderboard: $showingLeaderboard) }
         }
         .sheet(item: $feedbackWorkout) { workout in NavigationStack { WorkoutFeedbackView(workout: workout) } }
         .overlay(alignment: .center) {
@@ -268,10 +273,10 @@ struct MainMenuView: View {
     @Binding var selectedExercise: ExerciseType
     @Binding var showingHistory: Bool
     @Binding var showingSettings: Bool
+    @Binding var showingLeaderboard: Bool
     @State private var startingWorkout = false
     @State private var showingFilter = false
     @AppStorage("watch.home.exerciseFilter") private var savedFilter: Data?
-    @State private var openSettingsAfterFilter = false
     @State private var scrolledExercise: ExerciseType?
 
     private var exerciseFilter: ExerciseTagFilter {
@@ -313,66 +318,9 @@ struct MainMenuView: View {
             .ignoresSafeArea()
             .allowsHitTesting(false)
 
-            if exercises.isEmpty {
-                VStack(spacing: 8) {
-                    Text(String(localized: "没有匹配的动作"))
-                        .font(GymStyle.body)
-                        .foregroundStyle(GymStyle.muted)
-                    if !filter.isEmpty {
-                        Button(String(localized: "清除筛选")) { applyFilter(ExerciseTagFilter()) }
-                            .buttonStyle(GymActionStyle())
-                            .accessibilityIdentifier("workout.filter.clear")
-                    }
-                }
-                .padding(.horizontal, GymStyle.inset)
-            } else {
-                GeometryReader { geometry in
-                    let itemHeight = max(84, geometry.size.height * 0.46)
-                    let verticalMargin = max(0, (geometry.size.height - itemHeight) / 2 - 14)
-
-                    ScrollView(.vertical) {
-                        LazyVStack(spacing: 0) {
-                            ForEach(exercises, id: \.self) { exercise in
-                                WorkoutPickerItem(
-                                    exercise: exercise,
-                                    isActive: exercise == activeExercise,
-                                    reducedMotion: reduceMotion
-                                ) {
-                                    start(exercise)
-                                }
-                                .frame(maxWidth: .infinity)
-                                .frame(height: itemHeight)
-                                .id(exercise)
-                                .disabled(startingWorkout || !exercise.hasCalibratedCounting)
-                                .accessibilityIdentifier("workout.start." + exercise.rawValue)
-                            }
-                        }
-                        .scrollTargetLayout()
-                        .padding(.top, verticalMargin)
-                        .padding(.bottom, verticalMargin + 44)
-                    }
-                    .scrollTargetBehavior(.viewAligned)
-                    .scrollPosition(id: $scrolledExercise, anchor: .center)
-                    .onAppear {
-                        if scrolledExercise == nil {
-                            scrolledExercise = activeExercise
-                        }
-                    }
-                    .onChange(of: scrolledExercise) { _, newValue in
-                        if let newValue {
-                            selectedExercise = newValue
-                        }
-                    }
-                    .onChange(of: exercises) { _, updated in
-                        if let current = scrolledExercise, updated.contains(current) { return }
-                        scrolledExercise = updated.first
-                    }
-                }
-            }
-
-            // 激活筛选时的轻量顶部清除胶囊
-            if !filter.isEmpty && !exercises.isEmpty {
-                VStack {
+            VStack(spacing: 0) {
+                // 激活筛选时的轻量顶部清除胶囊
+                if !filter.isEmpty && !exercises.isEmpty {
                     Button { applyFilter(ExerciseTagFilter()) } label: {
                         HStack(spacing: 3) {
                             Text(filter.titles.joined(separator: " · "))
@@ -388,21 +336,74 @@ struct MainMenuView: View {
                         .overlay(Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: 0.5))
                     }
                     .buttonStyle(.plain)
+                    .padding(.top, 2)
                     .accessibilityLabel(String(localized: "清除筛选"))
                     .accessibilityValue(filter.titles.joined(separator: " · "))
                     .accessibilityIdentifier("workout.filter.clear")
-                    Spacer()
                 }
-                .padding(.top, 2)
-            }
 
-            // 底部三按钮 Dock（对齐 Apple 体能训练）
-            VStack {
-                Spacer()
+                // 中央整页分页动作选择器（静置只居中显示当前 1 项，绝不与底部按钮重叠）
+                if exercises.isEmpty {
+                    VStack(spacing: 8) {
+                        Text(String(localized: "没有匹配的动作"))
+                            .font(GymStyle.body)
+                            .foregroundStyle(GymStyle.muted)
+                        if !filter.isEmpty {
+                            Button(String(localized: "清除筛选")) { applyFilter(ExerciseTagFilter()) }
+                                .buttonStyle(GymActionStyle())
+                                .accessibilityIdentifier("workout.filter.clear")
+                        }
+                    }
+                    .padding(.horizontal, GymStyle.inset)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    GeometryReader { geometry in
+                        let pageHeight = max(80, geometry.size.height)
+                        ScrollView(.vertical) {
+                            LazyVStack(spacing: 0) {
+                                ForEach(exercises, id: \.self) { exercise in
+                                    WorkoutPickerItem(
+                                        exercise: exercise,
+                                        reducedMotion: reduceMotion
+                                    ) {
+                                        start(exercise)
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: pageHeight)
+                                    .id(exercise)
+                                    .disabled(startingWorkout || !exercise.hasCalibratedCounting)
+                                    .accessibilityIdentifier("workout.start." + exercise.rawValue)
+                                }
+                            }
+                            .scrollTargetLayout()
+                        }
+                        .scrollTargetBehavior(.paging)
+                        .scrollPosition(id: $scrolledExercise)
+                        .onAppear {
+                            if scrolledExercise == nil {
+                                scrolledExercise = activeExercise
+                            }
+                        }
+                        .onChange(of: scrolledExercise) { _, newValue in
+                            if let newValue {
+                                selectedExercise = newValue
+                            }
+                        }
+                        .onChange(of: exercises) { _, updated in
+                            if let current = scrolledExercise, updated.contains(current) { return }
+                            scrolledExercise = updated.first
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+
+                // 底部三按钮 Dock（紧贴底边，对齐 Apple 原生体能训练比例）
                 bottomDock(activeExercise: activeExercise)
+                    .padding(.horizontal, 10)
+                    .padding(.top, 2)
+                    .padding(.bottom, 6)
             }
-            .padding(.horizontal, 10)
-            .padding(.bottom, 4)
+            .ignoresSafeArea(.container, edges: .bottom)
         }
         .navigationBarBackButtonHidden(true)
         .gymPage()
@@ -429,31 +430,22 @@ struct MainMenuView: View {
                 .accessibilityLabel(String(localized: "历史"))
             }
         }
-        .sheet(isPresented: $showingFilter, onDismiss: {
-            if openSettingsAfterFilter {
-                openSettingsAfterFilter = false
-                showingSettings = true
-            }
-        }) {
-            WorkoutExerciseFilterSheet(selection: Binding(get: { exerciseFilter }, set: applyFilter)) {
-                openSettingsAfterFilter = true
-                showingFilter = false
-            }
+        .sheet(isPresented: $showingFilter) {
+            WorkoutExerciseFilterSheet(selection: Binding(get: { exerciseFilter }, set: applyFilter))
         }
     }
 
     private func bottomDock(activeExercise: ExerciseType?) -> some View {
         let canStart = activeExercise?.hasCalibratedCounting == true && !startingWorkout
-        let autoEnabled = dataManager.settings.autoDetectionEnabled
         return HStack(spacing: 0) {
             // 左：设置快捷圆钮
             Button { showingSettings = true } label: {
                 Image(systemName: "gearshape.fill")
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(GymStyle.ink)
-                    .frame(width: 38, height: 38)
+                    .frame(width: 34, height: 34)
                     .background(Color.white.opacity(0.12), in: Circle())
-                    .overlay(Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.6))
+                    .overlay(Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5))
             }
             .buttonStyle(.plain)
             .accessibilityLabel(String(localized: "设置"))
@@ -461,7 +453,7 @@ struct MainMenuView: View {
 
             Spacer(minLength: 8)
 
-            // 中：超大品牌色圆形播放主按钮
+            // 中：品牌色圆形播放主按钮
             Button {
                 if let activeExercise { start(activeExercise) }
             } label: {
@@ -471,19 +463,19 @@ struct MainMenuView: View {
                             .tint(GymStyle.onAccent)
                     } else {
                         Image(systemName: canStart ? "play.fill" : "lock.fill")
-                            .font(.system(size: canStart ? 21 : 17, weight: .bold))
+                            .font(.system(size: canStart ? 18 : 15, weight: .bold))
                             .foregroundStyle(canStart ? GymStyle.onAccent : GymStyle.muted)
                             .offset(x: canStart ? 1.5 : 0)
                     }
                 }
-                .frame(width: 52, height: 52)
+                .frame(width: 46, height: 46)
                 .background(canStart ? GymStyle.accent : GymStyle.surface, in: Circle())
                 .overlay {
                     if !canStart {
-                        Circle().strokeBorder(Color.white.opacity(0.15), lineWidth: 0.6)
+                        Circle().strokeBorder(Color.white.opacity(0.15), lineWidth: 0.5)
                     }
                 }
-                .shadow(color: canStart ? GymStyle.accent.opacity(0.32) : .clear, radius: 8, y: 2)
+                .shadow(color: canStart ? GymStyle.accent.opacity(0.28) : .clear, radius: 6, y: 1)
             }
             .buttonStyle(.plain)
             .disabled(!canStart)
@@ -492,23 +484,18 @@ struct MainMenuView: View {
 
             Spacer(minLength: 8)
 
-            // 右：自动检测快捷圆钮
-            Button {
-                var updated = dataManager.settings
-                updated.autoDetectionEnabled.toggle()
-                dataManager.updateSettings(updated)
-                WKInterfaceDevice.current().play(.click)
-            } label: {
-                Image(systemName: autoEnabled ? "waveform.path" : "hand.tap.fill")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(autoEnabled ? GymStyle.accent : GymStyle.muted)
-                    .frame(width: 38, height: 38)
-                    .background((autoEnabled ? GymStyle.accent.opacity(0.18) : Color.white.opacity(0.12)), in: Circle())
-                    .overlay(Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.6))
+            // 右：排行榜快捷圆钮
+            Button { showingLeaderboard = true } label: {
+                Image(systemName: "trophy.fill")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(GymStyle.accent)
+                    .frame(width: 34, height: 34)
+                    .background(Color.white.opacity(0.12), in: Circle())
+                    .overlay(Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5))
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(autoEnabled ? String(localized: "自动计数已开启") : String(localized: "仅手动计数"))
-            .accessibilityIdentifier("workout.home.autodetect")
+            .accessibilityLabel(String(localized: "排行榜"))
+            .accessibilityIdentifier("workout.home.leaderboard")
         }
     }
 }
@@ -517,7 +504,6 @@ struct MainMenuView: View {
 
 private struct WorkoutPickerItem: View {
     let exercise: ExerciseType
-    let isActive: Bool
     let reducedMotion: Bool
     let onTap: () -> Void
 
@@ -528,13 +514,13 @@ private struct WorkoutPickerItem: View {
                     .renderingMode(.original)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
-                    .frame(width: 54, height: 54)
+                    .frame(width: 56, height: 56)
                     .saturation(exercise.hasCalibratedCounting ? 1 : 0)
                     .opacity(exercise.hasCalibratedCounting ? 1 : 0.55)
                     .accessibilityHidden(true)
 
                 Text(exercise.displayName)
-                    .font(.system(size: 18, weight: .bold))
+                    .font(.system(size: 17, weight: .bold))
                     .foregroundStyle(exercise.hasCalibratedCounting ? GymStyle.ink : GymStyle.muted)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
@@ -552,11 +538,10 @@ private struct WorkoutPickerItem: View {
         .visualEffect { content, proxy in
             let frame = proxy.frame(in: .scrollView(axis: .vertical))
             let bounds = proxy.bounds(of: .scrollView(axis: .vertical)) ?? .zero
-            let centerY = bounds.midY - 14
-            let distance = abs(frame.midY - centerY)
-            let normalized = min(1, distance / max(1, bounds.height * 0.48))
-            let scale = reducedMotion ? 1.0 : (1.0 - normalized * 0.28)
-            let opacity = 1.0 - normalized * 0.68
+            let distance = abs(frame.midY - bounds.midY)
+            let normalized = min(1, distance / max(1, bounds.height * 0.7))
+            let scale = reducedMotion ? 1.0 : (1.0 - normalized * 0.24)
+            let opacity = 1.0 - normalized * 0.72
             return content
                 .scaleEffect(scale)
                 .opacity(opacity)

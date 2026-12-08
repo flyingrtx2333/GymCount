@@ -2,7 +2,6 @@ import SwiftUI
 
 struct WorkoutExerciseFilterSheet: View {
     @Binding var selection: ExerciseTagFilter
-    let openSettings: () -> Void
     @Environment(\.dismiss) private var dismiss
     @ScaledMetric(relativeTo: .caption) private var choiceWidth: CGFloat = 68
 
@@ -10,11 +9,6 @@ struct WorkoutExerciseFilterSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: GymStyle.spacing) {
-                    Button(action: openSettings) {
-                        Label(String(localized: "设置"), systemImage: "gearshape")
-                    }
-                    .buttonStyle(GymActionStyle())
-                    .accessibilityIdentifier("workout.filter.settings")
                     choices(String(localized: "器械")) {
                         let equipment = Set(ExerciseType.trainingOptions.map(\.equipment))
                         ForEach(ExerciseEquipment.allCases.filter(equipment.contains), id: \.self) { item in
