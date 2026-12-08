@@ -679,9 +679,10 @@ struct PhoneLiveTrainingView: View {
     }
 }
 /// A quiet companion driven by the same Watch snapshot as the counter.
-private struct TrainingCompanion: View {
+struct TrainingCompanion: View {
     let workout: LiveWorkoutState
     let connected: Bool
+    var strings: Bundle = .main
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
     @State private var request = 0
@@ -689,10 +690,10 @@ private struct TrainingCompanion: View {
 
     private var resting: Bool { workout.phase == .resting || workout.phase == .idle }
     private var message: String {
-        guard connected else { return String(localized: "我陪你等手表连接。") }
-        if resting { return String(localized: "歇口气，我在这儿。") }
-        if workout.phase == .training { return String(localized: "我陪你一下一下练。") }
-        return String(localized: "我在，按你的节奏来。")
+        guard connected else { return String(localized: "我陪你等手表连接。", bundle: strings, locale: locale) }
+        if resting { return String(localized: "歇口气，我在这儿。", bundle: strings, locale: locale) }
+        if workout.phase == .training { return String(localized: "我陪你一下一下练。", bundle: strings, locale: locale) }
+        return String(localized: "我在，按你的节奏来。", bundle: strings, locale: locale)
     }
 
     private struct Moment: Equatable {
@@ -719,7 +720,7 @@ private struct TrainingCompanion: View {
                         CubicKeyframe(0.0, duration: 0.23)
                     }
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("栗栗").font(Studio.Fonts.control)
+                    Text("栗栗", bundle: strings).font(Studio.Fonts.control)
                     Text(reply ?? message).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -730,11 +731,11 @@ private struct TrainingCompanion: View {
             .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 16))
         }
         .buttonStyle(.plain)
-        .accessibilityHint(Text("点一下，让栗栗给你打气"))
+        .accessibilityHint(Text("点一下，让栗栗给你打气", bundle: strings))
         .task(id: moment) {
             reply = nil
             guard request > 0, connected else { return }
-            let fallback = resting ? String(localized: "下一组也一起。") : String(localized: "栗栗给你加油！")
+            let fallback = resting ? String(localized: "下一组也一起。", bundle: strings, locale: locale) : String(localized: "栗栗给你加油！", bundle: strings, locale: locale)
             reply = fallback
             #if canImport(FoundationModels)
             if #available(iOS 26, *), SystemLanguageModel.default.availability == .available,
