@@ -94,12 +94,12 @@ private struct DailyGoalRow: View {
         layout {
             HStack(spacing: 12) {
                 if !typeSize.isAccessibilitySize {
-                    Image(systemName: "timer").font(Studio.Fonts.rowMetric).foregroundStyle(Studio.accent)
+                    Image(systemName: "timer").font(Studio.Fonts.body).imageScale(.large).foregroundStyle(Studio.accent)
                         .frame(width: 28, height: Studio.controlHeight)
-                        .background { Circle().fill(Studio.accent.opacity(0.12)).frame(width: 36, height: 36) }
+                        .background { Circle().fill(Studio.accent.opacity(0.12)).frame(width: 32, height: 32) }
                         .accessibilityHidden(true)
                 }
-                Text("每日训练目标").font(Studio.Fonts.modalTitle).foregroundStyle(Studio.ink)
+                Text("每日训练目标").font(Studio.Fonts.section).foregroundStyle(Studio.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }.frame(maxWidth: .infinity, alignment: .leading)
             controls
@@ -148,7 +148,7 @@ private struct DailyGoalRow: View {
             step(1)
         }
         .fixedSize(horizontal: true, vertical: false)
-        .background(Studio.surface, in: Capsule())
+        .background(Studio.background, in: Capsule())
         .overlay { Capsule().strokeBorder(editing ? Studio.accent : Studio.line, lineWidth: editing ? 1 : Studio.hairline).allowsHitTesting(false) }
     }
 
@@ -315,7 +315,9 @@ struct RecordSettingsView: View {
         })
         return VStack(alignment: .leading, spacing: 0) {
             DailyGoalRow(reminder: trainingReminder)
-                .padding(.vertical, 8)
+                .padding(.vertical, 6)
+            Rectangle().fill(Studio.line).frame(height: Studio.hairline)
+                .padding(.vertical, 6)
             HStack(alignment: typeSize.isAccessibilitySize ? .top : .center, spacing: 12) {
                 if !typeSize.isAccessibilitySize {
                     Image(systemName: "bell").font(Studio.Fonts.body).imageScale(.large)
@@ -364,7 +366,14 @@ struct RecordSettingsView: View {
             .disabled(trainingReminder.updating)
         }
         .padding(.horizontal, Studio.inset)
-        .padding(.vertical, 8)
+        .padding(.vertical, 10)
+        .background(Studio.surface, in: RoundedRectangle(cornerRadius: Studio.mediaRadius))
+        .overlay {
+            RoundedRectangle(cornerRadius: Studio.mediaRadius)
+                .strokeBorder(Studio.line, lineWidth: Studio.hairline)
+        }
+        .padding(.horizontal, Studio.inset)
+        .padding(.top, 8)
     }
 
     private func resolveReminderError() async {
