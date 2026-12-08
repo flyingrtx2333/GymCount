@@ -48,7 +48,7 @@ struct TrainingPlanHome: View {
     }
 
     var body: some View {
-        GeometryReader { viewport in content(height: viewport.size.height) }
+        content
         .recordCanvasSpacing().background(Studio.background)
         .toolbar(.hidden, for: .navigationBar)
         .task(id: request) {
@@ -101,28 +101,38 @@ struct TrainingPlanHome: View {
         }
     }
 
-    private func content(height: CGFloat) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                RecordPageHeader(title: isToday ? String(localized: "今日训练") : date.formatted(.dateTime.month().day().weekday()),
-                                 identifier: "plan-heading") {
-                    HStack(spacing: 8) {
-                        if !isToday {
-                            Button { select(now) } label: {
-                                Text(String(localized: "今天"))
-                                    .foregroundStyle(Studio.accent)
-                                    .padding(.horizontal, 8)
-                                    .frame(minHeight: Studio.controlHeight)
-                            }.accessibilityIdentifier("plan-today")
-                        }
-                        Button { sheet = .week } label: {
-                            HStack(spacing: 4) { Text(String(localized: "周计划")); Image(systemName: "chevron.forward") }
-                                .foregroundStyle(Studio.accent).frame(minHeight: Studio.controlHeight)
-                        }.accessibilityIdentifier("plan-week")
+    private var currentTrainingPlan: PlannedTrainingDay? {
+        guard plans.error == nil, loaded == request,
+              let plan = plans.schedule.day(on: date, in: calendar), !plan.isRest else { return nil }
+        return plan
+    }
+
+    private var pinsBottomActions: Bool {
+        !typeSize.isAccessibilitySize && currentTrainingPlan != nil
+    }
+
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            RecordPageHeader(title: isToday ? String(localized: "今日训练") : date.formatted(.dateTime.month().day().weekday()),
+                             identifier: "plan-heading") {
+                HStack(spacing: 8) {
+                    if !isToday {
+                        Button { select(now) } label: {
+                            Text(String(localized: "今天"))
+                                .foregroundStyle(Studio.accent)
+                                .padding(.horizontal, 8)
+                                .frame(minHeight: Studio.controlHeight)
+                        }.accessibilityIdentifier("plan-today")
                     }
+                    Button { sheet = .week } label: {
+                        HStack(spacing: 4) { Text(String(localized: "周计划")); Image(systemName: "chevron.forward") }
+                            .foregroundStyle(Studio.accent).frame(minHeight: Studio.controlHeight)
+                    }.accessibilityIdentifier("plan-week")
                 }
-                weekStrip.padding(.horizontal, Studio.inset).padding(.vertical, height > 680 ? 10 : 3)
-                Divider()
+            }
+            weekStrip.padding(.horizontal, Studio.inset).padding(.vertical, 6)
+            Rectangle().fill(Studio.line).frame(height: Studio.hairline)
+            ScrollView {
                 VStack(alignment: .leading, spacing: Studio.spacing) {
                     if let error = plans.error {
                         Text(error)
@@ -130,13 +140,25 @@ struct TrainingPlanHome: View {
                     } else if let plan = plans.schedule.day(on: date, in: calendar) {
                         if loaded != request { ProgressView().frame(maxWidth: .infinity, minHeight: Studio.rowHeight) }
                         else if plan.isRest { restDay }
-                        else { trainingDay(plan, height: height) }
+                        else { trainingDay(plan) }
                     } else { unplanned }
                 }
                 .padding(Studio.inset)
-                .padding(.top, height > 680 ? 12 : 0)
+                .frame(maxWidth: 640, alignment: .leading).frame(maxWidth: .infinity)
             }
-            .frame(maxWidth: 640).frame(maxWidth: .infinity)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if pinsBottomActions, let plan = currentTrainingPlan {
+                    VStack(spacing: 0) {
+                        Rectangle().fill(Studio.line).frame(height: Studio.hairline)
+                        trainingActions(plan)
+                            .padding(.horizontal, Studio.inset)
+                            .padding(.vertical, 12)
+                            .frame(maxWidth: 640, alignment: .leading)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .background(Studio.background)
+                }
+            }
         }
     }
 
@@ -187,61 +209,81 @@ struct TrainingPlanHome: View {
         startError = nil
     }
 
-    private func trainingDay(_ plan: PlannedTrainingDay, height: CGFloat) -> some View {
+    private func trainingDay(_ plan: PlannedTrainingDay) -> some View {
         let day = activity.day(on: date, in: calendar)
         let done = day.completed(plan), finished = done == plan.target
-        let iconSize = min(112, max(48, (height - 410) / CGFloat(max(3, plan.exercises.count))))
-        let hasRoom = height > 680 && plan.exercises.count <= 3 && !typeSize.isAccessibilitySize
-        let actionHeight = Studio.controlHeight + (hasRoom ? 10 : 0)
+        let minutes = day.duration.map { ($0 / 60).rounded(.down).formatted(.number.grouping(.never)) } ?? (day.hasRecords ? "—" : "0")
         return VStack(alignment: .leading, spacing: Studio.spacing) {
-            metricLayout {
-                if isToday {
-                    Button { sheet = .editDay } label: {
-                        HStack(spacing: 6) {
-                            Text(finished ? String(localized: "今日已达标") : plan.title).font(Studio.Fonts.title)
-                            Image(systemName: "pencil").font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
-                        }.frame(minHeight: Studio.controlHeight)
-                    }.buttonStyle(StudioRowPressStyle()).accessibilityLabel(String(localized: "编辑这天"))
-                } else {
-                    Text(plan.title).font(Studio.Fonts.title)
+            VStack(alignment: .leading, spacing: 12) {
+                metricLayout {
+                    if isToday {
+                        Button { sheet = .editDay } label: {
+                            HStack(spacing: 6) {
+                                Text(finished ? String(localized: "今日已达标") : plan.title).font(Studio.Fonts.modalTitle)
+                                Image(systemName: "pencil").font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                            }.frame(minHeight: 32)
+                        }.buttonStyle(StudioRowPressStyle()).accessibilityLabel(String(localized: "编辑这天"))
+                    } else {
+                        Text(plan.title).font(Studio.Fonts.modalTitle)
+                    }
+                    Spacer(minLength: 8)
+                    setCountBadge(done, target: plan.target, font: Studio.Fonts.section)
+                        .accessibilityIdentifier("plan-progress")
                 }
-                setCountBadge(done, target: plan.target, font: Studio.Fonts.metric)
-                    .accessibilityIdentifier("plan-progress")
+                StudioProgressBar(value: Double(done), total: Double(plan.target),
+                                  tint: setProgressColor(done, target: plan.target), height: 6)
+                    .animation(RecordMotion.press(reduced: reduceMotion), value: done)
+                metricLayout {
+                    Text(String(localized: "动作时长")).font(Studio.Fonts.caption)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Text("\(minutes)/\(reminder.goalMinutes) 分钟").font(Studio.Fonts.caption.monospacedDigit())
+                }.foregroundStyle(Studio.muted)
             }
-            StudioProgressBar(value: Double(done), total: Double(plan.target),
-                              tint: setProgressColor(done, target: plan.target), height: hasRoom ? 8 : 6)
-                .animation(RecordMotion.press(reduced: reduceMotion), value: done)
+            .padding(Studio.inset)
+            .background(Studio.surface, in: RoundedRectangle(cornerRadius: Studio.mediaRadius))
+            .overlay {
+                RoundedRectangle(cornerRadius: Studio.mediaRadius)
+                    .strokeBorder(Studio.line, lineWidth: Studio.hairline)
+            }
+
             VStack(spacing: 0) {
                 ForEach(plan.exercises) { item in
-                    Divider()
-                    exerciseRow(item, completed: day.completed(item), iconSize: iconSize)
+                    exerciseRow(item, completed: day.completed(item))
+                    Rectangle().fill(Studio.line).frame(height: Studio.hairline)
                 }
-                Divider()
             }
-            metricLayout {
-                Text("动作时长").font(Studio.Fonts.body)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                let minutes = day.duration.map { ($0 / 60).rounded(.down).formatted(.number.grouping(.never)) } ?? (day.hasRecords ? "—" : "0")
-                Text("\(minutes)/\(reminder.goalMinutes) 分钟").font(Studio.Fonts.body.monospacedDigit())
-            }.foregroundStyle(Studio.muted).padding(.bottom, hasRoom ? 10 : 0)
+
+            if !pinsBottomActions {
+                trainingActions(plan)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func trainingActions(_ plan: PlannedTrainingDay) -> some View {
+        let day = activity.day(on: date, in: calendar)
+        let done = day.completed(plan)
+        VStack(alignment: .leading, spacing: 10) {
             if isToday {
                 if let next = plan.exercises.first(where: { day.completed($0) < $0.sets }) {
                     if let start, next.exercise.hasCalibratedCounting {
-                        primary(done == 0 ? String(localized: "开始训练") : String(localized: "继续训练"), height: actionHeight) {
+                        primary(done == 0 ? String(localized: "开始训练") : String(localized: "继续训练")) {
                             begin(next.exercise, using: start)
                         }.disabled(starting)
                     } else {
-                        primary(String(localized: "手动补记"), height: actionHeight) { logSet(next.exercise, date) }
+                        primary(String(localized: "手动补记")) { logSet(next.exercise, date) }
                     }
                     if next.exercise.hasCalibratedCounting, let message = startError ?? connectionDetail {
                         Text(message).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
                             .accessibilityIdentifier("plan-connection")
                     }
                     if startError != nil, start != nil, next.exercise.hasCalibratedCounting {
-                        Button(String(localized: "手动补记")) { logSet(next.exercise, date) }.buttonStyle(StudioSecondaryButton())
+                        Button(String(localized: "手动补记")) { logSet(next.exercise, date) }
+                            .frame(maxWidth: .infinity)
+                            .buttonStyle(StudioSecondaryButton())
                     }
                 } else {
-                    primary(String(localized: "查看今日记录"), height: actionHeight) { showRecords(date) }
+                    primary(String(localized: "查看今日记录")) { showRecords(date) }
                 }
                 freeButton
             } else if inPast {
@@ -275,7 +317,7 @@ struct TrainingPlanHome: View {
         }
         .labelStyle(.titleAndIcon)
         .foregroundStyle(color)
-        .padding(.horizontal, 9).padding(.vertical, 4)
+        .padding(.horizontal, 8).padding(.vertical, 3)
         .background(color.opacity(0.12), in: Capsule())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("\(completed)/\(target) 组"))
@@ -283,18 +325,18 @@ struct TrainingPlanHome: View {
         .accessibilityAddTraits(.isStaticText)
     }
 
-    private func exerciseRow(_ item: PlannedExercise, completed: Int, iconSize: CGFloat) -> some View {
+    private func exerciseRow(_ item: PlannedExercise, completed: Int) -> some View {
         let canLog = isToday || inPast
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) :
             AnyLayout(HStackLayout(spacing: 8))
-        let row = HStack(spacing: Studio.spacing) {
-            RecordExerciseIcon(exercise: item.exercise, size: typeSize.isAccessibilitySize ? 42 : iconSize)
+        let row = HStack(spacing: 12) {
+            RecordExerciseIcon(exercise: item.exercise, size: typeSize.isAccessibilitySize ? 42 : 52)
                 .background(Studio.surface.opacity(0.6), in: RoundedRectangle(cornerRadius: Studio.controlRadius))
             layout {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(item.exercise.recordName).font(Studio.Fonts.modalTitle)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(item.exercise.recordName).font(Studio.Fonts.section)
                     HStack(spacing: 6) {
-                        Text("\(item.reps) 次/组").font(Studio.Fonts.body).foregroundStyle(Studio.muted)
+                        Text("\(item.reps) 次/组").font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
                         if isToday && completed < item.sets {
                             Image(systemName: (start != nil && item.exercise.hasCalibratedCounting) ? "play.fill" : "plus.circle")
                                 .font(Studio.Fonts.axis)
@@ -307,14 +349,14 @@ struct TrainingPlanHome: View {
                             Button(String(localized: "手动补记")) { logSet(item.exercise, date) }
                                 .font(Studio.Fonts.control).foregroundStyle(Studio.accent)
                                 .frame(minHeight: Studio.controlHeight).accessibilityIdentifier("plan-log-\(item.exercise.rawValue)")
-                        } else { Text("手动补记").font(Studio.Fonts.caption).foregroundStyle(Studio.muted) }
+                        } else { Text(String(localized: "手动补记")).font(Studio.Fonts.caption).foregroundStyle(Studio.muted) }
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading)
-                setCountBadge(completed, target: item.sets, font: Studio.Fonts.rowMetric)
+                setCountBadge(completed, target: item.sets, font: Studio.Fonts.control)
                     .fixedSize(horizontal: true, vertical: false).accessibilityIdentifier("plan-count-\(item.exercise.rawValue)")
             }
         }
-        .padding(.vertical, 9).contentShape(Rectangle())
+        .padding(.vertical, 10).frame(minHeight: Studio.rowHeight).contentShape(Rectangle())
         return HStack(spacing: 4) {
             Group {
                 if isToday {
@@ -379,15 +421,13 @@ struct TrainingPlanHome: View {
     }
     private var freeButton: some View {
         Button(action: freeTraining) {
-            HStack(spacing: 12) {
-                Image(systemName: "dumbbell.fill").accessibilityHidden(true)
-                Text("自由训练")
+            HStack(spacing: 8) {
+                Image(systemName: "dumbbell.fill").font(Studio.Fonts.control).accessibilityHidden(true)
+                Text(String(localized: "自由训练"))
                 Spacer(minLength: 4)
                 Image(systemName: "chevron.forward").font(Studio.Fonts.control).accessibilityHidden(true)
             }
-            .font(Studio.Fonts.modalTitle)
-            .padding(.vertical, 6)
-            .frame(maxWidth: .infinity, minHeight: 56)
+            .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
         }.buttonStyle(StudioSecondaryButton()).accessibilityIdentifier("plan-free")
     }
