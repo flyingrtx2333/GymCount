@@ -887,7 +887,10 @@ extension DataManager {
         let activity = max(lastRep ?? session.startTime, draft?.segmentStartedAt ?? session.resumedAt ?? session.startTime)
         let idleAt = max(activity, idleAcknowledgedAt).addingTimeInterval(Self.wholeIdleWarning)
         let restAt = lastRep.map { $0.addingTimeInterval(15) }
-        let reminderAt = lastRep?.addingTimeInterval(30)
+        let reminders = [30, 60, 90, 120].compactMap { seconds in
+            lastRep.map { (seconds: seconds, date: $0.addingTimeInterval(Double(seconds))) }
+        }
+        let due = reminders.last { $0.date <= now }
         let phase: LiveWorkoutState.Phase
         let next: Date?
         if isFinishingWorkout {
@@ -901,7 +904,7 @@ extension DataManager {
         } else if now >= idleAt {
             phase = .idle; next = nil
         } else if let restAt, now >= restAt, lastRep ?? .distantPast >= idleAcknowledgedAt {
-            phase = .resting; next = reminderAt.flatMap { $0 > now ? min($0, idleAt) : nil } ?? idleAt
+            phase = .resting; next = min(reminders.first { $0.date > now }?.date ?? idleAt, idleAt)
         } else {
             phase = .training; next = restAt.flatMap { $0 > now ? min($0, idleAt) : nil } ?? idleAt
         }
@@ -922,7 +925,8 @@ extension DataManager {
             total: previousSets.reduce(session.totalReps) { $0 + $1.totalReps },
             activityAt: max(activity, session.startTime), phase: phase, liveRepetition: liveRepetition, previousSetReps: prior,
             closedPlanSets: draft == nil ? nil : planSets, currentMovementDuration: movement,
-            restReminderAt: phase == .resting ? reminderAt.flatMap { $0 <= now ? $0 : nil } : nil), next)
+            restReminderAt: phase == .resting ? due?.date : nil,
+            restReminderSeconds: phase == .resting ? due?.seconds : nil), next)
     }
     #endif
 

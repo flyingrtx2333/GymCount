@@ -35,6 +35,15 @@ EXERCISES = {
     "hammer_curl": ("锤式弯举", "hammer curl"),
 }
 KEYS = {
+    "rest-120-3": ("已经歇了两分钟，感觉怎么样？", "You’ve rested two minutes. How do you feel?"),
+    "rest-120-2": ("两分钟到了，下一组准备好了吗？", "Two minutes. Are you ready for another set?"),
+    "rest-120-1": ("休息两分钟了，准备好就继续训练。", "Two minutes of rest. Continue when you’re ready."),
+    "rest-90-3": ("歇了九十秒，下一组可以开始了吗？", "You’ve had ninety seconds. Ready for the next set?"),
+    "rest-90-2": ("休息一分半了，准备好了就接着练。", "A minute and a half. Pick up when you’re ready."),
+    "rest-90-1": ("九十秒了，按自己的节奏继续。", "Ninety seconds. Continue at your own pace."),
+    "rest-60-3": ("已经歇了一分钟，下一组准备好了吗？", "You’ve rested a minute. Ready for another set?"),
+    "rest-60-2": ("一分钟到了，调整呼吸，再接着练。", "One minute. Take a breath before your next set."),
+    "rest-60-1": ("休息一分钟了，准备好就开始下一组。", "One minute of rest. Start your next set when ready."),
     "daily-goal-alt1": ("达标了！今天的目标完成。", "Goal reached! You met the target for today."),
     "daily-goal-alt2": ("今天练到目标了，做得好！", "You hit your goal for today. Nice work!"),
     "daily-goal-alt3": ("今天的训练目标，拿下了！", "That is the training goal for today in the books!"),

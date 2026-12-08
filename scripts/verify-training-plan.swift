@@ -87,6 +87,13 @@ enum VerifyTrainingPlan {
         precondition(LiveWorkoutCue.transition(from: resting, to: reminder) == .continueAfterRest)
         precondition(LiveWorkoutCue.transition(from: reminder, to: reminder) == nil)
         precondition(LiveWorkoutCue.transition(from: reminder, to: live(10, .paused)) == .pause)
+        for (seconds, expected) in [(60, LiveWorkoutCue.rest60), (90, .rest90), (120, .rest120)] {
+            let previous = reminder
+            reminder.restReminderAt = now.addingTimeInterval(Double(seconds))
+            reminder.restReminderSeconds = seconds
+            precondition(LiveWorkoutCue.transition(from: previous, to: reminder) == expected)
+            precondition(LiveWorkoutCue.transition(from: reminder, to: reminder) == nil)
+        }
         #endif
         precondition(records.updateRecord(id: watch.id, date: start, sets: [], duration: nil, summaryReps: 1, summaryWeight: 12))
         precondition(day().completed(upper) == 3)
