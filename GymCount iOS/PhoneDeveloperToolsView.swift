@@ -5,6 +5,19 @@ struct PhoneDeveloperToolsView: View {
     var body: some View {
         List {
             Section {
+                Button {
+                    if let url = URL(string: UIApplication.openSettingsURLString) {
+                        UIApplication.shared.open(url)
+                    }
+                } label: {
+                    Label("App 语言", systemImage: "globe")
+                }
+                #if GYMCOUNT_SYNC
+                NavigationLink("预览栗栗") { CompanionPreview() }
+                #endif
+            }
+            .recordSectionStyle()
+            Section {
                 NavigationLink(String(localized: "同步录像与采样")) { PhoneCaptureView() }
                 NavigationLink(String(localized: "采集记录与标注")) { VideoCaptureHistoryView() }
             }
@@ -16,4 +29,65 @@ struct PhoneDeveloperToolsView: View {
         .toolbarBackground(Studio.background, for: .navigationBar)
     }
 }
+#if GYMCOUNT_SYNC
+private struct CompanionPreview: View {
+    @State private var language = ""
+    @State private var phase = LiveWorkoutState.Phase.training
+    @State private var connected = true
+    @State private var repetition: UUID?
+    @State private var count = 0
+    @State private var session = UUID()
+    @State private var started = Date.now
+    @Environment(\.locale) private var appLocale
+
+    private var strings: Bundle {
+        guard !language.isEmpty, let path = Bundle.main.path(forResource: language, ofType: "lproj"),
+              let bundle = Bundle(path: path) else { return .main }
+        return bundle
+    }
+
+    var body: some View {
+        List {
+            Section {
+                TrainingCompanion(workout: LiveWorkoutState(
+                    id: session, startedAt: started, exercise: .bicepCurl, weight: 5,
+                    group: 1, repetitions: count, total: count, activityAt: started,
+                    phase: phase, liveRepetition: repetition), connected: connected, strings: strings)
+                    .environment(\.locale, language.isEmpty ? appLocale : Locale(identifier: language))
+                    .id(language + session.uuidString)
+            }
+            Section {
+                Picker("预览语言", selection: $language) {
+                    Text("跟随 App").tag("")
+                    Text(verbatim: "简体中文").tag("zh-Hans")
+                    Text(verbatim: "繁體中文").tag("zh-Hant")
+                    Text(verbatim: "English").tag("en")
+                    Text(verbatim: "한국어").tag("ko")
+                }
+                Picker("训练状态", selection: $phase) {
+                    ForEach([LiveWorkoutState.Phase.training, .resting, .idle, .paused, .review, .saving], id: \.self) {
+                        Text($0.title).tag($0)
+                    }
+                }
+                Toggle("手表已连接", isOn: $connected)
+                Button("模拟一次动作") {
+                    count += 1
+                    repetition = UUID()
+                }
+                .disabled(!connected || phase != .training)
+                Button("重置预览") {
+                    session = UUID()
+                    started = .now
+                    phase = .training
+                    connected = true
+                    count = 0
+                    repetition = nil
+                }
+            }
+        }
+        .navigationTitle(Text("预览栗栗"))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+#endif
 #endif
