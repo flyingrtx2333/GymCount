@@ -601,6 +601,7 @@ struct LiveWorkoutUpdate: Codable, Sendable {
 
 enum LiveWorkoutCue: Equatable {
     case begin(ExerciseType), exercise(ExerciseType), count(Int), group(Int, Int?)
+    case plannedSet, plannedExercise
     case rest60, rest90, rest120
     case rest, continueAfterRest, dailyGoal, idle, pause, resume, review, finish([LiveWorkoutState.ExerciseTotal]?, Int)
 

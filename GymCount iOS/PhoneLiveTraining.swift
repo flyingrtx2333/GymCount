@@ -1,6 +1,9 @@
 #if GYMCOUNT_SYNC
 import SwiftUI
 import Combine
+#if canImport(FoundationModels)
+import FoundationModels
+#endif
 
 @MainActor
 final class PhoneLiveTraining: ObservableObject {
@@ -23,7 +26,7 @@ final class PhoneLiveTraining: ObservableObject {
     @Published private(set) var voiceEnabled: Bool
     @Published private(set) var caption: String?
     @Published private(set) var previewingClip: String?
-    var didReachDailyGoal: ((LiveWorkoutState?, LiveWorkoutState, Date) -> Bool)?
+    var planMilestone: ((LiveWorkoutState?, LiveWorkoutState, Date) -> LiveWorkoutCue?)?
     let started = PassthroughSubject<Void, Never>()
     let finished = PassthroughSubject<UUID, Never>()
     let motion = PhoneLiveMotion()
@@ -119,14 +122,18 @@ final class PhoneLiveTraining: ObservableObject {
         let prior = previous?.id == current.id ? previous : nil
         let progressChanged = current.liveRepetition != prior?.liveRepetition ||
             current.currentMovementDuration != prior?.currentMovementDuration
-        let reached = progressChanged && current.liveRepetition != nil && (current.phase == .training || current.phase == .review)
-            && (-5...4).contains(now.timeIntervalSince(current.activityAt))
-            && defaults.integer(forKey: "training.voice.goalDay") != day
-            && didReachDailyGoal?(prior, current, now) == true
-        guard let message = cue ?? (reached ? .dailyGoal : nil) else { return }
-        if reached { defaults.set(day, forKey: "training.voice.goalDay") }
+        var milestone: LiveWorkoutCue?
+        if progressChanged, current.liveRepetition != nil, current.phase == .training || current.phase == .review,
+           (-5...4).contains(now.timeIntervalSince(current.activityAt)) {
+            milestone = planMilestone?(prior, current, now)
+            if milestone == .dailyGoal {
+                if defaults.integer(forKey: "training.voice.goalDay") == day { milestone = nil }
+                else { defaults.set(day, forKey: "training.voice.goalDay") }
+            }
+        }
+        guard let message = cue ?? milestone else { return }
         voice.speak(message, audible: voiceEnabled, duringTraining: current.phase == .training,
-                    reachedGoal: reached && message != .dailyGoal)
+                    milestone: cue == nil ? nil : milestone)
     }
 
     func dismissFinishedWorkout() {
@@ -405,6 +412,8 @@ struct PhoneLiveTrainingView: View {
                                 Text("结束训练").frame(maxWidth: .infinity)
                             }.accessibilityIdentifier("end-workout").buttonStyle(StudioSecondaryButton()).disabled(ending || workout.phase == .saving)
                             if let endError { Text(endError).font(Studio.Fonts.caption) }
+                            TrainingCompanion(workout: workout, connected: live.connection == .connected)
+                                .id(workout.id)
                         }
                     } else {
                         waiting.transition(.opacity)
@@ -667,6 +676,104 @@ struct PhoneLiveTrainingView: View {
     private func status(_ workout: LiveWorkoutState) -> String {
         guard live.connection == .connected || workout.phase == .finished else { return live.connection.title }
         return workout.phase.title
+    }
+}
+/// A quiet companion driven by the same Watch snapshot as the counter.
+private struct TrainingCompanion: View {
+    let workout: LiveWorkoutState
+    let connected: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.locale) private var locale
+    @State private var request = 0
+    @State private var reply: String?
+
+    private var resting: Bool { workout.phase == .resting || workout.phase == .idle }
+    private var message: String {
+        guard connected else { return String(localized: "我陪你等手表连接。") }
+        if resting { return String(localized: "歇口气，我在这儿。") }
+        if workout.phase == .training { return String(localized: "我陪你一下一下练。") }
+        return String(localized: "我在，按你的节奏来。")
+    }
+
+    private struct Moment: Equatable {
+        let phase: LiveWorkoutState.Phase
+        let connected: Bool
+        let exercise: ExerciseType
+        let group: Int
+        let request: Int
+    }
+
+    var body: some View {
+        let animateReps = !reduceMotion && connected && workout.phase == .training
+        let moment = Moment(phase: workout.phase, connected: connected, exercise: workout.exercise,
+                            group: workout.group, request: request)
+        Button {
+            request += 1
+        } label: {
+            HStack(spacing: 12) {
+                panda
+                    .keyframeAnimator(initialValue: 0.0, trigger: workout.liveRepetition) { view, lift in
+                        view.offset(y: animateReps ? -lift : 0)
+                    } keyframes: { _ in
+                        CubicKeyframe(5.0, duration: 0.15)
+                        CubicKeyframe(0.0, duration: 0.23)
+                    }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("栗栗").font(Studio.Fonts.control)
+                    Text(reply ?? message).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "bubble.left").foregroundStyle(Studio.muted)
+            }
+            .padding(10)
+            .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 16))
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(Text("点一下，让栗栗给你打气"))
+        .task(id: moment) {
+            reply = nil
+            guard request > 0, connected else { return }
+            let fallback = resting ? String(localized: "下一组也一起。") : String(localized: "栗栗给你加油！")
+            reply = fallback
+            #if canImport(FoundationModels)
+            if #available(iOS 26, *), SystemLanguageModel.default.availability == .available,
+               SystemLanguageModel.default.supportsLocale(locale) {
+                let session = LanguageModelSession(instructions: "You are a friendly red panda workout buddy. Give one short, warm sentence in the requested language. No medical advice, instructions to increase effort, invented observations, or questions.")
+                let prompt = "Language: \(locale.identifier). Exercise: \(workout.exercise.rawValue). Phase: \(workout.phase.rawValue). Set: \(workout.group). Reps: \(workout.repetitions)."
+                if let response = try? await session.respond(to: prompt), !Task.isCancelled {
+                    let line = response.content.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !line.isEmpty && line.count <= 120 { reply = line }
+                }
+            }
+            #endif
+        }
+    }
+
+    private var panda: some View {
+        Canvas { ctx, _ in
+            let rust = Color(red: 0.76, green: 0.30, blue: 0.16)
+            let cream = Color(red: 1, green: 0.90, blue: 0.74)
+            let ink = Color(red: 0.19, green: 0.13, blue: 0.13)
+            func oval(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ color: Color) {
+                ctx.fill(Path(ellipseIn: CGRect(x: x, y: y, width: w, height: h)), with: .color(color))
+            }
+            oval(2, 4, 17, 23, rust)
+            oval(33, 4, 17, 23, rust)
+            oval(5, 7, 11, 14, cream)
+            oval(36, 7, 11, 14, cream)
+            oval(3, 12, 46, 36, rust)
+            oval(5, 28, 17, 12, cream)
+            oval(30, 28, 17, 12, cream)
+            oval(13, 21, 8, 4, cream)
+            oval(31, 21, 8, 4, cream)
+            oval(15, 28, 5, resting ? 2 : 5, ink)
+            oval(32, 28, 5, resting ? 2 : 5, ink)
+            oval(18, 33, 16, 12, cream)
+            oval(23, 34, 6, 4, ink)
+        }
+        .frame(width: 52, height: 52)
+        .accessibilityHidden(true)
     }
 }
 #endif

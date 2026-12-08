@@ -77,10 +77,14 @@ enum VerifyTrainingPlan {
                              repetitions: reps, total: 1 + reps, activityAt: now, phase: phase,
                              closedPlanSets: ["bicep_curl": [1]])
         }
-        precondition(!prior.reachesPlan(plan, previous: live(8), current: live(9)))
-        precondition(prior.reachesPlan(plan, previous: live(9), current: live(10)))
-        precondition(!prior.reachesPlan(plan, previous: live(10), current: live(11)))
-        precondition(!TrainingPlanActivity.Day().reachesPlan(plan, previous: live(9), current: live(10)))
+        precondition(prior.planMilestone(plan, previous: live(8), current: live(9)) == nil)
+        precondition(prior.planMilestone(plan, previous: live(9), current: live(10)) == .dailyGoal)
+        precondition(prior.planMilestone(plan, previous: live(10), current: live(11)) == nil)
+        precondition(TrainingPlanActivity.Day().planMilestone(plan, previous: live(9), current: live(10)) == .plannedSet)
+        let mixed = PlannedTrainingDay(exercises: [curls, PlannedExercise(exercise: .squat, sets: 1, reps: 8)])
+        precondition(prior.planMilestone(mixed, previous: live(9), current: live(10)) == .plannedExercise)
+        let done = TrainingPlanActivity.Day(repsPerSet: [.bicepCurl: [10, 10]])
+        precondition(done.planMilestone(mixed, previous: live(9), current: live(10)) == nil)
         let resting = live(10, .resting)
         var reminder = resting
         reminder.restReminderAt = now.addingTimeInterval(30)
