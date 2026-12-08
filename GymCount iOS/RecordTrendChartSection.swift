@@ -94,6 +94,14 @@ struct RecordTrendChartSection: View {
         HStack(spacing: 8) {
             selectedSummaryValue
             Spacer()
+            if let selected {
+                Text(recordChartRangeTitle(selected.range, granularity: grouping))
+                    .font(Studio.Fonts.caption)
+                    .foregroundStyle(Studio.ink)
+                    .multilineTextAlignment(.trailing)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("trend-selected-date")
+            }
             if selectedDate != nil {
                 Button { selectedDate = nil } label: { Image(systemName: "xmark").frame(width: Studio.controlHeight, height: Studio.controlHeight) }
                     .accessibilityLabel(String(localized: "清除选择")).accessibilityIdentifier("trend-clear-selection")
@@ -160,11 +168,6 @@ struct RecordTrendChartSection: View {
             if let selected {
                 RuleMark(x: .value(String(localized: "日期"), position(selected.range)))
                     .foregroundStyle(Studio.ink.opacity(0.65)).lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 4]))
-                    .annotation(position: .overlay, alignment: .top, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
-                        Text(recordChartRangeTitle(selected.range, granularity: grouping))
-                            .font(Studio.Fonts.axis).padding(.horizontal, 4)
-                            .foregroundStyle(Studio.ink).background(Studio.background)
-                    }
                     .zIndex(1)
                     .accessibilityHidden(true)
             }

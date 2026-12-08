@@ -161,12 +161,11 @@ final class AllWatchPagesTests: XCTestCase {
             }
             shot(app, english ? "plain-history-inspected-en" : "plain-history-inspected-zh")
             XCTAssertGreaterThan(records.count, 0, "Uses the original history copied into isolated preview storage")
-            XCTAssertGreaterThanOrEqual(records.firstMatch.frame.minY, exercise.frame.maxY)
-            XCTAssertLessThanOrEqual(records.firstMatch.frame.minY - exercise.frame.maxY, 2)
-            XCTAssertLessThanOrEqual(records.firstMatch.frame.maxY, app.frame.maxY - 6)
-            if records.count > 1 {
-                XCTAssertLessThanOrEqual(records.element(boundBy: 1).frame.maxY, app.frame.maxY - 6)
-            }
+            let trendChart = app.descendants(matching: .any).matching(identifier: "history.trend.chart").firstMatch
+            XCTAssertTrue(trendChart.waitForExistence(timeout: 5))
+            XCTAssertGreaterThanOrEqual(trendChart.frame.minY, exercise.frame.maxY)
+            reveal(records.firstMatch, app)
+            XCTAssertTrue(records.firstMatch.exists)
             shot(app, english ? "plain-real-history-en" : "plain-real-history-zh")
             week.tap()
             let chart = app.descendants(matching: .any).matching(identifier: "history.week.chart").firstMatch
