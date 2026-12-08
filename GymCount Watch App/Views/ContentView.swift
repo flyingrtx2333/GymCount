@@ -260,10 +260,11 @@ struct WorkoutRecoveryView: View {
     }
 }
 
-// MARK: - 主菜单
+// MARK: - 主菜单（Apple 体能训练风格）
 
 struct MainMenuView: View {
     @EnvironmentObject var dataManager: DataManager
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var selectedExercise: ExerciseType
     @Binding var showingHistory: Bool
     @Binding var showingSettings: Bool
@@ -271,6 +272,7 @@ struct MainMenuView: View {
     @State private var showingFilter = false
     @AppStorage("watch.home.exerciseFilter") private var savedFilter: Data?
     @State private var openSettingsAfterFilter = false
+    @State private var scrolledExercise: ExerciseType?
 
     private var exerciseFilter: ExerciseTagFilter {
         savedFilter.flatMap { try? JSONDecoder().decode(ExerciseTagFilter.self, from: $0) } ?? ExerciseTagFilter()
@@ -280,42 +282,127 @@ struct MainMenuView: View {
         savedFilter = filter.isEmpty ? nil : try? JSONEncoder().encode(filter)
     }
 
+    private func start(_ exercise: ExerciseType) {
+        guard exercise.hasCalibratedCounting, !startingWorkout else { return }
+        selectedExercise = exercise
+        startingWorkout = true
+        Task { @MainActor in
+            _ = await dataManager.startWholeWorkout(exerciseType: exercise)
+            startingWorkout = false
+        }
+    }
+
     var body: some View {
         let filter = exerciseFilter
         let exercises = ExerciseType.trainingOptions.filter(filter.matches)
-        ScrollView {
-            VStack(spacing: 0) {
-                if !filter.isEmpty {
+        let activeExercise = scrolledExercise.flatMap { current in
+            exercises.contains(current) ? current : nil
+        } ?? (exercises.contains(selectedExercise) ? selectedExercise : exercises.first)
+
+        ZStack {
+            // 全屏柔和品牌金氛围渐变（由下至上平滑融入 OLED 纯黑）
+            LinearGradient(
+                stops: [
+                    .init(color: Color.black, location: 0.0),
+                    .init(color: GymStyle.accent.opacity(0.08), location: 0.45),
+                    .init(color: GymStyle.accent.opacity(0.24), location: 1.0)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+
+            if exercises.isEmpty {
+                VStack(spacing: 8) {
+                    Text(String(localized: "没有匹配的动作"))
+                        .font(GymStyle.body)
+                        .foregroundStyle(GymStyle.muted)
+                    if !filter.isEmpty {
+                        Button(String(localized: "清除筛选")) { applyFilter(ExerciseTagFilter()) }
+                            .buttonStyle(GymActionStyle())
+                            .accessibilityIdentifier("workout.filter.clear")
+                    }
+                }
+                .padding(.horizontal, GymStyle.inset)
+            } else {
+                GeometryReader { geometry in
+                    let itemHeight = max(84, geometry.size.height * 0.46)
+                    let verticalMargin = max(0, (geometry.size.height - itemHeight) / 2 - 14)
+
+                    ScrollView(.vertical) {
+                        LazyVStack(spacing: 0) {
+                            ForEach(exercises, id: \.self) { exercise in
+                                WorkoutPickerItem(
+                                    exercise: exercise,
+                                    isActive: exercise == activeExercise,
+                                    reducedMotion: reduceMotion
+                                ) {
+                                    start(exercise)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .frame(height: itemHeight)
+                                .id(exercise)
+                                .disabled(startingWorkout || !exercise.hasCalibratedCounting)
+                                .accessibilityIdentifier("workout.start." + exercise.rawValue)
+                            }
+                        }
+                        .scrollTargetLayout()
+                        .padding(.top, verticalMargin)
+                        .padding(.bottom, verticalMargin + 44)
+                    }
+                    .scrollTargetBehavior(.viewAligned)
+                    .scrollPosition(id: $scrolledExercise, anchor: .center)
+                    .onAppear {
+                        if scrolledExercise == nil {
+                            scrolledExercise = activeExercise
+                        }
+                    }
+                    .onChange(of: scrolledExercise) { _, newValue in
+                        if let newValue {
+                            selectedExercise = newValue
+                        }
+                    }
+                    .onChange(of: exercises) { _, updated in
+                        if let current = scrolledExercise, updated.contains(current) { return }
+                        scrolledExercise = updated.first
+                    }
+                }
+            }
+
+            // 激活筛选时的轻量顶部清除胶囊
+            if !filter.isEmpty && !exercises.isEmpty {
+                VStack {
                     Button { applyFilter(ExerciseTagFilter()) } label: {
-                        Label(filter.titles.joined(separator: " · "), systemImage: "xmark.circle")
-                            .font(.footnote)
+                        HStack(spacing: 3) {
+                            Text(filter.titles.joined(separator: " · "))
+                                .lineLimit(1)
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 10))
+                        }
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(GymStyle.ink)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(GymStyle.surface.opacity(0.9), in: Capsule())
+                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: 0.5))
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(String(localized: "清除筛选"))
                     .accessibilityValue(filter.titles.joined(separator: " · "))
                     .accessibilityIdentifier("workout.filter.clear")
+                    Spacer()
                 }
-                VStack(spacing: 0) {
-                    if exercises.isEmpty {
-                        Text(String(localized: "没有匹配的动作"))
-                            .font(GymStyle.body).foregroundStyle(GymStyle.muted)
-                            .frame(maxWidth: .infinity, minHeight: GymStyle.buttonHeight)
-                    }
-                    ForEach(exercises, id: \.self) { exercise in
-                        ExerciseCard(exercise: exercise, isSelected: selectedExercise == exercise) {
-                            selectedExercise = exercise
-                            guard !startingWorkout else { return }
-                            startingWorkout = true
-                            Task { @MainActor in
-                                _ = await dataManager.startWholeWorkout(exerciseType: exercise)
-                                startingWorkout = false
-                            }
-                        }.disabled(startingWorkout)
-                        .accessibilityIdentifier("workout.start." + exercise.rawValue)
-                    }
-                }
-                .gymPageContent()
+                .padding(.top, 2)
             }
+
+            // 底部三按钮 Dock（对齐 Apple 体能训练）
+            VStack {
+                Spacer()
+                bottomDock(activeExercise: activeExercise)
+            }
+            .padding(.horizontal, 10)
+            .padding(.bottom, 4)
         }
         .navigationBarBackButtonHidden(true)
         .gymPage()
@@ -355,10 +442,130 @@ struct MainMenuView: View {
         }
     }
 
+    private func bottomDock(activeExercise: ExerciseType?) -> some View {
+        let canStart = activeExercise?.hasCalibratedCounting == true && !startingWorkout
+        let autoEnabled = dataManager.settings.autoDetectionEnabled
+        return HStack(spacing: 0) {
+            // 左：设置快捷圆钮
+            Button { showingSettings = true } label: {
+                Image(systemName: "gearshape.fill")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(GymStyle.ink)
+                    .frame(width: 38, height: 38)
+                    .background(Color.white.opacity(0.12), in: Circle())
+                    .overlay(Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.6))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(String(localized: "设置"))
+            .accessibilityIdentifier("workout.home.settings")
 
+            Spacer(minLength: 8)
+
+            // 中：超大品牌色圆形播放主按钮
+            Button {
+                if let activeExercise { start(activeExercise) }
+            } label: {
+                Group {
+                    if startingWorkout {
+                        ProgressView()
+                            .tint(GymStyle.onAccent)
+                    } else {
+                        Image(systemName: canStart ? "play.fill" : "lock.fill")
+                            .font(.system(size: canStart ? 21 : 17, weight: .bold))
+                            .foregroundStyle(canStart ? GymStyle.onAccent : GymStyle.muted)
+                            .offset(x: canStart ? 1.5 : 0)
+                    }
+                }
+                .frame(width: 52, height: 52)
+                .background(canStart ? GymStyle.accent : GymStyle.surface, in: Circle())
+                .overlay {
+                    if !canStart {
+                        Circle().strokeBorder(Color.white.opacity(0.15), lineWidth: 0.6)
+                    }
+                }
+                .shadow(color: canStart ? GymStyle.accent.opacity(0.32) : .clear, radius: 8, y: 2)
+            }
+            .buttonStyle(.plain)
+            .disabled(!canStart)
+            .accessibilityLabel(activeExercise.map { String(localized: "开始 \($0.displayName)") } ?? String(localized: "开始训练"))
+            .accessibilityIdentifier("workout.home.play")
+
+            Spacer(minLength: 8)
+
+            // 右：自动检测快捷圆钮
+            Button {
+                var updated = dataManager.settings
+                updated.autoDetectionEnabled.toggle()
+                dataManager.updateSettings(updated)
+                WKInterfaceDevice.current().play(.click)
+            } label: {
+                Image(systemName: autoEnabled ? "waveform.path" : "hand.tap.fill")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(autoEnabled ? GymStyle.accent : GymStyle.muted)
+                    .frame(width: 38, height: 38)
+                    .background((autoEnabled ? GymStyle.accent.opacity(0.18) : Color.white.opacity(0.12)), in: Circle())
+                    .overlay(Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.6))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(autoEnabled ? String(localized: "自动计数已开启") : String(localized: "仅手动计数"))
+            .accessibilityIdentifier("workout.home.autodetect")
+        }
+    }
 }
 
-// MARK: - 运动卡片
+// MARK: - 居中动作滚轮项
+
+private struct WorkoutPickerItem: View {
+    let exercise: ExerciseType
+    let isActive: Bool
+    let reducedMotion: Bool
+    let onTap: () -> Void
+
+    var body: some View {
+        Button(action: onTap) {
+            VStack(spacing: 6) {
+                Image(exercise.icon)
+                    .renderingMode(.original)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: 54, height: 54)
+                    .saturation(exercise.hasCalibratedCounting ? 1 : 0)
+                    .opacity(exercise.hasCalibratedCounting ? 1 : 0.55)
+                    .accessibilityHidden(true)
+
+                Text(exercise.displayName)
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(exercise.hasCalibratedCounting ? GymStyle.ink : GymStyle.muted)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+
+                if !exercise.hasCalibratedCounting {
+                    Text(String(localized: "校准中"))
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(GymStyle.muted)
+                }
+            }
+            .padding(.horizontal, 12)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .visualEffect { content, proxy in
+            let frame = proxy.frame(in: .scrollView(axis: .vertical))
+            let bounds = proxy.bounds(of: .scrollView(axis: .vertical)) ?? .zero
+            let centerY = bounds.midY - 14
+            let distance = abs(frame.midY - centerY)
+            let normalized = min(1, distance / max(1, bounds.height * 0.48))
+            let scale = reducedMotion ? 1.0 : (1.0 - normalized * 0.28)
+            let opacity = 1.0 - normalized * 0.68
+            return content
+                .scaleEffect(scale)
+                .opacity(opacity)
+        }
+        .accessibilityHint(exercise.hasCalibratedCounting ? "" : String(localized: "手表计数仍在校准"))
+    }
+}
+
+// MARK: - 运动卡片（供训练中切换动作复用）
 
 struct ExerciseCard: View {
     let exercise: ExerciseType
@@ -370,7 +577,6 @@ struct ExerciseCard: View {
     var body: some View {
         Button(action: onTap) {
             HStack(spacing: 6) {
-                // 图标
                 Image(exercise.icon)
                     .renderingMode(.original)
                     .resizable()
@@ -380,7 +586,6 @@ struct ExerciseCard: View {
                     .opacity(exercise.hasCalibratedCounting ? 1 : 0.6)
                     .accessibilityHidden(true)
 
-                // 名称
                 Text(exercise.displayName)
                     .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(exercise.hasCalibratedCounting ? GymStyle.ink : GymStyle.muted)
@@ -390,7 +595,6 @@ struct ExerciseCard: View {
 
                 Spacer()
 
-                // 开始指示
                 Image(systemName: exercise.hasCalibratedCounting ? "play.fill" : "lock.fill")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(tint)
