@@ -560,6 +560,15 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
             Prompt("daily-goal-alt1", String(localized: "达标了！今天的目标完成。"), kind: .completion),
             Prompt("daily-goal-alt2", String(localized: "今天练到目标了，做得好！"), kind: .completion),
             Prompt("daily-goal-alt3", String(localized: "今天的训练目标，拿下了！"), kind: .completion)])
+        case .rest60: variation([.init("rest-60-1", String(localized: "休息一分钟了，准备好就开始下一组。")),
+            Prompt("rest-60-2", String(localized: "一分钟到了，调整呼吸，再接着练。")),
+            Prompt("rest-60-3", String(localized: "已经歇了一分钟，下一组准备好了吗？"))])
+        case .rest90: variation([.init("rest-90-1", String(localized: "九十秒了，按自己的节奏继续。")),
+            Prompt("rest-90-2", String(localized: "休息一分半了，准备好了就接着练。")),
+            Prompt("rest-90-3", String(localized: "歇了九十秒，下一组可以开始了吗？"))])
+        case .rest120: variation([.init("rest-120-1", String(localized: "休息两分钟了，准备好就继续训练。")),
+            Prompt("rest-120-2", String(localized: "两分钟到了，下一组准备好了吗？")),
+            Prompt("rest-120-3", String(localized: "已经歇了两分钟，感觉怎么样？"))])
         case .continueAfterRest: variation([.init("rest-thirty", String(localized: "已休息三十秒，可以继续训练了。")),
             Prompt("rest-thirty-alt1", String(localized: "休息半分钟了，准备好就开始下一组。")),
             Prompt("rest-thirty-alt2", String(localized: "三十秒到了，按自己的节奏接着练。")),

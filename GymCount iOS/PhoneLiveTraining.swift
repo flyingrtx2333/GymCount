@@ -105,14 +105,14 @@ final class PhoneLiveTraining: ObservableObject {
             // A status reply may deliver the final result or the latest rep ahead of the push.
             guard wasConnected else { return }
             switch cue {
-            case .finish, .continueAfterRest, nil: break
+            case .finish, .continueAfterRest, .rest60, .rest90, .rest120, nil: break
             case .count, .group(_, .some):
                 guard previous?.id == current.id,
                       (-5...4).contains(now.timeIntervalSince(current.activityAt)) else { return }
             default: return
             }
         }
-        if cue == .continueAfterRest {
+        if let cue, [LiveWorkoutCue.continueAfterRest, .rest60, .rest90, .rest120].contains(cue) {
             guard let deadline = current.restReminderAt, (-1...4).contains(now.timeIntervalSince(deadline)) else { return }
         }
         let day = TrainingPlanCalendar.key(now, in: TrainingPlanCalendar.local)

@@ -520,6 +520,7 @@ struct LiveWorkoutState: Codable, Equatable, Sendable {
     var closedPlanSets: [String: [Int]]? = nil
     var currentMovementDuration: TimeInterval? = nil
     var restReminderAt: Date? = nil
+    var restReminderSeconds: Int? = nil
 
     static let recapSetLimit = 6
 
@@ -600,6 +601,7 @@ struct LiveWorkoutUpdate: Codable, Sendable {
 
 enum LiveWorkoutCue: Equatable {
     case begin(ExerciseType), exercise(ExerciseType), count(Int), group(Int, Int?)
+    case rest60, rest90, rest120
     case rest, continueAfterRest, dailyGoal, idle, pause, resume, review, finish([LiveWorkoutState.ExerciseTotal]?, Int)
 
     static func transition(from previous: LiveWorkoutState?, to current: LiveWorkoutState) -> Self? {
@@ -615,7 +617,14 @@ enum LiveWorkoutCue: Equatable {
             return current.group > previous.group ? .group(current.group, current.repetitions) : .count(current.repetitions)
         }
         if current.phase == .resting, let deadline = current.restReminderAt,
-           previous.restReminderAt != deadline { return .continueAfterRest }
+           previous.restReminderAt != deadline {
+            switch current.restReminderSeconds {
+            case 60: return .rest60
+            case 90: return .rest90
+            case 120: return .rest120
+            default: return .continueAfterRest
+            }
+        }
         if previous.phase != current.phase {
             switch current.phase {
             case .finished: return .finish(current.completedExercises, current.total)

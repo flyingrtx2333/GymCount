@@ -70,7 +70,7 @@ import AVFAudio
         probe.speak(.count(1), audible: true, duringTraining: true)
         try check(probe.loadedResource == expectedResource, "Unexpected workout voice for \(language)")
         probe.stop()
-        for (cue, variants) in [(LiveWorkoutCue.continueAfterRest, 4), (.dailyGoal, 4), (.rest, 4),
+        for (cue, variants) in [(LiveWorkoutCue.continueAfterRest, 4), (.rest60, 3), (.rest90, 3), (.rest120, 3), (.dailyGoal, 4), (.rest, 4),
                                 (.idle, 3), (.pause, 3), (.resume, 3), (.review, 3)] {
             var captions: [String] = []
             probe.onCaption = { if let text = $0 { captions.append(text) } }
