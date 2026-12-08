@@ -11,7 +11,7 @@ extension ExerciseType {
         case .overheadPress, .barbellRow: UpperBodyDetector.version
         case .dumbbellShoulderPress: DumbbellPressStream.version
         case .bicepCurl: "curl-gravity-arc-20261206-v2"
-        case .lateralRaise: "lateral-raise-gravity-arc-20261122-v2"
+        case .lateralRaise: "lateral-raise-gravity-arc-20261208-v3"
         case .hammerCurl: "hammer-curl-gravity-arc-20261122-v2"
         }
     }
@@ -44,12 +44,17 @@ private struct GravityArcStream {
     private let returnSwing: Double
     private let maximumRotationRatio: Double?
 
+    private let isLateralRaise: Bool
+    private var earlyVerticalImpulse = 0.0
+    private var lateVerticalImpulse = 0.0
+    private var completionTime = 0.0
     private let rebaseAfterDescent: Bool
     private var countedTop: SIMD3<Double>?
     private var lowestGravity: SIMD3<Double>?
     private var descent = 0.0
 
-    init(minimumSwing: Double, rebaseAfterDescent: Bool = false, returnSwing: Double = 0.54, maximumRotationRatio: Double? = nil) {
+    init(minimumSwing: Double, rebaseAfterDescent: Bool = false, returnSwing: Double = 0.54, maximumRotationRatio: Double? = nil, isLateralRaise: Bool = false) {
+        self.isLateralRaise = isLateralRaise
         self.rebaseAfterDescent = rebaseAfterDescent
         self.minimumSwing = minimumSwing
         self.returnSwing = returnSwing
@@ -57,7 +62,7 @@ private struct GravityArcStream {
     }
 
     mutating func reset() {
-        self = Self(minimumSwing: minimumSwing, rebaseAfterDescent: rebaseAfterDescent, returnSwing: returnSwing, maximumRotationRatio: maximumRotationRatio)
+        self = Self(minimumSwing: minimumSwing, rebaseAfterDescent: rebaseAfterDescent, returnSwing: returnSwing, maximumRotationRatio: maximumRotationRatio, isLateralRaise: isLateralRaise)
     }
     private enum Phase { case ready, lifting, returning }
     private var phase = Phase.ready
@@ -68,7 +73,7 @@ private struct GravityArcStream {
     private var peakSwing = 0.0
     private var rotationTravel = 0.0
 
-    mutating func append(gravity: SIMD3<Double>, rotationSpeed: Double, at time: Double, interval: Double) -> UpperBodyCycle? {
+    mutating func append(gravity: SIMD3<Double>, rotationSpeed: Double, verticalAcceleration: Double, at time: Double, interval: Double) -> UpperBodyCycle? {
         guard let previous = filteredGravity else {
             filteredGravity = gravity
             return nil
@@ -101,6 +106,8 @@ private struct GravityArcStream {
             if swing >= 0.28, speed >= 0.65, dot(bottom, current) < dot(bottom, previous) {
                 start = time
                 peakSwing = swing
+                earlyVerticalImpulse = 0
+                lateVerticalImpulse = 0
                 rotationTravel = swing
                 phase = .lifting
             } else if settled >= 0.18 {
@@ -108,6 +115,11 @@ private struct GravityArcStream {
             }
         case .lifting:
             if maximumRotationRatio != nil { rotationTravel += max(gravityStep, rotationSpeed * interval) }
+            if isLateralRaise {
+                let impulse = verticalAcceleration * interval
+                if swing < minimumSwing * 0.65 { earlyVerticalImpulse += impulse }
+                if swing >= minimumSwing * 0.85 { lateVerticalImpulse += impulse }
+            }
             peakSwing = max(peakSwing, swing)
             if time - start > 8 || (peakSwing < minimumSwing && (settled >= 0.23 || swing < 0.15)) {
                 phase = .ready
@@ -117,12 +129,16 @@ private struct GravityArcStream {
                       peakSwing - swing >= 0.045 || (speed < 0.25 && settled >= 0.10) {
                 // Picking up or setting down the dumbbell can produce a large
                 // wrist turn with much less change in the direction of gravity.
-                if let maximumRotationRatio, rotationTravel > maximumRotationRatio * peakSwing {
+                // Positive projection onto CoreMotion gravity leads the lift;
+                // the opposite impulse order indicates a lowering/handling stroke.
+                let reversedLift = isLateralRaise && earlyVerticalImpulse < -0.05 && lateVerticalImpulse > 0.05
+                if reversedLift || maximumRotationRatio.map({ rotationTravel > $0 * peakSwing }) == true {
                     phase = .ready
                     self.bottom = nil
                     return nil
                 }
-                countedTop = rebaseAfterDescent ? current : nil
+                completionTime = time
+                countedTop = (rebaseAfterDescent || isLateralRaise) ? current : nil
                 lowestGravity = current
                 descent = 0
                 phase = .returning
@@ -131,7 +147,12 @@ private struct GravityArcStream {
         case .returning:
             if swing <= returnSwing {
                 phase = .ready
-            } else if let countedTop {
+            } else if isLateralRaise, let countedTop, time - completionTime >= 5,
+                      settled >= 0.4, angle(countedTop, current) > 0.55 {
+                // After a break the resting wrist may never revisit the old bottom.
+                self.bottom = current
+                phase = .ready
+            } else if rebaseAfterDescent, let countedTop {
                 let distance = angle(countedTop, current)
                 if distance >= descent {
                     descent = distance
@@ -266,7 +287,7 @@ final class UpperBodyDetector {
         case .hammerCurl: arc = GravityArcStream(minimumSwing: 1.90)
         case .dumbbellShoulderPress: press = DumbbellPressStream()
         // Both raises start with the arm hanging and end near horizontal.
-        case .lateralRaise, .frontRaise: arc = GravityArcStream(minimumSwing: 1.12, returnSwing: 0.42, maximumRotationRatio: 1.50)
+        case .lateralRaise, .frontRaise: arc = GravityArcStream(minimumSwing: 1.12, returnSwing: 0.42, maximumRotationRatio: 1.50, isLateralRaise: exercise == .lateralRaise)
         default: break
         }
     }
@@ -310,7 +331,7 @@ final class UpperBodyDetector {
         let gravity = sample.gravity.value / norm(sample.gravity.value)
         guard let previous = lastTime else {
             lastTime = sample.t
-            _ = arc?.append(gravity: gravity, rotationSpeed: 0, at: sample.t, interval: 0)
+            _ = arc?.append(gravity: gravity, rotationSpeed: 0, verticalAcceleration: 0, at: sample.t, interval: 0)
             return nil
         }
         guard sample.t > previous, sample.t - previous <= 0.25 else { markInterrupted(); return nil }
@@ -318,7 +339,8 @@ final class UpperBodyDetector {
         lastTime = sample.t
         let rate = norm(sample.rotation_rate.value)
         if arc != nil {
-            guard let cycle = arc?.append(gravity: gravity, rotationSpeed: rate, at: sample.t, interval: dt) else { return nil }
+            let projected = dot(sample.user_acceleration.value, gravity) * 9.80665
+            guard let cycle = arc?.append(gravity: gravity, rotationSpeed: rate, verticalAcceleration: projected, at: sample.t, interval: dt) else { return nil }
             cycles.append(cycle)
             return cycle
         }

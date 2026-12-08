@@ -6,6 +6,30 @@ import HealthKit
 @MainActor
 @Suite(.serialized)
 struct GymCount_Watch_AppTests {
+    @Test func lateralRaiseResumesAfterRestWithoutCountingHandling() throws {
+        let detector = try #require(UpperBodyDetector(exercise: .lateralRaise))
+        // First raise, rest at a different bottom, then two identical arcs.
+        // Only the middle arc has the reversed impulses of a handling motion.
+        let poses: [(time: Double, angle: Double)] = [
+            (0, 0), (1, 0), (2, 1.65), (3, 0.8), (10, 0.8),
+            (11, 2.45), (12, 0.8), (13, 0.8), (14, 2.45), (15, 0.8), (16, 0.8)
+        ]
+        for (from, to) in zip(poses, poses.dropFirst()) {
+            let speed = (to.angle - from.angle) / (to.time - from.time)
+            for index in Int(from.time * 40)..<Int(to.time * 40) {
+                let time = Double(index) / 40
+                let angle = from.angle + speed * (time - from.time)
+                let gravity = BenchVector(x: sin(angle), y: 0, z: cos(angle))
+                let projection = (10..<11).contains(time) ? (angle < 1.6 ? -0.3 : 0.3) : 0
+                _ = detector.append(BenchMotionSample(t: time, gravity: gravity,
+                    user_acceleration: .init(x: gravity.x * projection, y: 0, z: gravity.z * projection),
+                    rotation_rate: .init(x: 0, y: speed, z: 0)))
+            }
+        }
+        #expect(detector.repCount == 2)
+        #expect(zip(detector.cycles, [2.0, 14.0]).allSatisfy { abs($0.end - $1) < 0.3 })
+    }
+
     @Test func mirroredRepMatchesTheWatchConnectivityRep() throws {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let state = LiveWorkoutState(id: UUID(), startedAt: now, exercise: .bicepCurl, weight: 10,

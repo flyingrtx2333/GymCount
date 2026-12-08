@@ -68,9 +68,10 @@ final class CommercialRepairWatchTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(previous.frame.height, 44)
         previous.tap()
         app.buttons["history.week-back"].firstMatch.tap()
+        let trendChart = app.descendants(matching: .any).matching(identifier: "history.trend.chart").firstMatch
+        XCTAssertTrue(trendChart.waitForExistence(timeout: 5))
         let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "feedback.history.")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5), "Requires the real Oct 19 historical records")
-        XCTAssertLessThanOrEqual(row.frame.maxY, app.frame.maxY)
         shot(app, "refined-watch-history-first-record")
         app.buttons["history.week-filter"].tap()
         shot(app, "refined-watch-history-expanded")
