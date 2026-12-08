@@ -35,6 +35,8 @@ EXERCISES = {
     "hammer_curl": ("锤式弯举", "hammer curl"),
 }
 KEYS = {
+    "plan-exercise": ("这个动作的计划组数全部完成了。", "All planned sets for this exercise are complete."),
+    "plan-set": ("计划中的一组完成了。", "One set of your plan complete."),
     "rest-120-3": ("已经歇了两分钟，感觉怎么样？", "You’ve rested two minutes. How do you feel?"),
     "rest-120-2": ("两分钟到了，下一组准备好了吗？", "Two minutes. Are you ready for another set?"),
     "rest-120-1": ("休息两分钟了，准备好就继续训练。", "Two minutes of rest. Continue when you’re ready."),

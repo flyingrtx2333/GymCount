@@ -201,16 +201,20 @@ struct TrainingPlanActivity {
             return qualifying.prefix(item.sets).count
         }
         #if GYMCOUNT_SYNC
-        func reachesPlan(_ plan: PlannedTrainingDay, previous: LiveWorkoutState?, current: LiveWorkoutState) -> Bool {
-            guard let closed = current.closedPlanSets, !plan.isRest else { return false }
+        func planMilestone(_ plan: PlannedTrainingDay, previous: LiveWorkoutState?, current: LiveWorkoutState) -> LiveWorkoutCue? {
+            guard let closed = current.closedPlanSets, !plan.isRest else { return nil }
             var progress = self
             for item in plan.exercises {
                 progress.repsPerSet[item.exercise, default: []] += closed[item.exercise.rawValue] ?? []
             }
             guard let item = plan.exercises.first(where: { $0.exercise == current.exercise }),
-                  current.repetitions >= item.reps, progress.completed(item) == item.sets - 1,
-                  progress.completed(plan) == plan.target - 1 else { return false }
-            return previous?.group != current.group || previous?.exercise != current.exercise || (previous?.repetitions ?? 0) < item.reps
+                  current.repetitions >= item.reps,
+                  previous?.group != current.group || previous?.exercise != current.exercise || (previous?.repetitions ?? 0) < item.reps
+            else { return nil }
+            let completed = progress.completed(item)
+            guard completed < item.sets else { return nil }
+            if completed + 1 < item.sets { return .plannedSet }
+            return progress.completed(plan) + 1 == plan.target ? .dailyGoal : .plannedExercise
         }
         #endif
 

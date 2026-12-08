@@ -65,16 +65,16 @@ struct GymCountPhoneApp: App {
         #if GYMCOUNT_SYNC
         let captureStore = PhoneCaptureStore(workoutStore: workoutStore, defaults: defaults,
             activateConnectivity: !ProcessInfo.processInfo.arguments.contains("--isolated-ui-test"))
-        captureStore.liveTraining.didReachDailyGoal = { previous, current, now in
+        captureStore.liveTraining.planMilestone = { previous, current, now in
             let calendar = TrainingPlanCalendar.local
-            guard calendar.isDate(current.startedAt, inSameDayAs: now) else { return false }
+            guard calendar.isDate(current.startedAt, inSameDayAs: now) else { return nil }
             let records = workoutStore.history.filter { $0.id != current.id && calendar.isDate($0.startTime, inSameDayAs: now) }
             let day = TrainingPlanActivity(records: records, now: now, calendar: calendar).day(on: now, in: calendar)
             if let plan = plans.schedule.day(on: now, in: calendar), !plan.isRest {
-                return day.reachesPlan(plan, previous: previous, current: current)
+                return day.planMilestone(plan, previous: previous, current: current)
             }
             let remaining = Double(reminders.goalMinutes * 60) - (day.duration ?? 0)
-            return remaining > (previous?.currentMovementDuration ?? 0) && (current.currentMovementDuration ?? 0) >= remaining
+            return remaining > (previous?.currentMovementDuration ?? 0) && (current.currentMovementDuration ?? 0) >= remaining ? .dailyGoal : nil
         }
         _capture = State(initialValue: captureStore)
         AppDependencyManager.shared.add(dependency: captureStore)

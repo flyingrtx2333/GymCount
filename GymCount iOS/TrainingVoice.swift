@@ -282,15 +282,15 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
         return Prompt("encourage-\(line.rawValue)", line.text, kind: .encouragement)
     }
 
-    func speak(_ cue: LiveWorkoutCue, audible: Bool, duringTraining: Bool, reachedGoal: Bool = false) {
+    func speak(_ cue: LiveWorkoutCue, audible: Bool, duringTraining: Bool, milestone: LiveWorkoutCue? = nil) {
         if !audible, case .finish(let exercises?, _) = cue {
             showCaption(exercises.map(\.completionText).joined(separator: " "))
             return
         }
         if audible { loadVoiceIfNeeded() }
         var prompts = prompts(for: cue)
-        if reachedGoal {
-            prompts.append(prompt(for: .dailyGoal))
+        if let milestone {
+            prompts.append(prompt(for: milestone))
         }
         guard let next = prompts.first else { return }
         if next.kind == .count && duringTraining {
@@ -300,11 +300,12 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
             encouragementDue = false
         }
         guard audible else {
-            if let line = takeEncouragement() { showCaption(next.caption + " · " + line.caption) }
+            if let milestone = prompts.last, milestone.kind == .completion { showCaption(milestone.caption) }
+            else if let line = takeEncouragement() { showCaption(next.caption + " · " + line.caption) }
             else { showCaption(next.caption) }
             return
         }
-        if next.kind == .count || cue == .dailyGoal, let playing, playing != .encouragement {
+        if next.kind == .count || [.dailyGoal, .plannedSet, .plannedExercise].contains(cue), let playing, playing != .encouragement {
             // Watch updates can arrive in a burst. Speak every accepted count in order.
             queuedPrompts.append(contentsOf: prompts)
             return
@@ -556,6 +557,8 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
         case .count(let reps): count(reps)
         case .group(let group, let firstRep):
             firstRep.map(count) ?? .init("group-\(group)", String(localized: "第 \(group) 组。"))
+        case .plannedSet: .init("plan-set", String(localized: "计划中的一组完成了。"), kind: .completion)
+        case .plannedExercise: .init("plan-exercise", String(localized: "这个动作的计划组数全部完成了。"), kind: .completion)
         case .dailyGoal: variation([.init("daily-goal", String(localized: "今天的训练目标完成了！"), kind: .completion),
             Prompt("daily-goal-alt1", String(localized: "达标了！今天的目标完成。"), kind: .completion),
             Prompt("daily-goal-alt2", String(localized: "今天练到目标了，做得好！"), kind: .completion),
