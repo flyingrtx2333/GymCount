@@ -3,6 +3,7 @@ import WatchKit
 
 struct WholeWorkoutView: View {
     @EnvironmentObject private var dataManager: DataManager
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showingWeight = false
     @State private var showingExercise = false
     @State private var changingSet = false
@@ -17,60 +18,11 @@ struct WholeWorkoutView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // 顶部紧凑动作 + 重量栏（省去多余的「训练」标题行）
-            HStack(spacing: 4) {
-                Button { showingExercise = true } label: {
-                    HStack(spacing: 3) {
-                        Text(session?.exerciseType.displayName ?? "")
-                            .font(GymStyle.body.weight(.semibold))
-                            .foregroundStyle(GymStyle.ink)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 9, weight: .semibold))
-                            .foregroundStyle(GymStyle.muted)
-                    }
-                    .frame(minHeight: 32)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(String(localized: "切换动作"))
-                .accessibilityValue(session?.exerciseType.displayName ?? "")
-                .accessibilityIdentifier("whole.exercise")
-                .disabled(!canEditWorkout)
-
-                Spacer(minLength: 4)
-
-                Button { showingWeight = true } label: {
-                    Text(weightText)
-                        .font(GymStyle.caption.weight(.medium).monospacedDigit())
-                        .foregroundStyle(GymStyle.accent)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .frame(minHeight: 32)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(String(localized: "修改器械重量"))
-                .accessibilityValue(weightText)
-                .accessibilityIdentifier("whole.weight")
-                .disabled(!canEditWorkout)
-            }
-            .padding(.horizontal, 10)
-            .padding(.top, 28)
+            workoutHeader
 
             Spacer(minLength: 2)
 
-            // 中央核心计数区
             VStack(spacing: 4) {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 5) { groupStatus }
-                    VStack(spacing: 1) { groupStatus }
-                }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(GymStyle.surface.opacity(0.85), in: Capsule())
-
                 HStack(spacing: 4) {
                     compactStepperButton(
                         icon: "minus",
@@ -82,13 +34,15 @@ struct WholeWorkoutView: View {
                     .accessibilityLabel(String(localized: "减少次数"))
 
                     Text("\(dataManager.currentGroupReps)")
-                        .font(.system(size: 54, weight: .bold, design: .rounded))
+                        .font(.system(size: 65, weight: .medium, design: .rounded))
+                        .contentTransition(reduceMotion ? .identity : .numericText())
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: dataManager.currentGroupReps)
                         .monospacedDigit()
                         .foregroundStyle(dataManager.isWholeWorkoutPaused ? GymStyle.muted : GymStyle.ink)
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
-                        .frame(maxWidth: .infinity)
                         .accessibilityIdentifier("whole.count")
+                        .frame(maxWidth: .infinity, minHeight: 70)
 
                     compactStepperButton(
                         icon: "plus",
@@ -100,6 +54,8 @@ struct WholeWorkoutView: View {
                     .accessibilityLabel(String(localized: "增加次数"))
                 }
                 .padding(.horizontal, 6)
+
+                workoutStatus
 
                 if dataManager.currentGroupNumber > 1 || dataManager.wholeTotalReps > dataManager.currentGroupReps {
                     Text(String(localized: "合计 \(dataManager.wholeTotalReps) 次"))
@@ -124,7 +80,6 @@ struct WholeWorkoutView: View {
 
             Spacer(minLength: 4)
 
-            // 底部轻量三图标控制栏
             workoutActions
                 .disabled(locked)
                 .padding(.horizontal, 12)
@@ -132,6 +87,16 @@ struct WholeWorkoutView: View {
         }
         .ignoresSafeArea(.container, edges: [.top, .bottom])
         .gymPage()
+        .overlay(alignment: .topLeading) {
+            Text(String(localized: "第 \(dataManager.currentGroupNumber) 组"))
+                .font(GymStyle.detail.monospacedDigit())
+                .foregroundStyle(GymStyle.muted)
+                .lineLimit(1)
+                .frame(maxWidth: 76, alignment: .leading)
+                .padding(.leading, 13)
+                .padding(.top, 2)
+                .accessibilityIdentifier("whole.group")
+        }
         .navigationTitle("")
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden)
@@ -160,15 +125,55 @@ struct WholeWorkoutView: View {
         }
     }
 
+    private var workoutHeader: some View {
+        HStack(spacing: 6) {
+            exerciseTitle
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            weightButton
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 28)
+    }
+
+    private var exerciseTitle: some View {
+        Text(session?.exerciseType.displayName ?? "")
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(GymStyle.ink)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("whole.exercise")
+    }
+
+    private var weightButton: some View {
+        Button { showingWeight = true } label: {
+            HStack(spacing: 3) {
+                Text(weightText)
+                    .font(GymStyle.caption.monospacedDigit())
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 7, weight: .semibold))
+                    .accessibilityHidden(true)
+            }
+            .foregroundStyle(GymStyle.muted)
+            .fixedSize()
+            .padding(.horizontal, 4)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(String(localized: "修改器械重量"))
+        .accessibilityValue(weightText)
+        .accessibilityIdentifier("whole.weight")
+        .disabled(!canEditWorkout || locked)
+    }
+
     private func compactStepperButton(icon: String, disabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(disabled ? GymStyle.muted.opacity(0.45) : GymStyle.ink)
-                .frame(width: 36, height: 36)
-                .background(GymStyle.surface, in: Circle())
-                .overlay(Circle().strokeBorder(Color.white.opacity(disabled ? 0.05 : 0.14), lineWidth: 0.5))
-                .contentShape(Circle())
+                .frame(width: 40, height: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(disabled)
@@ -187,10 +192,9 @@ struct WholeWorkoutView: View {
             } label: {
                 Image(systemName: paused ? "play.fill" : "pause.fill")
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(paused ? GymStyle.onAccent : GymStyle.ink)
-                    .frame(width: 38, height: 38)
-                    .background(paused ? GymStyle.accent : GymStyle.surface, in: Circle())
-                    .overlay(Circle().strokeBorder(paused ? Color.clear : Color.white.opacity(0.14), lineWidth: 0.5))
+                    .foregroundStyle(paused ? GymStyle.accent : GymStyle.ink)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(paused ? String(localized: "继续") : String(localized: "暂停"))
@@ -209,9 +213,8 @@ struct WholeWorkoutView: View {
                 Image(systemName: canEditWorkout ? "stop.fill" : "arrow.clockwise")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(Color(red: 1.0, green: 0.36, blue: 0.36))
-                    .frame(width: 40, height: 40)
-                    .background(Color.red.opacity(0.20), in: Circle())
-                    .overlay(Circle().strokeBorder(Color.red.opacity(0.38), lineWidth: 0.6))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(canEditWorkout ? String(localized: "结束") : String(localized: "重试保存"))
@@ -221,6 +224,8 @@ struct WholeWorkoutView: View {
 
             moreActions
         }
+        .padding(.horizontal, 4)
+        .modifier(WorkoutActionMaterial())
     }
 
     private var moreActions: some View {
@@ -228,15 +233,16 @@ struct WholeWorkoutView: View {
             Image(systemName: "ellipsis")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(GymStyle.ink)
-                .frame(width: 38, height: 38)
-                .background(GymStyle.surface, in: Circle())
-                .overlay(Circle().strokeBorder(Color.white.opacity(0.14), lineWidth: 0.5))
-                .contentShape(Circle())
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(String(localized: "更多操作"))
         .accessibilityIdentifier("whole.actions")
         .confirmationDialog(String(localized: "更多操作"), isPresented: $showingActions, titleVisibility: .hidden) {
+            Button(String(localized: "切换动作")) { showingExercise = true }
+                .disabled(!canEditWorkout)
+                .accessibilityIdentifier("whole.choose-exercise")
             Button(String(localized: "手动分组")) {
                 perform { await dataManager.nextWholeWorkoutSet() }
             }
@@ -269,10 +275,7 @@ struct WholeWorkoutView: View {
             .formatted(.number.grouping(.never).precision(.significantDigits(1...15))) + String(localized: " 公斤")
     }
 
-    @ViewBuilder private var groupStatus: some View {
-        Text(String(localized: "第 \(dataManager.currentGroupNumber) 组"))
-            .font(GymStyle.detail).foregroundStyle(GymStyle.muted)
-            .accessibilityIdentifier("whole.group")
+    @ViewBuilder private var workoutStatus: some View {
         if dataManager.isWholeWorkoutPaused {
             Text(String(localized: "已暂停")).font(GymStyle.detail).foregroundStyle(GymStyle.accent)
         } else if dataManager.countingFailed {
@@ -403,5 +406,16 @@ struct WholeWorkoutSummaryView: View {
 
     private func time(_ seconds: TimeInterval) -> String {
         Duration.seconds(max(0, seconds)).formatted(.time(pattern: .minuteSecond))
+    }
+}
+
+
+private struct WorkoutActionMaterial: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(watchOS 26, *) {
+            content.glassEffect(.regular, in: .capsule)
+        } else {
+            content.background(GymStyle.surface, in: Capsule())
+        }
     }
 }
