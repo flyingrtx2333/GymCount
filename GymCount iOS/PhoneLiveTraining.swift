@@ -685,10 +685,15 @@ struct TrainingCompanion: View {
     var strings: Bundle = .main
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
+    @Environment(\.scenePhase) private var scenePhase
     @State private var request = 0
     @State private var reply: String?
+    @State private var blinking = false
+    @State private var cheer = 0
 
     private var resting: Bool { workout.phase == .resting || workout.phase == .idle }
+    private var motionEnabled: Bool { !reduceMotion && scenePhase == .active }
+    private var canBlink: Bool { motionEnabled && (!connected || !resting) }
     private var message: String {
         guard connected else { return String(localized: "我陪你等手表连接。", bundle: strings, locale: locale) }
         if resting { return String(localized: "歇口气，我在这儿。", bundle: strings, locale: locale) }
@@ -705,20 +710,14 @@ struct TrainingCompanion: View {
     }
 
     var body: some View {
-        let animateReps = !reduceMotion && connected && workout.phase == .training
         let moment = Moment(phase: workout.phase, connected: connected, exercise: workout.exercise,
                             group: workout.group, request: request)
         Button {
+            if motionEnabled && connected { cheer += 1 }
             request += 1
         } label: {
             HStack(spacing: 12) {
-                panda
-                    .keyframeAnimator(initialValue: 0.0, trigger: workout.liveRepetition) { view, lift in
-                        view.offset(y: animateReps ? -lift : 0)
-                    } keyframes: { _ in
-                        CubicKeyframe(5.0, duration: 0.15)
-                        CubicKeyframe(0.0, duration: 0.23)
-                    }
+                portrait
                 VStack(alignment: .leading, spacing: 3) {
                     Text("栗栗", bundle: strings).font(Studio.Fonts.control)
                     Text(reply ?? message).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
@@ -732,6 +731,11 @@ struct TrainingCompanion: View {
         }
         .buttonStyle(.plain)
         .accessibilityHint(Text("点一下，让栗栗给你打气", bundle: strings))
+        .onChange(of: workout.liveRepetition) { _, repetition in
+            if motionEnabled && connected && workout.phase == .training && repetition != nil {
+                cheer += 1
+            }
+        }
         .task(id: moment) {
             reply = nil
             guard request > 0, connected else { return }
@@ -751,30 +755,40 @@ struct TrainingCompanion: View {
         }
     }
 
-    private var panda: some View {
-        Canvas { ctx, _ in
-            let rust = Color(red: 0.76, green: 0.30, blue: 0.16)
-            let cream = Color(red: 1, green: 0.90, blue: 0.74)
-            let ink = Color(red: 0.19, green: 0.13, blue: 0.13)
-            func oval(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ color: Color) {
-                ctx.fill(Path(ellipseIn: CGRect(x: x, y: y, width: w, height: h)), with: .color(color))
+    private var portrait: some View {
+        let idle = connected && resting ? "rest" : canBlink && blinking ? "blink" : "idle"
+        return Color.clear
+            .frame(width: 70, height: 70)
+            .keyframeAnimator(initialValue: 0.0, trigger: cheer) { frame, lift in
+                let height = motionEnabled && connected ? max(0, lift) : 0
+                frame.overlay {
+                    Image("TrainingCompanion-" + (height > 0.8 ? "cheer" : idle))
+                        .resizable()
+                        .scaledToFit()
+                        .offset(y: -height)
+                }
+            } keyframes: { _ in
+                CubicKeyframe(5.0, duration: 0.14)
+                LinearKeyframe(5.0, duration: 0.12)
+                CubicKeyframe(0.0, duration: 0.24)
             }
-            oval(2, 4, 17, 23, rust)
-            oval(33, 4, 17, 23, rust)
-            oval(5, 7, 11, 14, cream)
-            oval(36, 7, 11, 14, cream)
-            oval(3, 12, 46, 36, rust)
-            oval(5, 28, 17, 12, cream)
-            oval(30, 28, 17, 12, cream)
-            oval(13, 21, 8, 4, cream)
-            oval(31, 21, 8, 4, cream)
-            oval(15, 28, 5, resting ? 2 : 5, ink)
-            oval(32, 28, 5, resting ? 2 : 5, ink)
-            oval(18, 33, 16, 12, cream)
-            oval(23, 34, 6, 4, ink)
-        }
-        .frame(width: 52, height: 52)
-        .accessibilityHidden(true)
+            .task(id: canBlink) {
+                blinking = false
+                guard canBlink else { return }
+                do {
+                    while !Task.isCancelled {
+                        try await Task.sleep(for: .seconds(4))
+                        blinking = true
+                        try await Task.sleep(for: .milliseconds(150))
+                        blinking = false
+                    }
+                } catch is CancellationError {
+                    // A replacement task resets the pose when animation resumes.
+                } catch {
+                    blinking = false
+                }
+            }
+            .accessibilityHidden(true)
     }
 }
 #endif
