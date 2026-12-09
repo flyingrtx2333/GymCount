@@ -79,11 +79,12 @@ final class WholeWorkoutWatchUITests: XCTestCase {
                 app.buttons["weight-input-save"].tap()
             }
             XCTAssertTrue(app.staticTexts["whole.count"].waitForExistence(timeout: 8))
-            let exercise = app.buttons["whole.exercise"]
+            let exercise = app.staticTexts["whole.exercise"]
             let choices = language == "en" ? ["Dumbbell Curl", "Dumbbell Lateral Raise", "Dumbbell Hammer Curl", "Dumbbell Shoulder Press"]
                 : ["哑铃弯举", "哑铃侧平举", "哑铃锤式弯举", "哑铃推举"]
             for (id, label) in zip(["bicep_curl", "lateral_raise", "hammer_curl", "dumbbell_shoulder_press"], choices) {
-                reveal(exercise, in: app); exercise.tap()
+                app.buttons["whole.actions"].tap()
+                app.buttons["whole.choose-exercise"].tap()
                 if id == "bicep_curl" {
                     let row = app.buttons["whole.switch.barbell_row"]
                     reveal(row, in: app)
@@ -91,7 +92,7 @@ final class WholeWorkoutWatchUITests: XCTestCase {
                 }
                 let option = app.buttons["whole.switch." + id]
                 reveal(option, in: app); option.tap()
-                let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", label), object: exercise)
+                let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", label), object: exercise)
                 XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 8), .completed)
                 XCTAssertEqual(app.staticTexts["whole.count"].label, "0")
                 capture(app, "new-movements-watch-" + id + "-" + language)
@@ -164,15 +165,15 @@ final class WholeWorkoutWatchUITests: XCTestCase {
         pause.tap()
         waitForLabel(String(localized: "暂停", locale: Locale(identifier: "zh_CN")), element: pause)
 
-        let exercise = app.buttons["whole.exercise"]
-        reveal(exercise, in: app)
-        exercise.tap()
+        let exercise = app.staticTexts["whole.exercise"]
+        app.buttons["whole.actions"].tap()
+        app.buttons["whole.choose-exercise"].tap()
         let bench = app.buttons["whole.switch.bench_press"]
         XCTAssertTrue(bench.waitForExistence(timeout: 5))
         reveal(bench, in: app)
         bench.tap()
         XCTAssertTrue(exercise.waitForExistence(timeout: 5))
-        XCTAssertEqual(exercise.value as? String, "卧推")
+        XCTAssertEqual(exercise.label, "卧推")
         XCTAssertEqual(count.label, "0")
         capture(app, "whole-watch-switched-zero-reps")
 

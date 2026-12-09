@@ -29,7 +29,9 @@ final class LiveWatchPagesTests: XCTestCase {
         XCTAssertLessThanOrEqual(end.frame.maxY, app.frame.maxY)
         XCTAssertLessThanOrEqual(app.staticTexts["whole.count"].frame.maxY, end.frame.minY)
         shot(app, "all-live")
-        app.buttons["whole.exercise"].tap()
+        XCTAssertTrue(app.staticTexts["whole.exercise"].exists)
+        app.buttons["whole.actions"].tap()
+        app.buttons["whole.choose-exercise"].tap()
         let closePicker = app.buttons.matching(NSPredicate(format: "identifier == %@ AND value == %@", "watch.back", "切换动作")).firstMatch
         XCTAssertTrue(closePicker.waitForExistence(timeout: 5))
         shot(app, "all-live-exercise-picker")
