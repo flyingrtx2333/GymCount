@@ -2,6 +2,11 @@
 
 @/Users/xiangjunsheng/.codex/RTK.md
 
+## 内部 TestFlight 2026-12-10（128）
+
+- 1.1.11（128），归档源码 `620c2f8199c2db0e403db9e972f815e315daae3d`。Watch 哑铃弯举使用 `curl-gravity-arc-20261210-v3`，结合向上位移、制动和姿态弧线识别举到顶。5 组真实录像 44 次逐次匹配，#45 和 #46 均回放为 8 次。佩戴真机实练待复验。
+- Apple 返回 `BUILD-STATUS: VALID` 和 `ARTIFACT_MATCH`。`INTERNAL_ONLY` 构建在 `flyingrtx` 组为 `IN_BETA_TESTING`，四语测试说明已回读。Delivery UUID 为 `bf94e4d6-0bd1-440b-af88-ba00667b5ba5`。归档及凭证位于 `/Volumes/江波龙/GymCount-TestFlight-1.1.11-128/`。
+
 ## 模拟器复用与内置盘空间
 
 - 内置盘空间有限。日常开发与界面验证固定复用现有模拟器，不为每轮修改、截图、语言、主题或字号检查新建设备；隔离测试通过独立 App 标识和存储目录实现。
