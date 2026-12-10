@@ -10,7 +10,7 @@ extension ExerciseType {
         case .deadlift: "rules-20261007"
         case .overheadPress, .barbellRow: UpperBodyDetector.version
         case .dumbbellShoulderPress: DumbbellPressStream.version
-        case .bicepCurl: "curl-gravity-arc-20261206-v2"
+        case .bicepCurl: "curl-gravity-arc-20261210-v3"
         case .lateralRaise: "lateral-raise-gravity-arc-20261208-v3"
         case .hammerCurl: "hammer-curl-gravity-arc-20261122-v2"
         }
@@ -39,6 +39,58 @@ private func dot(_ a: SIMD3<Double>, _ b: SIMD3<Double>) -> Double { a.x*b.x + a
 private func norm(_ v: SIMD3<Double>) -> Double { sqrt(dot(v, v)) }
 private func angle(_ a: SIMD3<Double>, _ b: SIMD3<Double>) -> Double { acos(max(-1, min(1, dot(a, b)))) }
 
+private struct CurlLiftEvidence {
+    private struct Sample {
+        let time: Double
+        let gravity: SIMD3<Double>
+        let acceleration: Double
+        let interval: Double
+    }
+
+    private var samples: [Sample] = []
+    private var filteredAcceleration = 0.0
+
+    mutating func append(time: Double, gravity: SIMD3<Double>, acceleration: Double, interval: Double) -> Bool {
+        let wasBelowAscent = filteredAcceleration < 0.5
+        filteredAcceleration += (acceleration - filteredAcceleration) * min(1, interval / 0.09)
+        samples.append(Sample(time: time, gravity: gravity, acceleration: acceleration, interval: interval))
+        while let first = samples.first, time - first.time > 9 { samples.removeFirst() }
+        return wasBelowAscent && filteredAcceleration >= 0.5
+    }
+
+    func confirmsLift(peakTime: Double, peakGravity: SIMD3<Double>, minimumSwing: Double) -> Bool {
+        let minimumDot = cos(minimumSwing)
+        guard let reach = samples.last(where: { $0.time < peakTime && dot($0.gravity, peakGravity) <= minimumDot }) else {
+            return false
+        }
+        // Include the initial push, which can start before the wrist changes angle.
+        let start = max(samples[0].time, reach.time - 0.25)
+        let center = (start + peakTime) / 2
+        var displacement = 0.0, directedImpulse = 0.0, totalImpulse = 0.0
+        var farthestFromPeak = 0.0, arcTravel = 0.0
+        var previousGravity: SIMD3<Double>?
+        for sample in samples where sample.time >= start && sample.time <= peakTime {
+            let impulse = sample.acceleration * sample.interval
+            // Centering the integral limits drift from a constant acceleration offset.
+            displacement += (center - sample.time) * impulse
+            directedImpulse += sample.time < center ? impulse : -impulse
+            totalImpulse += abs(impulse)
+            let separation = angle(sample.gravity, peakGravity)
+            if separation > farthestFromPeak {
+                // Exclude any preceding return. Measure only the path toward this peak.
+                farthestFromPeak = separation
+                arcTravel = 0
+            } else if let previousGravity {
+                arcTravel += angle(previousGravity, sample.gravity)
+            }
+            previousGravity = sample.gravity
+        }
+        // A curl follows a single arc with a vertical push followed by braking.
+        return displacement >= 0.12 && directedImpulse >= 0.55 * totalImpulse
+            && arcTravel <= 1.30 * farthestFromPeak
+    }
+}
+
 private struct GravityArcStream {
     private let minimumSwing: Double
     private let returnSwing: Double
@@ -48,21 +100,25 @@ private struct GravityArcStream {
     private var earlyVerticalImpulse = 0.0
     private var lateVerticalImpulse = 0.0
     private var completionTime = 0.0
-    private let rebaseAfterDescent: Bool
+    private let isCurl: Bool
+    private var curlLift: CurlLiftEvidence?
+    private var curlPeakTime = 0.0
+    private var curlPeakGravity = SIMD3<Double>.zero
     private var countedTop: SIMD3<Double>?
     private var lowestGravity: SIMD3<Double>?
     private var descent = 0.0
 
-    init(minimumSwing: Double, rebaseAfterDescent: Bool = false, returnSwing: Double = 0.54, maximumRotationRatio: Double? = nil, isLateralRaise: Bool = false) {
+    init(minimumSwing: Double, isCurl: Bool = false, returnSwing: Double = 0.54, maximumRotationRatio: Double? = nil, isLateralRaise: Bool = false) {
         self.isLateralRaise = isLateralRaise
-        self.rebaseAfterDescent = rebaseAfterDescent
+        self.isCurl = isCurl
+        self.curlLift = isCurl ? CurlLiftEvidence() : nil
         self.minimumSwing = minimumSwing
         self.returnSwing = returnSwing
         self.maximumRotationRatio = maximumRotationRatio
     }
 
     mutating func reset() {
-        self = Self(minimumSwing: minimumSwing, rebaseAfterDescent: rebaseAfterDescent, returnSwing: returnSwing, maximumRotationRatio: maximumRotationRatio, isLateralRaise: isLateralRaise)
+        self = Self(minimumSwing: minimumSwing, isCurl: isCurl, returnSwing: returnSwing, maximumRotationRatio: maximumRotationRatio, isLateralRaise: isLateralRaise)
     }
     private enum Phase { case ready, lifting, returning }
     private var phase = Phase.ready
@@ -90,6 +146,8 @@ private struct GravityArcStream {
         filteredGravity = current
         let gravityStep = angle(previous, current)
         let speed = gravityStep / interval
+        let renewedAscent = curlLift?.append(time: time, gravity: current,
+                                             acceleration: verticalAcceleration, interval: interval) == true
         if speed < 0.60 {
             if quietSince == nil { quietSince = time }
         } else {
@@ -106,6 +164,10 @@ private struct GravityArcStream {
             if swing >= 0.28, speed >= 0.65, dot(bottom, current) < dot(bottom, previous) {
                 start = time
                 peakSwing = swing
+                if isCurl {
+                    curlPeakTime = time
+                    curlPeakGravity = current
+                }
                 earlyVerticalImpulse = 0
                 lateVerticalImpulse = 0
                 rotationTravel = swing
@@ -114,13 +176,25 @@ private struct GravityArcStream {
                 self.bottom = current
             }
         case .lifting:
+            if renewedAscent, time - start >= 0.5, speed < 1.8 {
+                // The pickup can leave an open candidate as the actual curl starts.
+                self.bottom = previous
+                phase = .ready
+                return nil
+            }
             if maximumRotationRatio != nil { rotationTravel += max(gravityStep, rotationSpeed * interval) }
             if isLateralRaise {
                 let impulse = verticalAcceleration * interval
                 if swing < minimumSwing * 0.65 { earlyVerticalImpulse += impulse }
                 if swing >= minimumSwing * 0.85 { lateVerticalImpulse += impulse }
             }
-            peakSwing = max(peakSwing, swing)
+            if swing > peakSwing {
+                peakSwing = swing
+                if isCurl {
+                    curlPeakTime = time
+                    curlPeakGravity = current
+                }
+            }
             if time - start > 8 || (peakSwing < minimumSwing && (settled >= 0.23 || swing < 0.15)) {
                 phase = .ready
                 if settled >= 0.18 { self.bottom = current }
@@ -132,13 +206,19 @@ private struct GravityArcStream {
                 // Positive projection onto CoreMotion gravity leads the lift;
                 // the opposite impulse order indicates a lowering/handling stroke.
                 let reversedLift = isLateralRaise && earlyVerticalImpulse < -0.05 && lateVerticalImpulse > 0.05
+                let curlRejected = curlLift?.confirmsLift(peakTime: curlPeakTime, peakGravity: curlPeakGravity, minimumSwing: minimumSwing) == false
+                if curlRejected {
+                    // Preserve the last bottom so continuous reps can recover.
+                    phase = .ready
+                    return nil
+                }
                 if reversedLift || maximumRotationRatio.map({ rotationTravel > $0 * peakSwing }) == true {
                     phase = .ready
                     self.bottom = nil
                     return nil
                 }
                 completionTime = time
-                countedTop = (rebaseAfterDescent || isLateralRaise) ? current : nil
+                countedTop = (isCurl || isLateralRaise) ? current : nil
                 lowestGravity = current
                 descent = 0
                 phase = .returning
@@ -152,7 +232,7 @@ private struct GravityArcStream {
                 // After a break the resting wrist may never revisit the old bottom.
                 self.bottom = current
                 phase = .ready
-            } else if rebaseAfterDescent, let countedTop {
+            } else if isCurl, let countedTop {
                 let distance = angle(countedTop, current)
                 if distance >= descent {
                     descent = distance
@@ -283,7 +363,7 @@ final class UpperBodyDetector {
         guard exercise.usesUpperBodyDetector else { return nil }
         self.exercise = exercise
         switch exercise {
-        case .bicepCurl: arc = GravityArcStream(minimumSwing: 1.65, rebaseAfterDescent: true)
+        case .bicepCurl: arc = GravityArcStream(minimumSwing: 1.65, isCurl: true)
         case .hammerCurl: arc = GravityArcStream(minimumSwing: 1.90)
         case .dumbbellShoulderPress: press = DumbbellPressStream()
         // Both raises start with the arm hanging and end near horizontal.
