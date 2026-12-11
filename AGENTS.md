@@ -2,6 +2,13 @@
 
 @/Users/xiangjunsheng/.codex/RTK.md
 
+## 内部 TestFlight 2026-12-11（129）
+
+- 1.1.11（129）使用源码 `4f8d5290b475423b4dbe0d4899245b964045d717`。iPhone 实时训练增加心率曲线，「栗栗」随 Watch 检测的动作进度播放动画。Watch 历史默认显示全部动作，并支持按动作与时间范围筛选。更新小 Y 的两段训练语音。
+- Apple 返回 `BUILD-STATUS: VALID`、`INTERNAL_ONLY`，接收文件与本地 IPA 核验一致（`ARTIFACT_MATCH`）。四语测试说明已回读。Delivery UUID 为 `7f5c8def-0643-42d9-b72a-37d81972ccb1`。归档及凭证位于 `build/TestFlight-1.1.11-129/`。
+- App Store Connect 当前显示 `READY_FOR_BETA_TESTING`。`flyingrtx` 已开启自动分发，129 的测试组可用状态待 Apple 同步。
+- Watch 的 37 项单测、中英文历史筛选与 iPhone 开练流程通过。Watch 恢复测试需要外部训练回放样本，旧版设置入口与语音数量断言未通过。两段更新的打包语音均可解码。佩戴真机实练待验收。
+
 ## 内部 TestFlight 2026-12-10（128）
 
 - 1.1.11（128），归档源码 `620c2f8199c2db0e403db9e972f815e315daae3d`。Watch 哑铃弯举使用 `curl-gravity-arc-20261210-v3`，结合向上位移、制动和姿态弧线识别举到顶。5 组真实录像 44 次逐次匹配，#45 和 #46 均回放为 8 次。佩戴真机实练待复验。
