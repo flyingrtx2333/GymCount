@@ -9,11 +9,9 @@ final class FeedbackPageNativeTests: XCTestCase {
         app.launch(); defer { app.terminate() }
         XCTAssertTrue(app.buttons["历史"].waitForExistence(timeout: 10)); app.buttons["历史"].tap()
         let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "feedback.history."))
-        for _ in 0..<12 {
-            if rows.count > 0 { break }
+        if rows.count == 0 {
             app.buttons["history.week-filter"].tap()
-            app.buttons["history.week.previous"].tap()
-            app.buttons["history.week-back"].firstMatch.tap()
+            app.buttons["history.range.halfYear"].tap()
         }
         let row = rows.firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5))

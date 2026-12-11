@@ -26,6 +26,13 @@ final class SquatStream {
     private var peakDown = 0.0, peakUp = 0.0
     private var braked = false
 
+    var companionProgress: Double {
+        if splitStance { return split.companionProgress }
+        guard state != 0 else { return 0 }
+        let depth = min(1, max(0, down / 0.27))
+        return state == 1 ? depth : depth * max(0, 1 - up / max(0.12, down))
+    }
+
     private func dot(_ a: SIMD3<Double>, _ b: SIMD3<Double>) -> Double { a.x*b.x + a.y*b.y + a.z*b.z }
     private func norm(_ v: SIMD3<Double>) -> Double { sqrt(dot(v, v)) }
     private func angle(_ a: SIMD3<Double>, _ b: SIMD3<Double>) -> Double { acos(max(-1, min(1, dot(a, b)))) }
@@ -106,6 +113,15 @@ private struct SplitSquatPhase {
     private var start = 0.0, turn = 0.0
     private var down = 0.0, up = 0.0
     private var fastestDown = 0.0, fastestUp = 0.0
+
+    var companionProgress: Double {
+        let depth = min(1, max(0, down / 0.22))
+        switch phase {
+        case .ready: return 0
+        case .descending: return depth
+        case .ascending: return depth * max(0, 1 - up / max(0.12, down))
+        }
+    }
 
     mutating func append(t: Double, dt: Double, gravity: SIMD3<Double>, rotation: Double,
                          velocity: Double, acceleration: Double) -> SquatCycle? {

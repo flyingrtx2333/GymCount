@@ -129,6 +129,11 @@ private struct GravityArcStream {
     private var peakSwing = 0.0
     private var rotationTravel = 0.0
 
+    var companionProgress: Double {
+        guard phase != .ready, let bottom, let gravity = filteredGravity else { return 0 }
+        return min(1, angle(bottom, gravity) / (isCurl ? 2.25 : minimumSwing * 1.2))
+    }
+
     mutating func append(gravity: SIMD3<Double>, rotationSpeed: Double, verticalAcceleration: Double, at time: Double, interval: Double) -> UpperBodyCycle? {
         guard let previous = filteredGravity else {
             filteredGravity = gravity
@@ -263,6 +268,8 @@ private struct DumbbellPressStream {
     private var previousEnd = 0.0
     private var upwardImpulse = 0.0
     private var downwardImpulse = 0.0
+    private var previewVelocity = 0.0
+    private(set) var companionProgress = 0.0
 
     mutating func append(gravity: SIMD3<Double>, upward: Double, rotation: Double,
                          at time: Double, interval: Double) -> UpperBodyCycle? {
@@ -287,6 +294,12 @@ private struct DumbbellPressStream {
         }
 
         acceleration += (upward - bias - acceleration) * min(1, interval / 0.09)
+        if phase == .ready && companionProgress == 0 {
+            previewVelocity = 0
+        } else {
+            previewVelocity = previewVelocity * exp(-interval / 0.9) + acceleration * interval
+            companionProgress = min(1, max(0, companionProgress + previewVelocity * interval / 0.26))
+        }
         switch phase {
         case .ready:
             if acceleration > 0.58 {
@@ -295,6 +308,7 @@ private struct DumbbellPressStream {
                 liftGravity = gravity
                 braked = false
                 upwardImpulse = acceleration * interval
+                previewVelocity = upwardImpulse
                 topSince = nil
             }
         case .lifting:
@@ -311,6 +325,8 @@ private struct DumbbellPressStream {
                 // Require braking or a measured wrist change to confirm the top.
                 if upwardImpulse >= 0.40, time - liftStart >= 0.18,
                    braked || angle(liftGravity, gravity) >= 0.09 {
+                    companionProgress = 1
+                    previewVelocity = 0
                     beginLowering(at: time)
                     return UpperBodyCycle(start: liftStart, end: time)
                 }
@@ -342,6 +358,15 @@ final class UpperBodyDetector {
     private(set) var cycles: [UpperBodyCycle] = []
     private(set) var interrupted = false
     var repCount: Int { cycles.count }
+    var companionProgress: Double {
+        if let arc { return arc.companionProgress }
+        if let press { return press.companionProgress }
+        switch phase {
+        case .ready: return 0
+        case .lifting: return min(1, max(0, travel / (minimumTravel * 2)))
+        case .returning: return max(0, min(1, (peakTravel - returnTravel) / (minimumTravel * 2)))
+        }
+    }
 
     private enum Phase { case ready, lifting, returning }
     private var phase = Phase.ready

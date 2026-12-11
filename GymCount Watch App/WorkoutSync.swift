@@ -657,10 +657,13 @@ struct LiveMotionPacket: Codable {
     struct Frame: Codable {
         let acceleration: WorkoutTimeline.VectorSample
         let motion: WorkoutTimeline.MotionSample?
+        var companionProgress: Double? = nil
+        var companionExercise: ExerciseType? = nil
         var time: Double { acceleration.t }
         fileprivate var valid: Bool {
             time.isFinite && time > 0 && acceleration.valid &&
-                (motion.map { $0.t == time && $0.valid } ?? true)
+                (motion.map { $0.t == time && $0.valid } ?? true) &&
+                (companionProgress.map { (0...1).contains($0) } ?? true)
         }
     }
 

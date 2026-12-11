@@ -4,6 +4,7 @@ import CoreMotion
 final class BenchPressDetector {
     private let stream = BenchPressStream()
     private let feedback = BenchPressFeedback()
+    var companionProgress: Double { feedback.companionProgress }
     var onCompletion: ((BenchCycle) -> Void)?
     var onAnalysis: ((BenchAnalysis) -> Void)?
 

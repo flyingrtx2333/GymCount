@@ -37,8 +37,10 @@ extension View {
     }
 
     func gymNavigationTitle(_ title: String, back: (() -> Void)? = nil,
-                            backIdentifier: String = "watch.back", titleFont: Font = .body) -> some View {
-        frame(maxWidth: .infinity)
+                            backIdentifier: String = "watch.back", titleFont: Font = .body,
+                            fullHeightScroll: Bool = false) -> some View {
+        gymScrollEdge(fullHeight: fullHeightScroll)
+            .frame(maxWidth: .infinity)
             .clipped()
             .padding(.top, back == nil ? 32 : GymStyle.buttonHeight)
             .overlay(alignment: .topLeading) {
@@ -73,10 +75,19 @@ extension View {
                 .foregroundStyle(GymStyle.ink)
                 .padding(.leading, 12)
             }
-            .ignoresSafeArea(.container, edges: .top)
+            .ignoresSafeArea(.container, edges: fullHeightScroll ? [.top, .bottom] : .top)
             .navigationTitle("")
             .navigationBarBackButtonHidden(true)
             .toolbar(.hidden)
+    }
+
+    @ViewBuilder
+    private func gymScrollEdge(fullHeight: Bool) -> some View {
+        if #available(watchOS 26, *), fullHeight {
+            scrollEdgeEffectHidden(true, for: .bottom)
+        } else {
+            self
+        }
     }
 
     func gymPage() -> some View {

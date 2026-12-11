@@ -26,7 +26,7 @@ final class LiveMotionBuffer: @unchecked Sendable {
         }
     }
 
-    func append(_ data: CMDeviceMotion) {
+    func append(_ data: CMDeviceMotion, companionProgress: Double?, exercise: ExerciseType) {
         append(at: data.timestamp) { t in
             let u = data.userAcceleration, g = data.gravity, r = data.rotationRate
             let a = data.attitude, m = data.magneticField
@@ -34,7 +34,8 @@ final class LiveMotionBuffer: @unchecked Sendable {
                 userAcceleration: .init(x: u.x, y: u.y, z: u.z), rotationRate: .init(x: r.x, y: r.y, z: r.z),
                 attitude: .init(x: a.roll, y: a.pitch, z: a.yaw), magneticField: m.accuracy == .uncalibrated
                     ? nil : .init(x: m.field.x, y: m.field.y, z: m.field.z))
-            return .init(acceleration: .init(t: t, x: u.x + g.x, y: u.y + g.y, z: u.z + g.z), motion: motion)
+            return .init(acceleration: .init(t: t, x: u.x + g.x, y: u.y + g.y, z: u.z + g.z),
+                         motion: motion, companionProgress: companionProgress, companionExercise: exercise)
         }
     }
 

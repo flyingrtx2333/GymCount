@@ -137,42 +137,28 @@ final class AllWatchPagesTests: XCTestCase {
             XCTAssertLessThanOrEqual(exercise.frame.maxX, week.frame.minX)
             XCTAssertGreaterThanOrEqual(exercise.frame.height, 44)
             XCTAssertGreaterThanOrEqual(week.frame.height, 44)
-            let originalWeek = week.value as? String
+            XCTAssertEqual(exercise.label, english ? "All exercises" : "全部动作")
+            let originalRange = week.value as? String
             shot(app, english ? "compact-history-en" : "compact-history-zh")
             week.tap()
-            let previous = app.buttons["history.week.previous"]
-            let next = app.buttons["history.week.next"]
-            XCTAssertTrue(previous.waitForExistence(timeout: 5))
-            XCTAssertFalse(next.isEnabled)
-            previous.tap()
-            XCTAssertTrue(next.isEnabled)
-            shot(app, english ? "compact-week-selector-en" : "compact-week-selector-zh")
-            app.buttons["history.week-back"].tap()
+            let month = app.buttons["history.range.month"]
+            XCTAssertTrue(month.waitForExistence(timeout: 5))
+            XCTAssertGreaterThanOrEqual(month.frame.height, 44)
+            shot(app, english ? "compact-range-selector-en" : "compact-range-selector-zh")
+            month.tap()
             XCTAssertTrue(week.waitForExistence(timeout: 5))
-            XCTAssertNotEqual(week.value as? String, originalWeek)
-            week.tap(); app.buttons["history.week.current"].tap()
-            XCTAssertTrue(week.waitForExistence(timeout: 5))
-            XCTAssertEqual(week.value as? String, originalWeek)
+            XCTAssertNotEqual(week.value as? String, originalRange)
+            week.tap()
+            let all = app.buttons["history.range.all"]
+            reveal(all, app); all.tap()
             let records = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "feedback.history."))
-            for _ in 0..<12 {
-                if records.count > 0 { break }
-                week.tap(); previous.tap(); app.buttons["history.week-back"].firstMatch.tap()
-                XCTAssertTrue(week.waitForExistence(timeout: 5))
-            }
-            shot(app, english ? "plain-history-inspected-en" : "plain-history-inspected-zh")
-            XCTAssertGreaterThan(records.count, 0, "Uses the original history copied into isolated preview storage")
             let trendChart = app.descendants(matching: .any).matching(identifier: "history.trend.chart").firstMatch
             XCTAssertTrue(trendChart.waitForExistence(timeout: 5))
             XCTAssertGreaterThanOrEqual(trendChart.frame.minY, exercise.frame.maxY)
             reveal(records.firstMatch, app)
-            XCTAssertTrue(records.firstMatch.exists)
+            XCTAssertTrue(records.firstMatch.exists, "Uses history copied into isolated preview storage")
             shot(app, english ? "plain-real-history-en" : "plain-real-history-zh")
-            week.tap()
-            let chart = app.descendants(matching: .any).matching(identifier: "history.week.chart").firstMatch
-            reveal(chart, app)
-            XCTAssertTrue(chart.exists)
-            shot(app, english ? "plain-week-summary-en" : "plain-week-summary-zh")
-            app.buttons["history.week-back"].firstMatch.tap()
+            reveal(exercise, app)
             exercise.tap()
             let curl = app.buttons["history.exercise.bicep_curl"]
             reveal(curl, app); curl.tap()

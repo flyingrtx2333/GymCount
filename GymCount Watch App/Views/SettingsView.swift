@@ -409,7 +409,7 @@ private struct WatchPrivacyView: View {
                     .accessibilityIdentifier("settings.privacy.policy")
             }.gymPageContent()
         }
-        .gymPage().gymNavigationTitle(String(localized: "隐私政策"), back: { dismiss() })
+        .gymPage().gymNavigationTitle(String(localized: "隐私政策"), back: { dismiss() }, fullHeightScroll: true)
     }
 }
 

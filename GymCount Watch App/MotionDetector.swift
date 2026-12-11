@@ -188,7 +188,13 @@ class MotionDetector: ObservableObject {
                 case .deadlift: break
                 }
                 #if DEBUG || GYMCOUNT_CAPTURE
-                self.liveMotion.append(data)
+                let progress: Double?
+                switch self.currentExerciseType {
+                case .benchPress: progress = self.benchPressDetector?.companionProgress
+                case .squat, .bulgarianSplitSquat: progress = self.squatDetector?.companionProgress
+                default: progress = self.upperBodyDetector?.companionProgress
+                }
+                self.liveMotion.append(data, companionProgress: progress, exercise: self.currentExerciseType)
                 #endif
             }
         }
