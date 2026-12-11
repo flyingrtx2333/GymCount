@@ -33,7 +33,8 @@ struct WorkoutMotionMirrorTests {
             }
             return .init(acceleration: .init(t: time, x: sin(time), y: cos(time), z: 1),
                          motion: .init(t: time, gravity: vector(0), userAcceleration: vector(3),
-                                       rotationRate: vector(6), attitude: vector(9), magneticField: vector(12)))
+                                       rotationRate: vector(6), attitude: vector(9), magneticField: vector(12)),
+                         companionProgress: Double(index) / 11, companionExercise: .bicepCurl)
         }
         let packet = LiveMotionPacket(workoutID: id, frames: frames)
         let data = try #require(packet.mirroredData)
@@ -44,10 +45,20 @@ struct WorkoutMotionMirrorTests {
         #expect(received.workoutID == id)
         #expect(received.frames.map(\.acceleration) == frames.suffix(5).map(\.acceleration))
         #expect(received.frames.map(\.motion) == frames.suffix(5).map(\.motion))
+        #expect(received.frames.map(\.companionProgress) == frames.suffix(5).map(\.companionProgress))
+        #expect(received.frames.last?.companionExercise == .bicepCurl)
         #expect(LiveMotionPacket.decode(packet.message)?.frames.count == frames.count)
         #expect(MirroredWorkoutPayload(Data(data.prefix(20))) == nil)
         #expect(MirroredWorkoutPayload(LiveMotionPacket.unsubscribe) == nil)
         #expect(LiveMotionPacket.decodeMirrored(Data(repeating: 0, count: 2_305)) == nil)
+
+        let legacy = LiveMotionPacket.Frame(acceleration: frames[0].acceleration, motion: frames[0].motion)
+        let legacyPacket = LiveMotionPacket(workoutID: id, frames: [legacy])
+        let decoded = try #require(LiveMotionPacket.decode(legacyPacket.message)?.frames.first)
+        #expect(decoded.companionProgress == nil && decoded.companionExercise == nil)
+        var invalid = frames[0]
+        invalid.companionProgress = 1.1
+        #expect(LiveMotionPacket.decode(LiveMotionPacket(workoutID: id, frames: [invalid]).message) == nil)
     }
 
     @Test func finishedSnapshotIncludesOnlyMeasuredSetsAndDuration() throws {

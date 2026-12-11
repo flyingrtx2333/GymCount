@@ -4,6 +4,7 @@ import Combine
 
 final class SquatDetector: ObservableObject {
     private var stream = SquatStream()
+    var companionProgress: Double { stream.companionProgress }
     func configure(splitStance: Bool) {
         guard stream.splitStance != splitStance else { return }
         stream = SquatStream(splitStance: splitStance)

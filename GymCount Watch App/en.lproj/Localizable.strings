@@ -606,3 +606,19 @@
 "哑铃保加利亚深蹲" = "Dumbbell Bulgarian Split Squat";
 
 "traditional_strength_training_bulgarian_split_squat" = "Dumbbell Bulgarian Split Squat";
+
+"近一周" = "Last 7 days";
+
+"近一个月" = "Last month";
+
+"近半年" = "Last 6 months";
+
+"近一年" = "Last year";
+
+"全部时间" = "All time";
+
+"时间范围" = "Date range";
+
+"暂无变化" = "No change";
+
+"较上期 %@%lld" = "vs prior period %@%lld";

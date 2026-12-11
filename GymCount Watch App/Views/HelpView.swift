@@ -22,7 +22,7 @@ struct HelpView: View {
             .gymPageContent()
         }
         .gymPage()
-        .gymNavigationTitle(NSLocalizedString("help_title", comment: "使用帮助"), back: { dismiss() })
+        .gymNavigationTitle(NSLocalizedString("help_title", comment: "使用帮助"), back: { dismiss() }, fullHeightScroll: true)
     }
 
     private func guide(_ title: LocalizedStringKey, icon: String, text: LocalizedStringKey) -> some View {

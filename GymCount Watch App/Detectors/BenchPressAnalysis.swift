@@ -248,6 +248,12 @@ final class BenchPressFeedback {
     private var heldSince: Double?
     private var skippedTopRotation = false
 
+    var companionProgress: Double {
+        guard state != 0 else { return 0 }
+        let depth = min(1, max(0, down / 0.19))
+        return state == 1 ? depth : depth * max(0, 1 - up / max(0.04, down))
+    }
+
     private func dot(_ a: SIMD3<Double>, _ b: SIMD3<Double>) -> Double { a.x*b.x + a.y*b.y + a.z*b.z }
     private func norm(_ v: SIMD3<Double>) -> Double { sqrt(dot(v, v)) }
     private func angle(_ a: SIMD3<Double>, _ b: SIMD3<Double>) -> Double { acos(max(-1, min(1, dot(a, b)))) }

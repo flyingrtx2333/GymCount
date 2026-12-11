@@ -20,11 +20,15 @@ def main():
     parser.add_argument("worker", type=Path)
     parser.add_argument("manifest", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--reference-wav", type=Path, help="Match the timbre of an approved 小Y training recording")
     args = parser.parse_args()
     sys.path.insert(0, str(args.worker))
     import engine
     import numpy as np
     import soundfile as sf
+
+    if args.reference_wav:
+        engine.VOICES["calm"] = {**engine.VOICES["calm"], "reference": args.reference_wav.resolve(strict=True)}
 
     args.output.mkdir(parents=True, exist_ok=True)
     manifest = json.loads(args.manifest.read_text(encoding="utf-8"))

@@ -1,4 +1,5 @@
 #if GYMCOUNT_SYNC
+import Charts
 import SwiftUI
 import Combine
 #if canImport(FoundationModels)
@@ -23,6 +24,7 @@ final class PhoneLiveTraining: ObservableObject {
 
     @Published private(set) var connection = Connection.checking
     @Published private(set) var workout: LiveWorkoutState?
+    @Published private(set) var heartRateSamples: [WorkoutReport.HeartRatePoint] = []
     @Published private(set) var voiceEnabled: Bool
     @Published private(set) var caption: String?
     @Published private(set) var previewingClip: String?
@@ -56,6 +58,7 @@ final class PhoneLiveTraining: ObservableObject {
     func reset() {
         lastUpdate = 0
         workout = nil
+        heartRateSamples = []
         liveActivity.clear()
         motion.selectWorkout(nil)
         voice.stopWorkoutAudio(preservingCompletion: true)
@@ -95,6 +98,8 @@ final class PhoneLiveTraining: ObservableObject {
         if let rep = current.liveRepetition, previous?.liveRepetition != rep {
             motion.mark(id: rep, at: current.activityAt.timeIntervalSince1970)
         }
+        if previous?.id != current.id || current.phase == .finished { heartRateSamples = [] }
+        if current.phase != .finished { recordHeartRate(current, now: now) }
         if previous != current { workout = current }
         if previous?.id != current.id, current.phase != .finished { started.send() }
         if current.phase == .finished, previous?.phase != .finished {
@@ -134,6 +139,20 @@ final class PhoneLiveTraining: ObservableObject {
         guard let message = cue ?? milestone else { return }
         voice.speak(message, audible: voiceEnabled, duringTraining: current.phase == .training,
                     milestone: cue == nil ? nil : milestone)
+    }
+
+    private func recordHeartRate(_ workout: LiveWorkoutState, now: Date) {
+        guard let bpm = workout.heartRate, bpm.isFinite, bpm > 0,
+              let date = workout.heartRateAt, date >= workout.startedAt,
+              (-5...120).contains(now.timeIntervalSince(date)) else { return }
+        let point = WorkoutReport.HeartRatePoint(date: date, bpm: bpm)
+        var samples = heartRateSamples
+        if let last = samples.last {
+            guard date >= last.date, last != point else { return }
+            if date == last.date { samples.removeLast() }
+        }
+        samples.append(point)
+        heartRateSamples = Array(samples.filter { now.timeIntervalSince($0.date) <= 120 }.suffix(120))
     }
 
     func dismissFinishedWorkout() {
@@ -385,42 +404,28 @@ struct PhoneLiveTrainingView: View {
 
     private var liveContent: some View {
         GeometryReader { viewport in
+            let compact = viewport.size.height < 600 && !typeSize.isAccessibilitySize
             ScrollView {
                 Group {
                     if let workout = live.workout {
-                        VStack(spacing: 12) {
+                        VStack(spacing: compact ? 10 : 12) {
                             active(workout)
-                            TimelineView(.periodic(from: .now, by: 5)) { timeline in
-                                let bpm = workout.heartRate.flatMap { value -> String? in
-                                    guard live.connection == .connected, value.isFinite, value > 0,
-                                          let date = workout.heartRateAt,
-                                          (-5...30).contains(timeline.date.timeIntervalSince(date)) else { return nil }
-                                    return value.formatted(.number.precision(.fractionLength(0)))
-                                }
-                                LabeledContent {
-                                    Text((bpm ?? "—") + " BPM").font(Studio.Fonts.metric.monospacedDigit())
-                                } label: {
-                                    Label {
-                                        Text(String(localized: "心率")).font(Studio.Fonts.body)
-                                    } icon: {
-                                        Image(systemName: "heart.fill")
-                                            .foregroundStyle(bpm == nil ? Studio.muted : Studio.heartRate)
-                                    }
-                                }
-                            }
+                            LiveHeartRate(samples: live.heartRateSamples, connected: live.connection == .connected,
+                                          height: compact ? 72 : 84)
+                            TrainingCompanion(workout: workout, connected: live.connection == .connected, motion: live.motion)
+                                .id(workout.id)
                             Button { confirmingEnd = workout.id } label: {
                                 Text("结束训练").frame(maxWidth: .infinity)
                             }.accessibilityIdentifier("end-workout").buttonStyle(StudioSecondaryButton()).disabled(ending || workout.phase == .saving)
                             if let endError { Text(endError).font(Studio.Fonts.caption) }
-                            TrainingCompanion(workout: workout, connected: live.connection == .connected)
-                                .id(workout.id)
                         }
                     } else {
                         waiting.transition(.opacity)
                     }
                 }
                 .frame(maxWidth: 540)
-                .padding(Studio.inset)
+                .padding(.horizontal, Studio.inset)
+                .padding(.vertical, compact && live.workout != nil ? 12 : Studio.inset)
                 .frame(maxWidth: .infinity, minHeight: live.workout == nil ? viewport.size.height : nil)
                 .animation(dataMotion, value: live.workout == nil)
             }
@@ -678,22 +683,84 @@ struct PhoneLiveTrainingView: View {
         return workout.phase.title
     }
 }
+
+private struct LiveHeartRate: View {
+    let samples: [WorkoutReport.HeartRatePoint]
+    let connected: Bool
+    let height: CGFloat
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 5)) { timeline in
+            let visible = samples.filter { (-5...120).contains(timeline.date.timeIntervalSince($0.date)) }
+            let latest = visible.last
+            let fresh = connected && latest.map { timeline.date.timeIntervalSince($0.date) <= 30 } == true
+            let color = fresh ? Studio.heartRate : Studio.muted
+            let bpm = fresh ? latest?.bpm.formatted(.number.precision(.fractionLength(0))) : nil
+            VStack(alignment: .leading, spacing: 6) {
+                LabeledContent {
+                    Text((bpm ?? "—") + " BPM").font(Studio.Fonts.metric.monospacedDigit())
+                        .accessibilityIdentifier("live-heart-rate-value")
+                } label: {
+                    Label {
+                        Text(String(localized: "心率")).font(Studio.Fonts.body)
+                    } icon: {
+                        Image(systemName: "heart.fill").foregroundStyle(color)
+                    }
+                }
+                if let first = visible.first, let latest {
+                    let upper = max(timeline.date, latest.date)
+                    let lower = max(upper.addingTimeInterval(-120), min(first.date, upper.addingTimeInterval(-30)))
+                    let values = visible.map(\.bpm)
+                    let minBPM = max(0, (values.min() ?? latest.bpm) - 5)
+                    let maxBPM = (values.max() ?? latest.bpm) + 5
+                    Chart(segmented(visible), id: \.point.date) { sample in
+                        LineMark(
+                            x: .value("Time", sample.point.date),
+                            y: .value("BPM", sample.point.bpm),
+                            series: .value("Segment", sample.segment)
+                        )
+                        .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                        .foregroundStyle(color)
+                        PointMark(x: .value("Time", sample.point.date), y: .value("BPM", sample.point.bpm))
+                            .symbolSize(sample.point.date == latest.date ? 24 : 8)
+                            .foregroundStyle(color)
+                    }
+                    .chartXScale(domain: lower...upper)
+                    .chartYScale(domain: minBPM...maxBPM)
+                    .chartXAxis(.hidden)
+                    .chartYAxis { AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) }
+                    .frame(height: height)
+                    .accessibilityLabel(String(localized: "心率"))
+                    .accessibilityIdentifier("live-heart-rate-chart")
+                }
+            }
+        }
+    }
+
+    private func segmented(_ points: [WorkoutReport.HeartRatePoint]) -> [(point: WorkoutReport.HeartRatePoint, segment: Int)] {
+        var segment = 0
+        return points.enumerated().map { index, point in
+            if index > 0, point.date.timeIntervalSince(points[index - 1].date) > 30 { segment += 1 }
+            return (point, segment)
+        }
+    }
+}
+
 /// A quiet companion driven by the same Watch snapshot as the counter.
 struct TrainingCompanion: View {
     let workout: LiveWorkoutState
     let connected: Bool
     var strings: Bundle = .main
+    var motion: PhoneLiveMotion? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var request = 0
     @State private var reply: String?
-    @State private var blinking = false
-    @State private var cheer = 0
 
     private var resting: Bool { workout.phase == .resting || workout.phase == .idle }
     private var motionEnabled: Bool { !reduceMotion && scenePhase == .active }
-    private var canBlink: Bool { motionEnabled && (!connected || !resting) }
     private var message: String {
         guard connected else { return String(localized: "我陪你等手表连接。", bundle: strings, locale: locale) }
         if resting { return String(localized: "歇口气，我在这儿。", bundle: strings, locale: locale) }
@@ -713,29 +780,35 @@ struct TrainingCompanion: View {
         let moment = Moment(phase: workout.phase, connected: connected, exercise: workout.exercise,
                             group: workout.group, request: request)
         Button {
-            if motionEnabled && connected { cheer += 1 }
             request += 1
         } label: {
-            HStack(spacing: 12) {
-                portrait
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("栗栗", bundle: strings).font(Studio.Fonts.control)
-                    Text(reply ?? message).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
-                        .fixedSize(horizontal: false, vertical: true)
+            let layout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                : AnyLayout(HStackLayout(spacing: 12))
+            layout {
+                if workout.phase == .training, connected, let motion {
+                    CompanionWorkoutPortrait(motion: motion, exercise: workout.exercise, animating: motionEnabled)
+                } else if workout.phase == .training && connected {
+                    CompanionAvatarFrame(clip: CompanionAvatarFrame.exerciseClip(workout.exercise), progress: 0)
+                } else {
+                    CompanionIdlePortrait(resting: resting && connected, animating: motionEnabled)
                 }
-                Spacer(minLength: 0)
-                Image(systemName: "bubble.left").foregroundStyle(Studio.muted)
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("栗栗", bundle: strings).font(Studio.Fonts.control)
+                        Text(reply ?? message).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "bubble.left").foregroundStyle(Studio.muted)
+                }
             }
             .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 16))
         }
         .buttonStyle(.plain)
         .accessibilityHint(Text("点一下，让栗栗给你打气", bundle: strings))
-        .onChange(of: workout.liveRepetition) { _, repetition in
-            if motionEnabled && connected && workout.phase == .training && repetition != nil {
-                cheer += 1
-            }
-        }
         .task(id: moment) {
             reply = nil
             guard request > 0, connected else { return }
@@ -755,40 +828,5 @@ struct TrainingCompanion: View {
         }
     }
 
-    private var portrait: some View {
-        let idle = connected && resting ? "rest" : canBlink && blinking ? "blink" : "idle"
-        return Color.clear
-            .frame(width: 70, height: 70)
-            .keyframeAnimator(initialValue: 0.0, trigger: cheer) { frame, lift in
-                let height = motionEnabled && connected ? max(0, lift) : 0
-                frame.overlay {
-                    Image("TrainingCompanion-" + (height > 0.8 ? "cheer" : idle))
-                        .resizable()
-                        .scaledToFit()
-                        .offset(y: -height)
-                }
-            } keyframes: { _ in
-                CubicKeyframe(5.0, duration: 0.14)
-                LinearKeyframe(5.0, duration: 0.12)
-                CubicKeyframe(0.0, duration: 0.24)
-            }
-            .task(id: canBlink) {
-                blinking = false
-                guard canBlink else { return }
-                do {
-                    while !Task.isCancelled {
-                        try await Task.sleep(for: .seconds(4))
-                        blinking = true
-                        try await Task.sleep(for: .milliseconds(150))
-                        blinking = false
-                    }
-                } catch is CancellationError {
-                    // A replacement task resets the pose when animation resumes.
-                } catch {
-                    blinking = false
-                }
-            }
-            .accessibilityHidden(true)
-    }
 }
 #endif
