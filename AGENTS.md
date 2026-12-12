@@ -2,6 +2,12 @@
 
 @/Users/xiangjunsheng/.codex/RTK.md
 
+## 内部 TestFlight 2026-12-13（137）
+
+- 1.1.11（137）归档自 `c15f1cfc2b733d37c023132bfc60011428f03aee`。趋势页更新 3D 肌肉侧面、选中高亮、计划进度卡与分动作训练详情。其他开发改动未纳入。
+- Apple 返回 `BUILD-STATUS: VALID`、`INTERNAL_ONLY`、`ARTIFACT_MATCH`。已回读 flyingrtx 内测组、IN_BETA_TESTING 状态及四语测试说明，正式版关联未变。Delivery UUID 为 `65134e6d-c19d-40b1-b0f9-6dc104ba619a`。归档与凭证在 `build/TestFlight-1.1.11-137/`，本地短片在 `preview/Film/GymCount-Card.mp4`。
+- 847 个发布文件与 Git 一致，三端签名、可执行文件 UUID、肌肉模型、贴图和四语资源已核对。改版阶段两种尺寸模拟器 16 项界面检查通过，小屏扩展启动异常后整组重测通过。真机体验待验证。
+
 ## 内部 TestFlight 2026-12-13（136）
 
 - 1.1.11（136）归档自 `04dff199dcf74d74148ecfd3b185e131be19052c`。「今日训练」首页加入 3D 栗栗，未设计划时全身挥手，训练日显示在进度卡内，休息日坐在长凳上。点按可回应，问候随训练进度变化，不自动播音。仅发布本次首页相关改动，保留工作区中其他手表、语音、记录和趋势开发内容。
