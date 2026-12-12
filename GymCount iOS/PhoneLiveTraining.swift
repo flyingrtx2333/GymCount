@@ -827,7 +827,7 @@ struct TrainingCompanion: View {
             #if canImport(FoundationModels)
             if #available(iOS 26, *), SystemLanguageModel.default.availability == .available,
                SystemLanguageModel.default.supportsLocale(locale) {
-                let session = LanguageModelSession(instructions: "You are a friendly moon rabbit robot workout buddy. Give one short, warm sentence in the requested language. No medical advice, instructions to increase effort, invented observations, or questions.")
+                let session = LanguageModelSession(instructions: "You are a friendly workout partner. Give one short, warm sentence in the requested language. No medical advice, instructions to increase effort, invented observations, or questions.")
                 let prompt = "Language: \(locale.identifier). Exercise: \(workout.exercise.rawValue). Phase: \(workout.phase.rawValue). Set: \(workout.group). Reps: \(workout.repetitions)."
                 if let response = try? await session.respond(to: prompt), !Task.isCancelled {
                     let line = response.content.trimmingCharacters(in: .whitespacesAndNewlines)
