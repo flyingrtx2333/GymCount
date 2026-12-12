@@ -2,6 +2,13 @@
 
 @/Users/xiangjunsheng/.codex/RTK.md
 
+## 内部 TestFlight 2026-12-13（134）
+
+- 1.1.11（134）归档自 `91572e84f4bd1d3df0b8328f61f0a4cf18ff37b5`。iPhone 趋势页提供 23 个体表分区、9 个深层分区和单块肌肉查看。圆点随视角避开肌肉边缘。详情按动作列出发力角色、次数、组数、最高负重和计划完成组数。颜色反映所选指标下的关联训练量。
+- Apple 返回 `BUILD-STATUS: VALID`、`INTERNAL_ONLY` 和 `ARTIFACT_MATCH`。内测组 `flyingrtx` 包含此构建，状态为 `IN_BETA_TESTING`。已回读简中、繁中、英文和韩文测试说明，正式版关联未变。Delivery UUID 为 `97326dbc-d3f1-422f-aec2-2a492b9bd66e`，归档与凭证在 `build/TestFlight-1.1.11-134/`。
+- 867 个源码文件与 Git 一致。已核对三端签名、版本、可执行文件 UUID、两份肌肉模型、贴图及四语资源。Watch 40 项、iPhone 8 项模拟器测试和独立 iPhone 工程 Release 编译通过。恢复测试缺外部草稿，未运行。真机操作待验证。
+- 官网短片本地预览在 `build/TestFlight-1.1.11-134/film-preview/GymCount-134.mp4`。保留高马尾栗栗版开场，用同组演示数据重录了训练记录、切换至趋势和滑动查看全身标注的片尾，未替换线上视频。
+
 ## 内部 TestFlight 2026-12-12（133）
 
 - 1.1.11（133）归档自 `52d0d0583c5d3a59e72bb391f4f50c3b1169cd7e`。Watch 卷腹启用 `crunch-gravity-20261212-v1` 自动计数，按双手放在耳侧的姿势校准，卷起稳定后计一次，回落后准备下一次。俄罗斯转体仍手动计数。
