@@ -1026,3 +1026,11 @@
 "模拟一次动作" = "Simulate One Rep";
 
 "重置预览" = "Reset Preview";
+"crunch" = "Crunch";
+"russian_twist" = "Russian Twist";
+"腹部" = "Abs";
+"手动计数" = "Manual count";
+"腹直肌" = "Rectus abdominis";
+"腹外斜肌" = "External oblique";
+"请输入有效次数" = "Enter a valid rep count";
+"次数 1–999" = "1–999 reps";

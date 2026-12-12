@@ -75,7 +75,7 @@ final class WorkoutDiagnostics {
             acceleration: points.map(Self.point),
             motion: snapshot.motion.prefix { $0.t <= cutoff }.map(Self.motion),
             detectedEvents: snapshot.events.filter { $0 <= cutoff },
-            feedbackEvents: workout.exerciseType == .deadlift ? nil : raw.recordedFeedback.filter { $0 <= cutoff },
+            feedbackEvents: workout.exerciseType.completionFeedbackVersion == nil ? nil : raw.recordedFeedback.filter { $0 <= cutoff },
             algorithmVersion: workout.exerciseType.countingAlgorithmVersion,
             isPartial: snapshot.eventsTruncated)
     }
@@ -107,7 +107,7 @@ final class WorkoutDiagnostics {
             samples: snapshot.points, gyroscope_samples: [], motion_samples: motion, magnetometer_samples: [],
             sensor_availability: CaptureAvailability(gyroscope: false, device_motion: !motion.isEmpty, magnetometer: false),
             detected_events: snapshot.events,
-            feedback_events: kind == .deadlift ? nil : raw.recordedFeedback,
+            feedback_events: kind.completionFeedbackVersion == nil ? nil : raw.recordedFeedback,
             feedback_algorithm_version: kind.completionFeedbackVersion,
             reference_events_truncated: snapshot.eventsTruncated)
     }

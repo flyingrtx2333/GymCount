@@ -9,11 +9,12 @@ struct PlannedExercise: Codable, Equatable, Identifiable {
 }
 
 enum TrainingDayTheme: String, Codable {
-    case strength, upper, legsAndArms, shouldersAndArms
+    case strength, upper, legsAndArms, shouldersAndArms, abs
 
     var title: String {
         switch self {
         case .strength: String(localized: "基础力量")
+        case .abs: ExerciseMuscle.abs.title
         case .upper: String(localized: "上肢训练")
         case .legsAndArms: String(localized: "腿与手臂")
         case .shouldersAndArms: String(localized: "肩与手臂")
@@ -286,7 +287,7 @@ enum TrainingVolume: Int, CaseIterable {
 enum TrainingPlanRecommendations {
     static func week(weekdays: Set<Int>, equipment: Set<ExerciseEquipment>,
                      recent: [ExerciseType: Int], volume: TrainingVolume = .standard) -> [Int: PlannedTrainingDay] {
-        let supported = ExerciseType.trainingOptions.filter { $0.hasCalibratedCounting && equipment.contains($0.equipment) }
+        let supported = ExerciseType.trainingOptions.filter { $0.canStartWorkout && equipment.contains($0.equipment) }
         // Pick the most familiar eligible alternative in each movement slot. Template
         // order breaks ties, including for a first-time user without any history.
         func slot(_ choices: [ExerciseType], _ reps: Int) -> PlannedExercise? {
@@ -300,7 +301,10 @@ enum TrainingPlanRecommendations {
         let raise = slot([.lateralRaise, .frontRaise], 12)
         let curl = slot([.bicepCurl, .hammerCurl], 10)
         let templates: [(TrainingDayTheme, [PlannedExercise?])]
-        if squat != nil && curl != nil {
+        let core = [slot([.crunch], 12), slot([.russianTwist], 10)].compactMap { $0 }
+        if !core.isEmpty && squat == nil && bench == nil && curl == nil {
+            templates = [(.abs, core)]
+        } else if squat != nil && curl != nil {
             templates = weekdays.count == 1 ? [(.strength, [squat, bench, curl])] :
                 [(.legsAndArms, [squat, curl]), (.upper, [bench, press, raise]), (.strength, [squat, bench])]
         } else if squat != nil || bench != nil {
@@ -312,7 +316,8 @@ enum TrainingPlanRecommendations {
         var result: [Int: PlannedTrainingDay] = [:]
         for (index, weekday) in ordered.enumerated() {
             let (theme, slots) = templates[index % templates.count]
-            let exercises = slots.compactMap { $0 }.sorted { recent[$0.exercise, default: 0] > recent[$1.exercise, default: 0] }
+            var exercises = slots.compactMap { $0 }.sorted { recent[$0.exercise, default: 0] > recent[$1.exercise, default: 0] }
+            if theme != .abs && !core.isEmpty { exercises.append(core[index % core.count]) }
             if !exercises.isEmpty { result[weekday] = PlannedTrainingDay(theme: theme, exercises: exercises) }
         }
         return result

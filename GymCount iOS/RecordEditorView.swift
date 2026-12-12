@@ -31,17 +31,18 @@ struct RecordEditorView: View {
     }
     private var record: PhoneTrainingSession? { store.history.first { $0.id == draft.recordID } }
     private var summary: Bool { record?.isSummary == true }
+    private var needsSummaryWeight: Bool { record?.isBodyweightOnly != true }
     private var editsDuration: Bool { !summary && (record == nil || record?.manualEntry == true) }
     private var changed: Bool { draft != initial }
     private var duration: Double? { Double(draft.duration.replacingOccurrences(of: ",", with: ".")).map { $0 * 60 } }
     private var validDuration: Bool { draft.duration.isEmpty || (duration.map { $0.isFinite && (0...86400).contains($0) } ?? false) }
     private var validSummary: Bool {
-        validReps(draft.summaryReps, range: 0...1_000_000) && validWeight(draft.summaryWeight)
+        validReps(draft.summaryReps, range: 0...1_000_000) && (!needsSummaryWeight || validWeight(draft.summaryWeight))
     }
     private var firstInvalidField: String? {
         if summary {
             if !validReps(draft.summaryReps, range: 0...1_000_000) { return "summary-reps" }
-            if !validWeight(draft.summaryWeight) { return "summary-weight" }
+            if needsSummaryWeight && !validWeight(draft.summaryWeight) { return "summary-weight" }
         } else {
             if draft.sets.isEmpty { return "training-sets" }
             for set in draft.sets {
@@ -71,10 +72,14 @@ struct RecordEditorView: View {
                             VStack(spacing: 0) {
                                 labeledField(String(localized: "总次数"), text: $draft.summaryReps, key: "summary-reps", decimal: false)
                                     .padding(.vertical, 6)
-                                Divider().overlay(Studio.line)
-                                labeledField(String(localized: "最大重量（公斤）"), text: $draft.summaryWeight, key: "summary-weight", decimal: true)
-                                    .padding(.vertical, 6)
-                                if !validSummary { validation(String(localized: "请输入有效次数和重量")) }
+                                if needsSummaryWeight {
+                                    Divider().overlay(Studio.line)
+                                    labeledField(String(localized: "最大重量（公斤）"), text: $draft.summaryWeight, key: "summary-weight", decimal: true)
+                                        .padding(.vertical, 6)
+                                }
+                                if !validSummary {
+                                    validation(needsSummaryWeight ? String(localized: "请输入有效次数和重量") : String(localized: "请输入有效次数"))
+                                }
                             }
                         } else {
                             if typeSize.isAccessibilitySize {
@@ -281,7 +286,7 @@ struct RecordEditorView: View {
         HStack(spacing: 6) {
             Color.clear.frame(width: 18, height: 1)
             Text(String(localized: "动作")).frame(maxWidth: .infinity, alignment: .leading)
-            Text(String(localized: "公斤")).frame(width: weightWidth)
+            Text(draft.sets.allSatisfy { $0.exercise.equipment == .bodyweight } ? "" : String(localized: "公斤")).frame(width: weightWidth)
             Text(String(localized: "次数")).frame(width: repsWidth)
             Color.clear.frame(width: Studio.controlHeight, height: 1)
         }.font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
@@ -297,21 +302,30 @@ struct RecordEditorView: View {
                     removeButton(set.wrappedValue)
                 }
                 (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))) {
-                    entry(String(localized: "公斤"), text: set.weight, key: set.wrappedValue.id.uuidString + ":weight", decimal: true, label: String(localized: "重量（公斤）"))
+                    if set.wrappedValue.exercise.equipment != .bodyweight {
+                        entry(String(localized: "公斤"), text: set.weight, key: set.wrappedValue.id.uuidString + ":weight", decimal: true, label: String(localized: "重量（公斤）"))
+                    }
                     entry(String(localized: "次数"), text: set.reps, key: set.wrappedValue.id.uuidString + ":reps", decimal: false, label: String(localized: "次数"))
                 }
             } else {
                 HStack(spacing: 6) {
                     setNumber(set.wrappedValue)
                     exercisePicker(set)
-                    compactEntry(set.weight, key: set.wrappedValue.id.uuidString + ":weight", decimal: true, label: String(localized: "重量（公斤）"))
-                        .frame(width: weightWidth)
+                    if set.wrappedValue.exercise.equipment == .bodyweight {
+                        Text(String(localized: "徒手")).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                            .lineLimit(1).minimumScaleFactor(0.7).frame(width: weightWidth)
+                    } else {
+                        compactEntry(set.weight, key: set.wrappedValue.id.uuidString + ":weight", decimal: true, label: String(localized: "重量（公斤）"))
+                            .frame(width: weightWidth)
+                    }
                     compactEntry(set.reps, key: set.wrappedValue.id.uuidString + ":reps", decimal: false, label: String(localized: "次数"))
                         .frame(width: repsWidth)
                     removeButton(set.wrappedValue)
                 }
             }
-            if attempted && set.wrappedValue.parsed == nil { validation(String(localized: "重量 0–500 公斤，次数 1–999")) }
+            if attempted && set.wrappedValue.parsed == nil {
+                validation(set.wrappedValue.exercise.equipment == .bodyweight ? String(localized: "次数 1–999") : String(localized: "重量 0–500 公斤，次数 1–999"))
+            }
         }.frame(minHeight: 64).padding(.vertical, expandedRows ? 8 : 0)
     }
     private func setNumber(_ set: RecordSetDraft) -> some View {
@@ -395,7 +409,11 @@ struct RecordEditorView: View {
         focus = draft.sets.first.map { $0.id.uuidString + ":reps" }
     }
     private func nextField() {
-        let keys = summary ? ["summary-reps", "summary-weight", "note"] : draft.sets.flatMap { [$0.id.uuidString + ":weight", $0.id.uuidString + ":reps"] } + (editsDuration ? ["duration"] : []) + ["note"]
+        let summaryKeys = needsSummaryWeight ? ["summary-reps", "summary-weight", "note"] : ["summary-reps", "note"]
+        let keys = summary ? summaryKeys : draft.sets.flatMap { set in
+            let id = set.id.uuidString
+            return set.exercise.equipment == .bodyweight ? [id + ":reps"] : [id + ":weight", id + ":reps"]
+        } + (editsDuration ? ["duration"] : []) + ["note"]
         let visibleKeys = showOptionalFields ? keys : keys.filter { $0 != "duration" && $0 != "note" }
         if let current = focus, let index = visibleKeys.firstIndex(of: current), index + 1 < visibleKeys.count { focus = visibleKeys[index + 1] }
         else { focus = visibleKeys.first }
@@ -414,7 +432,7 @@ struct RecordEditorView: View {
         let saved: Bool
         if let id = draft.recordID {
             saved = store.updateRecord(id: id, date: draft.date, sets: sets, duration: savedDuration,
-                summaryReps: Int(draft.summaryReps), summaryWeight: WorkoutWeight.parse(draft.summaryWeight), note: draft.note, draftID: draft.id)
+                summaryReps: Int(draft.summaryReps), summaryWeight: needsSummaryWeight ? WorkoutWeight.parse(draft.summaryWeight) : 0, note: draft.note, draftID: draft.id)
         } else { saved = store.addRecord(date: draft.date, sets: sets, duration: savedDuration, note: draft.note, draftID: draft.id) }
         saving = false
         if saved { finishing = true; onSave(); dismiss() }

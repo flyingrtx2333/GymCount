@@ -4,10 +4,12 @@ enum MuscleMapLayer: String, CaseIterable {
     case chest = "Chest", shoulders = "Shoulders", biceps = "Biceps", triceps = "Triceps"
     case forearms = "Forearms", upperBack = "UpperBack", lowerBack = "LowerBack"
     case thighs = "Thighs", posteriorLegs = "PosteriorLegs"
+    case abs = "Abs", obliques = "Obliques"
 
     var muscle: ExerciseMuscle {
         switch self {
         case .chest: .chest
+        case .abs, .obliques: .abs
         case .shoulders: .shoulders
         case .biceps, .triceps, .forearms: .arms
         case .upperBack, .lowerBack: .back
@@ -39,6 +41,8 @@ enum MuscleMapRegion: String, CaseIterable {
     case thoracicIliocostalis = "iliocostalis_thoracis"
     case longissimus = "longissimus_thoracis"
     case spinalis = "spinalis_thoracis"
+    case rectusAbdominis = "rectus_abdominis"
+    case externalOblique = "external_oblique"
     case rectusFemoris = "rectus_femoris"
     case vastusLateralis = "vastus_lateralis"
     case vastusMedialis = "vastus_medialis"
@@ -72,6 +76,8 @@ enum MuscleMapRegion: String, CaseIterable {
         case .thoracicIliocostalis: String(localized: "髂肋肌胸部")
         case .longissimus: String(localized: "胸最长肌")
         case .spinalis: String(localized: "胸棘肌")
+        case .rectusAbdominis: String(localized: "腹直肌")
+        case .externalOblique: String(localized: "腹外斜肌")
         case .rectusFemoris: String(localized: "股直肌")
         case .vastusLateralis: String(localized: "股外侧肌")
         case .vastusMedialis: String(localized: "股内侧肌")
@@ -98,6 +104,8 @@ enum MuscleMapRegion: String, CaseIterable {
         case .middleTrapezius: String(localized: "斜方肌")
         case .majorRhomboid, .minorRhomboid: String(localized: "菱形肌")
         case .lumbarIliocostalis, .thoracicIliocostalis, .longissimus, .spinalis: String(localized: "竖脊肌")
+        case .rectusAbdominis: String(localized: "腹直肌")
+        case .externalOblique: String(localized: "腹外斜肌")
         case .rectusFemoris: String(localized: "股直肌")
         case .vastusLateralis: String(localized: "股外侧肌")
         case .vastusMedialis: String(localized: "股内侧肌")
@@ -112,6 +120,8 @@ enum MuscleMapRegion: String, CaseIterable {
     var flatLayer: MuscleMapLayer {
         switch self {
         case .sternocostalPec, .clavicularPec, .abdominalPec: .chest
+        case .rectusAbdominis: .abs
+        case .externalOblique: .obliques
         case .anteriorDeltoid, .middleDeltoid, .posteriorDeltoid: .shoulders
         case .longBiceps, .shortBiceps, .brachialis: .biceps
         case .brachioradialis: .forearms
@@ -146,6 +156,10 @@ enum MuscleMapRegion: String, CaseIterable {
             [.middleDeltoid]
         case .bicepCurl:
             [.longBiceps, .shortBiceps, .brachialis]
+        case .crunch:
+            [.rectusAbdominis]
+        case .russianTwist:
+            [.externalOblique, .rectusAbdominis]
         case .hammerCurl:
             [.brachialis, .brachioradialis, .longBiceps, .shortBiceps]
         case .squat, .bulgarianSplitSquat:
@@ -389,7 +403,7 @@ struct RecordMuscleHeatmap: View {
     private var inspectorControls: some View {
         HStack(spacing: 12) {
             Menu {
-                ForEach([ExerciseMuscle.chest, .back, .shoulders, .arms, .legs], id: \.self) { muscle in
+                ForEach([ExerciseMuscle.chest, .back, .shoulders, .arms, .abs, .legs], id: \.self) { muscle in
                     Menu(muscle.title) {
                         ForEach(MuscleMapRegion.allCases.filter { $0.muscle == muscle }, id: \.self) { region in
                             Button {
@@ -558,7 +572,7 @@ struct RecordMuscleHeatmap: View {
     }
 
     private var muscleButtons: some View {
-        ForEach([ExerciseMuscle.chest, .back, .shoulders, .arms, .legs], id: \.self) { muscle in
+        ForEach([ExerciseMuscle.chest, .back, .shoulders, .arms, .abs, .legs], id: \.self) { muscle in
             let amount = activity.muscles[muscle]
             let focused = selection?.muscle == muscle
             Button { focus(muscle) } label: {
@@ -608,7 +622,7 @@ private struct MuscleCalloutOverlay: View {
     let onSelect: (MuscleMapRegion?) -> Void
 
     private static let frontCandidates: [MuscleMapRegion] = [
-        .anteriorDeltoid, .sternocostalPec, .longBiceps, .brachioradialis, .rectusFemoris, .vastusLateralis
+        .anteriorDeltoid, .sternocostalPec, .longBiceps, .brachioradialis, .rectusAbdominis, .externalOblique, .rectusFemoris, .vastusLateralis
     ]
     private static let backCandidates: [MuscleMapRegion] = [
         .middleTrapezius, .posteriorDeltoid, .latissimus, .lateralTriceps, .gluteusMaximus, .longBicepsFemoris

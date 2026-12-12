@@ -18,7 +18,7 @@ extension URL {
 }
 
 enum ExerciseMuscle: String, CaseIterable, Codable {
-    case legs, chest, back, shoulders, arms
+    case legs, chest, back, shoulders, arms, abs
 
     var title: String {
         switch self {
@@ -27,6 +27,7 @@ enum ExerciseMuscle: String, CaseIterable, Codable {
         case .back: String(localized: "背部")
         case .shoulders: String(localized: "肩膀")
         case .arms: String(localized: "手臂")
+        case .abs: String(localized: "腹部")
         }
     }
 }
@@ -105,10 +106,12 @@ enum ExerciseType: String, CaseIterable, Codable, Sendable {
     case bulgarianSplitSquat = "bulgarian_split_squat"
     case lateralRaise = "lateral_raise"
     case hammerCurl = "hammer_curl"
+    case crunch = "crunch"
+    case russianTwist = "russian_twist"
 
     // Keep the original barbell key decodable and filterable in history.
     static var trainingOptions: [Self] {
-        [.benchPress, .squat, .deadlift, .dumbbellShoulderPress, .lateralRaise, .frontRaise, .bulgarianSplitSquat, .barbellRow, .bicepCurl, .hammerCurl]
+        [.benchPress, .squat, .deadlift, .dumbbellShoulderPress, .lateralRaise, .frontRaise, .bulgarianSplitSquat, .barbellRow, .bicepCurl, .hammerCurl, .crunch, .russianTwist]
     }
 
     var preferredForNewWorkout: Self { self == .overheadPress ? .dumbbellShoulderPress : self }
@@ -120,6 +123,10 @@ enum ExerciseType: String, CaseIterable, Codable, Sendable {
         }
     }
 
+    // Manual workouts are selectable without claiming a calibrated Watch detector.
+    var usesManualCounting: Bool { self == .crunch || self == .russianTwist }
+    var canStartWorkout: Bool { hasCalibratedCounting || usesManualCounting }
+
     var muscles: [ExerciseMuscle] {
         switch self {
         case .benchPress: [.chest, .shoulders, .arms]
@@ -129,6 +136,7 @@ enum ExerciseType: String, CaseIterable, Codable, Sendable {
         case .lateralRaise, .frontRaise: [.shoulders]
         case .barbellRow: [.back, .shoulders, .arms]
         case .bicepCurl, .hammerCurl: [.arms]
+        case .crunch, .russianTwist: [.abs]
         }
     }
 
@@ -136,6 +144,7 @@ enum ExerciseType: String, CaseIterable, Codable, Sendable {
         switch self {
         case .benchPress, .squat, .deadlift, .overheadPress, .barbellRow: .barbell
         case .bulgarianSplitSquat, .frontRaise, .bicepCurl, .dumbbellShoulderPress, .lateralRaise, .hammerCurl: .dumbbell
+        case .crunch, .russianTwist: .bodyweight
         }
     }
     
@@ -192,6 +201,7 @@ struct WorkoutSession: Codable, Identifiable {
 
     func weightForSwitch(to exercise: ExerciseType, settings: AppSettings) -> Double? {
         let equipment = exercise.equipment
+        if equipment == .bodyweight { return 0 }
         if equipment == exerciseType.equipment { return weight }
         if let previous = wholeDraft?.previousEquipmentWeights?[equipment.rawValue] { return previous }
         // Older checkpoints only have the completed repetitions to look back on.

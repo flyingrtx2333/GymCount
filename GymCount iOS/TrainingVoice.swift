@@ -237,6 +237,7 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
                         case .dumbbellShoulderPress: contextualLine = lastEncouragement == .shoulderBeat ? .pressSteady : .shoulderBeat
                         case .barbellRow: contextualLine = lastEncouragement == .rowBeat ? .pace : .rowBeat
                         case .bicepCurl: contextualLine = lastEncouragement == .curlBeat ? .curlSteady : .curlBeat
+                        case .crunch, .russianTwist: contextualLine = .pace
                         case .hammerCurl: contextualLine = lastEncouragement == .hammerBeat ? .curlSteady : .hammerBeat
                         case .frontRaise: contextualLine = lastEncouragement == .frontBeat ? .raiseSteady : .frontBeat
                         case .lateralRaise: contextualLine = lastEncouragement == .lateralBeat ? .raiseSteady : .lateralBeat

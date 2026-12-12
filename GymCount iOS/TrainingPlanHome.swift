@@ -266,18 +266,18 @@ struct TrainingPlanHome: View {
         VStack(alignment: .leading, spacing: 10) {
             if isToday {
                 if let next = plan.exercises.first(where: { day.completed($0) < $0.sets }) {
-                    if let start, next.exercise.hasCalibratedCounting {
+                    if let start, next.exercise.canStartWorkout {
                         primary(done == 0 ? String(localized: "开始训练") : String(localized: "继续训练")) {
                             begin(next.exercise, using: start)
                         }.disabled(starting)
                     } else {
                         primary(String(localized: "手动补记")) { logSet(next.exercise, date) }
                     }
-                    if next.exercise.hasCalibratedCounting, let message = startError ?? connectionDetail {
+                    if next.exercise.canStartWorkout, let message = startError ?? connectionDetail {
                         Text(message).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
                             .accessibilityIdentifier("plan-connection")
                     }
-                    if startError != nil, start != nil, next.exercise.hasCalibratedCounting {
+                    if startError != nil, start != nil, next.exercise.canStartWorkout {
                         Button(String(localized: "手动补记")) { logSet(next.exercise, date) }
                             .frame(maxWidth: .infinity)
                             .buttonStyle(StudioSecondaryButton())
@@ -338,13 +338,13 @@ struct TrainingPlanHome: View {
                     HStack(spacing: 6) {
                         Text("\(item.reps) 次/组").font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
                         if isToday && completed < item.sets {
-                            Image(systemName: (start != nil && item.exercise.hasCalibratedCounting) ? "play.fill" : "plus.circle")
+                            Image(systemName: (start != nil && item.exercise.canStartWorkout) ? "play.fill" : "plus.circle")
                                 .font(Studio.Fonts.axis)
                                 .foregroundStyle(Studio.accent)
                                 .accessibilityHidden(true)
                         }
                     }
-                    if !item.exercise.hasCalibratedCounting {
+                    if !item.exercise.canStartWorkout {
                         if inPast {
                             Button(String(localized: "手动补记")) { logSet(item.exercise, date) }
                                 .font(Studio.Fonts.control).foregroundStyle(Studio.accent)
@@ -361,7 +361,7 @@ struct TrainingPlanHome: View {
             Group {
                 if isToday {
                     Button {
-                        if let start, item.exercise.hasCalibratedCounting {
+                        if let start, item.exercise.canStartWorkout {
                             begin(item.exercise, using: start, fromRow: true)
                         } else { logSet(item.exercise, date) }
                     } label: { row }

@@ -22,7 +22,7 @@ struct CompanionPortrait: View {
 
     private var clip: String {
         let current = exercise.preferredForNewWorkout
-        if training && current.hasCalibratedCounting { return current.rawValue }
+        if training && current.canStartWorkout { return current.rawValue }
         return resting ? "rest" : "idle"
     }
 
@@ -69,6 +69,11 @@ struct CompanionPortrait: View {
 
     private func exerciseProgress(at date: Date, rep: Double) -> Double {
         guard animating else { return 0 }
+        // Manual exercises demonstrate the movement without synthesizing repetitions.
+        if exercise.usesManualCounting {
+            let period = exercise == .crunch ? 2.8 : 3.6
+            return (1 - cos(date.timeIntervalSince(start) * 2 * .pi / period)) / 2
+        }
         if let motion { return motion.companionProgress(for: exercise, at: date) }
         // Only the developer's "simulate one rep" preview has no sensor stream.
         return pulse(rep, 0, 0.8, 0.8, 1.75)
@@ -217,7 +222,7 @@ private struct PartnerArt {
         self.track = track
         self.body = body
         self.head = head
-        range = clip == "bench_press" ? 0.36 : 1
+        range = (clip == "bench_press" || ExerciseType(rawValue: clip)?.usesManualCounting == true) ? 0.36 : 1
     }
 }
 

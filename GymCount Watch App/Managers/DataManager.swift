@@ -342,7 +342,8 @@ class DataManager: ObservableObject {
 
     func updateCurrentWeight(_ weight: Double) {
         guard !isSavingWorkout, !wholeWorkoutEndedAfterIdle, !requiresWorkoutRecovery,
-              WorkoutWeight.range.contains(weight), var session = currentSession, session.isActive else { return }
+              WorkoutWeight.range.contains(weight), var session = currentSession, session.isActive,
+              session.exerciseType.equipment != .bodyweight else { return }
         session.weight = weight
         updateCurrentSession(session)
     }
@@ -364,7 +365,7 @@ class DataManager: ObservableObject {
         requiresWorkoutRecovery = false
         canResumeRecoveredWorkout = false
         countingFailed = false
-        countingMessage = session.exerciseType == .benchPress ? String(localized: "估计中 · 结束时核准") : String(localized: "检测中")
+        countingMessage = session.exerciseType.initialCountingMessage
         automaticBenchCycles = [:]; automaticSquatCycles = [:]; removedBenchIDs = []
         // Previous raw samples are unavailable after a restart. A resumed set
         // must not offer a partial recording as feedback for the full workout.
@@ -415,7 +416,7 @@ class DataManager: ObservableObject {
         wholeWorkoutEndedAfterIdle = false
         completedWorkout = nil; saveError = nil; countingFailed = false
         automaticBenchCycles = [:]; automaticSquatCycles = [:]; removedBenchIDs = []
-        countingMessage = exerciseType == .benchPress ? String(localized: "估计中 · 结束时核准") : String(localized: "检测中")
+        countingMessage = exerciseType.initialCountingMessage
         if exerciseType == .deadlift { WKInterfaceDevice.current().play(.click) }
         var session = WorkoutSession(
             exerciseType: exerciseType,
@@ -841,6 +842,13 @@ class DataManager: ObservableObject {
 }
 
 // MARK: - Whole training lifecycle
+private extension ExerciseType {
+    var initialCountingMessage: String {
+        if usesManualCounting { return String(localized: "手动计数") }
+        return self == .benchPress ? String(localized: "估计中 · 结束时核准") : String(localized: "检测中")
+    }
+}
+
 extension DataManager {
     var isWholeWorkout: Bool { currentSession?.wholeDraft != nil }
     var isWholeWorkoutPaused: Bool { currentSession?.wholeDraft?.pausedAt != nil }
@@ -930,6 +938,18 @@ extension DataManager {
     }
     #endif
 
+    private func validateWorkoutWeight(_ weight: Double, for exercise: ExerciseType) -> Bool {
+        if exercise.equipment == .bodyweight && weight != 0 {
+            wholeWorkoutError = String(localized: "徒手动作无需设置重量")
+            return false
+        }
+        guard WorkoutWeight.range.contains(weight) else {
+            wholeWorkoutError = String(localized: "重量须在 0–500 公斤之间")
+            return false
+        }
+        return true
+    }
+
     @MainActor func cancelWorkoutWeight(_ request: WorkoutWeightRequest) {
         if pendingWorkoutWeight?.id == request.id { pendingWorkoutWeight = nil }
     }
@@ -955,7 +975,7 @@ extension DataManager {
     @MainActor @discardableResult
     func startWholeWorkout(exerciseType: ExerciseType, weight requestedWeight: Double? = nil) async -> Bool {
         guard !isSavingWorkout, canStartWorkout() else { return false }
-        guard exerciseType.hasCalibratedCounting else {
+        guard exerciseType.canStartWorkout else {
             wholeWorkoutError = String(localized: "手表计数仍在校准")
             return false
         }
@@ -963,10 +983,7 @@ extension DataManager {
             pendingWorkoutWeight = WorkoutWeightRequest(exercise: exerciseType, sessionID: nil)
             return false
         }
-        guard WorkoutWeight.range.contains(weight) else {
-            wholeWorkoutError = String(localized: "重量须在 0–500 公斤之间")
-            return false
-        }
+        guard validateWorkoutWeight(weight, for: exerciseType) else { return false }
         isSavingWorkout = true; defer { isSavingWorkout = false }
         completedWholeWorkout = nil; wholeWorkoutError = nil
         startWorkout(exerciseType: exerciseType, weight: weight, whole: true)
@@ -1099,7 +1116,7 @@ extension DataManager {
         motionDetector.onRawBenchAnalysis = { diagnostics.raw.setBenchAnalysis($0) }
         motionDetector.onRawRepDetected = { diagnostics.raw.markRep(at: $0) }
         countingFailed = false
-        countingMessage = session.exerciseType == .benchPress ? String(localized: "估计中 · 结束时核准") : String(localized: "检测中")
+        countingMessage = session.exerciseType.initialCountingMessage
         sensorWallAnchor = Date().timeIntervalSince1970 - ProcessInfo.processInfo.systemUptime
         motionDetector.configureForExercise(session.exerciseType)
         motionDetector.startDetection()
@@ -1119,7 +1136,7 @@ extension DataManager {
     func switchWholeWorkoutExercise(exerciseType: ExerciseType, weight requestedWeight: Double? = nil) async -> Bool {
         guard canChangeWholeWorkout, !isSavingWorkout, pendingWorkoutWeight == nil,
               let current = currentSession else { return false }
-        guard current.exerciseType == exerciseType || exerciseType.hasCalibratedCounting else {
+        guard current.exerciseType == exerciseType || exerciseType.canStartWorkout else {
             wholeWorkoutError = String(localized: "手表计数仍在校准")
             return false
         }
@@ -1127,10 +1144,7 @@ extension DataManager {
             pendingWorkoutWeight = WorkoutWeightRequest(exercise: exerciseType, sessionID: current.id)
             return false
         }
-        guard WorkoutWeight.range.contains(weight) else {
-            wholeWorkoutError = String(localized: "重量须在 0–500 公斤之间")
-            return false
-        }
+        guard validateWorkoutWeight(weight, for: exerciseType) else { return false }
         if current.exerciseType == exerciseType && current.weight == weight { return true }
         isSavingWorkout = true; defer { isSavingWorkout = false }
         guard await closeWholeSegment() != nil, var session = currentSession else { return false }

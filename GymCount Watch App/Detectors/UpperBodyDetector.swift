@@ -13,18 +13,19 @@ extension ExerciseType {
         case .bicepCurl: "curl-gravity-arc-20261210-v3"
         case .lateralRaise: "lateral-raise-gravity-arc-20261208-v3"
         case .hammerCurl: "hammer-curl-gravity-arc-20261122-v2"
+        case .crunch, .russianTwist: "manual-v1"
         }
     }
     var usesUpperBodyDetector: Bool {
         switch self {
-        case .benchPress, .squat, .deadlift, .bulgarianSplitSquat: false
+        case .benchPress, .squat, .deadlift, .bulgarianSplitSquat, .crunch, .russianTwist: false
         case .overheadPress, .dumbbellShoulderPress, .barbellRow, .bicepCurl, .lateralRaise, .frontRaise, .hammerCurl: true
         }
     }
     var completionFeedbackVersion: String? {
         switch self {
         case .benchPress: BenchPressFeedback.version
-        case .deadlift: nil
+        case .deadlift, .crunch, .russianTwist: nil
         default: countingAlgorithmVersion
         }
     }

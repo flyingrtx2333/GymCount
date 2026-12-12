@@ -622,3 +622,9 @@
 "暂无变化" = "No change";
 
 "较上期 %@%lld" = "vs prior period %@%lld";
+"crunch" = "Crunch";
+"russian_twist" = "Russian Twist";
+"腹部" = "Abs";
+"traditional_strength_training_crunch" = "Strength Training - Crunch";
+"traditional_strength_training_russian_twist" = "Strength Training - Russian Twist";
+"徒手动作无需设置重量" = "Bodyweight exercises require no added weight.";

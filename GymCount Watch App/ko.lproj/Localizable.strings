@@ -547,3 +547,9 @@
 "暂无变化" = "변화 없음";
 
 "较上期 %@%lld" = "이전 기간 대비 %@%lld";
+"crunch" = "크런치";
+"russian_twist" = "러시안 트위스트";
+"腹部" = "복부";
+"traditional_strength_training_crunch" = "근력 운동 - 크런치";
+"traditional_strength_training_russian_twist" = "근력 운동 - 러시안 트위스트";
+"徒手动作无需设置重量" = "맨몸 운동에는 중량을 설정할 필요가 없습니다.";

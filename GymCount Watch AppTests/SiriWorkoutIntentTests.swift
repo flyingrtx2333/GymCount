@@ -90,7 +90,7 @@ struct SiriWorkoutIntentTests {
     @Test func missingExerciseAsksInsteadOfAssumingSquat() async throws {
         #expect(await ExerciseTypeQuery().defaultResult() == nil)
         let options = try await ExerciseTypeQuery().suggestedEntities()
-        #expect(options.map(\.id) == ExerciseType.trainingOptions.filter(\.hasCalibratedCounting).map(\.rawValue))
+        #expect(options.map(\.id) == ExerciseType.trainingOptions.filter(\.canStartWorkout).map(\.rawValue))
         #expect(try await ExerciseTypeQuery().entities(for: [ExerciseType.overheadPress.rawValue]).first?.exercise == .overheadPress)
         #expect(try await ExerciseTypeQuery().entities(for: ["not-an-exercise"]).isEmpty)
     }
@@ -314,6 +314,45 @@ struct SiriWorkoutIntentTests {
         } catch StopWorkoutError.noActiveWorkout {}
         #expect(store.workoutHistory == history)
         #expect(store.completedWholeWorkout == completed)
+    }
+
+    @Test func abdominalExercisesUseManualRepsAndPreserveEquipmentWeight() async throws {
+        let store = DataManager.shared
+        try #require(store.canStartWorkout())
+        let original = store.settings
+        store.settings.healthKitSyncEnabled = false
+        defer { store.resetCurrentWorkout(); store.settings = original; store.completedWholeWorkout = nil }
+
+        #expect(await store.startWholeWorkout(exerciseType: .crunch, weight: 5) == false)
+        #expect(store.currentSession == nil)
+        let filter = ExerciseTagFilter(muscles: [.abs], equipment: .bodyweight)
+        #expect(ExerciseType.trainingOptions.filter(filter.matches) == [.crunch, .russianTwist])
+        try #require(await store.startWholeWorkout(exerciseType: .hammerCurl, weight: 12.5))
+        let id = try #require(store.currentSession?.id)
+        defer {
+            if let saved = store.workoutHistory.first(where: { $0.id == id }) { store.deleteHistoryItem(saved) }
+        }
+        for exercise in [ExerciseType.crunch, .russianTwist] {
+            #expect(exercise.canStartWorkout && !exercise.hasCalibratedCounting)
+            #expect(!exercise.usesUpperBodyDetector && exercise.completionFeedbackVersion == nil)
+            try #require(await store.switchWholeWorkoutExercise(exerciseType: exercise))
+            #expect(store.currentSession?.weight == 0 && store.pendingWorkoutWeight == nil)
+            #expect(!store.motionDetector.isDetecting && !store.countingFailed)
+            store.addRep()
+            store.addRep()
+            store.removeRep()
+            #expect(store.currentGroupReps == 1)
+            await store.pauseWholeWorkout()
+            await store.resumeWholeWorkout()
+            #expect(!store.motionDetector.isDetecting)
+        }
+        try #require(await store.switchWholeWorkoutExercise(exerciseType: .hammerCurl))
+        #expect(store.currentSession?.weight == 12.5)
+        try #require(await store.finishWholeWorkout())
+        let report = try #require(store.workoutHistory.first(where: { $0.id == id })?.workoutReport)
+        try report.validate()
+        #expect(report.sets.map(\.exercise) == [.crunch, .russianTwist])
+        #expect(report.totalReps == 2 && report.totalWeight == 0)
     }
 
     @Test func mixedWorkoutKeepsEquipmentLoadsAndOpenGroup() async throws {
