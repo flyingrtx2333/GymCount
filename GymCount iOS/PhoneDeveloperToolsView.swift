@@ -32,6 +32,7 @@ struct PhoneDeveloperToolsView: View {
 #if GYMCOUNT_SYNC
 private struct CompanionPreview: View {
     @State private var language = ""
+    @State private var exercise = ExerciseType.bicepCurl
     @State private var phase = LiveWorkoutState.Phase.training
     @State private var connected = true
     @State private var repetition: UUID?
@@ -50,7 +51,7 @@ private struct CompanionPreview: View {
         List {
             Section {
                 TrainingCompanion(workout: LiveWorkoutState(
-                    id: session, startedAt: started, exercise: .bicepCurl, weight: 5,
+                    id: session, startedAt: started, exercise: exercise, weight: exercise.usesManualCounting ? 0 : 5,
                     group: 1, repetitions: count, total: count, activityAt: started,
                     phase: phase, liveRepetition: repetition), connected: connected, strings: strings)
                     .environment(\.locale, language.isEmpty ? appLocale : Locale(identifier: language))
@@ -63,6 +64,15 @@ private struct CompanionPreview: View {
                     Text(verbatim: "繁體中文").tag("zh-Hant")
                     Text(verbatim: "English").tag("en")
                     Text(verbatim: "한국어").tag("ko")
+                }
+                Picker("动作", selection: $exercise) {
+                    ForEach(ExerciseType.trainingOptions.filter(\.canStartWorkout), id: \.self) { item in
+                        Text(item.recordName).tag(item)
+                    }
+                }
+                .onChange(of: exercise) {
+                    count = 0
+                    repetition = nil
                 }
                 Picker("训练状态", selection: $phase) {
                     ForEach([LiveWorkoutState.Phase.training, .resting, .idle, .paused, .review, .saving], id: \.self) {
@@ -78,6 +88,7 @@ private struct CompanionPreview: View {
                 Button("重置预览") {
                     session = UUID()
                     started = .now
+                    exercise = .bicepCurl
                     phase = .training
                     connected = true
                     count = 0

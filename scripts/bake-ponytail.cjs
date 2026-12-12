@@ -1,10 +1,10 @@
-// Offline artwork build. Requires Node and Playwright with Chromium installed.
+// Offline 2D reference only. The iOS renderer builds its own 3D mesh.
 // Run node scripts/bake-ponytail.cjs from the repository root, not during an Xcode build.
 const fs = require('node:fs')
 const path = require('node:path')
 const { chromium } = require('playwright')
 const design = path.join(__dirname, '../design/training-companion/ponytail')
-const catalog = path.join(__dirname, '../GymCount iOS/TrainingArtwork.xcassets')
+const catalog = path.join(__dirname, '../build/companion-2d-reference')
 async function bake(browser) {
   const page = await browser.newPage()
   await page.route('**/*', (route) => {
@@ -24,9 +24,8 @@ async function bake(browser) {
     await Lili.ready
     return Lili.clips
   })
-  const rig = path.join(catalog, 'CompanionStudio-rig.dataset/tracks.json')
-  // Leave clips owned by other artwork sources intact.
-  const tracks = fs.existsSync(rig) ? JSON.parse(fs.readFileSync(rig, 'utf8')) : {}
+  const rig = path.join(catalog, 'tracks.json')
+  const tracks = {}
   const results = new Map()
   for (const name of [...names, 'head', 'still']) {
     const { data, track } = await page.evaluate((name) => {
@@ -71,10 +70,7 @@ async function bake(browser) {
       const data = sheet.toDataURL(still ? 'image/png' : 'image/webp', 0.96).split(',')[1]
       return { data, track }
     }, name)
-    const file =
-      name === 'still'
-        ? 'TrainingCompanion-idle.imageset/sprite.png'
-        : 'CompanionStudio-' + name + '.dataset/atlas.webp'
+    const file = name === 'still' ? 'idle.png' : name + '.webp'
     const bytes = Buffer.from(data, 'base64')
     if (name !== 'still' && bytes.toString('ascii', 8, 12) !== 'WEBP') throw Error('WebP encoder unavailable')
     if (track.length)
@@ -83,6 +79,7 @@ async function bake(browser) {
       )
     results.set(file, bytes)
   }
+  fs.mkdirSync(catalog, { recursive: true })
   for (const [file, data] of results) fs.writeFileSync(path.join(catalog, file), data)
   fs.writeFileSync(rig, JSON.stringify(tracks) + '\n')
   console.log('Validated and packed ' + names.length + ' clips of 36 poses, hair, expressions and still.')
