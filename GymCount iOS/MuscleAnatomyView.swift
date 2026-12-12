@@ -3,8 +3,12 @@ import simd
 @preconcurrency import SceneKit
 
 struct MuscleCameraTarget: Equatable {
-    var back = false
+    var yaw: Float = 0
+    var pitch: Float = 0
     var revision = 0
+
+    var back: Bool { cos(yaw) < 0 }
+    var side: Bool { abs(cos(yaw)) < 0.7071 }
 }
 
 struct ProjectedMuscleAnchor: Equatable {
@@ -51,7 +55,7 @@ struct MuscleAnatomyView: UIViewRepresentable {
     let target: MuscleCameraTarget
     let reduceMotion: Bool
     let pick: (MuscleMapRegion?) -> Void
-    let didTurn: (Bool) -> Void
+    let didTurn: (MuscleCameraTarget) -> Void
     let onAnchorsChange: ([MuscleMapRegion: ProjectedMuscleAnchor]) -> Void
     let unavailable: () -> Void
     @Environment(\.colorScheme) private var scheme
@@ -86,7 +90,7 @@ private enum AnatomyAsset {
 
 final class MuscleSceneView: SCNView, UIGestureRecognizerDelegate {
     var pick: ((MuscleMapRegion?) -> Void)?
-    var didTurn: ((Bool) -> Void)?
+    var didTurn: ((MuscleCameraTarget) -> Void)?
     var onAnchorsChange: (([MuscleMapRegion: ProjectedMuscleAnchor]) -> Void)?
 
     private let bodyNode = SCNNode()
@@ -101,6 +105,7 @@ final class MuscleSceneView: SCNView, UIGestureRecognizerDelegate {
     private var atlasMaterials: [String: SCNMaterial] = [:]
     private var atlasSurfaces: [String: [SCNNode]] = [:]
     private var localAnchors: [MuscleMapRegion: (left: SIMD3<Float>, right: SIMD3<Float>)] = [:]
+    private var sideAnchors: [MuscleMapRegion: (left: SIMD3<Float>, right: SIMD3<Float>)] = [:]
     private var lastProjectedAnchors: [MuscleMapRegion: ProjectedMuscleAnchor] = [:]
     private var isolated = false
     private var contextVisible = false
@@ -173,8 +178,9 @@ final class MuscleSceneView: SCNView, UIGestureRecognizerDelegate {
         accessibilityCustomActions = MuscleMapRegion.allCases.map { region in
             UIAccessibilityCustomAction(name: region.title) { [weak self] _ in
                 guard let self else { return false }
-                self.snap(back: region.facesBack, animated: !UIAccessibility.isReduceMotionEnabled)
-                self.didTurn?(region.facesBack)
+                let pose = MuscleCameraTarget(yaw: region.facesBack ? .pi : 0, revision: self.cameraRevision)
+                self.snap(to: pose, animated: !UIAccessibility.isReduceMotionEnabled)
+                self.didTurn?(pose)
                 self.pick?(region)
                 return true
             }
@@ -239,39 +245,57 @@ final class MuscleSceneView: SCNView, UIGestureRecognizerDelegate {
     _output.color = float4(float3(_surface.diffuse.rgb) * shade, 1);
     """
 
-    // The sculpture has hand-registered front and back UV charts. Use the
-    // actual surface normal to light the sides where the charts meet.
+    // Mesh channels hold chart coverage, local occlusion and clearance
+    // from the muscle border. They travel with the skin through a full orbit.
+    private static let castGeometry = """
+    #pragma varyings
+    float3 sculpture;
+    #pragma body
+    out.sculpture = float3(_geometry.color.rgb);
+    _geometry.color = float4(1);
+    """
+
     private static let castShader = """
     #pragma arguments
     float cloth;
     float rimIntensity;
     float heat;
+    float focus;
     #pragma opaque
     #pragma body
     float3 N = normalize(float3(_surface.normal));
     float3 V = normalize(float3(_surface.view));
-    float3 normal = (scn_node.inverseModelViewTransform * float4(N, 0)).xyz;
-    float3 local = (scn_node.inverseModelViewTransform * float4(_surface.position, 1)).xyz;
-    float3 eye = (scn_node.inverseModelViewTransform * float4(V, 0)).xyz;
     float3 tint = float3(_surface.diffuse.rgb);
     float3 atlas = float3(_surface.multiply.rgb);
-    float light = dot(N, normalize(float3(-0.34, 0.76, 0.56)));
+    float3 eye = (scn_node.inverseModelViewTransform * float4(V, 0)).xyz;
+    float turn = smoothstep(0.50, 0.98, abs(eye.x));
+    float weight = in.sculpture.x * (1.0 - turn);
+    float occlusion = exp(-2.8 * in.sculpture.y);
+    float3 L = normalize(float3(-0.49, 0.70, 0.55));
+    float key = dot(N, L);
     float facing = saturate(dot(N, V));
-    float angle = smoothstep(0.12, 0.86, abs(eye.x));
-    float edge = 1.0 - smoothstep(0.10, 0.65, abs(normal.z));
-    float hands = smoothstep(0.31, 0.36, abs(local.x)) * (1.0 - smoothstep(0.0, 0.10, local.y));
-    float feet = 1.0 - smoothstep(-0.95, -0.84, local.y);
-    float blend = max(0.64*hands, max(0.30*feet, mix(0.16,0.71,angle)*edge+0.21*angle));
-    float diffuse = 0.275 + 0.21*light + 0.035*facing;
-    diffuse += hands * (0.15*light + 0.06*facing - 0.11);
-    float3 albedo = mix(atlas, float3(diffuse*mix(1.0, 0.14, cloth)), blend);
-    float3 lit = tint * (albedo * (0.84 + 0.13*light) + mix(0.065, 0.007, cloth));
-    lit *= 1.0 + heat * (0.60 + 2.1*cloth);
+    float bounce = saturate(dot(N, normalize(float3(0.77, 0.18, -0.42))));
+    float spec = pow(saturate(dot(N, normalize(V + L))), 19.0);
+    float diffuse = 0.065 + 0.52 * saturate(0.32 + 0.68 * key) + 0.13 * bounce + 0.19 * spec;
+    float valley = 0.70 + 0.30 * smoothstep(0.0, 0.75, in.sculpture.z);
+    float3 body = float3(0.99, 0.98, 1.0) * diffuse * occlusion * valley * mix(1.0, 0.135, cloth);
+    float3 lit = tint * mix(body, atlas * (0.84 + 0.13 * key) + mix(0.065, 0.007, cloth), weight);
+    lit *= 1.0 + heat * (0.60 + 2.1 * cloth);
     float rim = pow(1.0-facing,3.8) * (0.26 + 0.74 * smoothstep(-0.15, 0.9, N.y));
-    lit += float3(1.0,0.82,0.61) * rim * rimIntensity;
+    lit += float3(1.0,0.82,0.61) * rim * rimIntensity * mix(1.0, 0.28, cloth);
+    if (focus > 0.0) {
+        // A warm, luminous inner stroke stays inside the selected triangles.
+        float dist = in.sculpture.z;
+        float feather = clamp(fwidth(dist), 0.014, 0.13);
+        float border = 1.0 - smoothstep(0.14 - feather, 0.14 + feather, dist);
+        float shade = mix(diffuse * occlusion, dot(atlas, float3(0.3,0.6,0.1)), weight * (1.0 - cloth));
+        lit = float3(1.0, 0.43, 0.035) * (0.35 + 1.75 * shade) + 0.12 * spec;
+        lit = mix(lit, float3(1.0, 0.87, 0.43), border);
+    } else if (focus < 0.0) {
+        lit = 0.72 * mix(lit, float3(dot(lit, float3(0.21,0.72,0.07))), 0.68);
+    }
     _output.color = float4(lit, 1);
     """
-
 
     private func attach(_ source: SCNScene, to container: SCNNode) -> [String: [SCNNode]]? {
         let root = source.rootNode.clone()
@@ -294,7 +318,7 @@ final class MuscleSceneView: SCNView, UIGestureRecognizerDelegate {
                     material.multiply.contents = texture
                     material.multiply.magnificationFilter = .linear
                     material.multiply.mipFilter = .linear
-                    material.shaderModifiers = [.fragment: Self.castShader]
+                    material.shaderModifiers = [.geometry: Self.castGeometry, .fragment: Self.castShader]
                     let cloth = name == "Shorts" || name == MuscleMapRegion.gluteusMaximus.rawValue
                     material.setValue(Float(cloth ? 1 : 0), forKey: "cloth")
                 } else {
@@ -324,6 +348,13 @@ final class MuscleSceneView: SCNView, UIGestureRecognizerDelegate {
             guard let left = points.first(where: { $0.x < 0 }),
                   let right = points.first(where: { $0.x > 0 }) else { continue }
             localAnchors[region] = (left, right)
+            let group = parts[0].parent
+            if let a = group?.childNode(withName: "Side0", recursively: false),
+               let b = group?.childNode(withName: "Side1", recursively: false) {
+                let one = a.simdConvertPosition(.zero, to: bodyNode)
+                let two = b.simdConvertPosition(.zero, to: bodyNode)
+                sideAnchors[region] = one.x < two.x ? (one, two) : (two, one)
+            }
         }
     }
 
@@ -352,10 +383,11 @@ final class MuscleSceneView: SCNView, UIGestureRecognizerDelegate {
             let amount = region.flatMap { displayedRegions[$0] }
             if let amount {
                 let heat = MuscleHeatPalette.color(for: amount, maximum: maximum)
-                tint = MuscleHeatPalette.mix(heat, 0xFFF8EF, focused ? 0.42 : 0.15)
+                tint = MuscleHeatPalette.mix(heat, 0xFFF8EF, 0.15)
             } else {
-                tint = focused ? 0xFFE4AE : 0xFFFFFF
+                tint = 0xFFFFFF
             }
+            material.setValue(Float(focused ? 1 : selection == nil ? 0 : -1), forKey: "focus")
             material.setValue(Float(amount == nil ? 0 : 1), forKey: "heat")
             material.diffuse.contents = Studio.uiColor(tint)
             material.setValue(Float(dark ? 0.93 : 0.53), forKey: "rimIntensity")
@@ -363,9 +395,9 @@ final class MuscleSceneView: SCNView, UIGestureRecognizerDelegate {
         for (name, material) in atlasMaterials {
             let region = MuscleMapRegion(rawValue: name)
             let focused = region != nil && region == selection
-            let color = region.flatMap { displayedRegions[$0] }.map {
+            let color: UInt32 = focused ? 0xFFB226 : region.flatMap { displayedRegions[$0] }.map {
                 MuscleHeatPalette.color(for: $0, maximum: maximum)
-            } ?? (focused ? 0xE7C485 : 0xCBC9CB)
+            } ?? 0xCBC9CB
             // Both the focus and the surrounding reference are from the
             // same atlas. Keep the cast out of this coordinate space.
             let reference = inspecting && contextVisible && !focused
@@ -373,6 +405,7 @@ final class MuscleSceneView: SCNView, UIGestureRecognizerDelegate {
             material.lightingModel = reference ? .constant : .physicallyBased
             material.diffuse.contents = Studio.uiColor(reference ? (dark ? 0x606473 : 0xDADCE1) : color)
             material.shaderModifiers = reference ? [.fragment: Self.referenceShader] : nil
+            material.emission.contents = focused ? Studio.uiColor(0x673400) : UIColor.black
             material.readsFromDepthBuffer = !locating
             material.writesToDepthBuffer = !locating
             for surface in atlasSurfaces[name] ?? [] {
@@ -450,7 +483,7 @@ final class MuscleSceneView: SCNView, UIGestureRecognizerDelegate {
             gesture.setTranslation(.zero, in: self)
             setPose()
         case .ended, .cancelled:
-            didTurn?(cos(yaw) < 0)
+            didTurn?(currentPose)
             publishProjectedAnchors()
         default: break
         }
@@ -490,14 +523,13 @@ final class MuscleSceneView: SCNView, UIGestureRecognizerDelegate {
     func apply(_ target: MuscleCameraTarget, animated: Bool) {
         guard target.revision != cameraRevision else { return }
         cameraRevision = target.revision
-        snap(back: target.back, animated: animated)
+        snap(to: target, animated: animated)
     }
 
-    private func snap(back: Bool, animated: Bool) {
-        let angle: Float = back ? .pi : 0
-        let delta = atan2(sin(angle - yaw), cos(angle - yaw))
+    private func snap(to target: MuscleCameraTarget, animated: Bool) {
+        let delta = atan2(sin(target.yaw - yaw), cos(target.yaw - yaw))
         yaw += delta
-        pitch = 0
+        pitch = target.pitch
         zoom = 1
         SCNTransaction.begin()
         SCNTransaction.animationDuration = animated ? 0.28 : 0
@@ -537,13 +569,18 @@ final class MuscleSceneView: SCNView, UIGestureRecognizerDelegate {
         publishProjectedAnchors()
     }
 
+    private var currentPose: MuscleCameraTarget {
+        MuscleCameraTarget(yaw: yaw, pitch: pitch, revision: cameraRevision)
+    }
+
     private func publishProjectedAnchors() {
         guard bounds.width > 10, bounds.height > 10, !localAnchors.isEmpty, let onAnchorsChange else { return }
-        let facingBack = cos(yaw) < 0
+        let facingBack = currentPose.back
+        let sideView = currentPose.side
         var projected: [MuscleMapRegion: ProjectedMuscleAnchor] = [:]
         // Labels describe the full figure. Do not project across its hidden side
         // or reuse its anchor positions on the isolated anatomical mesh.
-        if !isolated, !turning, !pinching, zoom < 1.18, abs(cos(yaw)) > 0.82, orbit.state != .changed,
+        if !isolated, !turning, !pinching, orbit.state != .changed,
            let camera = cameraNode.camera {
             // SCNView.projectPoint may still use the last rendered close-up while
             // restoring the figure. Project against the current vertical camera.
@@ -560,14 +597,10 @@ final class MuscleSceneView: SCNView, UIGestureRecognizerDelegate {
                 return CGPoint(x: bounds.midX + CGFloat(p.x) * scale, y: bounds.midY - CGFloat(p.y) * scale)
             }
             let options = [SCNHitTestOption.searchMode.rawValue: SCNHitTestSearchMode.closest.rawValue]
-            let regions = MuscleMapRegion.callouts(back: facingBack, selection: selection, values: displayedRegions)
+            let regions = zoom >= 1.18 ? [selection].compactMap { $0 }
+                : MuscleMapRegion.callouts(back: facingBack, side: sideView, selection: selection, values: displayedRegions)
             for (index, region) in regions.enumerated() {
-                guard let pair = localAnchors[region] else { continue }
-                let left = project(facingBack ? pair.right : pair.left)
-                let right = project(facingBack ? pair.left : pair.right)
-                projected[region] = ProjectedMuscleAnchor.fit(
-                    left: left, right: right, preferLeft: index != 1, width: bounds.width
-                ) { sample in
+                func contains(_ sample: CGPoint) -> Bool {
                     guard bounds.contains(sample) else { return false }
                     let x = Float((sample.x - bounds.midX) / focalLength)
                     let y = Float((bounds.midY - sample.y) / focalLength)
@@ -575,6 +608,19 @@ final class MuscleSceneView: SCNView, UIGestureRecognizerDelegate {
                     let hit = source.hitTestWithSegment(from: SCNVector3(eye),
                                                         to: SCNVector3(end.x, end.y, end.z), options: options).first
                     return hit?.node.parent?.name == region.rawValue
+                }
+                // Try the outward-facing belly first at oblique angles.
+                // Both candidates must pass the same full marker hit test.
+                let pairs = sideView ? [sideAnchors[region], localAnchors[region]] : [localAnchors[region], sideAnchors[region]]
+                for case let pair? in pairs {
+                    let left = project(facingBack ? pair.right : pair.left)
+                    let right = project(facingBack ? pair.left : pair.right)
+                    if let pin = ProjectedMuscleAnchor.fit(
+                        left: left, right: right, preferLeft: index != 1, width: bounds.width, contains: contains
+                    ) {
+                        projected[region] = pin
+                        break
+                    }
                 }
             }
         }
@@ -592,6 +638,6 @@ final class MuscleSceneView: SCNView, UIGestureRecognizerDelegate {
     private func rotateQuarter(_ sign: Float) {
         yaw += sign * .pi / 2
         setPose()
-        didTurn?(cos(yaw) < 0)
+        didTurn?(currentPose)
     }
 }

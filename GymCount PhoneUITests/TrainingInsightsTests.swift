@@ -69,6 +69,40 @@ final class TrainingInsightsTests: XCTestCase {
         }
     }
 
+    @MainActor func testMuscleProfileKeepsSelectionAndVolume() {
+        let app = launch()
+        let model = element("trend-muscle-model", app)
+        reveal(model, app)
+        let start = model.coordinate(withNormalizedOffset: CGVector(dx: 0.42, dy: 0.54))
+        let end = start.withOffset(CGVector(dx: 0.305 * model.frame.width, dy: 0))
+        start.press(forDuration: 0.12, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.18)
+        XCTAssertEqual(model.value as? String, "侧面")
+        let shoulder = model.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.224))
+        shoulder.tap()
+        let progress = app.buttons["trend-muscle-detail"]
+        XCTAssertTrue(progress.waitForExistence(timeout: 3))
+        XCTAssertTrue(progress.label.contains("三角肌中束"), progress.label)
+        XCTAssertTrue(progress.label.contains("近7天"), progress.label)
+        XCTAssertTrue(progress.label.contains("主练 0 组"), progress.label)
+        shot(app, "muscle-profile-selection")
+        app.buttons["trend-muscle-expand"].tap()
+        let enlarged = app.scrollViews["trend-muscle-inspector"].descendants(matching: .any)
+            .matching(identifier: "trend-muscle-model").firstMatch
+        XCTAssertTrue(enlarged.waitForExistence(timeout: 4))
+        XCTAssertEqual(enlarged.value as? String, "侧面")
+        shot(app, "muscle-profile-expanded")
+        app.buttons["trend-muscle-close"].tap()
+        XCTAssertTrue(model.waitForExistence(timeout: 4))
+        XCTAssertEqual(model.value as? String, "侧面")
+        let group = app.buttons["trend-muscle-shoulders"]
+        XCTAssertFalse(group.exists)
+        reveal(model, app)
+        shoulder.tap()
+        XCTAssertTrue(progress.waitForNonExistence(timeout: 3))
+        reveal(group, app)
+        XCTAssertFalse(group.isSelected)
+    }
+
     @MainActor func testCompactHeaderAndExerciseSelection() {
         let app = launch(dark: true)
         assertHeader(app, inline: true)
@@ -391,7 +425,18 @@ final class TrainingInsightsTests: XCTestCase {
         isolate.tap()
         XCTAssertEqual(isolate.label, "单看这块肌肉")
         app.buttons["trend-muscle-close"].tap()
-        XCTAssertTrue(app.buttons["trend-muscle-chest"].isSelected)
+        let card = app.buttons["trend-muscle-detail"]
+        XCTAssertTrue(card.waitForExistence(timeout: 3))
+        XCTAssertTrue(card.label.hasPrefix("胸大肌胸肋部"))
+        XCTAssertFalse(chest.exists)
+        reveal(card, app)
+        card.tap()
+        let close = app.buttons["trend-muscle-records-close"]
+        XCTAssertTrue(close.waitForExistence(timeout: 3))
+        XCTAssertTrue(element("trend-muscle-entry", app).exists)
+        close.tap()
+        XCTAssertTrue(card.waitForExistence(timeout: 3))
+        XCTAssertFalse(chest.exists)
     }
 
     @MainActor func testMuscleSurfaceLandmarksAndKnees() {
@@ -488,10 +533,11 @@ final class TrainingInsightsTests: XCTestCase {
         XCTAssertEqual(expand.frame.maxX, model.frame.maxX, accuracy: 1)
         let chest = app.buttons["trend-muscle-chest"]
         chest.tap()
-        XCTAssertTrue(chest.isSelected)
-        XCTAssertTrue(element("trend-muscle-detail", app).exists)
-        chest.tap()
-        XCTAssertFalse(element("trend-muscle-detail", app).exists)
+        XCTAssertFalse(chest.exists)
+        XCTAssertTrue(app.buttons["trend-muscle-detail"].exists)
+        app.buttons["trend-muscle-clear"].tap()
+        XCTAssertFalse(app.buttons["trend-muscle-detail"].exists)
+        XCTAssertTrue(chest.exists)
         let middle = model.coordinate(withNormalizedOffset: CGVector(dx: 0.46, dy: 0.245))
         middle.tap()
         XCTAssertTrue(element("trend-muscle-detail", app).exists)
@@ -563,9 +609,12 @@ final class TrainingInsightsTests: XCTestCase {
         }
         XCTAssertTrue((chart.value as? String ?? "").hasPrefix("2025年10月13日"))
         func tapSlot(_ index: Int) {
-            // The chart reserves a 12 pt margin before its first bar.
-            let inset: CGFloat = 12
-            let slotWidth = (chart.frame.width - 2 * inset) / 30
+            // Swift Charts can scroll its 12 pt leading padding offscreen
+            // after selection. Locate the bar in the chart's content view.
+            let content = chart.children(matching: .any).firstMatch
+            let offset = content.frame.minX - chart.frame.minX
+            let inset = min(12, max(0, 12 + offset))
+            let slotWidth = chart.frame.width / 30
             let x = inset + (CGFloat(index) + 0.5) * slotWidth
             chart.coordinate(withNormalizedOffset: .zero)
                 .withOffset(CGVector(dx: x, dy: chart.frame.height / 2)).tap()
@@ -584,19 +633,26 @@ final class TrainingInsightsTests: XCTestCase {
         XCTAssertEqual(calendar.value as? String, calendarDay)
         tapSlot(0)
         XCTAssertFalse(bench.isSelected)
+        XCTAssertTrue(element("trend-summary-value", app).waitForExistence(timeout: 3))
         assertValue("trend-summary-value", "75 条", app)
         assertValue("insights-exercise-bench_press", "75 条 · 100%", app)
         tapSlot(0)
         tapSlot(1)
         assertValue("trend-open-day", "15 条", app)
         assertValue("insights-exercise-bench_press", "15 条 · 100%", app)
+        // The adaptive muscle grid is lazy. Bring the actual controls into
+        // view before inspecting them, then return to the same chart slot.
+        reveal(app.buttons["trend-muscle-legs"], app)
         // One of the sixteen bench records has no completed repetitions.
         assertValue("trend-muscle-chest", "15 条", app)
         assertValue("trend-muscle-legs", "未训练", app)
         shot(app, "trend-selected-day")
+        reveal(chart, app, fromBelow: true)
         tapSlot(5)
         assertValue("trend-summary-value", "0 条", app)
+        reveal(app.buttons["trend-muscle-chest"], app)
         assertValue("trend-muscle-chest", "未训练", app)
+        reveal(chart, app, fromBelow: true)
         XCTAssertFalse(element("insights-exercise-bench_press", app).exists)
         XCTAssertFalse(element("insights-weight-50", app).exists)
         XCTAssertEqual(calendar.value as? String, calendarDay)
