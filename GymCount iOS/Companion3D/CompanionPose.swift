@@ -1,6 +1,33 @@
-#if GYMCOUNT_SYNC
 import simd
 import Foundation
+
+/// Only the home greeting uses frame time. Live exercises keep their sensor clock.
+struct CompanionGreetingClock {
+    private var lastFrame: TimeInterval?
+    private var request = 0
+    private var elapsed: Float = 0
+    var finished: Bool { elapsed >= 5.35 }
+
+    mutating func update(playing: Bool, request: Int) {
+        // A tap during the wave still changes the reply without snapping the arm down.
+        if !playing || (request != self.request && elapsed >= 2.4) {
+            elapsed = 0
+            lastFrame = nil
+        }
+        self.request = request
+    }
+
+    mutating func sample(resting: Bool, at frame: TimeInterval?) -> CompanionPose {
+        // Begin at the first drawable. A slow launch or a missed frame must not
+        // skip the wave. Stop just before the next automatic standing wave.
+        if let frame, let lastFrame, !finished {
+            elapsed += Float(min(1.0 / 15, max(0, frame - lastFrame)))
+        }
+        lastFrame = frame
+        let t = min(elapsed, resting ? 5.35 : 5.2)
+        return CompanionPose(resting ? .rest : .idle, progress: 0, time: t, tap: t - 0.18)
+    }
+}
 
 struct CompanionPose {
     typealias V = SIMD3<Float>
@@ -537,4 +564,3 @@ struct CompanionPose {
         }
     }
 }
-#endif

@@ -1,4 +1,3 @@
-#if GYMCOUNT_SYNC
 import MetalKit
 import simd
 
@@ -251,4 +250,3 @@ final class CompanionRenderer: @unchecked Sendable {
     }
     """
 }
-#endif

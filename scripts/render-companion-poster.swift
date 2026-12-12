@@ -11,12 +11,19 @@ import MetalKit
 
     static func main() throws {
         let catalog = URL(fileURLWithPath: "GymCount iOS/TrainingArtwork.xcassets")
-        let url = catalog.appendingPathComponent("TrainingCompanion-idle.imageset/sprite.png")
         guard let device = MTLCreateSystemDefaultDevice() else { throw Failure.metal }
         let renderer = try CompanionRenderer(
             device: device,
             faceData: Data(contentsOf: catalog.appendingPathComponent("CompanionStudio-expressions.dataset/expressions.png"))
         )
+        for move in [CompanionPose.Move.idle, .rest] {
+            let url = catalog.appendingPathComponent("TrainingCompanion-\(move.rawValue).imageset/sprite.png")
+            try render(CompanionPose(move, progress: 0), with: renderer, to: url)
+        }
+    }
+
+    static func render(_ pose: CompanionPose, with renderer: CompanionRenderer, to url: URL) throws {
+        let device = renderer.device
         let size = 720
         func attachment(_ format: MTLPixelFormat, samples: Int, shared: Bool = false) throws -> MTLTexture {
             let desc = MTLTextureDescriptor.texture2DDescriptor(
@@ -47,7 +54,7 @@ import MetalKit
         pass.depthAttachment.clearDepth = 1
         pass.depthAttachment.storeAction = .dontCare
         guard let buffer = renderer.queue.makeCommandBuffer() else { throw Failure.metal }
-        renderer.encode(CompanionPose(.idle, progress: 0), into: buffer, pass: pass)
+        renderer.encode(pose, into: buffer, pass: pass)
         buffer.commit()
         buffer.waitUntilCompleted()
         if let error = buffer.error { throw error }

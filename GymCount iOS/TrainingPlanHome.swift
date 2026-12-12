@@ -111,6 +111,8 @@ struct TrainingPlanHome: View {
         !typeSize.isAccessibilitySize && currentTrainingPlan != nil
     }
 
+    private var greetingActive: Bool { sheet == nil && movementEdit == nil && !starting }
+
     private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
             RecordPageHeader(title: isToday ? String(localized: "今日训练") : date.formatted(.dateTime.month().day().weekday()),
@@ -213,34 +215,43 @@ struct TrainingPlanHome: View {
         let day = activity.day(on: date, in: calendar)
         let done = day.completed(plan), finished = done == plan.target
         let minutes = day.duration.map { ($0 / 60).rounded(.down).formatted(.number.grouping(.never)) } ?? (day.hasRecords ? "—" : "0")
-        return VStack(alignment: .leading, spacing: Studio.spacing) {
-            VStack(alignment: .leading, spacing: 12) {
-                metricLayout {
-                    if isToday {
-                        Button { sheet = .editDay } label: {
-                            HStack(spacing: 6) {
-                                Text(finished ? String(localized: "今日已达标") : plan.title).font(Studio.Fonts.modalTitle)
-                                Image(systemName: "pencil").font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
-                            }.frame(minHeight: 32)
-                        }.buttonStyle(StudioRowPressStyle()).accessibilityLabel(String(localized: "编辑这天"))
-                    } else {
-                        Text(plan.title).font(Studio.Fonts.modalTitle)
-                    }
-                    Spacer(minLength: 8)
-                    setCountBadge(done, target: plan.target, font: Studio.Fonts.section)
-                        .accessibilityIdentifier("plan-progress")
+        let progress = VStack(alignment: .leading, spacing: 12) {
+            metricLayout {
+                if isToday {
+                    Button { sheet = .editDay } label: {
+                        HStack(spacing: 6) {
+                            Text(finished ? String(localized: "今日已达标") : plan.title).font(Studio.Fonts.modalTitle)
+                            Image(systemName: "pencil").font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                        }.frame(minHeight: 32)
+                    }.buttonStyle(StudioRowPressStyle()).accessibilityLabel(String(localized: "编辑这天"))
+                } else {
+                    Text(plan.title).font(Studio.Fonts.modalTitle)
                 }
-                StudioProgressBar(value: Double(done), total: Double(plan.target),
-                                  tint: setProgressColor(done, target: plan.target), height: 6)
-                    .animation(RecordMotion.press(reduced: reduceMotion), value: done)
-                metricLayout {
-                    Text(String(localized: "动作时长")).font(Studio.Fonts.caption)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Text("\(minutes)/\(reminder.goalMinutes) 分钟").font(Studio.Fonts.caption.monospacedDigit())
-                }.foregroundStyle(Studio.muted)
+                Spacer(minLength: 0)
+                setCountBadge(done, target: plan.target, font: Studio.Fonts.section)
+                    .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: true)
+                    .accessibilityIdentifier("plan-progress")
             }
-            .padding(Studio.inset)
+            StudioProgressBar(value: Double(done), total: Double(plan.target),
+                              tint: setProgressColor(done, target: plan.target), height: 6)
+                .animation(RecordMotion.press(reduced: reduceMotion), value: done)
+            metricLayout {
+                Text(String(localized: "动作时长")).font(Studio.Fonts.caption)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text("\(minutes)/\(reminder.goalMinutes) 分钟").font(Studio.Fonts.caption.monospacedDigit())
+            }.foregroundStyle(Studio.muted)
+        }
+        return VStack(alignment: .leading, spacing: Studio.spacing) {
+            Group {
+                if isToday {
+                    TrainingPlanGreeting(moment: finished ? .complete : done > 0 ? .resume : .ready,
+                                         active: greetingActive) { progress }
+                } else {
+                    progress.padding(Studio.inset)
+                }
+            }
             .background(Studio.surface, in: RoundedRectangle(cornerRadius: Studio.mediaRadius))
+            .clipShape(RoundedRectangle(cornerRadius: Studio.mediaRadius))
             .overlay {
                 RoundedRectangle(cornerRadius: Studio.mediaRadius)
                     .strokeBorder(Studio.line, lineWidth: Studio.hairline)
@@ -389,6 +400,9 @@ struct TrainingPlanHome: View {
     }
 
     @ViewBuilder private var restDay: some View {
+        if isToday {
+            TrainingPlanGreeting(moment: .rest, active: greetingActive) { EmptyView() }
+        }
         Text(isToday ? String(localized: "今天休息") : String(localized: "休息日")).font(Studio.Fonts.title)
         if let (next, plan) = plans.schedule.nextTraining(after: date, in: calendar) {
             VStack(alignment: .leading, spacing: 4) {
@@ -403,7 +417,11 @@ struct TrainingPlanHome: View {
 
     @ViewBuilder private var unplanned: some View {
         if plans.schedule.startsOn == nil {
-            Image(systemName: "calendar.badge.plus").font(.largeTitle).foregroundStyle(Studio.accent).accessibilityHidden(true)
+            if isToday {
+                TrainingPlanGreeting(moment: .unplanned, active: greetingActive) { EmptyView() }
+            } else {
+                Image(systemName: "calendar.badge.plus").font(.largeTitle).foregroundStyle(Studio.accent).accessibilityHidden(true)
+            }
             Text("安排每周训练").font(Studio.Fonts.title)
             primary(String(localized: "用推荐方案")) { sheet = .recommendation }
             Button { sheet = .week } label: { Text("自己安排").frame(maxWidth: .infinity) }.buttonStyle(StudioSecondaryButton())

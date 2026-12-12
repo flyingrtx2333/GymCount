@@ -1,4 +1,3 @@
-#if GYMCOUNT_SYNC
 import simd
 import Foundation
 
@@ -540,4 +539,3 @@ struct CompanionMesh {
         }
     }
 }
-#endif

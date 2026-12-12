@@ -29,6 +29,32 @@ final class TrainingPlanTests: XCTestCase {
         item.tap()
     }
 
+    func testGreetingRespondsOnlyOnTodayAndKeepsActionsReachable() {
+        let app = launch(chinese: true)
+        let greeting = app.buttons["plan-companion"]
+        XCTAssertTrue(greeting.waitForExistence(timeout: 5))
+        XCTAssertEqual(greeting.label, "栗栗")
+        XCTAssertEqual(greeting.value as? String, "嗨，欢迎来训练！")
+        for id in ["plan-primary", "plan-create", "plan-free"] {
+            let button = app.buttons[id]
+            XCTAssertTrue(button.isHittable)
+            XCTAssertLessThanOrEqual(button.frame.maxY, app.tabBars.firstMatch.frame.minY)
+        }
+        greeting.tap()
+        XCTAssertEqual(greeting.value as? String, "我陪你一下一下练。")
+        snapshot(app, "welcome-reply")
+        let weekday = Calendar.current.component(.weekday, from: .now)
+        app.buttons["plan-weekday-\(weekday % 7 + 1)"].tap()
+        XCTAssertTrue(greeting.waitForNonExistence(timeout: 3))
+        app.buttons["plan-today"].tap()
+        XCTAssertTrue(greeting.waitForExistence(timeout: 3))
+        XCTAssertEqual(greeting.value as? String, "嗨，欢迎来训练！")
+        app.buttons["plan-free"].tap()
+        XCTAssertTrue(app.buttons["live-training-exercise-picker"].waitForExistence(timeout: 5))
+        app.buttons["free-training-back"].tap()
+        XCTAssertTrue(greeting.waitForExistence(timeout: 5))
+    }
+
     func testAdoptRecommendationAndPersist() {
         let app = launch()
         let weekday = Calendar.current.component(.weekday, from: .now)
@@ -45,6 +71,12 @@ final class TrainingPlanTests: XCTestCase {
         app.buttons["plan-adopt"].tap()
         XCTAssertTrue(app.staticTexts["plan-progress"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.staticTexts["plan-progress"].label, "0/6 sets")
+        let partner = app.buttons["plan-companion"]
+        XCTAssertEqual(partner.value as? String, "Ready to train together?")
+        partner.tap()
+        XCTAssertEqual(partner.value as? String, "Right here with you, rep by rep.")
+        XCTAssertEqual(app.staticTexts["plan-progress"].label, "0/6 sets")
+        snapshot(app, "welcome-planned")
         app.terminate()
         app.launch()
         XCTAssertEqual(app.staticTexts["plan-progress"].label, "0/6 sets")
@@ -100,6 +132,7 @@ final class TrainingPlanTests: XCTestCase {
         app.buttons["save-record"].tap()
         XCTAssertTrue(app.staticTexts["Today's goal met"].waitForExistence(timeout: 8))
         XCTAssertEqual(app.staticTexts["plan-progress"].label, "1/1 sets")
+        XCTAssertEqual(app.buttons["plan-companion"].value as? String, "High five, you did it!")
         app.buttons["plan-primary"].tap()
         XCTAssertTrue(app.buttons["history-record"].firstMatch.waitForExistence(timeout: 5))
         app.buttons["history-record"].firstMatch.tap()
@@ -124,6 +157,7 @@ final class TrainingPlanTests: XCTestCase {
         snapshot(app, "recommendation-week")
         app.buttons["plan-adopt"].tap()
         XCTAssertTrue(app.staticTexts["今天休息"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons["plan-companion"].value as? String, "今天一起放松吧。")
         XCTAssertTrue(app.staticTexts["下次训练"].exists)
         snapshot(app, "rest-day")
         app.buttons["plan-week"].tap()
@@ -150,6 +184,8 @@ final class TrainingPlanTests: XCTestCase {
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
         XCTAssertTrue(app.buttons["plan-week-menu"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["plan-companion"].exists)
+        snapshot(app, "welcome-accessibility")
         tap(app.buttons["plan-free"], in: app)
         XCTAssertTrue(app.buttons["free-training-back"].waitForExistence(timeout: 5))
         tap(app.buttons["free-training-back"], in: app)
