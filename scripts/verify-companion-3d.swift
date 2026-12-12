@@ -80,7 +80,41 @@ import simd
         print("PASS \(total) motion frames at 60 Hz")
     }
 
+    static func verifyWelcome() {
+        for resting in [false, true] {
+            var clock = CompanionGreetingClock()
+            clock.update(playing: true, request: 0)
+            let initial = clock.sample(resting: resting, at: 60)
+            let hand = CompanionBone.rightPalm.rawValue
+            let first = initial.joints[hand].columns.3
+            // A long wait between the first two frames cannot consume the whole greeting.
+            _ = clock.sample(resting: resting, at: 80)
+            var highest = first.y
+            var smiled = false, winked = false
+            for frame in 1...324 {
+                if frame == 49 { clock.update(playing: true, request: 1) }
+                let pose = clock.sample(resting: resting, at: 80 + Double(frame)/60)
+                verifyAttachments(pose)
+                let height = pose.joints[hand].columns.3.y
+                if frame == 49 { precondition(height > first.y + 30, "Tap interrupted wave") }
+                highest = max(highest, height)
+                smiled = smiled || pose.smile > 0.9
+                winked = winked || pose.blink.x - pose.blink.y > 0.9
+            }
+            precondition(highest > first.y + 30 && smiled && winked && clock.finished)
+            clock.update(playing: true, request: 2)
+            precondition(!clock.finished)
+            _ = clock.sample(resting: resting, at: 99)
+            _ = clock.sample(resting: resting, at: 99.05)
+            clock.update(playing: false, request: 2)
+            let still = clock.sample(resting: resting, at: nil)
+            precondition(simd_distance(first, still.joints[hand].columns.3) < 0.001)
+        }
+        print("PASS standing and seated welcome, delayed draw, tap, replay and reduced motion")
+    }
+
     static func main() {
+        verifyWelcome()
         verifyMotion()
         let mesh = CompanionMesh()
         var parts = [[CompanionMesh.Vertex]](repeating: [], count: CompanionBone.allCases.count)

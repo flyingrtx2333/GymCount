@@ -1,7 +1,7 @@
-#if GYMCOUNT_SYNC
 import MetalKit
 import SwiftUI
 
+#if GYMCOUNT_SYNC
 struct CompanionPortrait: View {
     let exercise: ExerciseType
     let training: Bool
@@ -90,15 +90,17 @@ struct CompanionPortrait: View {
 
     @ViewBuilder private func model(playing: Bool, angle: CGSize) -> some View {
         if let renderer {
-            CompanionViewport(renderer: renderer, playback: playback, move: move, exercise: exercise,
-                              motion: motion, repetition: repetition, request: request, playing: playing,
-                              orbit: Float(angle.width), tilt: Float(max(-0.21,min(0.32,angle.height))))
+            let input = WorkoutFrame(move: move, exercise: exercise, motion: motion, repetition: repetition,
+                                     request: request, playing: playing, orbit: Float(angle.width),
+                                     tilt: Float(max(-0.21,min(0.32,angle.height))))
+            CompanionViewport(renderer: renderer, playing: playing, content: .workout(playback, input))
         } else {
             // Also covers devices without an available Metal device.
             Image("TrainingCompanion-idle").resizable().scaledToFit()
         }
     }
 }
+#endif
 
 private enum CompanionAssets {
     static let prepared = Task.detached(priority: .userInitiated) { () -> CompanionRenderer? in
@@ -110,6 +112,54 @@ private enum CompanionAssets {
             return nil
         }
     }
+}
+
+/// The home screen has its own short animation. It never starts a workout
+/// clock or listens to the watch for movement.
+struct CompanionGreetingModel: View {
+    let resting: Bool
+    let request: Int
+    let active: Bool
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var visible = true
+    @State private var renderer: CompanionRenderer?
+
+    private var canPlay: Bool { active && visible && scenePhase == .active && !reduceMotion }
+
+    var body: some View {
+        Group {
+            if #available(iOS 18, *) {
+                portrait.onScrollVisibilityChange(threshold: 0.1) { visible = $0 }
+            } else {
+                portrait
+            }
+        }
+        .task {
+            if renderer == nil { renderer = await CompanionAssets.prepared.value }
+        }
+    }
+
+    @ViewBuilder private var portrait: some View {
+        if let renderer {
+            CompanionViewport(renderer: renderer, playing: canPlay,
+                              content: .greeting(resting: resting, request: request))
+        } else {
+            Image(resting ? "TrainingCompanion-rest" : "TrainingCompanion-idle").resizable().scaledToFit()
+        }
+    }
+}
+
+#if GYMCOUNT_SYNC
+private struct WorkoutFrame {
+    let move: CompanionPose.Move
+    let exercise: ExerciseType
+    let motion: PhoneLiveMotion?
+    let repetition: UUID?
+    let request: Int
+    let playing: Bool
+    let orbit: Float
+    let tilt: Float
 }
 
 // The card and enlarged view share one clock. Neither the animation nor the
@@ -125,7 +175,7 @@ private enum CompanionAssets {
     private var angle: Float = 0
     private var velocity: Float = 0
 
-    func accept(_ input: CompanionViewport) {
+    func accept(_ input: WorkoutFrame) {
         let now = Date.now
         if move != input.move {
             move = input.move
@@ -144,7 +194,7 @@ private enum CompanionAssets {
         lastRequest = input.request
     }
 
-    func sample(_ input: CompanionViewport) -> CompanionPose {
+    func sample(_ input: WorkoutFrame) -> CompanionPose {
         let date = Date.now
         let t = input.playing ? Float(date.timeIntervalSince(started)) : 0
         let tap = input.playing ? tapped.map { Float(date.timeIntervalSince($0)) } ?? 12 : 12
@@ -178,18 +228,19 @@ private enum CompanionAssets {
                              orbit:input.orbit, tilt:input.tilt)
     }
 }
+#endif
 
 private struct CompanionViewport: UIViewRepresentable {
+    enum Content {
+        case greeting(resting: Bool, request: Int)
+        #if GYMCOUNT_SYNC
+        case workout(CompanionPlayback, WorkoutFrame)
+        #endif
+    }
+
     let renderer: CompanionRenderer
-    let playback: CompanionPlayback
-    let move: CompanionPose.Move
-    let exercise: ExerciseType
-    let motion: PhoneLiveMotion?
-    let repetition: UUID?
-    let request: Int
     let playing: Bool
-    let orbit: Float
-    let tilt: Float
+    let content: Content
 
     func makeUIView(context: Context) -> Surface {
         let view = Surface(frame: .zero, device: renderer.device)
@@ -206,7 +257,14 @@ private struct CompanionViewport: UIViewRepresentable {
     }
 
     func updateUIView(_ view: Surface, context: Context) {
-        playback.accept(self)
+        switch content {
+        case .greeting(_, let request):
+            view.greeting.update(playing: playing, request: request)
+        #if GYMCOUNT_SYNC
+        case .workout(let playback, let frame):
+            playback.accept(frame)
+        #endif
+        }
         view.input = self
         view.refresh()
     }
@@ -218,15 +276,17 @@ private struct CompanionViewport: UIViewRepresentable {
 
     final class Surface: MTKView {
         var input: CompanionViewport?
+        var greeting = CompanionGreetingClock()
         private let slots = DispatchSemaphore(value: 2)
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
+            if window == nil { greeting = CompanionGreetingClock() }
             refresh()
         }
 
         func refresh() {
-            isPaused = window == nil || input?.playing != true
+            isPaused = window == nil || input?.playing != true || greeting.finished
             enableSetNeedsDisplay = isPaused
             if isPaused && window != nil { setNeedsDisplay() }
         }
@@ -240,10 +300,19 @@ private struct CompanionViewport: UIViewRepresentable {
                 return
             }
             buffer.addCompletedHandler { [slots] _ in slots.signal() }
-            input.renderer.encode(input.playback.sample(input), into: buffer, pass: pass)
+            let pose: CompanionPose
+            switch input.content {
+            case .greeting(let resting, _):
+                pose = greeting.sample(resting: resting, at: input.playing ? CACurrentMediaTime() : nil)
+            #if GYMCOUNT_SYNC
+            case .workout(let playback, let frame):
+                pose = playback.sample(frame)
+            #endif
+            }
+            input.renderer.encode(pose, into: buffer, pass: pass)
             buffer.present(drawable)
             buffer.commit()
+            if greeting.finished { isPaused = true }
         }
     }
 }
-#endif
