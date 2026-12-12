@@ -13,21 +13,28 @@ extension ExerciseType {
         case .bicepCurl: "curl-gravity-arc-20261210-v3"
         case .lateralRaise: "lateral-raise-gravity-arc-20261208-v3"
         case .hammerCurl: "hammer-curl-gravity-arc-20261122-v2"
-        case .crunch, .russianTwist: "manual-v1"
+        case .crunch: "crunch-gravity-20261212-v1"
+        case .russianTwist: "manual-v1"
         }
     }
     var usesUpperBodyDetector: Bool {
         switch self {
-        case .benchPress, .squat, .deadlift, .bulgarianSplitSquat, .crunch, .russianTwist: false
-        case .overheadPress, .dumbbellShoulderPress, .barbellRow, .bicepCurl, .lateralRaise, .frontRaise, .hammerCurl: true
+        case .benchPress, .squat, .deadlift, .bulgarianSplitSquat, .russianTwist: false
+        case .overheadPress, .dumbbellShoulderPress, .barbellRow, .bicepCurl, .lateralRaise, .frontRaise, .hammerCurl, .crunch: true
         }
     }
     var completionFeedbackVersion: String? {
         switch self {
         case .benchPress: BenchPressFeedback.version
-        case .deadlift, .crunch, .russianTwist: nil
+        case .deadlift, .russianTwist: nil
         default: countingAlgorithmVersion
         }
+    }
+
+    // The v2 upload schema still rejects haptic fields for crunches. Local
+    // feedback and the workout timeline retain the real completion events.
+    var uploadFeedbackVersion: String? {
+        self == .crunch ? nil : completionFeedbackVersion
     }
 }
 
@@ -353,6 +360,100 @@ private struct DumbbellPressStream {
 
 // Streaming rules for the selected movement, not exercise recognition. Only a
 // qualified upward stroke can complete; lowering rearms the next repetition.
+// Hands by the ears: learn the resting wrist direction, then count once at
+// the top. A held contraction stays locked until the next distinct return.
+private struct CrunchStream {
+    private enum Phase { case waiting, ready, rising(start: Double) }
+    private var phase = Phase.waiting
+    private var filteredGravity: SIMD3<Double>?
+    private var filteredSpeed = 0.0
+    private var bottom: SIMD3<Double>?
+    private var quietSince: Double?
+    private var quietSum = SIMD3<Double>.zero
+    private var quietSamples = 0
+    private var nearBottomSince: Double?
+    private var returnedAt: Double?
+    private var topSince: Double?
+    private var lastCompletion: Double?
+    private(set) var companionProgress = 0.0
+
+    mutating func append(gravity: SIMD3<Double>, speed: Double, acceleration: Double,
+                         at time: Double, interval: Double) -> UpperBodyCycle? {
+        let alpha = 1 - exp(-interval / 0.065)
+        let previous = filteredGravity ?? gravity
+        let filtered = previous + alpha * (gravity - previous)
+        filteredSpeed = filteredGravity == nil ? speed : filteredSpeed + alpha * (speed - filteredSpeed)
+        filteredGravity = filtered
+        let length = norm(filtered)
+        guard length > 0.5 else { self = Self(); return nil }
+        let current = filtered / length
+        let degrees = bottom.map { angle($0, current) * 180 / .pi } ?? 0
+        companionProgress = min(1, max(0, (degrees - 12) / 53))
+
+        switch phase {
+        case .waiting:
+            // If the wrist moves while lying down, retain the previous baseline.
+            // Only a sustained return followed by a new departure can rearm it.
+            if let lastCompletion, bottom != nil, time - lastCompletion >= 0.6, degrees <= 18 {
+                if nearBottomSince == nil { nearBottomSince = time }
+                if time - (nearBottomSince ?? time) >= 0.25 { returnedAt = time }
+            } else {
+                nearBottomSince = nil
+            }
+            if let returnedAt, time - returnedAt < 2.5, degrees > 34 {
+                phase = .rising(start: time)
+                clearReturn()
+                return nil
+            }
+            guard current.z >= 0.8, filteredSpeed <= 0.75, acceleration < 0.22 else {
+                quietSince = nil
+                return nil
+            }
+            if quietSince == nil {
+                quietSince = time
+                quietSum = .zero
+                quietSamples = 0
+            }
+            quietSum += current
+            quietSamples += 1
+            if quietSamples >= 3, time - (quietSince ?? time) + min(0.025, interval / 2) >= 0.15 {
+                bottom = quietSum / norm(quietSum)
+                phase = .ready
+                clearReturn()
+            }
+        case .ready:
+            if degrees >= 18 {
+                phase = .rising(start: time)
+            } else if degrees < 12, filteredSpeed < 0.5, let bottom {
+                let adjusted = 0.95 * bottom + 0.05 * current
+                self.bottom = adjusted / norm(adjusted)
+            }
+        case .rising(let start):
+            guard (12...110).contains(degrees), time - start <= 2.5 else {
+                phase = .waiting
+                bottom = nil
+                topSince = nil
+                return nil
+            }
+            guard degrees >= 50, filteredSpeed <= 0.75 else { topSince = nil; return nil }
+            if topSince == nil { topSince = time }
+            guard time - (topSince ?? time) >= 0.18, time - start >= 0.35,
+                  lastCompletion.map({ time - $0 >= 1.2 }) ?? true else { return nil }
+            topSince = nil
+            phase = .waiting
+            lastCompletion = time
+            return UpperBodyCycle(start: start, end: time)
+        }
+        return nil
+    }
+
+    private mutating func clearReturn() {
+        quietSince = nil
+        nearBottomSince = nil
+        returnedAt = nil
+    }
+}
+
 final class UpperBodyDetector {
     static let version = "upper-body-live-20261104-v1"
     let exercise: ExerciseType
@@ -362,6 +463,7 @@ final class UpperBodyDetector {
     var companionProgress: Double {
         if let arc { return arc.companionProgress }
         if let press { return press.companionProgress }
+        if let crunch { return crunch.companionProgress }
         switch phase {
         case .ready: return 0
         case .lifting: return min(1, max(0, travel / (minimumTravel * 2)))
@@ -384,6 +486,7 @@ final class UpperBodyDetector {
     private var nextStart: Double?
     private var arc: GravityArcStream?
     private var press: DumbbellPressStream?
+    private var crunch: CrunchStream?
 
     init?(exercise: ExerciseType) {
         guard exercise.usesUpperBodyDetector else { return nil }
@@ -392,6 +495,7 @@ final class UpperBodyDetector {
         case .bicepCurl: arc = GravityArcStream(minimumSwing: 1.65, isCurl: true)
         case .hammerCurl: arc = GravityArcStream(minimumSwing: 1.90)
         case .dumbbellShoulderPress: press = DumbbellPressStream()
+        case .crunch: crunch = CrunchStream()
         // Both raises start with the arm hanging and end near horizontal.
         case .lateralRaise, .frontRaise: arc = GravityArcStream(minimumSwing: 1.12, returnSwing: 0.42, maximumRotationRatio: 1.50, isLateralRaise: exercise == .lateralRaise)
         default: break
@@ -426,6 +530,7 @@ final class UpperBodyDetector {
         followingCompletion = false; nextStart = nil
         arc?.reset()
         if press != nil { press = DumbbellPressStream() }
+        if crunch != nil { crunch = CrunchStream() }
     }
 
     func append(_ sample: BenchMotionSample) -> UpperBodyCycle? {
@@ -435,6 +540,20 @@ final class UpperBodyDetector {
         guard values.allSatisfy(\.isFinite), (0.5...1.5).contains(norm(sample.gravity.value)),
               norm(sample.user_acceleration.value) <= 4 else { markInterrupted(); return nil }
         let gravity = sample.gravity.value / norm(sample.gravity.value)
+        if crunch != nil {
+            let interval = lastTime.map { sample.t - $0 } ?? 0
+            if lastTime != nil && (interval <= 0 || interval > 0.15) {
+                markInterrupted()
+                if interval <= 0 { return nil }
+            }
+            let dt = lastTime == nil ? 0 : interval
+            lastTime = sample.t
+            guard let cycle = crunch?.append(gravity: gravity, speed: norm(sample.rotation_rate.value),
+                                             acceleration: norm(sample.user_acceleration.value),
+                                             at: sample.t, interval: dt) else { return nil }
+            cycles.append(cycle)
+            return cycle
+        }
         guard let previous = lastTime else {
             lastTime = sample.t
             _ = arc?.append(gravity: gravity, rotationSpeed: 0, verticalAcceleration: 0, at: sample.t, interval: 0)

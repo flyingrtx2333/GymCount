@@ -118,13 +118,13 @@ enum ExerciseType: String, CaseIterable, Codable, Sendable {
 
     var hasCalibratedCounting: Bool {
         switch self {
-        case .benchPress, .squat, .bulgarianSplitSquat, .bicepCurl, .dumbbellShoulderPress, .lateralRaise, .frontRaise, .hammerCurl: true
+        case .benchPress, .squat, .bulgarianSplitSquat, .bicepCurl, .dumbbellShoulderPress, .lateralRaise, .frontRaise, .hammerCurl, .crunch: true
         default: false
         }
     }
 
     // Manual workouts are selectable without claiming a calibrated Watch detector.
-    var usesManualCounting: Bool { self == .crunch || self == .russianTwist }
+    var usesManualCounting: Bool { self == .russianTwist }
     var canStartWorkout: Bool { hasCalibratedCounting || usesManualCounting }
 
     var muscles: [ExerciseMuscle] {

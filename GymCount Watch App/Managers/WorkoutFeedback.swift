@@ -107,8 +107,8 @@ final class WorkoutDiagnostics {
             samples: snapshot.points, gyroscope_samples: [], motion_samples: motion, magnetometer_samples: [],
             sensor_availability: CaptureAvailability(gyroscope: false, device_motion: !motion.isEmpty, magnetometer: false),
             detected_events: snapshot.events,
-            feedback_events: kind.completionFeedbackVersion == nil ? nil : raw.recordedFeedback,
-            feedback_algorithm_version: kind.completionFeedbackVersion,
+            feedback_events: kind.uploadFeedbackVersion == nil ? nil : raw.recordedFeedback,
+            feedback_algorithm_version: kind.uploadFeedbackVersion,
             reference_events_truncated: snapshot.eventsTruncated)
     }
 }

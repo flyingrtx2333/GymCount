@@ -634,7 +634,8 @@ struct PhoneLiveTrainingView: View {
 
     private func exercise(_ workout: LiveWorkoutState) -> some View {
         let name = Text(workout.exercise.recordName).font(Studio.Fonts.section)
-        let weight = Text(workout.exercise.usesManualCounting ? String(localized: "手动计数") :
+        let detail = workout.exercise.usesManualCounting ? String(localized: "手动计数") : workout.exercise.equipment.title
+        let weight = Text(workout.exercise.equipment == .bodyweight ? detail :
             workout.weight.formatted(.number.precision(.fractionLength(0...2))) + " " + String(localized: "公斤"))
             .font(Studio.Fonts.control).monospacedDigit().foregroundStyle(Studio.muted)
         return HStack(spacing: 10) {
