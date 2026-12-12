@@ -2,6 +2,12 @@
 
 @/Users/xiangjunsheng/.codex/RTK.md
 
+## 内部 TestFlight 2026-12-12（130）
+
+- 1.1.11（130）归档自 `ca9652b5d9f3225bd2df6ad6b8e244970f969f4f`。月兔栗栗的站姿和坐姿回正，图集在后台解码并缓存，动作平滑过渡。iPhone 对两路到达的实时次数去重并过滤过期提示。Watch 历史改为按需加载列表，调整首页筛选位置和排行榜等页面的底部显示。
+- Apple 返回 `BUILD-STATUS: VALID`、`INTERNAL_ONLY`、`ARTIFACT_MATCH`。已确认内测组 `flyingrtx` 包含此构建，状态为 `IN_BETA_TESTING`，简中、繁中、英文和韩文测试说明均已回读，正式版关联未变。Delivery UUID 为 `061798c7-af11-4e0a-ab62-db7c8f4c6db1`。归档及凭证位于 `build/TestFlight-1.1.11-130/`。
+- 840 个源码文件与 Git 一致，手机、手表和实时活动扩展的签名、版本与归档可执行文件 UUID 已核对。Watch 39 项、iPhone 开练 1 项和播报逻辑回放 12 项通过，独立 iPhone 工程 Release 编译通过。未运行需要外部草稿的恢复测试。熄屏传输、播报和动画表现待真机实练。
+
 ## 内部 TestFlight 2026-12-11（129）
 
 - 1.1.11（129）使用源码 `4f8d5290b475423b4dbe0d4899245b964045d717`。iPhone 实时训练增加心率曲线，「栗栗」随 Watch 检测的动作进度播放动画。Watch 历史默认显示全部动作，并支持按动作与时间范围筛选。更新小 Y 的两段训练语音。
