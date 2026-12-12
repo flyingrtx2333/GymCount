@@ -2,6 +2,7 @@ import SwiftUI
 
 struct RecordTrendsView: View {
     @EnvironmentObject private var store: PhoneWorkoutStore
+    @EnvironmentObject private var plans: TrainingPlanStore
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.horizontalSizeClass) private var widthClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -21,6 +22,7 @@ struct RecordTrendsView: View {
     }
     private struct Request: Equatable {
         let dataset: DatasetKey
+        let schedule: TrainingPlanSchedule
         let metric: RecordTrendMetric
         let granularity: RecordChartGranularity
     }
@@ -31,11 +33,11 @@ struct RecordTrendsView: View {
         let muscleActivity: RecordMuscleActivity
 
         init(filter: RecordFilter, insights: RecordTrainingInsights, daily: [RecordTrendPoint],
-             metric: RecordTrendMetric, calendar: Calendar) {
+             metric: RecordTrendMetric, calendar: Calendar, schedule: TrainingPlanSchedule, now: Date = .now) {
             self.filter = filter
             self.insights = insights
             breakdowns = TrendBreakdowns(insights: insights, daily: daily, metric: metric, filter: filter, calendar: calendar)
-            muscleActivity = RecordMuscleActivity(records: insights.filteredRecords, filter: filter, metric: metric)
+            muscleActivity = RecordMuscleActivity(records: insights.filteredRecords, filter: filter, metric: metric, schedule: schedule, now: now)
         }
     }
     private struct Focus {
@@ -54,7 +56,7 @@ struct RecordTrendsView: View {
     @State private var focus: Focus?
     @State private var refresh = 0
     private var request: Request {
-        Request(dataset: DatasetKey(historyRevision: store.historyRevision, filter: filter, refresh: refresh),
+        Request(dataset: DatasetKey(historyRevision: store.historyRevision, filter: filter, refresh: refresh), schedule: plans.schedule,
                 metric: metric, granularity: granularity)
     }
     @State private var metric = RecordTrendMetric.active
@@ -237,7 +239,7 @@ struct RecordTrendsView: View {
         let daily = RecordTrendPoint.summarize(insights.filteredRecords, metric: metric, granularity: .day,
                                                filter: filter, calendar: calendar)
         focus = Focus(date: date, details: Details(filter: filter, insights: insights, daily: daily,
-                                                  metric: metric, calendar: calendar))
+                                                  metric: metric, calendar: calendar, schedule: snapshot.request.schedule))
     }
     @ViewBuilder private func streaks(_ insights: RecordTrainingInsights) -> some View {
         Text(String(localized: "最长连续 \(insights.longestStreak) 天"))
@@ -266,7 +268,7 @@ struct RecordTrendsView: View {
                 granularity: .day, filter: request.dataset.filter, calendar: calendar)
             let buckets = Dictionary(grouping: records) { grouping.interval(containing: $0.startTime, calendar: calendar).start }
             return Snapshot(request: request, details: Details(filter: request.dataset.filter, insights: insights,
-                daily: daily, metric: request.metric, calendar: calendar), grouping: grouping, recordsByBucket: buckets,
+                daily: daily, metric: request.metric, calendar: calendar, schedule: request.schedule, now: now), grouping: grouping, recordsByBucket: buckets,
                 series: RecordTrendSeries(points: points, metric: request.metric, grouping: grouping,
                                           filter: request.dataset.filter, now: now, calendar: calendar),
                 hasHistory: history.contains { $0.totalReps > 0 })

@@ -41,7 +41,8 @@ enum RecordTrendMetric: String, CaseIterable {
         if timeMetric != nil {
             return Duration.seconds(value).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .abbreviated, maximumUnitCount: 2))
         }
-        if self == .records { return String(localized: "\(Int(value)) 条") }
+        if self == .records { return value == 1 ? String(localized: "1 条") : String(localized: "\(Int(value)) 条") }
+        if self == .reps, value == 1 { return String(localized: "1 次") }
         return self == .reps ? String(localized: "\(Int(value)) 次") : String(localized: "\(value.formatted()) 公斤")
     }
     func compactFormatted(_ value: Double?) -> String {

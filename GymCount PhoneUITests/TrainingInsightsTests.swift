@@ -394,13 +394,94 @@ final class TrainingInsightsTests: XCTestCase {
         XCTAssertTrue(app.buttons["trend-muscle-chest"].isSelected)
     }
 
+    @MainActor func testMuscleSurfaceLandmarksAndKnees() {
+        let app = launch()
+        let model = element("trend-muscle-model", app)
+        let detail = element("trend-muscle-detail", app)
+        reveal(model, app)
+
+        // Fractions of the standing figure's viewport height, independent
+        // of the card width. These are samples inside the muscle silhouettes.
+        func tap(_ x: CGFloat, _ y: CGFloat, _ title: String?) {
+            let dx = 0.5 + x * model.frame.height / model.frame.width
+            model.coordinate(withNormalizedOffset: CGVector(dx: dx, dy: y)).tap()
+            if let title {
+                // The same detail element survives a change of selection.
+                let selected = app.descendants(matching: .any).matching(identifier: "trend-muscle-detail")
+                    .matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+                XCTAssertTrue(selected.waitForExistence(timeout: 2), "\(title) at \(x), \(y) returned \(detail.label)")
+            } else {
+                XCTAssertTrue(detail.waitForNonExistence(timeout: 2))
+            }
+        }
+        tap(-0.048, 0.235, "胸大肌胸肋部")
+        tap(0.023, 0.348, "腹直肌")
+        tap(-0.059, 0.358, "腹外斜肌")
+        shot(app, "muscle-landmarks-front")
+        tap(0.097, 0.604, "股外侧肌")
+        tap(-0.064, 0.596, "股直肌")
+        tap(0.048, 0.654, "股内侧肌")
+        tap(0.080, 0.711, nil) // patella
+
+        app.buttons["trend-muscle-flip"].tap()
+        XCTAssertEqual(model.value as? String, "背面")
+        tap(-0.106, 0.218, "三角肌后束")
+        tap(0.059, 0.303, "背阔肌")
+        tap(-0.051, 0.483, "臀大肌")
+        tap(0.094, 0.608, "股二头肌长头")
+        tap(-0.057, 0.598, "半腱肌")
+        tap(-0.076, 0.705, nil) // popliteal crease
+        shot(app, "muscle-landmarks-back")
+    }
+
+    @MainActor func testDeepMuscleOpensInAtlas() {
+        let app = launch()
+        let model = element("trend-muscle-model", app)
+        reveal(model, app)
+        let expand = app.buttons["trend-muscle-expand"]
+        expand.tap()
+        let picker = app.buttons["trend-muscle-picker"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 5))
+        picker.tap()
+        let legs = app.buttons["腿部"].firstMatch
+        XCTAssertTrue(legs.waitForExistence(timeout: 3))
+        legs.tap()
+        let deep = app.buttons["股中间肌"].firstMatch
+        XCTAssertTrue(deep.waitForExistence(timeout: 3))
+        deep.tap()
+        let isolate = app.buttons["trend-muscle-isolate"]
+        XCTAssertTrue(isolate.waitForExistence(timeout: 3))
+        XCTAssertEqual(isolate.label, "显示全身")
+        XCTAssertTrue(picker.label.contains("股中间肌"))
+        let context = app.buttons["trend-muscle-context"]
+        XCTAssertTrue(context.waitForExistence(timeout: 3))
+        XCTAssertEqual(context.label, "单独查看")
+        shot(app, "atlas-context")
+        context.tap()
+        XCTAssertEqual(context.label, "解剖定位")
+        shot(app, "vastus-intermedius")
+        context.tap()
+        XCTAssertEqual(context.label, "单独查看")
+        isolate.tap()
+        XCTAssertTrue(picker.label.contains("选择肌肉"))
+        XCTAssertFalse(isolate.exists)
+        shot(app, "full-surface")
+        app.buttons["trend-muscle-close"].tap()
+    }
+
     @MainActor func testMuscleModelTurnsPicksAndScrolls() {
         let app = launch(dark: true)
         let model = element("trend-muscle-model", app)
         reveal(model, app)
         XCTAssertEqual(model.value as? String, "正面")
-        XCTAssertFalse(app.staticTexts["肌群热力图"].exists)
+        XCTAssertTrue(app.staticTexts["肌群热力图"].exists)
         XCTAssertFalse(app.buttons["trend-muscle-turn"].exists)
+        let flip = app.buttons["trend-muscle-flip"]
+        XCTAssertTrue(flip.isHittable)
+        flip.tap()
+        XCTAssertEqual(model.value as? String, "背面")
+        flip.tap()
+        XCTAssertEqual(model.value as? String, "正面")
         let expand = app.buttons["trend-muscle-expand"]
         XCTAssertTrue(expand.isHittable)
         XCTAssertEqual(expand.frame.minY, model.frame.minY, accuracy: 1)

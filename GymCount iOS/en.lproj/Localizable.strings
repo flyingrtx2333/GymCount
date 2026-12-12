@@ -809,6 +809,18 @@
 "肌肉模型改编自 [Écorché](https://github.com/Charleeh/ecorche)，基于 BodyParts3D 和 Z-Anatomy，采用 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) 授权" = "Muscle model adapted from [Écorché](https://github.com/Charleeh/ecorche), based on BodyParts3D and Z-Anatomy, under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)";
 "放大肌群模型" = "Expand muscle model";
 
+"三角肌" = "Deltoid";
+"胸大肌" = "Pectoralis major";
+"斜方肌" = "Trapezius";
+"菱形肌" = "Rhomboids";
+"竖脊肌" = "Erector spinae";
+"股二头肌" = "Biceps femoris";
+"不足" = "Low";
+"充分" = "High";
+"训练充分" = "High";
+"训练适中" = "Moderate";
+"训练偏少" = "Light";
+"训练不足" = "Low";
 "胸大肌胸肋部" = "Pectoralis major · sternocostal part";
 "胸大肌锁骨部" = "Pectoralis major · clavicular part";
 "胸大肌腹部" = "Pectoralis major · abdominal part";
@@ -1034,3 +1046,14 @@
 "腹外斜肌" = "External oblique";
 "请输入有效次数" = "Enter a valid rep count";
 "次数 1–999" = "1–999 reps";
+"主练" = "Primary";
+"辅助" = "Assisting";
+"参与稳定" = "Stabilizing";
+"最高负重" = "Peak load";
+"计划 %lld 组" = "Planned sets %lld";
+"计划完成 %lld/%lld 组" = "Set goal %lld/%lld";
+"单独查看" = "Isolate";
+"解剖定位" = "Show in body";
+"1 次" = "1 rep";
+"1 组" = "1 set";
+"1 条" = "1 record";
