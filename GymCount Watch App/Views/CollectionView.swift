@@ -366,8 +366,8 @@ final class CollectionStore: ObservableObject {
             algorithm_version: ExerciseType(rawValue: exercise)?.countingAlgorithmVersion ?? "capture-only-20261009",
             participant_id: saved, notes: captureNotes, samples: points, gyroscope_samples: result.gyro,
             motion_samples: result.motion, magnetometer_samples: result.magnetic, sensor_availability: raw.availability, detected_events: events,
-            feedback_events: ExerciseType(rawValue: exercise)?.completionFeedbackVersion != nil ? raw.recordedFeedback : nil,
-            feedback_algorithm_version: ExerciseType(rawValue: exercise)?.completionFeedbackVersion, reference_events_truncated: result.eventsTruncated)
+            feedback_events: ExerciseType(rawValue: exercise)?.uploadFeedbackVersion != nil ? raw.recordedFeedback : nil,
+            feedback_algorithm_version: ExerciseType(rawValue: exercise)?.uploadFeedbackVersion, reference_events_truncated: result.eventsTruncated)
         detected = events.count; capture = nil
     }
     func persist(_ actual: Int) async {

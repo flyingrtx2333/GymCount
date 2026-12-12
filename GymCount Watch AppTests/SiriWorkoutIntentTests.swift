@@ -316,7 +316,7 @@ struct SiriWorkoutIntentTests {
         #expect(store.completedWholeWorkout == completed)
     }
 
-    @Test func abdominalExercisesUseManualRepsAndPreserveEquipmentWeight() async throws {
+    @Test func abdominalExercisesKeepTheirCountingModesAndPreserveEquipmentWeight() async throws {
         let store = DataManager.shared
         try #require(store.canStartWorkout())
         let original = store.settings
@@ -333,18 +333,23 @@ struct SiriWorkoutIntentTests {
             if let saved = store.workoutHistory.first(where: { $0.id == id }) { store.deleteHistoryItem(saved) }
         }
         for exercise in [ExerciseType.crunch, .russianTwist] {
-            #expect(exercise.canStartWorkout && !exercise.hasCalibratedCounting)
-            #expect(!exercise.usesUpperBodyDetector && exercise.completionFeedbackVersion == nil)
+            let automatic = exercise == .crunch
+            #expect(exercise.canStartWorkout)
+            #expect(exercise.hasCalibratedCounting == automatic)
+            #expect(exercise.usesManualCounting == !automatic)
+            #expect(exercise.usesUpperBodyDetector == automatic)
+            #expect(exercise.completionFeedbackVersion == (automatic ? exercise.countingAlgorithmVersion : nil))
+            #expect(exercise.uploadFeedbackVersion == nil)
             try #require(await store.switchWholeWorkoutExercise(exerciseType: exercise))
             #expect(store.currentSession?.weight == 0 && store.pendingWorkoutWeight == nil)
-            #expect(!store.motionDetector.isDetecting && !store.countingFailed)
+            #expect((store.motionDetector.isDetecting || store.countingFailed) == automatic)
             store.addRep()
             store.addRep()
             store.removeRep()
             #expect(store.currentGroupReps == 1)
             await store.pauseWholeWorkout()
             await store.resumeWholeWorkout()
-            #expect(!store.motionDetector.isDetecting)
+            #expect((store.motionDetector.isDetecting || store.countingFailed) == automatic)
         }
         try #require(await store.switchWholeWorkoutExercise(exerciseType: .hammerCurl))
         #expect(store.currentSession?.weight == 12.5)

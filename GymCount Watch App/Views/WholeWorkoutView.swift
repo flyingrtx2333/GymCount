@@ -135,8 +135,8 @@ struct WholeWorkoutView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if session?.exerciseType.usesManualCounting == true {
-                Text(String(localized: "手动计数"))
+            if let action = session?.exerciseType, action.equipment == .bodyweight {
+                Text(action.usesManualCounting ? String(localized: "手动计数") : action.equipment.title)
                     .font(GymStyle.detail).foregroundStyle(GymStyle.muted)
                     .lineLimit(1).minimumScaleFactor(0.75).frame(minHeight: 44)
             } else {

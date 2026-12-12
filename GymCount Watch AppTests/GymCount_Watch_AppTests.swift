@@ -6,6 +6,50 @@ import HealthKit
 @MainActor
 @Suite(.serialized)
 struct GymCount_Watch_AppTests {
+    @Test func crunchCountsOncePerLiftEvenWhenTheWristMovesDuringReturn() throws {
+        let detector = try #require(UpperBodyDetector(exercise: .crunch))
+        #expect(UpperBodyDetector(exercise: .russianTwist) == nil)
+        var time = 0.0
+        var pose = 0.0
+        func move(to degrees: Double, frames: Int, wristSpeed: Double = 0) {
+            let start = pose
+            let speed = (degrees - start) * .pi / 180 / (Double(frames) / 40)
+            for frame in 1...frames {
+                time += 0.025
+                pose = start + (degrees - start) * Double(frame) / Double(frames)
+                let angle = pose * .pi / 180
+                _ = detector.append(.init(t: time, gravity: .init(x: sin(angle), y: 0, z: cos(angle)),
+                    user_acceleration: .init(x: 0, y: 0, z: 0),
+                    rotation_rate: .init(x: 0, y: speed, z: wristSpeed)))
+            }
+        }
+        move(to: 75, frames: 32)
+        move(to: 75, frames: 60)
+        #expect(detector.repCount == 0)
+        move(to: 0, frames: 32)
+        move(to: 0, frames: 30)
+        move(to: 70, frames: 36)
+        move(to: 70, frames: 100)
+        #expect(detector.repCount == 1 && detector.companionProgress == 1)
+        move(to: 32, frames: 22)
+        move(to: 70, frames: 22)
+        move(to: 70, frames: 40)
+        #expect(detector.repCount == 1)
+        move(to: 8, frames: 36, wristSpeed: 1.3)
+        move(to: 8, frames: 24, wristSpeed: 1.3)
+        move(to: 72, frames: 36)
+        move(to: 72, frames: 24)
+        #expect(detector.repCount == 2)
+        move(to: 0, frames: 32)
+        move(to: 0, frames: 30)
+        move(to: 68, frames: 32)
+        time += 0.18
+        move(to: 68, frames: 40)
+        #expect(detector.interrupted && detector.repCount == 2)
+        detector.resetCount()
+        #expect(!detector.interrupted && detector.repCount == 0 && detector.companionProgress == 0)
+    }
+
     @Test func lateralRaiseResumesAfterRestWithoutCountingHandling() throws {
         let detector = try #require(UpperBodyDetector(exercise: .lateralRaise))
         // First raise, rest at a different bottom, then two identical arcs.

@@ -172,8 +172,8 @@ class MotionDetector: ObservableObject {
                         switch self.currentExerciseType {
                         case .benchPress: self.benchPressDetector?.markInterrupted()
                         case .squat, .bulgarianSplitSquat: self.squatDetector?.markInterrupted()
-                        case .overheadPress, .dumbbellShoulderPress, .barbellRow, .bicepCurl, .lateralRaise, .frontRaise, .hammerCurl: self.upperBodyDetector?.markInterrupted()
-                        case .deadlift, .crunch, .russianTwist: break
+                        case .overheadPress, .dumbbellShoulderPress, .barbellRow, .bicepCurl, .lateralRaise, .frontRaise, .hammerCurl, .crunch: self.upperBodyDetector?.markInterrupted()
+                        case .deadlift, .russianTwist: break
                         }
                         DispatchQueue.main.async {
                             guard self.generation == runID, self.isDetecting else { return }
@@ -186,8 +186,8 @@ class MotionDetector: ObservableObject {
                 switch self.currentExerciseType {
                 case .benchPress: self.benchPressDetector?.processMotion(data)
                 case .squat, .bulgarianSplitSquat: self.squatDetector?.processMotion(data)
-                case .overheadPress, .dumbbellShoulderPress, .barbellRow, .bicepCurl, .lateralRaise, .frontRaise, .hammerCurl: self.processUpperBodyMotion(data)
-                case .deadlift, .crunch, .russianTwist: break
+                case .overheadPress, .dumbbellShoulderPress, .barbellRow, .bicepCurl, .lateralRaise, .frontRaise, .hammerCurl, .crunch: self.processUpperBodyMotion(data)
+                case .deadlift, .russianTwist: break
                 }
                 #if DEBUG || GYMCOUNT_CAPTURE
                 let progress: Double?
@@ -261,8 +261,8 @@ class MotionDetector: ObservableObject {
             switch currentExerciseType {
             case .squat, .bulgarianSplitSquat: finalCount = final.squatCount
             case .deadlift: finalCount = final.deadliftCount
-            case .overheadPress, .dumbbellShoulderPress, .barbellRow, .bicepCurl, .lateralRaise, .frontRaise, .hammerCurl: finalCount = final.upperCycles.count
-            case .benchPress, .crunch, .russianTwist: finalCount = repCount
+            case .overheadPress, .dumbbellShoulderPress, .barbellRow, .bicepCurl, .lateralRaise, .frontRaise, .hammerCurl, .crunch: finalCount = final.upperCycles.count
+            case .benchPress, .russianTwist: finalCount = repCount
             }
             let pending = max(0, finalCount - repCount)
             repCount = finalCount
@@ -294,9 +294,9 @@ class MotionDetector: ObservableObject {
             break // Bench press uses fused motion, never raw X-axis stability.
         case .squat, .bulgarianSplitSquat:
             break // Squat uses the same fused stream in training and collection.
-        case .overheadPress, .dumbbellShoulderPress, .barbellRow, .bicepCurl, .lateralRaise, .frontRaise, .hammerCurl:
+        case .overheadPress, .dumbbellShoulderPress, .barbellRow, .bicepCurl, .lateralRaise, .frontRaise, .hammerCurl, .crunch:
             break // Upper-body movements also require the fused stream.
-        case .crunch, .russianTwist: break
+        case .russianTwist: break
         case .deadlift:
             deadliftDetector?.processAccelerometerData(data)
         }
@@ -371,27 +371,27 @@ class MotionDetector: ObservableObject {
     private func handleRepDetected(sensorTime: Double? = nil) {
         onRawRepDetected?(sensorTime)
         switch currentExerciseType {
-        case .benchPress, .crunch, .russianTwist: return
+        case .benchPress, .russianTwist: return
         case .squat, .bulgarianSplitSquat:
             guard let detector = squatDetector, let cycle = detector.cycles.last else { return }
             publishRepetition(.squat(currentExerciseType, cycle), sensorTime: sensorTime, count: detector.repCount, date: detector.lastRepTime)
         case .deadlift:
             guard let detector = deadliftDetector else { return }
             publishRepetition(.deadlift, sensorTime: sensorTime, count: detector.repCount, date: detector.lastRepTime)
-        case .overheadPress, .dumbbellShoulderPress, .barbellRow, .bicepCurl, .lateralRaise, .frontRaise, .hammerCurl: return
+        case .overheadPress, .dumbbellShoulderPress, .barbellRow, .bicepCurl, .lateralRaise, .frontRaise, .hammerCurl, .crunch: return
         }
     }
 
     private func resetCurrentDetector() {
         switch currentExerciseType {
-        case .crunch, .russianTwist: break
+        case .russianTwist: break
         case .benchPress:
             benchPressDetector?.resetCount()
         case .squat, .bulgarianSplitSquat:
             squatDetector?.resetCount()
         case .deadlift:
             deadliftDetector?.resetCount()
-        case .overheadPress, .dumbbellShoulderPress, .barbellRow, .bicepCurl, .lateralRaise, .frontRaise, .hammerCurl:
+        case .overheadPress, .dumbbellShoulderPress, .barbellRow, .bicepCurl, .lateralRaise, .frontRaise, .hammerCurl, .crunch:
             upperBodyDetector?.resetCount()
         }
     }
