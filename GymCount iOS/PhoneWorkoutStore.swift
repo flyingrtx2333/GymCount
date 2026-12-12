@@ -65,6 +65,7 @@ struct PhoneTrainingSession: Codable, Identifiable, Equatable {
         try report.validate()
         return report
     }
+    var isBodyweightOnly: Bool { exercise.equipment == .bodyweight && exercises.allSatisfy { $0.equipment == .bodyweight } }
     var hasKnownWeight: Bool { correction != nil || (sourceWorkoutReport?.hasKnownWeights ?? true) }
     var reportMatchesCorrection: Bool {
         guard let correction, let summary else { return true }
@@ -355,7 +356,10 @@ struct RecordSetDraft: Codable, Identifiable, Hashable {
     var weight = ""
     var reps = ""
     var imported = false
-    init(exercise: ExerciseType, weight: String = "") { self.exercise = exercise; self.weight = weight }
+    init(exercise: ExerciseType, weight: String = "") {
+        self.exercise = exercise
+        self.weight = exercise.equipment == .bodyweight ? "0" : weight
+    }
     init(_ set: PhoneTrainingSet) {
         id = set.id; exercise = set.exercise; weight = WorkoutWeight.inputText(set.weight); reps = String(set.reps); imported = set.imported
     }
@@ -380,7 +384,9 @@ struct RecordEditorDraft: Codable, Identifiable, Hashable {
                                  suggestedWeight: (ExerciseType) -> Double?) {
         guard let index = sets.firstIndex(where: { $0.id == setID }),
               sets[index].exercise != exercise else { return }
-        if sets[index].exercise.equipment != exercise.equipment || sets[index].weight.isEmpty {
+        if exercise.equipment == .bodyweight {
+            sets[index].weight = "0"
+        } else if sets[index].exercise.equipment != exercise.equipment || sets[index].weight.isEmpty {
             let last = sets[..<index].last { set in
                 set.exercise.equipment == exercise.equipment && WorkoutWeight.parse(set.weight).map(WorkoutWeight.range.contains) == true
             }
@@ -725,6 +731,7 @@ final class PhoneWorkoutStore: ObservableObject {
         return []
     }
     func suggestedWeight(for exercise: ExerciseType) -> Double? {
+        if exercise.equipment == .bodyweight { return 0 }
         for record in history {
             if let weight = record.lastRecordedWeight(for: exercise), WorkoutWeight.range.contains(weight) { return weight }
         }

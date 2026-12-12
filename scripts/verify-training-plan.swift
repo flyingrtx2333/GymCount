@@ -123,7 +123,9 @@ enum VerifyTrainingPlan {
         let preserved = try Data(contentsOf: broken)
         precondition(preserved == original)
         try verifySchedule()
-        for gear in [[ExerciseEquipment.barbell], [.dumbbell], [.dumbbell, .barbell]] {
+        let core = TrainingPlanRecommendations.week(weekdays: [2], equipment: [.bodyweight], recent: [:])
+        precondition(core[2]?.exercises.map(\.exercise) == [.crunch, .russianTwist])
+        for gear in [[ExerciseEquipment.barbell], [.dumbbell], [.dumbbell, .barbell], [.bodyweight], [.bodyweight, .dumbbell]] {
             let selected = Set(gear)
             for weekdays in [Set([1]), [2, 5], [2, 4, 6], Set(1...7)] {
                 let week = TrainingPlanRecommendations.week(weekdays: weekdays, equipment: selected, recent: [:])
@@ -137,7 +139,7 @@ enum VerifyTrainingPlan {
                 }
                 precondition(Set(week.keys) == weekdays)
                 precondition(week.values.allSatisfy { !$0.isRest && $0.exercises.allSatisfy {
-                    $0.exercise.hasCalibratedCounting && selected.contains($0.exercise.equipment)
+                    $0.exercise.canStartWorkout && selected.contains($0.exercise.equipment)
                 } })
             }
         }

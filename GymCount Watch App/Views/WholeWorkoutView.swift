@@ -135,7 +135,13 @@ struct WholeWorkoutView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            weightButton
+            if session?.exerciseType.usesManualCounting == true {
+                Text(String(localized: "手动计数"))
+                    .font(GymStyle.detail).foregroundStyle(GymStyle.muted)
+                    .lineLimit(1).minimumScaleFactor(0.75).frame(minHeight: 44)
+            } else {
+                weightButton
+            }
         }
         .padding(.horizontal, 12)
         .padding(.top, 28)

@@ -144,6 +144,7 @@ extension ExerciseType {
         case .dumbbellShoulderPress: String(localized: "哑铃推举")
         case .lateralRaise: String(localized: "哑铃侧平举")
         case .hammerCurl: String(localized: "哑铃锤式弯举")
+        case .crunch, .russianTwist: displayName
     } }
 }
 
@@ -317,7 +318,7 @@ struct ExerciseSelectionSheet: View {
         case records, training, capture, manual
 
         func allows(_ exercise: ExerciseType) -> Bool {
-            self != .training || exercise.hasCalibratedCounting
+            self != .training || exercise.canStartWorkout
         }
 
         var applyIdentifier: String {
@@ -372,7 +373,7 @@ struct ExerciseSelectionSheet: View {
                             }
                         }
                         ForEach(matches, id: \.self) { exercise in
-                            RecordChoiceButton(exercise.recordName, selected: selected == exercise, exercise: exercise, showCalibration: purpose != .manual) {
+                            RecordChoiceButton(exercise.recordName, selected: selected == exercise, exercise: exercise, purpose: purpose) {
                                 select(exercise)
                             }
                             .disabled(!purpose.allows(exercise))
@@ -560,31 +561,37 @@ struct RecordChoiceButton: View {
     let title: String
     let selected: Bool
     let exercise: ExerciseType?
-    let showCalibration: Bool
+    let purpose: ExerciseSelectionSheet.Purpose?
     let action: () -> Void
 
-    init(_ title: String, selected: Bool, exercise: ExerciseType? = nil, showCalibration: Bool = true, action: @escaping () -> Void) {
+    init(_ title: String, selected: Bool, exercise: ExerciseType? = nil, purpose: ExerciseSelectionSheet.Purpose? = nil, action: @escaping () -> Void) {
         self.title = title
         self.selected = selected
         self.exercise = exercise
-        self.showCalibration = showCalibration
+        self.purpose = purpose
         self.action = action
     }
 
     var body: some View {
-        let calibrated = !showCalibration || (exercise?.hasCalibratedCounting ?? true)
-        let tint = calibrated ? Studio.accent : Studio.muted
+        let selectable = purpose == .manual || (exercise?.canStartWorkout ?? true)
+        let manual = purpose == .training && exercise?.usesManualCounting == true
+        let tint = selectable ? Studio.accent : Studio.muted
         Button(action: action) {
             HStack(spacing: 5) {
                 if let exercise {
                     RecordExerciseIcon(exercise: exercise, size: 44)
-                        .saturation(calibrated ? 1 : 0)
-                        .opacity(calibrated ? 1 : 0.6)
+                        .saturation(selectable ? 1 : 0)
+                        .opacity(selectable ? 1 : 0.6)
                 }
-                Text(title).fixedSize(horizontal: false, vertical: true)
+                VStack(spacing: 2) {
+                    Text(title).fixedSize(horizontal: false, vertical: true)
+                    if manual {
+                        Text(String(localized: "手动计数")).font(.caption).foregroundStyle(Studio.muted)
+                    }
+                }
             }
             .font(Studio.Fonts.control)
-            .foregroundStyle(selected ? tint : calibrated ? Studio.ink : Studio.muted)
+            .foregroundStyle(selected ? tint : selectable ? Studio.ink : Studio.muted)
             .padding(.horizontal, typeSize.isAccessibilitySize ? 12 : 5)
             .padding(.vertical, 4)
             .frame(maxWidth: .infinity, minHeight: Studio.controlHeight, alignment: typeSize.isAccessibilitySize ? .leading : .center)
@@ -598,7 +605,7 @@ struct RecordChoiceButton: View {
         }
         .buttonStyle(RecordPressStyle())
         .accessibilityLabel(title)
-        .accessibilityHint(calibrated ? "" : String(localized: "手表计数仍在校准"))
+        .accessibilityHint(manual ? String(localized: "手动计数") : selectable ? "" : String(localized: "手表计数仍在校准"))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

@@ -6,6 +6,47 @@ final class NewExercisesTests: XCTestCase {
     @MainActor func testChineseNewMovements() { check(english: false) }
     @MainActor func testEnglishLargeNewMovements() { check(english: true) }
 
+    @MainActor func testBodyweightSetsSaveWithoutLoad() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--isolated-ui-test", "--ui-test-storage-id=" + UUID().uuidString,
+                               "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        app.launchOnRecords()
+        let add = app.buttons["add-record"]
+        XCTAssertTrue(add.waitForExistence(timeout: 12))
+        add.tap()
+        for (index, movement) in ["卷腹", "俄罗斯转体"].enumerated() {
+            if index > 0 {
+                app.buttons["add-record-set"].tap()
+                let done = app.buttons["完成"].firstMatch
+                if done.exists && done.isHittable { done.tap() }
+            }
+            let picker = app.buttons["record-set-exercise-\(index)"]
+            reveal(picker, in: app)
+            picker.tap()
+            choose(movement, in: app)
+            XCTAssertEqual(picker.value as? String, movement)
+            XCTAssertFalse(app.textFields["record-set-\(index + 1)-weight-field"].exists)
+            let reps = app.textFields["record-set-\(index + 1)-reps-field"]
+            reveal(reps, in: app)
+            fill(reps, with: index == 0 ? "12" : "10")
+            let done = app.buttons["完成"].firstMatch
+            if done.exists && done.isHittable { done.tap() }
+        }
+        capture(app, "bodyweight-sets")
+        let save = app.buttons["save-record"]
+        XCTAssertTrue(save.isEnabled)
+        save.tap()
+        let record = app.buttons["history-record"].firstMatch
+        XCTAssertTrue(record.waitForExistence(timeout: 8))
+        XCTAssertTrue(record.label.contains("22"))
+        XCTAssertFalse(record.label.contains("公斤"))
+        record.tap()
+        let total = app.descendants(matching: .any)["record-total-reps"].firstMatch
+        XCTAssertTrue(total.waitForExistence(timeout: 5))
+        capture(app, "bodyweight-detail")
+    }
+
     @MainActor func testEquipmentWeightAcrossExercisePickers() {
         continueAfterFailure = false
         for largeText in [false, true] {

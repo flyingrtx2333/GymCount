@@ -32,6 +32,8 @@ struct ExerciseTypeEntity: AppEntity {
         case .bicepCurl: ["弯举", "二头弯举", "哑铃二头弯举"]
         case .dumbbellShoulderPress: ["肩推", "哑铃肩推", "哑铃肩上推举"]
         case .hammerCurl: ["锤式弯举", "锤举", "哑铃锤举"]
+        case .crunch: ["仰卧卷腹", "捲腹"]
+        case .russianTwist: ["俄式转体", "俄羅斯轉體"]
         case .frontRaise, .bulgarianSplitSquat, .deadlift, .barbellRow, .overheadPress: []
         }
     }
@@ -43,7 +45,7 @@ struct ExerciseTypeQuery: EntityStringQuery {
     }
 
     func suggestedEntities() async throws -> [ExerciseTypeEntity] {
-        ExerciseType.trainingOptions.filter(\.hasCalibratedCounting).map(ExerciseTypeEntity.init(from:))
+        ExerciseType.trainingOptions.filter(\.canStartWorkout).map(ExerciseTypeEntity.init(from:))
     }
 
     // Siri's language can differ from the app language. Match any shipped localization.
@@ -99,7 +101,7 @@ struct StartWorkoutIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let exercise = exerciseType.exercise
-        guard exercise.hasCalibratedCounting else { throw StartWorkoutError.uncalibrated }
+        guard exercise.canStartWorkout else { throw StartWorkoutError.uncalibrated }
         if let weight, !WorkoutWeight.range.contains(weight) { throw StartWorkoutError.invalidWeight }
         #if os(watchOS)
         let dataManager = DataManager.shared

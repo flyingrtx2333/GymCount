@@ -266,7 +266,7 @@ struct TrainingMovementEditor: View {
                 Picker(String(localized: "动作"), selection: $item.exercise) {
                     ForEach(options, id: \.self) { Text($0.recordName).tag($0) }
                 }.accessibilityIdentifier("plan-movement-picker")
-                if !item.exercise.hasCalibratedCounting {
+                if !item.exercise.canStartWorkout {
                     Label(String(localized: "手动补记"), systemImage: "square.and.pencil").foregroundStyle(Studio.muted)
                 }
                 Stepper(value: $item.sets, in: 1...99) { LabeledContent(String(localized: "目标组数"), value: "\(item.sets)") }
@@ -327,7 +327,7 @@ struct TrainingRecommendationSetup: View {
             Section {
                 RecordChoiceGrid(minimumWidth: 105) {
                     ForEach(ExerciseEquipment.allCases.filter { gear in
-                        ExerciseType.trainingOptions.contains { $0.equipment == gear && $0.hasCalibratedCounting }
+                        ExerciseType.trainingOptions.contains { $0.equipment == gear && $0.canStartWorkout }
                     }, id: \.self) { gear in
                         choice(gear.title, value: gear, in: $equipment).accessibilityIdentifier("plan-gear-\(gear.rawValue)")
                     }
@@ -347,7 +347,7 @@ struct TrainingRecommendationSetup: View {
         }
         .navigationDestination(isPresented: $previewing) {
             TrainingRecommendationPreview(dates: dates, available: ExerciseType.trainingOptions.filter {
-                $0.hasCalibratedCounting && equipment.contains($0.equipment)
+                $0.canStartWorkout && equipment.contains($0.equipment)
             }, week: TrainingPlanRecommendations.week(
                 weekdays: weekdays, equipment: equipment, recent: recent, volume: volume), adopted: adopted)
         }

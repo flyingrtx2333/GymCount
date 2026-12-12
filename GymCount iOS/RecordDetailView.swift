@@ -49,7 +49,7 @@ struct RecordDetailView: View {
                             }
                             if let report = item.workoutReport {
                                 RecordWholeWorkoutReport(report: report, totalReps: item.totalReps,
-                                                         maximumWeight: item.hasKnownWeight ? item.maxWeight : nil,
+                                                         maximumWeight: item.hasKnownWeight && !item.isBodyweightOnly ? item.maxWeight : nil,
                                                          sourceMatches: item.reportMatchesCorrection, history: store.history,
                                                          groupingEdited: item.reportGrouping != nil,
                                                          saveGrouping: { store.updateReportGrouping(id: item.id, groups: $0) })
@@ -58,10 +58,10 @@ struct RecordDetailView: View {
                                     RecordMetric(title: String(localized: "总次数"), value: String(localized: "\(item.totalReps) 次"))
                                         .accessibilityElement(children: .ignore).accessibilityLabel(String(localized: "总次数"))
                                         .accessibilityValue(String(localized: "\(item.totalReps) 次")).accessibilityIdentifier("record-total-reps")
-                                    if groupedDetail, let volume = item.volume {
+                                    if groupedDetail, !item.isBodyweightOnly, let volume = item.volume {
                                         RecordMetric(title: String(localized: "总训练量"), value: String(localized: "\(volume.formatted()) 公斤"))
                                     }
-                                    if item.hasKnownWeight {
+                                    if item.hasKnownWeight && !item.isBodyweightOnly {
                                         RecordMetric(title: String(localized: "最大重量"), value: String(localized: "\(item.maxWeight.formatted()) 公斤"))
                                     }
                                 }
@@ -142,11 +142,16 @@ struct RecordDetailView: View {
                                     HStack {
                                         Text("\(index + 1)").foregroundStyle(Studio.muted)
                                         Spacer()
-                                        Text("\(set.weight.formatted()) 公斤 × \(set.reps) 次").monospacedDigit()
+                                        if exercise.equipment == .bodyweight {
+                                            Text("\(set.reps) 次").monospacedDigit()
+                                        } else {
+                                            Text("\(set.weight.formatted()) 公斤 × \(set.reps) 次").monospacedDigit()
+                                        }
                                     }.frame(minHeight: 28)
                                         .accessibilityElement(children: .ignore)
                                         .accessibilityLabel(String(localized: "第 \(index + 1) 组"))
-                                        .accessibilityValue(String(localized: "\(set.weight.formatted()) 公斤 · \(set.reps) 次"))
+                                        .accessibilityValue(exercise.equipment == .bodyweight ? String(localized: "\(set.reps) 次") :
+                                            String(localized: "\(set.weight.formatted()) 公斤 · \(set.reps) 次"))
                                         .accessibilityIdentifier("record-set-\(index + 1)")
                                 }
                             } header: { RecordExerciseLabel(exercise: exercise, size: 48) }

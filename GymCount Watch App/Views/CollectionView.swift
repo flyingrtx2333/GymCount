@@ -288,7 +288,7 @@ final class CollectionStore: ObservableObject {
         self.sessionID = sessionID
         benchNeedsReview = false
         let countedExercise = ExerciseType(rawValue: kind)
-        let hasWatchCounter = countedExercise != nil
+        let hasWatchCounter = countedExercise?.usesManualCounting == false
         if let countedExercise { detector.configureForExercise(countedExercise) }
         detector.onRawAcceleration = { raw.append($0) }
         detector.onRawDeviceMotion = { raw.appendMotion($0) }
@@ -306,7 +306,7 @@ final class CollectionStore: ObservableObject {
         }
         detector.onCountingError = { [weak self] in self?.message = $0 }
         // Bench counting and capture share the very same fused motion stream.
-        raw.start(includeDeviceMotion: countedExercise == nil || countedExercise == .deadlift)
+        raw.start(includeDeviceMotion: !hasWatchCounter || countedExercise == .deadlift)
         detector.startDetection(countRepetitions: hasWatchCounter); recording = detector.isDetecting
         if !recording { raw.stop(); capture = nil; message = String(localized: "加速度计不可用"); WKInterfaceDevice.current().play(.failure); return }
         // Both entry points have already started an active HealthKit workout.

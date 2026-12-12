@@ -489,7 +489,7 @@ struct PhoneLiveTrainingView: View {
                 }
                 .buttonStyle(StudioPrimaryButton())
                 .fixedSize(horizontal: true, vertical: false)
-                .disabled(starting || !selectedExercise.hasCalibratedCounting
+                .disabled(starting || !selectedExercise.canStartWorkout
                           || [.unpaired, .notInstalled, .updateRequired].contains(live.connection))
                 .accessibilityLabel(String(localized: "开始训练"))
                 .accessibilityIdentifier("live-training-start")
@@ -634,7 +634,8 @@ struct PhoneLiveTrainingView: View {
 
     private func exercise(_ workout: LiveWorkoutState) -> some View {
         let name = Text(workout.exercise.recordName).font(Studio.Fonts.section)
-        let weight = Text(workout.weight.formatted(.number.precision(.fractionLength(0...2))) + " " + String(localized: "公斤"))
+        let weight = Text(workout.exercise.usesManualCounting ? String(localized: "手动计数") :
+            workout.weight.formatted(.number.precision(.fractionLength(0...2))) + " " + String(localized: "公斤"))
             .font(Studio.Fonts.control).monospacedDigit().foregroundStyle(Studio.muted)
         return HStack(spacing: 10) {
             RecordExerciseIcon(exercise: workout.exercise, size: 44)

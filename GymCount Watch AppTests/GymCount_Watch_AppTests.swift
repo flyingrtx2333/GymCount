@@ -145,7 +145,7 @@ struct GymCount_Watch_AppTests {
         #expect(link.needsAuthorization)
         #expect(link.showingAuthorizationHelp)
     }
-    @Test(arguments: [ExerciseType.squat, .hammerCurl]) func phoneStartsSelectedExerciseOnce(_ exercise: ExerciseType) async throws {
+    @Test(arguments: [ExerciseType.squat, .hammerCurl, .crunch, .russianTwist]) func phoneStartsSelectedExerciseOnce(_ exercise: ExerciseType) async throws {
         let workouts = DataManager.shared
         try #require(workouts.canStartWorkout())
         let original = workouts.settings
@@ -160,7 +160,11 @@ struct GymCount_Watch_AppTests {
         let state = try #require(LiveWorkoutUpdate.decode(response)?.state)
         defer { if workouts.currentSession?.id == state.id { workouts.resetCurrentWorkout() } }
         #expect(state.exercise == exercise)
-        #expect(state.weight == (exercise == .squat ? 72.5 : 12.5))
+        #expect(state.weight == workouts.settings.defaultWeight(for: exercise))
+        if exercise.equipment == .bodyweight {
+            #expect(state.weight == 0)
+            #expect(!workouts.motionDetector.isDetecting)
+        }
         #expect(workouts.currentSession?.id == state.id)
         await link.handle(command) { response = $0 }
         #expect(response["error"] != nil)

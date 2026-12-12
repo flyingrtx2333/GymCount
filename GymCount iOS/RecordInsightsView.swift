@@ -15,6 +15,8 @@ extension ExerciseType {
         case .bulgarianSplitSquat: Studio.adaptive(0x427538, 0xA3CC89)
         case .lateralRaise: Studio.adaptive(0x317E88, 0x7ED1DA)
         case .hammerCurl: Studio.adaptive(0x645291, 0xB8A1F0)
+        case .crunch: Studio.adaptive(0xA44155, 0xFF92A5)
+        case .russianTwist: Studio.adaptive(0x246857, 0x73D4B8)
         }
     }
 }

@@ -299,7 +299,7 @@ struct MainMenuView: View {
     }
 
     private func start(_ exercise: ExerciseType) {
-        guard exercise.hasCalibratedCounting, !startingWorkout else { return }
+        guard exercise.canStartWorkout, !startingWorkout else { return }
         selectedExercise = exercise
         startingWorkout = true
         Task { @MainActor in
@@ -383,7 +383,7 @@ struct MainMenuView: View {
                                     .frame(maxWidth: .infinity)
                                     .frame(height: pageHeight)
                                     .id(exercise)
-                                    .disabled(startingWorkout || !exercise.hasCalibratedCounting)
+                                    .disabled(startingWorkout || !exercise.canStartWorkout)
                                     .accessibilityIdentifier("workout.start." + exercise.rawValue)
                                 }
                             }
@@ -448,7 +448,7 @@ struct MainMenuView: View {
     }
 
     private func bottomDock(activeExercise: ExerciseType?) -> some View {
-        let canStart = activeExercise?.hasCalibratedCounting == true && !startingWorkout
+        let canStart = activeExercise?.canStartWorkout == true && !startingWorkout
         return HStack(spacing: 0) {
             // 左：设置快捷圆钮
             Button { showingSettings = true } label: {
@@ -521,24 +521,26 @@ private struct WorkoutPickerItem: View {
 
     var body: some View {
         Button(action: onTap) {
-            VStack(spacing: 6) {
+            VStack(spacing: exercise.usesManualCounting ? 2 : 6) {
                 Image(exercise.icon)
                     .renderingMode(.original)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
                     .frame(width: 56, height: 56)
-                    .saturation(exercise.hasCalibratedCounting ? 1 : 0)
-                    .opacity(exercise.hasCalibratedCounting ? 1 : 0.55)
+                    // Both floor poses have transparent margins above and below the figure.
+                    .frame(height: exercise.usesManualCounting ? 42 : 56)
+                    .saturation(exercise.canStartWorkout ? 1 : 0)
+                    .opacity(exercise.canStartWorkout ? 1 : 0.55)
                     .accessibilityHidden(true)
 
                 Text(exercise.displayName)
                     .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(exercise.hasCalibratedCounting ? GymStyle.ink : GymStyle.muted)
+                    .foregroundStyle(exercise.canStartWorkout ? GymStyle.ink : GymStyle.muted)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
 
                 if !exercise.hasCalibratedCounting {
-                    Text(String(localized: "校准中"))
+                    Text(exercise.usesManualCounting ? String(localized: "手动计数") : String(localized: "校准中"))
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(GymStyle.muted)
                 }
@@ -558,7 +560,7 @@ private struct WorkoutPickerItem: View {
                 .scaleEffect(scale)
                 .opacity(opacity)
         }
-        .accessibilityHint(exercise.hasCalibratedCounting ? "" : String(localized: "手表计数仍在校准"))
+        .accessibilityHint(exercise.canStartWorkout ? "" : String(localized: "手表计数仍在校准"))
     }
 }
 
@@ -569,7 +571,7 @@ struct ExerciseCard: View {
     let isSelected: Bool
     let onTap: () -> Void
 
-    private var tint: Color { exercise.hasCalibratedCounting ? GymStyle.accent : GymStyle.muted }
+    private var tint: Color { exercise.canStartWorkout ? GymStyle.accent : GymStyle.muted }
 
     var body: some View {
         Button(action: onTap) {
@@ -579,20 +581,20 @@ struct ExerciseCard: View {
                     .resizable()
                     .aspectRatio(contentMode: .fit)
                     .frame(width: 36, height: 36)
-                    .saturation(exercise.hasCalibratedCounting ? 1 : 0)
-                    .opacity(exercise.hasCalibratedCounting ? 1 : 0.6)
+                    .saturation(exercise.canStartWorkout ? 1 : 0)
+                    .opacity(exercise.canStartWorkout ? 1 : 0.6)
                     .accessibilityHidden(true)
 
                 Text(exercise.displayName)
                     .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(exercise.hasCalibratedCounting ? GymStyle.ink : GymStyle.muted)
+                    .foregroundStyle(exercise.canStartWorkout ? GymStyle.ink : GymStyle.muted)
                     .lineLimit(2)
                     .minimumScaleFactor(0.8)
                     .layoutPriority(1)
 
                 Spacer()
 
-                Image(systemName: exercise.hasCalibratedCounting ? "play.fill" : "lock.fill")
+                Image(systemName: exercise.canStartWorkout ? "play.fill" : "lock.fill")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(tint)
                     .frame(width: 28, height: 28)
@@ -607,8 +609,8 @@ struct ExerciseCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(!exercise.hasCalibratedCounting)
-        .accessibilityHint(exercise.hasCalibratedCounting ? "" : String(localized: "手表计数仍在校准"))
+        .disabled(!exercise.canStartWorkout)
+        .accessibilityHint(exercise.canStartWorkout ? "" : String(localized: "手表计数仍在校准"))
     }
 }
 

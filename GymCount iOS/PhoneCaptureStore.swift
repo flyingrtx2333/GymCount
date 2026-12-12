@@ -124,7 +124,7 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
     enum WorkoutStartOutcome { case started, alreadyActive }
 
     func startLiveWorkout(_ exercise: ExerciseType, weight: Double? = nil) async throws -> WorkoutStartOutcome {
-        guard exercise.hasCalibratedCounting else {
+        guard exercise.canStartWorkout else {
             throw CaptureError.text(String(localized: "手表计数仍在校准"))
         }
         guard connectivityEnabled, WCSession.isSupported() else {

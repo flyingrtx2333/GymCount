@@ -554,7 +554,7 @@ private struct RecordRowValues {
         exercises = item.exercises.filter(filter.matchesExercise)
         count = String(localized: "\(filter.reps(item)) 次")
         let time = item.startTime.formatted(date: .omitted, time: .shortened)
-        let weight = item.hasKnownWeight ? String(localized: "\(filter.weight(item).formatted()) 公斤") : nil
+        let weight = item.hasKnownWeight && exercises.contains { $0.equipment != .bodyweight } ? String(localized: "\(filter.weight(item).formatted()) 公斤") : nil
         let duration = filter.activeDuration(item).map(RecordTrendMetric.clock)
         hasNote = !(item.note ?? "").isEmpty
         metadata = [time, weight, duration].compactMap { $0 }

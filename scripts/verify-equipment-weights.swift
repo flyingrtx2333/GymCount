@@ -133,6 +133,20 @@ import Foundation
         precondition(draft.sets[1].parsed == nil && draft.sets[1].weight == "8.25")
         draft.selectExercise(.squat, for: row, suggestedWeight: phone.suggestedWeight(for:))
         precondition(draft.sets[0].weight.isEmpty && draft.sets[0].reps == "6")
+        for action in [ExerciseType.crunch, .russianTwist] {
+            precondition(phone.suggestedWeight(for: action) == 0)
+            draft.selectExercise(action, for: row, suggestedWeight: phone.suggestedWeight(for:))
+            precondition(draft.sets[0].parsed?.weight == 0 && draft.sets[0].parsed?.reps == 6)
+        }
+        let coreStore = store("abs")
+        let coreSets = [PhoneTrainingSet(exercise: .crunch, weight: 0, reps: 12),
+                    PhoneTrainingSet(exercise: .russianTwist, weight: 0, reps: 10)]
+        precondition(coreStore.addRecord(date: date, sets: coreSets, duration: nil))
+        let core = store("abs").history.first!
+        precondition(core.isBodyweightOnly && core.totalReps == 22 && core.volume == 0)
+        precondition(RecordFilter(exercise: .crunch).includes(core))
+        precondition(RecordFilter(exercise: .russianTwist).includes(core))
+        precondition(!RecordFilter(exercise: .squat).includes(core))
         print("PASS: legacy settings and checkpoint, load precision and bounds, mixed report import, history suggestions, filters, CSV, backup, corrections and manual entry")
     }
 }

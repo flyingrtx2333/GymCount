@@ -30,6 +30,8 @@
     'squat',
     'bulgarian_split_squat',
     'bench_press',
+    'crunch',
+    'russian_twist',
     'idle',
     'rest',
   ]
@@ -43,7 +45,62 @@
       sheets[key] = im
     }),
   )
+  // Keep the pelvic pivot and legs independent of the upper body's rotation.
+  // The two angles describe a spinal curl and a seated axial turn respectively.
+  function floorRig(clip, p, t) {
+    const twist = clip === 'russian_twist'
+    const yaw = twist ? 0.76 : 1.11
+    const lean = twist ? -0.61 : -1.39 + 0.54 * p
+    const turn = twist ? (2 * p - 1) * 0.96 : 0
+    const project = ([x, y, z]) => [x * cos(yaw) + z * sin(yaw), y + 0.1 * (z * cos(yaw) - x * sin(yaw))]
+    const hip = [0, -72, 0]
+    const chest = (x, y, z) => {
+      const depth = z * cos(turn) - x * sin(turn)
+      return add(hip, [
+        x * cos(turn) + z * sin(turn),
+        y * cos(lean) + depth * sin(lean),
+        -y * sin(lean) + depth * cos(lean),
+      ])
+    }
+    const legs = [],
+      arms = []
+    for (const s of [-1, 1]) {
+      const h = add(hip, [s * 52, 0, 0])
+      const ankle = twist ? [s * 51, -126, 363] : [s * 82, -46, 268]
+      const k = bend(h, ankle, [s * 0.05, -1, 0], 212, 210)
+      legs.push({ h, k, ankle, s })
+      const a = chest(s * 103, -221, 0)
+      const w = twist ? chest(s * 21, -112, 230) : chest(s * 25, -201, 97)
+      const b = bend(a, w, [s * 0.46, 1, -0.24], 140, 145)
+      arms.push({ a, b, w, s })
+    }
+    const neck = chest(0, -276, 0)
+    const roll = twist ? -0.13 : lean + 0.36
+    const face = add(project(neck), [41 * sin(roll), -41 * cos(roll)])
+    return {
+      clip,
+      p,
+      t,
+      project,
+      arms,
+      legs,
+      hip,
+      neck,
+      face,
+      yaw,
+      lean,
+      roll,
+      floor: true,
+      breath: 0,
+      straight: false,
+      shift: twist ? -31 : 51,
+      shiftY: twist ? 277 : 219,
+      scale: twist ? 1.045 : 0.91,
+    }
+  }
+
   function rig(clip, p, t = 0) {
+    if (clip === 'crunch' || clip === 'russian_twist') return floorRig(clip, p, t)
     const squat = clip === 'squat',
       press = clip === 'dumbbell_shoulder_press',
       lateral = clip === 'lateral_raise'
@@ -804,7 +861,7 @@
       bar(R, false)
     } else if (!R.idle) {
       forearm(R, far, !R.straight)
-      if (R.rest || R.split) hand(R, far)
+      if (R.rest || R.split || R.floor) hand(R, far)
       else if (!R.squat) dumbbell(R, far, true)
     }
     jersey(R)
@@ -826,7 +883,7 @@
     } else {
       forearm(R, near, false)
       if (R.squat) goblet(R)
-      else if (R.rest || R.split) hand(R, near)
+      else if (R.rest || R.split || R.floor) hand(R, near)
       else dumbbell(R, near, false)
     }
   }

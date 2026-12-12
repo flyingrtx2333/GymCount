@@ -23,6 +23,7 @@ import trimesh
 GROUPS = {
     "Pectoralis": ["clavicular part of pectoralis major", "sternocostal part of pectoralis major",
                    "abdominal part of pectoralis major"],
+    "Abdominals": ["rectus abdominis", "external oblique"],
     "FrontDeltoid": ["clavicular part of deltoid"],
     "LateralDeltoid": ["acromial part of deltoid"],
     "RearDeltoid": ["spinal part of deltoid"],
@@ -180,7 +181,9 @@ def atlas_meshes(atlas):
         tissue = meta["layer"]
         if region:
             found[canonical].add(meta["side"])
-            target = max(150, min(2550, round(len(triangles) * .38)))
+            # Keep the original detail level of the newly selectable abdominal surfaces.
+            target = (max(46, min(1050, round(len(triangles) * .24))) if region == "Abdominals"
+                      else max(150, min(2550, round(len(triangles) * .38))))
             group = canonical.replace(" ", "_")
         elif canonical in {"sclera", "cornea", "external ear"}:
             target = 250

@@ -99,7 +99,7 @@ struct RecordWholeWorkoutReport: View {
             if let maximumWeight {
                 summaryRow(reportText("Maximum load"), value: maximumWeight.formatted() + " " + reportText("Kilograms"))
             }
-            if sourceMatches, report.hasKnownWeights {
+            if sourceMatches, report.hasKnownWeights, report.sets.contains(where: { $0.exercise.equipment != .bodyweight }) {
                 summaryRow(String(localized: "总训练量"), value: report.totalWeight.formatted() + " " + reportText("Kilograms"))
             }
             if sourceMatches, let energy = report.estimatedMovementEnergyKcal {
@@ -294,7 +294,7 @@ struct RecordWholeWorkoutReport: View {
     private func setMetadata(_ set: WorkoutReport.SetRecord, index: Int, accessible: Bool = false) -> String {
         var parts: [String] = []
         if exercises.count > 1 { parts.append(setName(index)) }
-        if report.hasKnownWeights { parts.append(weightText(set)) }
+        if report.hasKnownWeights && set.exercise.equipment != .bodyweight { parts.append(weightText(set)) }
         if let active = set.activeDuration {
             parts.append((accessible ? String(localized: "训练时长") + " " : "") + reportTime(active))
         }
@@ -343,7 +343,7 @@ struct RecordWholeWorkoutReport: View {
                             Text(value.previousDate.formatted(date: .abbreviated, time: .omitted)).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
                         }
                         summaryRow(reportText("Repetitions"), value: String(value.previousReps) + " → " + String(value.currentReps))
-                        if let previous = value.previousWeight, let current = value.currentWeight {
+                        if value.exercise.equipment != .bodyweight, let previous = value.previousWeight, let current = value.currentWeight {
                             summaryRow(reportText("Maximum load"), value: previous.formatted() + " → " + current.formatted() + " " + reportText("Kilograms"))
                         }
                         if let change = value.intervalChange, abs(change) >= 1 {
