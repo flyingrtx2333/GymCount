@@ -9,6 +9,10 @@ Changes by GymCount: simplified anatomy for on-device rendering, retained separa
 muscle meshes, grouped unselectable structures, registered and cropped extremities,
 exposed the rectus abdominis by trimming the medial abdominal sheath, adapted colors and lighting, and converted the geometry to USD for offline use.
 Build recipe: scripts/build-muscle-model.py
+MuscleSculpture.usdc uses the adapted landmarks above with new modeled surfaces and
+shorts by GymCount. MuscleSurface.png supplies the matching front and back texture
+generated from the GymCount design preview. The same license applies to the model.
+Build recipe: scripts/build-muscle-sculpture.py
 Attribution and ShareAlike license: https://creativecommons.org/licenses/by-sa/4.0/
 
 # Attribution
