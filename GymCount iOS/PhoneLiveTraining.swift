@@ -36,6 +36,7 @@ final class PhoneLiveTraining: ObservableObject {
     private let defaults: UserDefaults
     private let voice: TrainingVoice
     private var lastUpdate: TimeInterval = 0
+    private var lastAnnouncedRepetition: UUID?
     private var finishedWorkoutID: UUID?
 
     init(defaults: UserDefaults) {
@@ -93,7 +94,9 @@ final class PhoneLiveTraining: ObservableObject {
         let previous = workout
         liveActivity.receive(current, at: now)
         guard current.phase != .finished || previous?.id == current.id else { return }
-        voice.updateWorkout(from: previous, to: current, freshRep: (-5...4).contains(now.timeIntervalSince(current.activityAt)) && (-5...4).contains(now.timeIntervalSince1970 - sentAt))
+        let freshUpdate = (-5...4).contains(now.timeIntervalSince1970 - sentAt)
+        let freshRep = freshUpdate && (-5...4).contains(now.timeIntervalSince(current.activityAt))
+        voice.updateWorkout(from: previous, to: current, freshRep: freshRep)
         motion.selectWorkout(current.id)
         if let rep = current.liveRepetition, previous?.liveRepetition != rep {
             motion.mark(id: rep, at: current.activityAt.timeIntervalSince1970)
@@ -106,17 +109,18 @@ final class PhoneLiveTraining: ObservableObject {
             finishedWorkoutID = current.id
             finished.send(current.id)
         }
-        let age = now.timeIntervalSince1970 - sentAt
-        guard (-5...4).contains(age) else { return }
-        let cue = LiveWorkoutCue.transition(from: previous, to: current)
-        if !announce {
-            // A status reply may deliver the final result or the latest rep ahead of the push.
+        guard freshUpdate else { return }
+        let cue = LiveWorkoutCue.transition(from: previous, to: current,
+            allowLiveCount: freshRep && current.liveRepetition != lastAnnouncedRepetition)
+        let isCount = switch cue {
+        case .count, .group(_, .some): true
+        default: false
+        }
+        if !announce, !isCount {
+            // Take a fresh repetition from either delivery path, even after reconnecting.
             guard wasConnected else { return }
             switch cue {
             case .finish, .continueAfterRest, .rest60, .rest90, .rest120, nil: break
-            case .count, .group(_, .some):
-                guard previous?.id == current.id,
-                      (-5...4).contains(now.timeIntervalSince(current.activityAt)) else { return }
             default: return
             }
         }
@@ -137,6 +141,7 @@ final class PhoneLiveTraining: ObservableObject {
             }
         }
         guard let message = cue ?? milestone else { return }
+        if isCount { lastAnnouncedRepetition = current.liveRepetition }
         voice.speak(message, audible: voiceEnabled, duringTraining: current.phase == .training,
                     milestone: cue == nil ? nil : milestone)
     }
@@ -746,7 +751,7 @@ private struct LiveHeartRate: View {
     }
 }
 
-/// A quiet companion driven by the same Watch snapshot as the counter.
+/// The companion follows the same Watch snapshot as the counter.
 struct TrainingCompanion: View {
     let workout: LiveWorkoutState
     let connected: Bool
@@ -758,14 +763,21 @@ struct TrainingCompanion: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var request = 0
     @State private var reply: String?
+    @State private var portraitVisible = true
 
     private var resting: Bool { workout.phase == .resting || workout.phase == .idle }
-    private var motionEnabled: Bool { !reduceMotion && scenePhase == .active }
+    private var motionEnabled: Bool { portraitVisible && !reduceMotion && scenePhase == .active }
     private var message: String {
         guard connected else { return String(localized: "我陪你等手表连接。", bundle: strings, locale: locale) }
         if resting { return String(localized: "歇口气，我在这儿。", bundle: strings, locale: locale) }
         if workout.phase == .training { return String(localized: "我陪你一下一下练。", bundle: strings, locale: locale) }
         return String(localized: "我在，按你的节奏来。", bundle: strings, locale: locale)
+    }
+
+    private var portrait: some View {
+        CompanionPortrait(exercise: workout.exercise, training: connected && workout.phase == .training,
+                          resting: connected && resting, motion: motion, repetition: workout.liveRepetition,
+                          request: request, animating: motionEnabled)
     }
 
     private struct Moment: Equatable {
@@ -786,12 +798,10 @@ struct TrainingCompanion: View {
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
                 : AnyLayout(HStackLayout(spacing: 12))
             layout {
-                if workout.phase == .training, connected, let motion {
-                    CompanionWorkoutPortrait(motion: motion, exercise: workout.exercise, animating: motionEnabled)
-                } else if workout.phase == .training && connected {
-                    CompanionAvatarFrame(clip: CompanionAvatarFrame.exerciseClip(workout.exercise), progress: 0)
+                if #available(iOS 18, *) {
+                    portrait.onScrollVisibilityChange(threshold: 0.01) { portraitVisible = $0 }
                 } else {
-                    CompanionIdlePortrait(resting: resting && connected, animating: motionEnabled)
+                    portrait
                 }
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 3) {
@@ -817,7 +827,7 @@ struct TrainingCompanion: View {
             #if canImport(FoundationModels)
             if #available(iOS 26, *), SystemLanguageModel.default.availability == .available,
                SystemLanguageModel.default.supportsLocale(locale) {
-                let session = LanguageModelSession(instructions: "You are a friendly red panda workout buddy. Give one short, warm sentence in the requested language. No medical advice, instructions to increase effort, invented observations, or questions.")
+                let session = LanguageModelSession(instructions: "You are a friendly moon rabbit robot workout buddy. Give one short, warm sentence in the requested language. No medical advice, instructions to increase effort, invented observations, or questions.")
                 let prompt = "Language: \(locale.identifier). Exercise: \(workout.exercise.rawValue). Phase: \(workout.phase.rawValue). Set: \(workout.group). Reps: \(workout.repetitions)."
                 if let response = try? await session.respond(to: prompt), !Task.isCancelled {
                     let line = response.content.trimmingCharacters(in: .whitespacesAndNewlines)

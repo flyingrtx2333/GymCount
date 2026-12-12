@@ -106,7 +106,7 @@ struct LeaderboardView: View {
         .navigationBarBackButtonHidden(true)
         .tint(GymStyle.accent)
         .gymPage()
-        .gymNavigationTitle(String(localized: "排行榜"), back: { showingLeaderboard = false })
+        .gymNavigationTitle(String(localized: "排行榜"), back: { showingLeaderboard = false }, fullHeightScroll: true)
     }
 
     private var scopePicker: some View {

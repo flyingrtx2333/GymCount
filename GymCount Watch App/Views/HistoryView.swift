@@ -114,8 +114,9 @@ struct HistoryView: View {
                         .accessibilityIdentifier("history.exercise." + exercise.rawValue)
                     }
                 }
+                .safeAreaPadding(.bottom, 6)
                 .gymPage()
-                .gymNavigationTitle(String(localized: "选择动作"), back: { showingExercisePicker = false })
+                .gymNavigationTitle(String(localized: "选择动作"), back: { showingExercisePicker = false }, fullHeightScroll: true)
             }
         }
         .sheet(isPresented: $showingRangePicker) {
@@ -136,6 +137,7 @@ struct HistoryView: View {
                     }
                     .accessibilityIdentifier("history.range." + option.rawValue)
                 }
+                .safeAreaPadding(.bottom, 6)
                 .gymPage()
                 .gymNavigationTitle(String(localized: "时间范围"), back: { showingRangePicker = false },
                                     fullHeightScroll: true)
@@ -303,7 +305,7 @@ struct HistoryView: View {
     // MARK: - 紧凑卡片记录列表
 
     private var recordsSection: some View {
-        VStack(alignment: .leading, spacing: 5) {
+        LazyVStack(alignment: .leading, spacing: 5) {
             HStack {
                 Text(String(localized: "训练记录"))
                     .font(.system(size: 11, weight: .semibold))

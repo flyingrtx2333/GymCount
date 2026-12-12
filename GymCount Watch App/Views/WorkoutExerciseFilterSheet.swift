@@ -37,7 +37,7 @@ struct WorkoutExerciseFilterSheet: View {
                 .gymPageContent()
             }
             .gymPage()
-            .gymNavigationTitle(String(localized: "筛选"), back: { dismiss() })
+            .gymNavigationTitle(String(localized: "筛选"), back: { dismiss() }, fullHeightScroll: true)
         }
     }
 

@@ -64,6 +64,23 @@ struct GymCount_Watch_AppTests {
         #expect(LiveWorkoutCue.transition(from: second, to: state(.review, 2, 3, 9, nil)) == nil)
     }
 
+    @Test func liveCountTakesPrecedenceWhenTheWorkoutStateChanges() {
+        let id = UUID()
+        let date = Date()
+        let paused = LiveWorkoutState(id: id, startedAt: date, exercise: .bicepCurl, weight: 10,
+            group: 1, repetitions: 4, total: 4, activityAt: date, phase: .paused)
+        let resumed = LiveWorkoutState(id: id, startedAt: date, exercise: .bicepCurl, weight: 10,
+            group: 1, repetitions: 5, total: 5, activityAt: date, phase: .training, liveRepetition: UUID())
+        let switched = LiveWorkoutState(id: id, startedAt: date, exercise: .hammerCurl, weight: 10,
+            group: 2, repetitions: 1, total: 6, activityAt: date, phase: .training, liveRepetition: UUID())
+
+        #expect(LiveWorkoutCue.transition(from: nil, to: resumed) == .count(5))
+        #expect(LiveWorkoutCue.transition(from: paused, to: resumed) == .count(5))
+        #expect(LiveWorkoutCue.transition(from: resumed, to: switched) == .group(2, 1))
+        #expect(LiveWorkoutCue.transition(from: paused, to: resumed, allowLiveCount: false) == .resume)
+        #expect(LiveWorkoutCue.transition(from: resumed, to: switched, allowLiveCount: false) == .exercise(.hammerCurl))
+    }
+
     @Test func decidedDenialShowsHelpInsteadOfPromisingAnotherSheet() async {
         var requests = 0
         let link = WatchCaptureLink(activateConnectivity: false, authorization: CaptureHealthAuthorization(

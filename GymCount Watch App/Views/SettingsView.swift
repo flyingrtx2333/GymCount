@@ -292,7 +292,7 @@ struct SettingsView: View {
                 .padding(.horizontal, GymStyle.inset)
                 .padding(.bottom, 12)
                 }
-            .gymPage().gymNavigationTitle(String(localized: "健康权限"), back: { showingHealthGuide = false })
+            .gymPage().gymNavigationTitle(String(localized: "健康权限"), back: { showingHealthGuide = false }, fullHeightScroll: true)
             }
         }
     }
@@ -445,7 +445,7 @@ private struct WatchAdvancedSettingsView: View {
             }.accessibilityIdentifier("settings.capture")
         }
         .gymPage()
-        .gymNavigationTitle(String(localized: "高级"), back: { dismiss() })
+        .gymNavigationTitle(String(localized: "高级"), back: { dismiss() }, fullHeightScroll: true)
     }
 }
 #endif

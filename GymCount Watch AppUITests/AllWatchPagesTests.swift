@@ -103,6 +103,34 @@ final class AllWatchPagesTests: XCTestCase {
         XCTAssertFalse(clear.exists)
     }
 
+    @MainActor func testHomeFilterResetReachesTheBottom() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-is_first_launch", "YES"]
+        app.launch()
+        defer { app.terminate() }
+
+        let filter = app.buttons["workout.filter"].firstMatch
+        XCTAssertTrue(filter.waitForExistence(timeout: 10))
+        filter.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let reset = app.buttons["workout.filter.reset"].firstMatch
+        if reset.exists {
+            reveal(reset, app)
+            reset.tap()
+        }
+        let arms = app.buttons["workout.filter.muscle.arms"].firstMatch
+        reveal(arms, app)
+        arms.tap()
+        reveal(reset, app)
+        app.swipeUp()
+
+        XCTAssertTrue(reset.isHittable)
+        XCTAssertLessThanOrEqual(reset.frame.maxY, app.frame.maxY)
+        XCTAssertLessThanOrEqual(app.frame.maxY - reset.frame.maxY, 16)
+        reset.tap()
+        XCTAssertFalse(reset.exists)
+    }
+
     @MainActor func testReadPrivacyPolicyFromSettings() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -335,7 +363,7 @@ final class AllWatchPagesTests: XCTestCase {
     @MainActor private func reveal(_ element: XCUIElement, _ app: XCUIApplication) {
         for _ in 0..<24 {
             let save = app.buttons["settings.save"]
-            let bottom = save.exists && save.isHittable ? save.frame.minY - 3 : app.frame.maxY - 8
+            let bottom = save.exists && save.isHittable ? save.frame.minY - 3 : app.frame.maxY - 4
             if element.exists, element.isHittable, element.frame.minY >= 44, element.frame.maxY <= bottom { return }
             let down = element.exists && element.frame.minY < 44
             let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: down ? 0.33 : 0.55))
