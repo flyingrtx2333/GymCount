@@ -2,6 +2,12 @@
 
 @/Users/xiangjunsheng/.codex/RTK.md
 
+## 内部 TestFlight 2026-12-12（132）
+
+- 1.1.11（132）归档自 `c8b76d7f90f354ee749f154d90b7d142a7b42a18`，功能提交为 `0b4c1f9`。卷腹和俄罗斯转体支持 Watch 手动加减次数、徒手训练计划、补记、腹部筛选和肌肉图。栗栗循环示范这两个动作，动画不写入次数。原有 8 项自动计数动作的校准状态未变。
+- Apple 返回 `BUILD-STATUS: VALID`、`INTERNAL_ONLY` 和 `ARTIFACT_MATCH`。内测组 `flyingrtx` 已包含此构建，状态为 `IN_BETA_TESTING`。简中、繁中、英文和韩文测试说明均已回读，正式版关联未变。Delivery UUID 为 `7e6ac5fa-c3f6-431d-94b6-ace7dde0b5ec`。归档及凭证位于 `build/TestFlight-1.1.11-132/`。
+- 864 个文件与 Git 一致，已核对三端签名、版本、可执行文件 UUID、动作图标、肌肉模型和 14 份动画资源。Watch 40 项、iPhone 3 项测试及训练计划、器械重量脚本通过，独立 iPhone 工程 Release 编译通过。恢复测试缺外部草稿，未运行。模拟器验证了徒手补记、动作示范与手动计数，真机联动待实练。
+
 ## 内部 TestFlight 2026-12-12（131）
 
 - 1.1.11（131）归档自 `f75ea54454b5a8844c9d68c2e2155cc60df6f99a`。iPhone 训练页换用高马尾、运动短裤的人形栗栗，支持 8 项跟练以及待机、组间休息。跟练姿势随手表动作进度更新，马尾回摆、眨眼和计次表情独立播放。
