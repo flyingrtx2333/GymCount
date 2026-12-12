@@ -16,6 +16,7 @@ from numpy import cos, pi, sin
 from scipy.interpolate import PchipInterpolator
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
+from scipy.spatial import cKDTree
 
 APP = Path(__file__).resolve().parents[1] / "GymCount iOS"
 SILVER, SHORTS = "Porcelain", "Shorts"
@@ -108,6 +109,7 @@ def loft(layers, section, profile, borders, steps, relief, material, half=False,
     ]
     cx, cz, width, depth = curve(levels, profile)
     angles = curve(levels, borders)
+    assert np.isfinite([cx, cz, width, depth]).all() and np.isfinite(angles).all(), section
     meridians = [np.linspace(a, b, n, endpoint=False).T for a, b, n in zip(angles, angles[1:], steps)]
     theta = np.column_stack(meridians + [angles[-1]])
     y = np.broadcast_to(levels[:, None], theta.shape)
@@ -121,7 +123,16 @@ def loft(layers, section, profile, borders, steps, relief, material, half=False,
     if not half:
         points[~joined, -1] = points[~joined, 0]
         points[joined, 0, 0] = points[joined, -1, 0] = 0
-    points = fit(section, points.reshape(-1, 3))
+    points = fit(section, points.reshape(-1, 3)).reshape(h, w, 3)
+    if section in ("legs", "arms"):
+        # Smooth station changes along the shaft, without flattening the
+        # kneecap, sleeve openings or small transverse sculpted details.
+        from scipy.ndimage import gaussian_filter1d
+
+        blend = window(levels, -0.91, -0.51) if section == "legs" else window(levels, 0.024, 0.32)
+        smooth = gaussian_filter1d(points, 2.6, axis=0)
+        points += (smooth - points) * blend[:, None, None]
+    points = points.reshape(-1, 3)
     depth_coord = z.ravel()
     i = np.arange(h - 1)[:, None] * w + np.arange(w - 1)
     triangles = np.stack([i, i + 1, i + w, i + 1, i + w + 1, i + w], axis=-1).reshape(-1, 3)
@@ -206,6 +217,18 @@ def torso(layers):
         )
         y1 -= back * bell(y, 0.511, 0.061) * 0.047 * bell(a, 0.109, 0.061)
         x += 0.004 * front * bell(a, 0.081, 0.024) * window(y, 0.146, 0.392) * cos(82 * (y - 0.321))
+        # The lateral ribs turn around the flank towards the axilla. Keep
+        # their relief under the arm, clear of the abdominal midline.
+        flank = sin(t) ** 5
+        slips = y + 0.37 * z
+        x += flank * (
+            0.008 * bell(y, 0.392, 0.09) * bell(z, -0.040, 0.078)
+            - 0.005 * bell(z, -0.017 + 0.3 * (y - 0.37), 0.013) * window(y, 0.28, 0.49)
+            + 0.003 * cos(156 * slips) * bell(z, 0.045, 0.055) * window(slips, 0.34, 0.46)
+            + 0.008 * bell(y - 0.46 * z, 0.233, 0.081)
+            - 0.004 * bell(y - 0.46 * z, 0.146, 0.016)
+            + 0.007 * bell(z - 0.45 * (y - 0.712), 0.006, 0.018) * window(y, 0.66, 0.773)
+        )
         return x, y1, z1
 
     def part(x, row, d, level):
@@ -294,9 +317,11 @@ def torso(layers):
             (0.635, 0, -0.022, 0.212, 0.104),
             (0.660, 0, -0.029, 0.171, 0.093),
             (0.693, 0, -0.032, 0.091, 0.078),
-            (0.732, 0, -0.031, 0.067, 0.079),
-            (0.795, 0, -0.03, 0.064, 0.083),
-            (0.83, 0, -0.032, 0.015, 0.021),
+            (0.732, 0, -0.022, 0.064, 0.072),
+            (0.759, 0, -0.018, 0.061, 0.069),
+            (0.782, 0, -0.017, 0.060, 0.072),
+            (0.808, 0, -0.023, 0.060, 0.084),
+            (0.83, 0, -0.025, 0.050, 0.082),
         ],
         [
             (0.070, 0, 0.379, 1.22, 1.72, 2.65, 2.88, 3.03, pi),
@@ -331,6 +356,22 @@ def arms(layers):
             + 0.006 * bell(y, 0.412, 0.088) * bell(t, 2.8, 0.62)
         )
         x += side * (0.006 * delt + 0.008 * bell(y, 0.242, 0.058) * bell(t, 1.09, 0.6))
+        # At profile the deltoid wraps down to a low lateral insertion.
+        # Model the long axes of the arm and forearm, including the narrow
+        # interval between the lateral triceps and the elbow flexors.
+        lateral = np.maximum(side, 0) ** 2
+        insertion = 0.462 + 0.92 * abs(z - 0.008)
+        groove = z - 0.013 + 0.33 * (y1 - 0.398)
+        x += lateral * (
+            0.010 * bell(y1, 0.565, 0.082) * bell(z, 0.003, 0.067)
+            - 0.005 * bell(y1, insertion, 0.013) * window(y1, 0.43, 0.56)
+            - 0.005 * bell(groove, -0.023, 0.012) * window(y1, 0.327, 0.482)
+            + 0.006 * bell(groove, -0.046, 0.029) * bell(y1, 0.414, 0.077)
+            + 0.006 * bell(groove, 0.014, 0.021) * bell(y1, 0.383, 0.057)
+            - 0.003 * bell(groove, 0.035, 0.009) * bell(y1, 0.402, 0.062)
+            + 0.005 * bell(y1, 0.311, 0.023) * bell(z, -0.024, 0.025)
+            + 0.003 * cos(167 * (z - 0.24 * y1)) * window(y1, 0.053, 0.274)
+        )
         z += 0.003 * bell(y, 0.15, 0.077) * cos(t) * cos(8 * t + 12 * y)
         return x, y1, z
 
@@ -346,6 +387,8 @@ def arms(layers):
         shoulder = within(
             shoulder, edge(x, (91, 278), (119, 292), (154, 301), (191, 322)) - row + np.clip(d * 0.43, -7, 16)
         )
+        side = window(x, 162, 240, 8)
+        shoulder += side * (10 - 0.44 * abs(d - 5))
         yield "clavicular_part_of_deltoid", within(shoulder, d, outer - x)
         yield "spinal_part_of_deltoid", within(shoulder, -d, outer + 4 - x)
         yield "acromial_part_of_deltoid", shoulder
@@ -356,7 +399,8 @@ def arms(layers):
         biceps = within(arm, d - 7, edge(row, (290, 136), (331, 174), (370, 189), (418, 183), (434, 179)) - x)
         yield "long_head_of_biceps_brachii", within(biceps, x - lateral)
         yield "short_head_of_biceps_brachii", biceps
-        yield "brachialis", within(arm, d + 7, x - lateral, row - 330)
+        septum = d + 6 - 0.28 * (row - 363) - 5 * bell(row, 378, 21)
+        yield "brachialis", within(arm, septum, x - lateral, row - 306)
         yield (
             "brachioradialis",
             within(
@@ -367,8 +411,8 @@ def arms(layers):
             ),
         )
         triceps = within(
-            2 - d,
-            row - 289,
+            np.maximum(2 - d, -septum),
+            row - 289 + 22 * side,
             edge(x, (121, 364), (149, 400), (163, 420), (179, 400), (193, 412), (212, 382)) - row,
         )
         # The medial head is deep to both visible heads. Leave a small
@@ -383,8 +427,8 @@ def arms(layers):
         layers,
         "arms",
         [
-            (-0.016, 0.382, 0.022, 0.016, 0.018),
-            (0.012, 0.376, 0.018, 0.033, 0.031),
+            (-0.016, 0.382, 0.020, 0.012, 0.012),
+            (0.012, 0.376, 0.018, 0.029, 0.028),
             (0.049, 0.369, 0.012, 0.033, 0.032),
             (0.09, 0.354, 0.006, 0.036, 0.037),
             (0.160, 0.339, -0.003, 0.045, 0.047),
@@ -409,7 +453,7 @@ def arms(layers):
             (0.606, -0.68, -0.19, 0.48, 2.08, 2.69, 3.72, 4.36, 2 * pi - 0.68),
             (0.670, -1.18, -0.17, 0.58, 2.0, 2.82, 3.59, 4.24, 2 * pi - 1.18),
         ],
-        [6, 7, 9, 7, 6, 5, 6],
+        [6, 7, 14, 12, 6, 5, 6],
         shape,
         part,
     )
@@ -442,24 +486,71 @@ def legs(layers):
             + 0.009 * bell(y, -0.636, 0.080) * bell(t, 3.76, 0.6)
         )
         z += front * (
-            0.020 * bell(y, -0.478, 0.031) * bell(knee_angle, 0, 0.57) - 0.009 * bell(y, -0.44, 0.020)
+            0.013 * bell(y, -0.478, 0.035) * bell(knee_angle, 0, 0.57) - 0.003 * bell(y, -0.44, 0.024)
         )
         z += 0.010 * front * bell(y, -0.676, 0.144) * bell(knee_angle, 0.33, 0.25)
+        # Carry the quadriceps around the outside of the femur, with a
+        # shallow longitudinal furrow leading down to the lateral knee.
+        lateral = np.maximum(sin(t), 0) ** 3
+        groove = z + 0.013 + 0.085 * (y + 0.3) + 0.015 * bell(y, -0.29, 0.1) - 0.010 * bell(y, -0.406, 0.046)
+        x += lateral * (
+            window(y, -0.448, -0.142)
+            * (
+                0.012 * bell(groove, 0.040, 0.035)
+                + 0.009 * bell(groove, -0.045, 0.032)
+                - 0.006 * bell(groove, 0, 0.015)
+            )
+            + 0.004 * bell(y, -0.483, 0.018)
+            - 0.005 * bell(y, -0.512, 0.013)
+            + 0.009 * bell(y, -0.625, 0.064) * bell(z, -0.032, 0.035)
+            + 0.005 * bell(y, -0.686, 0.097) * bell(z, 0.035 + 0.19 * (y + 0.66), 0.024)
+            - 0.004 * bell(z, 0.007 - 0.23 * (y + 0.63), 0.010) * window(y, -0.81, -0.55)
+        )
         # Join the two trouser legs on a common front/back seam. Above
         # the crotch each ring is a half ellipse running from front to back.
-        blend = np.clip((y + 0.091) / 0.087, 0, 1)
+        blend = np.clip((y + 0.091) / 0.11, 0, 1)
         blend = blend * blend * (3 - 2 * blend)
         u = (t + pi / 2) * 0.5
         edge = 0.005 * bell(y, 0.119, 0.006) + 0.004 * bell(y, 0.103, 0.002)
         hip = 0.200 - 0.019 * window(y, 0.058, 0.205, 0.04) + edge
-        glute = 0.017 * bell(u, 2.70, 0.38) * bell(y, -0.006, 0.079)
+        glute = 0.009 * bell(u, 2.70, 0.46) * bell(y, -0.006, 0.079)
         fabric = 0.001 * sin(128 * y + u * 4) * bell(y, -0.061, 0.055)
         x = x * (1 + 0.031 * hem) * (1 - blend) + blend * (hip + fabric) * sin(u)
         x -= 0.014 * bell(y, -0.034, 0.041) * sin(u)
         z = z * (1 + 0.031 * hem) * (1 - blend) + blend * (
-            0.142 - 0.023 * window(y, 0.055, 0.205, 0.036) + edge + glute + fabric
+            0.142 - 0.023 * window(y, 0.055, 0.205, 0.048) + edge + glute + fabric
         ) * cos(u)
+        # Side panel, hems and folds follow the cloth, not the camera.
+        panel = z + 0.11 * y
+        x += (
+            lateral
+            * window(y, -0.137, 0.122, 0.004)
+            * (
+                0.0025 * bell(panel, 0, 0.006)
+                - 0.0016 * bell(panel, 0.009, 0.004)
+                + 0.002 * cos(119 * y + 21 * z) * bell(y, -0.082, 0.046)
+                + 0.0025 * bell(y, 0.100, 0.005)
+            )
+        )
         y1 -= 0.028 * np.maximum(cos(u), 0) ** 2 * bell(y, 0.122, 0.082) * blend
+        # Interpolating a pair of thighs into one pelvis loses sagittal
+        # depth between the rings. Preserve a smooth seat and waistband.
+        rear, front = curve(
+            y[:, 0].clip(-0.091, 0.122),
+            [
+                (-0.091, -0.139, 0.107),
+                (-0.050, -0.159, 0.114),
+                (-0.014, -0.165, 0.119),
+                (0.022, -0.161, 0.121),
+                (0.066, -0.143, 0.119),
+                (0.100, -0.132, 0.116),
+                (0.122, -0.131, 0.115),
+            ],
+        )
+        depth = z + curve(y[:, 0], profile)[1][:, None]
+        scale = (depth - depth.min(axis=1, keepdims=True)) / np.ptp(depth, axis=1, keepdims=True)
+        correction = rear[:, None] + (front - rear)[:, None] * scale - depth
+        z += correction * window(y, -0.083, 0.089, 0.016)
         return x, y1, z
 
     def part(x, row, d, level):
@@ -497,18 +588,25 @@ def legs(layers):
                 edge(x, (28, 818), (44, 853), (65, 874), (78, 868), (92, 831)) - row,
             ),
         )
+        septum = (
+            d + 8 + 0.085 * (level + 0.3) * 618 + 9 * bell(level, -0.29, 0.1) - 6 * bell(level, -0.406, 0.046)
+        )
         yield (
             "vastus_lateralis",
             within(
                 thigh,
-                d + 9,
+                septum,
                 x - edge(row, (680, 104), (770, 105), (820, 94), (867, 112)),
-                edge(x, (90, 826), (111, 859), (126, 853), (150, 820)) - row,
+                edge(x, (90, 826), (111, 859), (126, 853), (150, 820)) - row - 0.55 * np.maximum(-d, 0),
             ),
         )
 
         ham = within(
-            thigh, -d - 6, edge(x, (34, 818), (58, 868), (80, 850), (100, 816), (123, 860), (149, 828)) - row
+            thigh,
+            -septum,
+            edge(x, (34, 818), (58, 868), (80, 850), (100, 816), (123, 860), (149, 828))
+            - row
+            - 0.74 * np.maximum(d + 28, 0),
         )
         yield (
             "long_head_of_biceps_femoris",
@@ -517,35 +615,36 @@ def legs(layers):
         yield "semimembranosus", within(ham, edge(row, (696, 9), (754, 37), (806, 64), (855, 73)) - x)
         yield "semitendinosus", within(ham, x - edge(row, (682, 22), (748, 39), (830, 50)))
 
+    profile = [
+        (-0.971, 0.136, -0.032, 0.013, 0.017),
+        (-0.933, 0.133, -0.041, 0.038, 0.047),
+        (-0.900, 0.132, -0.041, 0.043, 0.048),
+        (-0.85, 0.129, -0.041, 0.038, 0.047),
+        (-0.758, 0.131, -0.041, 0.048, 0.062),
+        (-0.642, 0.140, -0.041, 0.074, 0.086),
+        (-0.573, 0.140, -0.030, 0.066, 0.079),
+        (-0.515, 0.126, -0.010, 0.054, 0.065),
+        (-0.486, 0.126, 0.001, 0.059, 0.066),
+        (-0.455, 0.126, 0.004, 0.059, 0.067),
+        (-0.414, 0.127, 0.005, 0.065, 0.073),
+        (-0.338, 0.129, 0.003, 0.077, 0.087),
+        (-0.264, 0.124, -0.002, 0.085, 0.098),
+        (-0.161, 0.115, -0.008, 0.090, 0.107),
+        (-0.143, 0.112, -0.010, 0.091, 0.109),
+        (-0.137, 0.112, -0.010, 0.099, 0.119),
+        (-0.130, 0.111, -0.010, 0.099, 0.119),
+        (-0.091, 0.100, -0.016, 0.100, 0.123),
+        (-0.045, 0.0475, -0.025, 0.104, 0.135),
+        (-0.004, 0, -0.022, 0.100, 0.134),
+        (0.069, 0, -0.009, 0.093, 0.101),
+        (0.103, 0, -0.007, 0.09, 0.10),
+        (0.119, 0, -0.007, 0.09, 0.10),
+        (0.122, 0, -0.007, 0.09, 0.10),
+    ]
     loft(
         layers,
         "legs",
-        [
-            (-0.971, 0.136, -0.032, 0.029, 0.032),
-            (-0.933, 0.133, -0.041, 0.043, 0.049),
-            (-0.900, 0.132, -0.041, 0.043, 0.048),
-            (-0.85, 0.129, -0.041, 0.038, 0.047),
-            (-0.758, 0.131, -0.041, 0.048, 0.062),
-            (-0.642, 0.140, -0.043, 0.074, 0.090),
-            (-0.573, 0.140, -0.025, 0.066, 0.073),
-            (-0.515, 0.126, -0.003, 0.054, 0.063),
-            (-0.486, 0.126, 0.001, 0.059, 0.066),
-            (-0.455, 0.126, 0.004, 0.059, 0.067),
-            (-0.414, 0.127, 0.005, 0.065, 0.073),
-            (-0.338, 0.129, 0.003, 0.077, 0.087),
-            (-0.264, 0.124, -0.002, 0.085, 0.098),
-            (-0.161, 0.115, -0.008, 0.090, 0.107),
-            (-0.143, 0.112, -0.010, 0.091, 0.109),
-            (-0.137, 0.112, -0.010, 0.099, 0.119),
-            (-0.130, 0.111, -0.010, 0.099, 0.119),
-            (-0.091, 0.100, -0.016, 0.100, 0.123),
-            (-0.045, 0.0475, -0.016, 0.104, 0.136),
-            (-0.004, 0, -0.015, 0.100, 0.134),
-            (0.069, 0, -0.009, 0.093, 0.101),
-            (0.103, 0, -0.007, 0.09, 0.10),
-            (0.119, 0, -0.007, 0.09, 0.10),
-            (0.122, 0, -0.007, 0.09, 0.10),
-        ],
+        profile,
         [
             (-0.971, -1.18, -0.41, 0.44, 1.92, 2.57, 3.01, 3.51, 4.00, 2 * pi - 1.18),
             (-0.455, -1.31, -0.24, 0.64, 1.38, 2.14, 2.59, 3.21, 3.87, 2 * pi - 1.31),
@@ -555,74 +654,15 @@ def legs(layers):
             (-0.091, -pi / 2, -0.17, 0.49, 1.57, 2.1, 3.2, 3.75, 4.28, 3 * pi / 2),
             (0.122, -pi / 2, -0.30, 0.45, 1.57, 2.15, 3.02, 3.77, 4.60, 3 * pi / 2),
         ],
-        [7, 9, 12, 5, 6, 5, 6, 5],
+        [7, 9, 18, 9, 6, 5, 6, 5],
         shape,
         part,
         split=-0.091,
     )
 
 
-def head(layers):
-    """Low-relief closed eyelids and a soft profile for the silver cast."""
-
-    def face(x, y, z, t):
-        a = abs(x)
-        front = np.maximum(0, cos(t))
-        orbit = bell(a, 0.035, 0.022)
-        brow = 0.872 + 0.005 * bell(a, 0.049, 0.018)
-        cheek = 0.832 + 0.009 * bell(a, 0.059, 0.020)
-        relief = 0.009 * bell(a, 0.048, 0.024) * bell(y, cheek, 0.025)
-        relief += orbit * (
-            0.011 * bell(y, brow, 0.010)
-            - 0.011 * bell(y, 0.856, 0.013)
-            + 0.007 * bell(y, 0.856, 0.006)
-            - 0.004 * bell(y, 0.852, 0.002)
-        )
-        relief += 0.023 * bell(x, 0, 0.012) * bell(y, 0.834, 0.037)
-        relief += 0.009 * bell(a, 0.010, 0.010) * bell(y, 0.821, 0.007)
-        relief -= 0.005 * bell(a, 0.010, 0.005) * bell(y, 0.817, 0.003)
-        lip = y - 0.791 - 0.002 * bell(a, 0.006, 0.007)
-        relief += bell(x, 0, 0.024) * (0.008 * bell(lip, 0, 0.012) - 0.005 * bell(lip, 0, 0.002))
-        relief += 0.007 * bell(y, 0.765, 0.012) * bell(x, 0, 0.029)
-        # One uninterrupted arc from occiput to crown.
-        rear = -0.032 - 0.104 * np.sqrt(np.maximum(0, 1 - ((y - 0.887) / 0.113) ** 2))
-        back = np.maximum(-cos(t), 0) ** 2 * window(y, 0.791, 0.960, 0.015)
-        z += back * (rear - (z + curve(y[:, 0], skull)[1][:, None]))
-        return x, y, z + front * relief
-
-    skull = [
-        (0.744, 0, 0.044, 0.002, 0.002),
-        (0.749, 0, 0.033, 0.033, 0.028),
-        (0.764, 0, 0.005, 0.053, 0.060),
-        (0.782, 0, -0.018, 0.069, 0.087),
-        (0.799, 0, -0.025, 0.073, 0.095),
-        (0.817, 0, -0.026, 0.075, 0.095),
-        (0.821, 0, -0.026, 0.075, 0.095),
-        (0.835, 0, -0.028, 0.080, 0.098),
-        (0.852, 0, -0.029, 0.081, 0.101),
-        (0.856, 0, -0.029, 0.081, 0.102),
-        (0.871, 0, -0.029, 0.081, 0.104),
-        (0.893, 0, -0.029, 0.084, 0.102),
-        (0.924, 0, -0.031, 0.086, 0.101),
-        (0.955, 0, -0.033, 0.077, 0.088),
-        (0.985, 0, -0.031, 0.049, 0.054),
-        (0.998, 0, -0.031, 0.021, 0.025),
-        (1.0, 0, -0.031, 0.001, 0.001),
-    ]
-    loft(
-        layers,
-        "head",
-        skull,
-        [(0.744, 0, 0.82, 1.58, pi), (1.0, 0, 0.82, 1.58, pi)],
-        [32, 10, 16],
-        face,
-        lambda x, row, d, level: (),
-        half=True,
-    )
-
-
 def landmarks(layers):
-    """Keep the atlas ears, hands and feet in register with the new pose."""
+    """Keep the atlas head, ears, hands and feet in register with the new pose."""
     source = subprocess.check_output(["usdcat", APP / "MuscleAnatomy.usdc"], text=True)
     mesh = source.split('def Xform "Landmarks"')[1]
 
@@ -635,10 +675,18 @@ def landmarks(layers):
     adjacency = coo_matrix((np.ones(f.size), (f.ravel(), f[:, [1, 2, 0]].ravel())), shape=(len(v), len(v)))
     _, components = connected_components(adjacency, directed=False)
     ears = np.unique(components[(abs(v[:, 0]) > 0.095) & (v[:, 1] > 0.730)])
-    keep = (v[:, 1] < 0.7) | np.isin(components, ears)
+    scalp = np.unique(components[v[:, 1] > 0.96])
+    eyes = np.unique(components[(v[:, 1] > 0.84) & (v[:, 1] < 0.87) & (v[:, 2] > 0.05)])
+    keep = (v[:, 1] < 0.7) | np.isin(components, np.r_[ears, scalp, eyes])
     ids, indices = np.unique(f[keep[f].all(axis=1)].ravel(), return_inverse=True)
     v, f = v[ids], indices.reshape(-1, 3)
     x, y, z = v.T
+    head = y > 0.72
+    x[head] *= 0.945
+    z[head] += 0.009
+    # Close the small orbital openings with their original landmarks.
+    lids = np.isin(components[ids], np.setdiff1d(eyes, scalp))
+    z[lids] += 0.005
     hand = (y < 0.20) & (y > -0.50)
     # Turn the palms toward the thighs and relax the fingers.
     palm = bell(y[hand], -0.085, 0.072)
@@ -649,6 +697,7 @@ def landmarks(layers):
     offset = 0.374 + 0.003 * palm + curl - 0.012 * wrist
     x[hand] = np.sign(x[hand]) * (offset - (0.75 * reach + 0.47 * depth) * (1 - 0.41 * wrist))
     z[hand] = 0.015 + (0.54 * reach - 0.79 * depth) * (1 - 0.38 * wrist)
+    z[hand] += 0.006 * bell(y[hand], -0.006, 0.034)
     feet = y < -0.8
     ankle = window(y[feet], -0.922, -0.83, 0.009)
     x[feet] = np.sign(x[feet]) * (0.132 + (abs(x[feet]) - 0.092) * (1 - 0.35 * ankle))
@@ -665,9 +714,37 @@ def landmarks(layers):
     degree = np.maximum(1, np.asarray(adj.sum(axis=1)))
     for _ in range(3):
         v = v * 0.58 + 0.42 * (adj @ v) / degree
-    v = fit("landmarks", v)
+    # The eyelid strips contain a few coincident endpoints. Recheck at
+    # export precision after relaxation so they cannot form zero-area faces.
+    v = fit("landmarks", v).round(6)
+    a, b, c = v[f].transpose(1, 0, 2)
+    f = f[np.linalg.norm(np.cross(b - a, c - a), axis=1) > 1e-12]
+    used, remap = np.unique(f, return_inverse=True)
+    v, f = v[used], remap.reshape(-1, 3)
     n = normals(v, f)
-    layers[SILVER].append((v, f, n, n[:, 2]))
+    depth = n[:, 2].copy()
+    head = v[:, 1] > 0.73
+    depth[head] = v[head, 2] + 0.025
+    layers[SILVER].append((v, f, n, depth))
+
+
+def blend_junctions(layers):
+    """Share shading across intersections with the atlas landmarks.
+    Only the neutral head, wrists and ankles can participate. Do not
+    smooth over the cut lines of the selectable muscles.
+    """
+    meshes = layers[SILVER]
+    landmarks, _, normals, _ = meshes[-1]
+    tree = cKDTree(landmarks)
+    for v, _, normal, _ in meshes[:-1]:
+        distance, index = tree.query(v)
+        near = (distance < 0.018) & (np.sum(normal * normals[index], axis=1) > 0.12)
+        if not near.any():
+            continue
+        weight = ((1 - distance[near] / 0.018) * 0.68)[:, None]
+        target = normals[index[near]]
+        normal[near] += (target - normal[near]) * weight
+        normal[near] /= np.linalg.norm(normal[near], axis=1, keepdims=True)
 
 
 # The atlas is 1254 px square. The casts are 1236 px tall, from y=10 to 1246.
@@ -748,7 +825,6 @@ SPANS = {
         (0.78, 129, 0, 40, 0, 42),
         (0.84, 89, 0, 40, 0, 40),
     ],
-    "head": [(0.744, 141, 0, 50, 0, 52), (1, 10, 0, 50, 0, 52)],
 }
 
 
@@ -767,6 +843,48 @@ def fit(section, points):
     return points
 
 
+def edge_distances(vertices, faces):
+    """Clearance to the real cut, before splitting the texture coordinates.
+    Welding first avoids bright strokes down a circular loft's join.
+    """
+    points, index = np.unique(vertices, axis=0, return_inverse=True)
+    triangles = index.ravel()[faces]
+    edges = np.vstack([triangles[:, [0, 1]], triangles[:, [1, 2]], triangles[:, [2, 0]]])
+    edges, counts = np.unique(np.sort(edges, axis=1), axis=0, return_counts=True)
+    boundary = points[edges[counts == 1]]
+    if not len(boundary):
+        return np.ones(len(vertices))
+    samples = np.vstack([boundary[:, 0], boundary[:, 1], boundary.mean(axis=1)])
+    return np.clip(cKDTree(samples).query(vertices)[0] / 0.032, 0, 1)
+
+
+def bake_occlusion(layers):
+    """Short-range ambient occlusion from nearby, mutually facing triangles.
+    Integrate projected solid angles once, not every time the user rotates.
+    Use triangle area so denser cuts do not turn into artificial creases.
+    """
+    faces = np.vstack([v[f] for meshes in layers.values() for v, f, _, _ in meshes])
+    centers = faces.mean(axis=1)
+    tree = cKDTree(centers)
+    a, b, c = faces.transpose(1, 0, 2)
+    area_normal = np.cross(b - a, c - a) / 2
+    area = np.linalg.norm(area_normal, axis=1)
+    result = {}
+    for meshes in layers.values():
+        for v, _, normal, _ in meshes:
+            shade = np.empty(len(v))
+            for start in range(0, len(v), 1024):
+                batch = slice(start, start + 1024)
+                d, index = tree.query(v[batch], k=128)
+                direction = (centers[index] - v[batch, None]) / np.maximum(d[..., None], 1e-7)
+                incident = np.maximum(0, np.einsum("ijk,ik->ij", direction, normal[batch]) - 0.025)
+                solid = -np.einsum("ijk,ijk->ij", area_normal[index], direction)
+                weight = np.maximum(solid, 0) / (pi * d * d + area[index])
+                shade[batch] = (incident * weight * np.exp(-((d / 0.055) ** 2))).sum(axis=1)
+            result[id(v)] = np.clip(shade, 0, 1)
+    return result
+
+
 class SurfaceAtlas:
     """Two UV charts on a full-volume mesh. Duplicate vertices at chart
     boundaries so the rasterizer never interpolates across different views."""
@@ -783,7 +901,7 @@ class SurfaceAtlas:
         inset = distance_transform_edt(inside) >= 4
         self.nearest = distance_transform_edt(~inset, return_distances=False, return_indices=True)
 
-    def bind(self, vertices, faces, normal, depth):
+    def bind(self, vertices, faces, normal, depth, occlusion, selectable):
         rear = depth[faces].mean(axis=1) < 0
         count = len(vertices)
         chart, indices = np.unique((faces + rear[:, None] * count).ravel(), return_inverse=True)
@@ -812,7 +930,15 @@ class SurfaceAtlas:
             / 1254
         )
         assert np.isfinite(uv).all() and ((0 <= uv) & (uv <= 1)).all()
-        return v, indices.reshape(-1, 3), normal[ids], uv
+        # Fade both projected charts to zero before the seam. The flank
+        # uses the sculpture's actual relief, never a stretched boundary texel.
+        coverage = np.clip((abs(depth) - 0.014) / 0.041, 0, 1)
+        coverage *= np.clip((abs(normal[:, 2]) - 0.12) / 0.48, 0, 1)
+        coverage = coverage[ids] * np.clip(1 - np.hypot(px - col, py - row) / 8, 0, 1)
+        coverage = coverage**2 * (3 - 2 * coverage)
+        distance = edge_distances(vertices, faces) if selectable else np.ones(count)
+        attributes = np.column_stack([coverage, occlusion[ids], distance[ids]])
+        return v, indices.reshape(-1, 3), normal[ids], uv, attributes
 
 
 # The paired landmarks are measured on the muscle bellies, in the same
@@ -887,11 +1013,24 @@ def export(layers):
         return ",".join(f"({x:.6f},{y:.6f},{z:.6f})" for x, y, z in rows)
 
     atlas = SurfaceAtlas()
+    occlusion = bake_occlusion(layers)
     for name, meshes in sorted(layers.items()):
         lines.append(f'    def Xform "{name}" {{')
         for i, mesh in enumerate(meshes):
-            v, f, n, uv = atlas.bind(*mesh)
+            v, f, n, uv, attributes = atlas.bind(*mesh, occlusion[id(mesh[0])], name in expected)
             origin = surface_origin(name, v, f)
+            if name in expected:
+                # Prefer a broad, outward-facing triangle near the level of
+                # the original pin. The app rechecks occlusion for each pose.
+                outward = np.clip(n[:, 0] * np.sign(origin[0]), 0, 1)
+                score = outward * attributes[:, 2] * bell(v[:, 1], origin[1], 0.075)
+                lateral = v[f[score[f].mean(axis=1).argmax()]].mean(axis=0)
+                lines += [
+                    f'        def Xform "Side{i}" {{',
+                    f"            double3 xformOp:translate = {vectors([lateral])}",
+                    '            uniform token[] xformOpOrder = ["xformOp:translate"]',
+                    "        }",
+                ]
             lines += [
                 f'        def Mesh "Part{i}" {{',
                 '            uniform token subdivisionScheme = "none"',
@@ -900,6 +1039,9 @@ def export(layers):
                 "            point3f[] points = [" + vectors(v - origin) + "]",
                 "            texCoord2f[] primvars:st = ["
                 + ",".join(f"({u:.7f},{w:.7f})" for u, w in uv)
+                + '] (interpolation = "vertex")',
+                "            color3f[] primvars:displayColor = ["
+                + vectors(attributes)
                 + '] (interpolation = "vertex")',
                 "            normal3f[] normals = [" + vectors(n) + '] (interpolation = "vertex")',
                 "            int[] faceVertexCounts = [" + ",".join(["3"] * len(f)) + "]",
@@ -918,6 +1060,6 @@ if __name__ == "__main__":
     torso(layers)
     arms(layers)
     legs(layers)
-    head(layers)
     landmarks(layers)
+    blend_junctions(layers)
     export(layers)

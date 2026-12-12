@@ -1071,3 +1071,10 @@
 "1 次" = "1 rep";
 "1 组" = "1 set";
 "1 条" = "1 record";
+"已达标" = "Goal met";
+"还差 1 组" = "1 set short";
+"还差 %lld 组" = "%lld sets short";
+"主练 1 组" = "1 direct set";
+"主练 %lld 组" = "%lld direct sets";
+"组数不详" = "Sets unknown";
+"所选时段" = "Selected period";

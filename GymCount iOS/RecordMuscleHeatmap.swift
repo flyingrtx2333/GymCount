@@ -150,7 +150,18 @@ enum MuscleMapRegion: String, CaseIterable {
         .spinalis, .thoracicIliocostalis, .longissimus, .lumbarIliocostalis, .medialTriceps
     ]
 
-    static func callouts(back: Bool, selection: Self?, values: [Self: Double]) -> [Self] {
+    static func callouts(back: Bool, side: Bool, selection: Self?, values: [Self: Double]) -> [Self] {
+        if side {
+            var regions: [Self] = [.middleDeltoid, .brachioradialis, .vastusLateralis]
+            if let selection, !atlasOnly.contains(selection) {
+                switch selection.flatLayer {
+                case .chest, .shoulders, .biceps, .triceps, .upperBack: regions[0] = selection
+                case .abs, .obliques, .lowerBack, .forearms: regions[1] = selection
+                case .thighs, .posteriorLegs: regions[2] = selection
+                }
+            }
+            return regions
+        }
         let bands: [[MuscleMapRegion]] = back ? [
             [.posteriorDeltoid, .middleTrapezius, .lateralTriceps, .longTriceps],
             [.latissimus],
@@ -224,41 +235,103 @@ struct RecordMuscleActivity {
     private(set) var muscles: [ExerciseMuscle: Double] = [:]
     private(set) var maximum: Double = 0
 
-    struct ExerciseTotals {
+    struct Volume {
         var repetitions = 0
         var sets = 0
         var peakWeight: Double = 0
         var hasUngroupedReps = false
-        var completed = 0
-        var planned = 0
 
-        mutating func include(_ record: PhoneTrainingSession, exercise: ExerciseType, reps: Int,
-                              grouped: [Int]) {
-            repetitions += reps
-            sets += grouped.count
-            if grouped.reduce(0, +) != reps { hasUngroupedReps = true }
-            if exercise.equipment != .bodyweight, record.hasKnownWeight {
-                peakWeight = max(peakWeight, record.maximumWeight(for: exercise))
-            }
+        mutating func add(_ other: Volume) {
+            repetitions += other.repetitions
+            sets += other.sets
+            peakWeight = max(peakWeight, other.peakWeight)
+            hasUngroupedReps = hasUngroupedReps || other.hasUngroupedReps
+        }
+
+        var directSetsLabel: String {
+            if hasUngroupedReps { return String(localized: "组数不详") }
+            return sets == 1 ? String(localized: "主练 1 组") : String(localized: "主练 \(sets) 组")
         }
 
         var summary: String {
             var parts = [RecordTrendMetric.reps.formatted(Double(repetitions))]
-            if sets > 0 && !hasUngroupedReps {
+            if hasUngroupedReps {
+                parts.append(String(localized: "组数不详"))
+            } else if sets > 0 {
                 parts.append(sets == 1 ? String(localized: "1 组") : String(localized: "\(sets) 组"))
             }
             if peakWeight > 0 {
                 parts.append(String(localized: "最高负重") + " " + RecordTrendMetric.weight.formatted(peakWeight))
             }
-            if planned > 0 {
-                if hasUngroupedReps && completed < planned {
-                    parts.append(String(localized: "计划 \(planned) 组"))
-                } else {
-                    parts.append(String(localized: "计划完成 \(completed)/\(planned) 组"))
-                }
-            }
             return parts.joined(separator: " · ")
         }
+    }
+
+    struct Entry: Identifiable {
+        let id: UUID
+        let date: Date
+        let volume: Volume
+    }
+
+    struct ExerciseTotals {
+        var history: [Entry] = []
+        var overall = Volume()
+        var recent = Volume()
+        var completed = 0
+        var planned = 0
+        var missingPlanSets = false
+
+        mutating func include(_ entry: Entry, inVolumeRange: Bool) {
+            history.append(entry)
+            overall.add(entry.volume)
+            if inVolumeRange { recent.add(entry.volume) }
+        }
+    }
+
+    struct Progress {
+        let planned: Int
+        let completed: Int
+        let volume: Volume
+        let missingPlanSets: Bool
+        let customRange: Bool
+
+        var reached: Bool { planned > 0 && completed == planned }
+        var showsProgress: Bool { planned > 0 && (!missingPlanSets || reached) }
+
+        var caption: String {
+            if reached { return String(localized: "已达标") }
+            if planned == 0 { return customRange ? String(localized: "所选时段") : String(localized: "近7天") }
+            if missingPlanSets { return String(localized: "计划 \(planned) 组") }
+            let remaining = planned - completed
+            return remaining == 1 ? String(localized: "还差 1 组") : String(localized: "还差 \(remaining) 组")
+        }
+    }
+
+    private var customRange = false
+
+    // Add each primary movement once, even if it trains multiple heads of
+    // the same muscle. A linked exercise is not necessarily a direct set.
+    func progress(for region: MuscleMapRegion) -> Progress {
+        progress { $0 == region }
+    }
+
+    func progress(for muscle: ExerciseMuscle) -> Progress {
+        progress { $0.muscle == muscle }
+    }
+
+    private func progress(matching matches: (MuscleMapRegion) -> Bool) -> Progress {
+        var planned = 0, completed = 0
+        var overall = Volume(), recent = Volume()
+        var missingPlanSets = false
+        for (exercise, totals) in exercises where MuscleMapRegion.involvement(for: exercise).primary.contains(where: matches) {
+            planned += totals.planned
+            completed += totals.completed
+            overall.add(totals.overall)
+            recent.add(totals.recent)
+            missingPlanSets = missingPlanSets || totals.missingPlanSets
+        }
+        return Progress(planned: planned, completed: completed, volume: planned > 0 ? overall : recent,
+                        missingPlanSets: missingPlanSets, customRange: customRange)
     }
 
     private(set) var exercises: [ExerciseType: ExerciseTotals] = [:]
@@ -266,7 +339,8 @@ struct RecordMuscleActivity {
     // Count qualifying sets on each scheduled date, including days without
     // a record. Extra repetitions cannot satisfy a missed day or a later set.
     private mutating func applyPlan(_ schedule: TrainingPlanSchedule, filter: RecordFilter,
-                                    days: [Int: TrainingPlanActivity.Day], now: Date, calendar: Calendar) {
+                                    days: [Int: TrainingPlanActivity.Day], unknown: [Int: Set<ExerciseType>],
+                                    now: Date, calendar: Calendar) {
         guard let key = schedule.startsOn, let start = TrainingPlanCalendar.date(for: key, in: calendar),
               start <= now, let end = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)),
               let range = filter.intersection(with: DateInterval(start: start, end: end), now: now, calendar: calendar)
@@ -275,10 +349,15 @@ struct RecordMuscleActivity {
         while date < range.end {
             if Task.isCancelled { return }
             if let plan = schedule.day(on: date, in: calendar) {
-                let day = days[TrainingPlanCalendar.key(date, in: calendar)]
+                let key = TrainingPlanCalendar.key(date, in: calendar)
+                let day = days[key]
                 for item in plan.exercises where filter.matchesExercise(item.exercise) {
                     exercises[item.exercise, default: ExerciseTotals()].planned += item.sets
-                    exercises[item.exercise, default: ExerciseTotals()].completed += day?.completed(item) ?? 0
+                    let count = day?.completed(item) ?? 0
+                    exercises[item.exercise, default: ExerciseTotals()].completed += count
+                    if count < item.sets, unknown[key]?.contains(item.exercise) == true {
+                        exercises[item.exercise, default: ExerciseTotals()].missingPlanSets = true
+                    }
                 }
             }
             guard let next = calendar.date(byAdding: .day, value: 1, to: date) else { return }
@@ -290,7 +369,12 @@ struct RecordMuscleActivity {
          schedule: TrainingPlanSchedule = TrainingPlanSchedule(), now: Date = .now) {
         let calendar = TrainingPlanCalendar.local
         var days: [Int: TrainingPlanActivity.Day] = [:]
-        for record in records where record.canAttributeTotalsToExercises {
+        var unknown: [Int: Set<ExerciseType>] = [:]
+        // A tapped chart bucket or explicit date selection has its own scope.
+        // For longer rolling windows keep the fallback volume to seven local days.
+        customRange = filter.period == .custom
+        let recent = calendar.date(byAdding: .day, value: -6, to: calendar.startOfDay(for: now)) ?? now
+        for record in records where record.startTime <= now && record.canAttributeTotalsToExercises {
             var localRegions: [MuscleMapRegion: Double] = [:]
             var localMuscles: [ExerciseMuscle: Double] = [:]
             let report = record.isSummary ? record.workoutReport : nil
@@ -321,10 +405,17 @@ struct RecordMuscleActivity {
                 } else {
                     groups = record.sets.filter { !$0.imported && $0.exercise == exercise && $0.reps > 0 }.map(\.reps)
                 }
-                self.exercises[exercise, default: ExerciseTotals()].include(record, exercise: exercise, reps: reps, grouped: groups)
-                if schedule.startsOn != nil, !groups.isEmpty {
+                let weight = exercise.equipment != .bodyweight && record.hasKnownWeight ? record.maximumWeight(for: exercise) : 0
+                let volume = Volume(repetitions: reps, sets: groups.count, peakWeight: weight,
+                                    hasUngroupedReps: groups.reduce(0, +) != reps)
+                self.exercises[exercise, default: ExerciseTotals()].include(
+                    Entry(id: record.id, date: record.startTime, volume: volume),
+                    inVolumeRange: customRange || record.startTime >= recent
+                )
+                if schedule.startsOn != nil {
                     let key = TrainingPlanCalendar.key(record.startTime, in: calendar)
                     days[key, default: TrainingPlanActivity.Day()].repsPerSet[exercise, default: []] += groups
+                    if volume.hasUngroupedReps { unknown[key, default: []].insert(exercise) }
                 }
                 let targets = MuscleMapRegion.involvement(for: exercise).regions
                 for region in targets {
@@ -338,12 +429,15 @@ struct RecordMuscleActivity {
             regions.merge(localRegions) { metric == .weight ? max($0, $1) : $0 + $1 }
             muscles.merge(localMuscles) { metric == .weight ? max($0, $1) : $0 + $1 }
         }
-        applyPlan(schedule, filter: filter, days: days, now: now, calendar: calendar)
+        applyPlan(schedule, filter: filter, days: days, unknown: unknown, now: now, calendar: calendar)
         maximum = max(regions.values.max() ?? 0, muscles.values.max() ?? 0)
     }
 }
 
 enum MuscleHeatPalette {
+    static let focus = Studio.adaptive(0x914000, 0xFFD16B)
+    static let gold = Color(uiColor: Studio.uiColor(0xFFB632))
+
     static func color(for amount: Double, maximum: Double) -> UInt32 {
         guard amount.isFinite, amount > 0, maximum > 0 else { return 0x9BA9C0 }
         let fraction = min(1, amount / maximum)
@@ -364,6 +458,159 @@ enum MuscleHeatPalette {
     }
 }
 
+private struct MuscleSelectionCard: View {
+    let region: MuscleMapRegion
+    let activity: RecordMuscleActivity
+    let metric: RecordTrendMetric
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var showingRecords = false
+
+    var body: some View {
+        let goal = activity.progress(for: region)
+        let tint = goal.reached ? Studio.success : MuscleHeatPalette.focus
+        let volume = goal.volume
+        let large = typeSize.isAccessibilitySize
+        let title = Text(region.title).font(large ? .subheadline.bold() : .headline).foregroundStyle(Studio.ink)
+        let status = HStack(spacing: 5) {
+            if goal.showsProgress {
+                Image(systemName: goal.reached ? "checkmark.circle.fill" : "circle.fill")
+                    .font(goal.reached ? .footnote : .system(size: 7))
+            }
+            Text(goal.caption)
+        }
+        .font(.footnote.weight(.semibold))
+        .foregroundStyle(goal.showsProgress ? tint : Studio.muted)
+
+        return Button { showingRecords = true } label: {
+            VStack(alignment: .leading, spacing: large ? 5 : 10) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { title.fixedSize(); Spacer(minLength: 0); status.fixedSize() }
+                    VStack(alignment: .leading, spacing: 4) { title; status }
+                }
+                if goal.showsProgress {
+                    HStack(spacing: 12) {
+                        ProgressView(value: Double(goal.completed), total: Double(goal.planned))
+                            .progressViewStyle(.linear).tint(tint).accessibilityHidden(true)
+                        Text("\(goal.completed)/\(goal.planned) 组")
+                            .font(.footnote.weight(.medium)).foregroundStyle(tint).layoutPriority(1)
+                    }
+                }
+                HStack(spacing: 8) {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 16) {
+                            Text(volume.directSetsLabel)
+                            measurements(volume)
+                        }.fixedSize()
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(volume.directSetsLabel)
+                            ViewThatFits(in: .horizontal) {
+                                HStack(spacing: 12) { measurements(volume) }.fixedSize()
+                                VStack(alignment: .leading, spacing: 4) { measurements(volume) }
+                            }
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").font(.caption.bold())
+                }
+                .font(large ? .caption : .subheadline).foregroundStyle(Studio.ink.opacity(0.75))
+            }
+            .monospacedDigit()
+            .padding(.horizontal, 16).padding(.vertical, 13)
+            .background(Studio.surface)
+            .overlay(alignment: .top) { Divider() }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(StudioRowPressStyle())
+        .accessibilityLabel(accessibilitySummary(goal))
+        .accessibilityHint(Text("详情"))
+        .accessibilityIdentifier("trend-muscle-detail")
+        .sheet(isPresented: $showingRecords) {
+            MuscleTrainingRecords(region: region, activity: activity, metric: metric)
+        }
+    }
+
+    @ViewBuilder private func measurements(_ volume: RecordMuscleActivity.Volume) -> some View {
+        if volume.repetitions > 0 { Text(RecordTrendMetric.reps.formatted(Double(volume.repetitions))) }
+        if volume.peakWeight > 0 { Text(verbatim: volume.peakWeight.formatted() + " kg") }
+    }
+
+    private func accessibilitySummary(_ goal: RecordMuscleActivity.Progress) -> String {
+        var parts = [region.title, goal.caption]
+        if goal.showsProgress { parts.append(String(localized: "计划完成 \(goal.completed)/\(goal.planned) 组")) }
+        let volume = goal.volume
+        parts.append(volume.directSetsLabel)
+        if volume.repetitions > 0 { parts.append(RecordTrendMetric.reps.formatted(Double(volume.repetitions))) }
+        if volume.peakWeight > 0 {
+            parts.append(String(localized: "最高负重") + " " + RecordTrendMetric.weight.formatted(volume.peakWeight))
+        }
+        return parts.joined(separator: " · ")
+    }
+}
+
+private struct MuscleTrainingRecords: View {
+    let region: MuscleMapRegion
+    let activity: RecordMuscleActivity
+    let metric: RecordTrendMetric
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let amount = activity.regions[region] {
+                    if amount > 0 { LabeledContent(metric.title, value: metric.formatted(amount)) }
+                } else {
+                    Text("暂无训练记录").foregroundStyle(Studio.muted)
+                }
+                ForEach(ExerciseType.allCases, id: \.self) { exercise in
+                    if let totals = activity.exercises[exercise],
+                       let role = MuscleMapRegion.involvement(for: exercise).role(of: region) {
+                        Section {
+                            HStack(spacing: 10) {
+                                RecordExerciseIcon(exercise: exercise, size: 36)
+                                VStack(alignment: .leading, spacing: 5) {
+                                    HStack(spacing: 8) {
+                                        Text(exercise.displayName).font(.headline)
+                                        Text(role).font(.footnote.bold()).foregroundStyle(Studio.accent)
+                                    }
+                                    if totals.history.count > 1 { Text(totals.overall.summary).font(.subheadline) }
+                                    if totals.planned > 0 {
+                                        if totals.missingPlanSets && totals.completed < totals.planned {
+                                            Text("计划 \(totals.planned) 组")
+                                        } else {
+                                            Text("计划完成 \(totals.completed)/\(totals.planned) 组")
+                                        }
+                                    }
+                                }
+                            }
+                            .accessibilityElement(children: .combine)
+                            ForEach(totals.history.sorted { $0.date > $1.date }) { entry in
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(entry.date.formatted(date: .abbreviated, time: .shortened))
+                                        .font(.footnote).foregroundStyle(Studio.muted)
+                                    Text(entry.volume.summary).font(.subheadline)
+                                }
+                                .accessibilityElement(children: .combine)
+                                .accessibilityIdentifier("trend-muscle-entry")
+                            }
+                        }
+                    }
+                }
+            }
+            .font(.subheadline).monospacedDigit()
+            .accessibilityIdentifier("trend-muscle-records")
+            .navigationTitle(region.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }.accessibilityIdentifier("trend-muscle-records-close")
+                }
+            }
+        }
+        .tint(Studio.accent)
+        .presentationDragIndicator(.visible)
+    }
+}
+
 struct RecordMuscleHeatmap: View {
     let activity: RecordMuscleActivity
     let metric: RecordTrendMetric
@@ -371,7 +618,8 @@ struct RecordMuscleHeatmap: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
     @State private var selection: MuscleMapRegion?
-    @State private var showingBack = false
+    private var showingBack: Bool { camera.back }
+    private var showingSide: Bool { camera.side }
     @State private var camera = MuscleCameraTarget()
     @State private var needsFlatMap = false
     @State private var expanded = false
@@ -384,14 +632,7 @@ struct RecordMuscleHeatmap: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("肌群热力图").font(.headline.bold()).accessibilityAddTraits(.isHeader)
             diagram(height: typeSize.isAccessibilitySize ? 300 : 478)
-            detail
-            if typeSize.isAccessibilitySize {
-                legend
-            } else {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 112), spacing: 12)], spacing: 0) {
-                    muscleButtons
-                }
-            }
+            overview(inspector: false)
         }
         .foregroundStyle(Studio.ink)
         .accessibilityElement(children: .contain)
@@ -402,7 +643,7 @@ struct RecordMuscleHeatmap: View {
             isolated = false
             contextVisible = false
             inspectorAnchors = [:]
-            turn(toBack: showingBack)
+            camera.revision += 1
         }) {
             NavigationStack {
                 GeometryReader { geometry in
@@ -410,13 +651,7 @@ struct RecordMuscleHeatmap: View {
                         VStack(spacing: 12) {
                             diagram(height: min(580, max(482, geometry.size.height - 166)), inspector: true)
                             inspectorControls
-                            detail
-                            if typeSize.isAccessibilitySize { legend }
-                            else {
-                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 24)], spacing: 0) {
-                                    muscleButtons
-                                }
-                            }
+                            overview(inspector: true)
                         }
                         .frame(maxWidth: 500).padding(.horizontal, Studio.inset)
                         .frame(maxWidth: .infinity)
@@ -449,42 +684,6 @@ struct RecordMuscleHeatmap: View {
         .buttonStyle(RecordPressStyle())
         .accessibilityLabel(showingBack ? String(localized: "转到正面") : String(localized: "转到背面"))
         .accessibilityIdentifier("trend-muscle-turn")
-    }
-
-    @ViewBuilder private var detail: some View {
-        if let selection {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
-                    Circle().fill(tint(activity.regions[selection])).frame(width: 7, height: 7)
-                    Text(selection.title).font(Studio.Fonts.control)
-                    Spacer(minLength: 0)
-                    Text(value(activity.regions[selection])).font(Studio.Fonts.caption)
-                        .monospacedDigit().foregroundStyle(Studio.muted)
-                }
-                ForEach(ExerciseType.allCases, id: \.self) { exercise in
-                    if let totals = activity.exercises[exercise],
-                       let role = MuscleMapRegion.involvement(for: exercise).role(of: selection) {
-                        ViewThatFits(in: .horizontal) {
-                            HStack(spacing: 8) {
-                                Text(exercise.displayName)
-                                Text(role).foregroundStyle(Studio.accent)
-                                Text(totals.summary).foregroundStyle(Studio.muted)
-                            }.fixedSize(horizontal: true, vertical: false)
-                            VStack(alignment: .leading, spacing: 3) {
-                                HStack(spacing: 8) {
-                                    Text(exercise.displayName)
-                                    Text(role).foregroundStyle(Studio.accent)
-                                }
-                                Text(totals.summary).foregroundStyle(Studio.muted)
-                            }
-                        }
-                        .font(Studio.Fonts.caption).monospacedDigit()
-                    }
-                }
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("trend-muscle-detail")
-        }
     }
 
     private var heatScaleLegend: some View {
@@ -542,8 +741,7 @@ struct RecordMuscleHeatmap: View {
     }
 
     private func turn(toBack back: Bool) {
-        showingBack = back
-        camera = MuscleCameraTarget(back: back, revision: camera.revision + 1)
+        camera = MuscleCameraTarget(yaw: back ? .pi : 0, revision: camera.revision + 1)
     }
 
     private func inspect(_ region: MuscleMapRegion) {
@@ -559,11 +757,13 @@ struct RecordMuscleHeatmap: View {
 
     private func select(_ region: MuscleMapRegion?) {
         selection = selection == region ? nil : region
-        if selection == nil { isolated = false }
+        if selection == nil {
+            isolated = false
+            contextVisible = false
+        }
     }
 
     private func focus(_ muscle: ExerciseMuscle) {
-        guard selection?.muscle != muscle else { selection = nil; isolated = false; return }
         let candidates = MuscleMapRegion.allCases.filter { $0.muscle == muscle }
         // Prefer a measured surface. Keep the front-facing default in a tie.
         guard var region = candidates.first else { return }
@@ -597,7 +797,12 @@ struct RecordMuscleHeatmap: View {
                         }
                     }
             }
-            heatScaleLegend
+            if let selection {
+                MuscleSelectionCard(region: selection, activity: activity, metric: metric)
+                    .accessibilityHidden(!inspector && expanded)
+            } else {
+                heatScaleLegend
+            }
         }
         .background(
             RadialGradient(colors: [Studio.surface.opacity(colorScheme == .dark ? 0.93 : 0.38), Studio.background],
@@ -607,13 +812,37 @@ struct RecordMuscleHeatmap: View {
         .overlay { outline.strokeBorder(Studio.ink.opacity(0.17), lineWidth: Studio.hairline).allowsHitTesting(false) }
     }
 
-    @ViewBuilder private func model(height: CGFloat, inspector: Bool) -> some View {
+    private func model(height: CGFloat, inspector: Bool) -> some View {
+        anatomy(height: height, inspector: inspector)
+            .overlay(alignment: inspector ? .topLeading : .topTrailing) {
+                if selection != nil {
+                    Button { select(nil) } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Studio.ink)
+                            .frame(width: 28, height: 28)
+                            .background(Studio.ink.opacity(0.07), in: Circle())
+                            .padding(9).contentShape(Rectangle())
+                    }
+                    .buttonStyle(StudioRowPressStyle())
+                    .accessibilityLabel(Text("清除选择"))
+                    .accessibilityIdentifier("trend-muscle-clear")
+                    .accessibilityHidden(!inspector && expanded)
+                    .padding(.trailing, inspector || needsFlatMap ? 0 : 46)
+                }
+            }
+    }
+
+    @ViewBuilder private func anatomy(height: CGFloat, inspector: Bool) -> some View {
         if needsFlatMap {
             ZStack {
                 Image("MuscleMapBase").resizable().foregroundStyle(tint(nil))
                 ForEach(MuscleMapLayer.allCases, id: \.self) { layer in
                     let amount = activity.regions.filter { $0.key.flatLayer == layer }.values.max()
-                    Image("MuscleMap" + layer.rawValue).resizable().foregroundStyle(tint(amount))
+                    let selected = selection?.flatLayer == layer
+                    Image("MuscleMap" + layer.rawValue).resizable()
+                        .foregroundStyle(selected ? MuscleHeatPalette.gold : tint(amount))
+                        .opacity(selected || selection == nil ? 1 : 0.5)
                 }
             }
             .aspectRatio(1340.0 / 1370.0, contentMode: .fit)
@@ -636,7 +865,7 @@ struct RecordMuscleHeatmap: View {
                             select(region)
                         }
                     },
-                    didTurn: { showingBack = $0 },
+                    didTurn: { camera = $0 },
                     onAnchorsChange: { updated in
                         if inspector { inspectorAnchors = updated }
                         else { projectedAnchors = updated }
@@ -649,7 +878,6 @@ struct RecordMuscleHeatmap: View {
                         anchors: anchors,
                         activity: activity,
                         selection: selection,
-                        showingBack: showingBack,
                         onSelect: select
                     )
                 }
@@ -661,7 +889,8 @@ struct RecordMuscleHeatmap: View {
                     Button { turn(toBack: !showingBack) } label: {
                         HStack(spacing: 6) {
                             Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 12, weight: .semibold))
-                            Text(showingBack ? String(localized: "背面") : String(localized: "正面"))
+                            Text(showingSide ? String(localized: "侧面") :
+                                    showingBack ? String(localized: "背面") : String(localized: "正面"))
                                 .font(.footnote.weight(.medium))
                         }
                         .foregroundStyle(Studio.accent)
@@ -691,7 +920,7 @@ struct RecordMuscleHeatmap: View {
                     .accessibilityIdentifier("trend-muscle-context")
                 } else if !inspector {
                     Button {
-                        turn(toBack: showingBack)
+                        camera.revision += 1
                         expanded = true
                     } label: {
                         Image(systemName: "arrow.down.left.and.arrow.up.right")
@@ -710,34 +939,50 @@ struct RecordMuscleHeatmap: View {
         }
     }
 
-    private var legend: some View {
-        VStack(alignment: .leading, spacing: 0) { muscleButtons }
+    @ViewBuilder private func overview(inspector: Bool) -> some View {
+        if selection == nil {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 0) { muscleButtons }
+            } else {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: inspector ? 145 : 112), spacing: inspector ? 24 : 12)], spacing: 0) {
+                    muscleButtons
+                }
+            }
+        }
     }
 
     private var muscleButtons: some View {
         ForEach([ExerciseMuscle.chest, .back, .shoulders, .arms, .abs, .legs], id: \.self) { muscle in
             let amount = activity.muscles[muscle]
-            let focused = selection?.muscle == muscle
+            let progress = activity.progress(for: muscle)
             Button { focus(muscle) } label: {
                 HStack(spacing: 7) {
                     ZStack {
                         if amount != nil { Circle().fill(tint(amount)) }
                         else { Circle().strokeBorder(Studio.muted.opacity(0.6)) }
                     }.frame(width: 8, height: 8)
-                    Text(muscle.title).fontWeight(focused ? .semibold : .regular)
-                        .foregroundStyle(focused || amount != nil ? Studio.ink : Studio.muted)
-                    Spacer(minLength: 2)
-                    if let amount, amount > 0 {
-                        Text(metric.compactFormatted(amount)).monospacedDigit().foregroundStyle(Studio.muted)
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 4) {
+                            Text(muscle.title).foregroundStyle(amount != nil ? Studio.ink : Studio.muted)
+                            Spacer(minLength: 2)
+                            if let amount, amount > 0 {
+                                Text(metric.compactFormatted(amount)).monospacedDigit()
+                                    .foregroundStyle(Studio.muted)
+                            }
+                        }
+                        if progress.planned > 0 {
+                            Text(progress.caption).font(Studio.Fonts.axis.bold())
+                                .foregroundStyle(progress.reached ? Studio.success : Studio.warning)
+                        }
                     }
                 }
                 .font(Studio.Fonts.caption)
+                .padding(.horizontal, 6).padding(.vertical, 4)
                 .frame(minHeight: Studio.controlHeight).contentShape(Rectangle())
             }
             .buttonStyle(RecordPressStyle())
             .accessibilityLabel(muscle.title)
-            .accessibilityValue(value(amount))
-            .accessibilityAddTraits(focused ? .isSelected : [])
+            .accessibilityValue(progress.planned > 0 ? value(amount) + " · " + progress.caption : value(amount))
             .accessibilityIdentifier("trend-muscle-" + muscle.rawValue)
         }
     }
@@ -748,7 +993,6 @@ private struct MuscleCalloutOverlay: View {
     let anchors: [MuscleMapRegion: ProjectedMuscleAnchor]
     let activity: RecordMuscleActivity
     let selection: MuscleMapRegion?
-    let showingBack: Bool
     let onSelect: (MuscleMapRegion?) -> Void
 
     private struct Callout: Identifiable {
@@ -773,10 +1017,15 @@ private struct MuscleCalloutOverlay: View {
                         line.addLine(to: CGPoint(x: item.anchor.x + min(18, abs(dx) * 0.48) * (item.left ? -1 : 1),
                                                  y: item.end.y))
                         line.addLine(to: item.end)
-                        context.stroke(line, with: .color(Studio.ink.opacity(0.82)), lineWidth: 0.75)
+                        let focused = item.id == selection
+                        let ink = focused ? MuscleHeatPalette.focus : Studio.ink.opacity(selection == nil ? 0.82 : 0.42)
+                        if focused {
+                            context.stroke(line, with: .color(Studio.background.opacity(0.84)), lineWidth: 3.5)
+                        }
+                        context.stroke(line, with: .color(ink), lineWidth: focused ? 1.8 : 0.75)
                         let dot = Path(ellipseIn: CGRect(x: item.anchor.x - item.radius, y: item.anchor.y - item.radius,
                                                         width: 2 * item.radius, height: 2 * item.radius))
-                        context.fill(dot, with: .color(item.color))
+                        context.fill(dot, with: .color(focused ? MuscleHeatPalette.focus : item.color))
                         context.stroke(dot, with: .color(.white), lineWidth: ProjectedMuscleAnchor.stroke)
                     }
                 }
@@ -784,11 +1033,28 @@ private struct MuscleCalloutOverlay: View {
                 ForEach(items) { item in
                     let width = (item.left ? item.end.x : size.width - item.end.x) - 12
                     Button { onSelect(item.id) } label: {
-                        Text(item.id.calloutTitle)
-                            .font(.system(size: 13, weight: selection == item.id ? .bold : .medium))
-                            .lineLimit(1).minimumScaleFactor(0.65)
-                            .frame(width: width, height: 44, alignment: item.left ? .trailing : .leading)
-                            .contentShape(Rectangle())
+                        Group {
+                            if selection == item.id {
+                                ViewThatFits(in: .horizontal) {
+                                    Text(item.id.title).fixedSize()
+                                    Text(item.id.title).font(.system(size: 11, weight: .bold)).fixedSize()
+                                    Text(item.id.calloutTitle).fixedSize()
+                                    Text(item.id.calloutTitle).font(.system(size: 11, weight: .bold))
+                                        .lineLimit(2).multilineTextAlignment(.center)
+                                }
+                                .font(.system(size: 13, weight: .bold))
+                                .padding(.horizontal, 4).padding(.vertical, 3)
+                                .foregroundStyle(MuscleHeatPalette.focus)
+                                .background(MuscleHeatPalette.gold.opacity(0.20), in: RoundedRectangle(cornerRadius: 8))
+                            } else {
+                                Text(item.id.calloutTitle)
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundStyle(Studio.ink.opacity(selection == nil ? 1 : 0.58))
+                            }
+                        }
+                        .lineLimit(1).minimumScaleFactor(0.65)
+                        .frame(width: width, height: 44, alignment: item.left ? .trailing : .leading)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(StudioRowPressStyle())
                     .position(x: item.end.x + (width / 2 + 5) * (item.left ? -1 : 1), y: item.end.y)
@@ -800,13 +1066,13 @@ private struct MuscleCalloutOverlay: View {
 
     private func callouts(in size: CGSize) -> [Callout] {
         guard size.width > 240, !anchors.isEmpty else { return [] }
-        let regions = MuscleMapRegion.callouts(back: showingBack, selection: selection, values: activity.regions)
+        let regions = anchors.keys.sorted { (anchors[$0]?.point.y ?? 0) < (anchors[$1]?.point.y ?? 0) }
         var items: [Callout] = regions.enumerated().compactMap { index, region in
             guard let pair = anchors[region] else { return nil }
             let left = pair.left
             let point = pair.point
             let margin = left ? point.x : size.width - point.x
-            let inset = min(size.width * 0.26, margin - 25, size.width / 2 - size.height * 0.205)
+            let inset = min(size.width * 0.29, margin - 16, size.width / 2 - size.height * 0.198)
             guard inset >= 48 else { return nil }
             // Route the gluteal leader below the hand.
             let offset: CGFloat = region == .gluteusMaximus ? size.height * 0.105 : [-14, 0, 14][index]
