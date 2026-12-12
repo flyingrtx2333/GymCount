@@ -2,6 +2,13 @@
 
 @/Users/xiangjunsheng/.codex/RTK.md
 
+## 内部 TestFlight 2026-12-12（133）
+
+- 1.1.11（133）归档自 `52d0d0583c5d3a59e72bb391f4f50c3b1169cd7e`。Watch 卷腹启用 `crunch-gravity-20261212-v1` 自动计数，按双手放在耳侧的姿势校准，卷起稳定后计一次，回落后准备下一次。俄罗斯转体仍手动计数。
+- 实采 #47 至 #50 的 Swift 回放分别为 8、10、10、8 次，36 次均与标注逐次匹配，31 次偏差在 0.5 秒内。四组采集包均通过现网格式校验。卷腹上传次数和触发点，震动事件保留在本地，现网接口暂不接收卷腹震动字段。
+- Apple 返回 `BUILD-STATUS: VALID`、`INTERNAL_ONLY` 和 `ARTIFACT_MATCH`。内测组 `flyingrtx` 已包含此构建，状态为 `IN_BETA_TESTING`。简中、繁中、英文和韩文测试说明均已回读，正式版关联未变。Delivery UUID 为 `2f2483b8-c77a-49dd-86f4-da17fcd9a3c1`。归档及凭证位于 `build/TestFlight-1.1.11-133/`。
+- 已核对 864 个 Git 文件和 iPhone、Watch、实时活动的签名、版本与可执行文件 UUID。Watch 40 项、iPhone 3 项测试及独立 iPhone 工程 Release 编译通过。恢复测试缺外部草稿，未运行。实佩时的熄屏计数、震动和手机播报联动待验证。
+
 ## 内部 TestFlight 2026-12-12（132）
 
 - 1.1.11（132）归档自 `c8b76d7f90f354ee749f154d90b7d142a7b42a18`，功能提交为 `0b4c1f9`。卷腹和俄罗斯转体支持 Watch 手动加减次数、徒手训练计划、补记、腹部筛选和肌肉图。栗栗循环示范这两个动作，动画不写入次数。原有 8 项自动计数动作的校准状态未变。
