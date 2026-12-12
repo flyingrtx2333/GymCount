@@ -1,4 +1,4 @@
-"""Rebuild the companion assets with the local Node, Playwright and Chromium install."""
+"""Generate offline 2D references in build/companion-2d-reference with Node and Playwright."""
 import subprocess
 from pathlib import Path
 

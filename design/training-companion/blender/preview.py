@@ -1,7 +1,7 @@
 """Preview the Blender pose studies in isolation. Requires Blender 4.5 and Pillow.
 
 Run python3 design/training-companion/blender/preview.py --preview /tmp/poses.png.
-The app uses scripts/bake-ponytail.cjs and the ponytail rig for every exercise.
+The app draws its live model in GymCount iOS/Companion3D.
 """
 import argparse
 import shutil

@@ -779,7 +779,7 @@ struct TrainingCompanion: View {
     private var portrait: some View {
         CompanionPortrait(exercise: workout.exercise, training: connected && workout.phase == .training,
                           resting: connected && resting, motion: motion, repetition: workout.liveRepetition,
-                          request: request, animating: motionEnabled)
+                          request: $request, animating: motionEnabled, strings: strings)
     }
 
     private struct Moment: Equatable {
@@ -793,18 +793,18 @@ struct TrainingCompanion: View {
     var body: some View {
         let moment = Moment(phase: workout.phase, connected: connected, exercise: workout.exercise,
                             group: workout.group, request: request)
-        Button {
-            request += 1
-        } label: {
-            let layout = typeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
-                : AnyLayout(HStackLayout(spacing: 12))
-            layout {
-                if #available(iOS 18, *) {
-                    portrait.onScrollVisibilityChange(threshold: 0.01) { portraitVisible = $0 }
-                } else {
-                    portrait
-                }
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 12))
+        layout {
+            if #available(iOS 18, *) {
+                portrait.onScrollVisibilityChange(threshold: 0.01) { portraitVisible = $0 }
+            } else {
+                portrait
+            }
+            Button {
+                request += 1
+            } label: {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("栗栗", bundle: strings).font(Studio.Fonts.control)
@@ -814,13 +814,16 @@ struct TrainingCompanion: View {
                     Spacer(minLength: 0)
                     Image(systemName: "bubble.left").foregroundStyle(Studio.muted)
                 }
+                .frame(minHeight: typeSize.isAccessibilitySize ? 44 : 120)
+                .contentShape(Rectangle())
             }
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 16))
+            .accessibilityHint(Text("点一下，让栗栗给你打气", bundle: strings))
+            .accessibilityIdentifier("companion-encourage")
         }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 16))
         .buttonStyle(.plain)
-        .accessibilityHint(Text("点一下，让栗栗给你打气", bundle: strings))
         .task(id: moment) {
             reply = nil
             guard request > 0, connected else { return }

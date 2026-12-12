@@ -24,7 +24,7 @@ final class AllPhonePagesTests: XCTestCase {
         let element = app.buttons[label]
         for _ in 0..<10 {
             if element.exists && element.isHittable { element.tap(); return }
-            app.collectionViews.firstMatch.swipeUp()
+            app.swipeUp()
         }
         XCTFail("Unreachable control: " + label)
     }
@@ -99,6 +99,35 @@ final class AllPhonePagesTests: XCTestCase {
         shot(app, "settings-release-no-capture")
         #endif
     }
+
+    #if DEBUG || GYMCOUNT_INTERNAL_CAPTURE
+    @MainActor func testCompanionModelRotationAndReturn() {
+        let app = launch(storage: "companion-" + UUID().uuidString)
+        app.recordTab(2).tap()
+        tap("开发者工具", in: app)
+        tap("预览栗栗", in: app)
+        let open = app.buttons["companion-3d-open"]
+        XCTAssertTrue(open.waitForExistence(timeout: 6))
+        shot(app, "companion-card")
+        open.tap()
+        let model = app.descendants(matching: .any)["companion-3d-model"].firstMatch
+        XCTAssertTrue(model.waitForExistence(timeout: 6))
+        XCTAssertEqual(model.value as? String, "0°")
+        shot(app, "companion-front")
+        let start = model.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.52))
+        let end = model.coordinate(withNormalizedOffset: CGVector(dx: 0.69, dy: 0.52))
+        start.press(forDuration: 0.1, thenDragTo: end)
+        XCTAssertNotEqual(model.value as? String, "0°")
+        shot(app, "companion-back")
+        app.buttons["companion-3d-reset"].tap()
+        XCTAssertEqual(model.value as? String, "0°")
+        shot(app, "companion-reset")
+        app.buttons["companion-3d-close"].tap()
+        XCTAssertTrue(open.waitForExistence(timeout: 5))
+        app.buttons["companion-encourage"].tap()
+        XCTAssertTrue(app.buttons["模拟一次动作"].isEnabled)
+    }
+    #endif
 
     @MainActor func testCaptureReviewWithoutVideo() {
         let app = launch()

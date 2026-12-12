@@ -40,3 +40,11 @@
 高马尾栗栗版（131）位于同级 `lili-ponytail-131/`。独立安装的模拟器副本使用正式训练页和本地图集，弯举进度、次数和心率为模拟数据。按 `capture-frame.txt` 从 `ponytail131.mov` 以 24 fps 选取第 133–145 帧和第 153–170 帧，合成 `官网短片-高马尾栗栗.mp4`。成片共 411 帧，第 129 帧手机和字幕同步变为 6 次。
 
 132 版位于同级 `lili-ponytail-132/`。沿用弯举镜头，使用 132 版训练页的原生录屏和模拟计数、心率。按 `capture-frame.txt` 从 `ponytail132.mov` 以 24 fps 选取第 133–145 帧和第 152–169 帧。重新合成后共 411 帧，手机和字幕在第 129 帧同步切换到 6 次。卷腹和俄罗斯转体的手动计数画面单独保存在该版本的本地测试凭证目录 `native-preview/`。
+
+实时 3D 栗栗版位于同级 `lili-live-3d/`。使用独立安装的 iPhone 模拟器副本录制原生 Metal 训练卡片，弯举进度、次数和心率均为模拟数据。按 `capture-frame.txt` 从 `orbitCurl.mov` 以 24 fps 选取第 150–162 帧和第 169–186 帧。沿用原剪辑和音轨合成 `官网短片-3D栗栗.mp4`。成片共 411 帧，第 129 帧手机和字幕同步切换到 6 次。
+
+发带栗栗版位于同级 `lili-ribbon-3d/`。换模型后，用 `scripts/render-companion-poster.swift` 重新渲染训练页加载时的静态首帧。短片使用独立模拟器录制的深色训练页，弯举进度、次数和心率来自模拟数据。按 `capture-frame.txt` 从 `ribbonCurlDark.mov` 以 24 fps 取第 171–183 帧和第 192–209 帧。沿用 `counted-opening.py`、`counted.ffconcat` 和原音轨重建 `官网短片-发带栗栗.mp4`，共 411 帧。手机计数和字幕在第 129 帧同步变为 6 次。
+
+薄荷栗栗版位于同级 `lili-mint-3d/`。短发和丸子头使用独立关节，表情资源为 `CompanionStudio-expressions`。改完模型或表情后，先运行 `scripts/verify-companion-3d.swift` 检查关节和取景，再用 `scripts/render-companion-poster.swift` 更新首帧。短片取自独立模拟器的深色训练页，使用模拟弯举、计数和心率。按 `capture-frame.txt` 从 `mintCurl.mov` 以 24 fps 取第 190–202 帧和第 210–227 帧。沿用上版合成步骤制作 `官网短片-薄荷栗栗.mp4`，共 411 帧，手机和字幕同步在第 129 帧切到 6 次。
+
+灵动栗栗 3D 版位于同级 `lili-motion-3d/`。运行 `scripts/verify-companion-3d.swift` 复测连续动作、握持、脚底位置和旋转取景，用 `scripts/render-companion-poster.swift` 更新加载首帧。独立模拟器录制的 `motionCurl.mov` 使用模拟弯举进度、次数和心率。按 `capture-frame.txt` 以 24 fps 取第 160–172 帧和第 181–198 帧，沿用原合成步骤。目录中的 `picture-pair.mp4` 来自 134 版的 `film-preview/`，保留训练记录与肌肉趋势画面。`官网短片-灵动栗栗.mp4` 共 411 帧，手机计数与字幕在第 129 帧同步切到 6 次。
