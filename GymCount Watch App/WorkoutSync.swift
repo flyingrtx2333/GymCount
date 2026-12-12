@@ -605,17 +605,18 @@ enum LiveWorkoutCue: Equatable {
     case rest60, rest90, rest120
     case rest, continueAfterRest, dailyGoal, idle, pause, resume, review, finish([LiveWorkoutState.ExerciseTotal]?, Int)
 
-    static func transition(from previous: LiveWorkoutState?, to current: LiveWorkoutState) -> Self? {
-        guard let previous, previous.id == current.id else {
-            return current.phase == .training ? .begin(current.exercise) : nil
+    static func transition(from previous: LiveWorkoutState?, to current: LiveWorkoutState, allowLiveCount: Bool = true) -> Self? {
+        let prior = previous?.id == current.id ? previous : nil
+        guard prior?.phase != .finished else { return nil }
+        // One snapshot can contain both a state transition and a new live repetition.
+        if allowLiveCount, let marker = current.liveRepetition, marker != prior?.liveRepetition,
+           current.repetitions > 0, current.total > (prior?.total ?? 0),
+           current.phase == .training || current.phase == .review {
+            if let prior, current.group > prior.group { return .group(current.group, current.repetitions) }
+            return .count(current.repetitions)
         }
-        guard previous.phase != .finished else { return nil }
-        // A sampling warning stays visible for the set, even if detection recovers.
-        // Only a new live marker can speak over that warning, never a correction.
-        let newRep = current.liveRepetition != nil && current.liveRepetition != previous.liveRepetition &&
-            current.total > previous.total
-        if current.phase == .review, newRep {
-            return current.group > previous.group ? .group(current.group, current.repetitions) : .count(current.repetitions)
+        guard let previous = prior else {
+            return current.phase == .training ? .begin(current.exercise) : nil
         }
         if current.phase == .resting, let deadline = current.restReminderAt,
            previous.restReminderAt != deadline {
@@ -639,8 +640,8 @@ enum LiveWorkoutCue: Equatable {
         }
         guard current.phase == .training else { return nil }
         if current.exercise != previous.exercise { return .exercise(current.exercise) }
-        if current.group > previous.group { return .group(current.group, newRep ? current.repetitions : nil) }
-        return newRep ? .count(current.repetitions) : nil
+        if current.group > previous.group { return .group(current.group, nil) }
+        return nil
     }
 }
 

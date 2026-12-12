@@ -68,7 +68,7 @@ struct WorkoutFeedbackView: View {
                 }
             }.gymPageContent()
         }
-        .gymPage().gymNavigationTitle(String(localized: "计数反馈"), back: { dismiss() })
+        .gymPage().gymNavigationTitle(String(localized: "计数反馈"), back: { dismiss() }, fullHeightScroll: true)
         .onAppear { store.clearError() }
         .task(id: store.revision) {
             let archive = store.archive, id = workout.id

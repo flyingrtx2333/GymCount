@@ -20,65 +20,21 @@ struct WholeWorkoutView: View {
         VStack(spacing: 0) {
             workoutHeader
 
-            Spacer(minLength: 2)
-
-            VStack(spacing: 4) {
-                HStack(spacing: 4) {
-                    compactStepperButton(
-                        icon: "minus",
-                        disabled: locked || !canEditRepetitions || dataManager.currentGroupReps == 0
-                    ) {
-                        dataManager.removeRep()
-                        WKInterfaceDevice.current().play(.click)
-                    }
-                    .accessibilityLabel(String(localized: "减少次数"))
-
-                    Text("\(dataManager.currentGroupReps)")
-                        .font(.system(size: 65, weight: .medium, design: .rounded))
-                        .contentTransition(reduceMotion ? .identity : .numericText())
-                        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: dataManager.currentGroupReps)
-                        .monospacedDigit()
-                        .foregroundStyle(dataManager.isWholeWorkoutPaused ? GymStyle.muted : GymStyle.ink)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.5)
-                        .accessibilityIdentifier("whole.count")
-                        .frame(maxWidth: .infinity, minHeight: 70)
-
-                    compactStepperButton(
-                        icon: "plus",
-                        disabled: locked || !canEditRepetitions
-                    ) {
-                        dataManager.addRep()
-                        WKInterfaceDevice.current().play(.click)
-                    }
-                    .accessibilityLabel(String(localized: "增加次数"))
-                }
-                .padding(.horizontal, 6)
-
-                workoutStatus
-
-                if dataManager.currentGroupNumber > 1 || dataManager.wholeTotalReps > dataManager.currentGroupReps {
-                    Text(String(localized: "合计 \(dataManager.wholeTotalReps) 次"))
-                        .font(GymStyle.detail.monospacedDigit())
-                        .foregroundStyle(GymStyle.muted)
-                        .accessibilityIdentifier("whole.total")
+            ViewThatFits(in: .vertical) {
+                VStack(spacing: 0) {
+                    Spacer(minLength: 2)
+                    workoutReadout(countSize: 65, countHeight: 70)
+                    Spacer(minLength: 4)
                 }
 
-                if let error = liveError {
-                    Label(error, systemImage: "exclamationmark.circle")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.orange)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 8)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(error)
-                        .accessibilityIdentifier("whole.error")
+                ScrollView {
+                    workoutReadout(countSize: 56, countHeight: 58)
+                        .padding(.top, 2)
+                        .padding(.bottom, 4)
                 }
+                .gymScrollEdge(fullHeight: true)
             }
-            .disabled(locked)
-
-            Spacer(minLength: 4)
+            .frame(maxHeight: .infinity)
 
             workoutActions
                 .disabled(locked)
@@ -87,16 +43,6 @@ struct WholeWorkoutView: View {
         }
         .ignoresSafeArea(.container, edges: [.top, .bottom])
         .gymPage()
-        .overlay(alignment: .topLeading) {
-            Text(String(localized: "第 \(dataManager.currentGroupNumber) 组"))
-                .font(GymStyle.detail.monospacedDigit())
-                .foregroundStyle(GymStyle.muted)
-                .lineLimit(1)
-                .frame(maxWidth: 76, alignment: .leading)
-                .padding(.leading, 13)
-                .padding(.top, 2)
-                .accessibilityIdentifier("whole.group")
-        }
         .navigationTitle("")
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden)
@@ -125,6 +71,64 @@ struct WholeWorkoutView: View {
         }
     }
 
+    private func workoutReadout(countSize: CGFloat, countHeight: CGFloat) -> some View {
+        VStack(spacing: 4) {
+            HStack(spacing: 4) {
+                compactStepperButton(
+                    icon: "minus",
+                    disabled: locked || !canEditRepetitions || dataManager.currentGroupReps == 0
+                ) {
+                    dataManager.removeRep()
+                    WKInterfaceDevice.current().play(.click)
+                }
+                .accessibilityLabel(String(localized: "减少次数"))
+
+                Text("\(dataManager.currentGroupReps)")
+                    .font(.system(size: countSize, weight: .medium, design: .rounded))
+                    .contentTransition(reduceMotion ? .identity : .numericText())
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: dataManager.currentGroupReps)
+                    .monospacedDigit()
+                    .foregroundStyle(dataManager.isWholeWorkoutPaused ? GymStyle.muted : GymStyle.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .accessibilityIdentifier("whole.count")
+                    .frame(maxWidth: .infinity, minHeight: countHeight)
+
+                compactStepperButton(
+                    icon: "plus",
+                    disabled: locked || !canEditRepetitions
+                ) {
+                    dataManager.addRep()
+                    WKInterfaceDevice.current().play(.click)
+                }
+                .accessibilityLabel(String(localized: "增加次数"))
+            }
+            .padding(.horizontal, 6)
+
+            workoutStatus
+
+            if dataManager.currentGroupNumber > 1 || dataManager.wholeTotalReps > dataManager.currentGroupReps {
+                Text(String(localized: "合计 \(dataManager.wholeTotalReps) 次"))
+                    .font(GymStyle.detail.monospacedDigit())
+                    .foregroundStyle(GymStyle.muted)
+                    .accessibilityIdentifier("whole.total")
+            }
+
+            if let error = liveError {
+                Label(error, systemImage: "exclamationmark.circle")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.orange)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 8)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(error)
+                    .accessibilityIdentifier("whole.error")
+            }
+        }
+        .disabled(locked)
+    }
+
     private var workoutHeader: some View {
         HStack(spacing: 6) {
             exerciseTitle
@@ -135,6 +139,16 @@ struct WholeWorkoutView: View {
         }
         .padding(.horizontal, 12)
         .padding(.top, 28)
+        .overlay(alignment: .topLeading) {
+            Text(String(localized: "第 \(dataManager.currentGroupNumber) 组"))
+                .font(GymStyle.detail.monospacedDigit())
+                .foregroundStyle(GymStyle.muted)
+                .lineLimit(1)
+                .frame(maxWidth: 76, alignment: .leading)
+                .padding(.leading, 13)
+                .padding(.top, 13)
+                .accessibilityIdentifier("whole.group")
+        }
     }
 
     private var exerciseTitle: some View {
@@ -322,7 +336,7 @@ private struct WholeWorkoutExercisePicker: View {
                     .accessibilityIdentifier("whole.switch." + exercise.rawValue)
                 }
             }.gymPageContent()
-        }.gymPage().gymNavigationTitle(String(localized: "切换动作"), back: { dismiss() })
+        }.gymPage().gymNavigationTitle(String(localized: "切换动作"), back: { dismiss() }, fullHeightScroll: true)
         }
     }
 }
@@ -384,8 +398,7 @@ struct WholeWorkoutSummaryView: View {
             }.gymPageContent()
         }
         .gymPage().navigationBarBackButtonHidden(true)
-        .gymNavigationTitle(reportTitle,
-                            back: isNewlySaved ? nil : close)
+        .gymNavigationTitle(reportTitle, back: isNewlySaved ? nil : close, fullHeightScroll: true)
         .accessibilityIdentifier("whole.summary")
         .sheet(isPresented: $showingSettings) { SettingsView() }
     }

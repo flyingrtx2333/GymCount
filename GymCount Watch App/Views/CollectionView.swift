@@ -664,7 +664,7 @@ struct CollectionPanel: View {
         }
         .gymPage()
         .gymNavigationTitle(reviewing ? String(localized: "确认采集") : recording ? exerciseName : String(localized: "采集"),
-                            back: recording || reviewing || startingCapture ? nil : onBack)
+                            back: recording || reviewing || startingCapture ? nil : onBack, fullHeightScroll: true)
         .sheet(isPresented: $editingNotes) {
             NavigationStack {
             ScrollView {
@@ -675,7 +675,7 @@ struct CollectionPanel: View {
                 }
                 .gymPageContent()
             }
-            .gymPage().gymNavigationTitle(String(localized: "备注"), back: { editingNotes = false })
+            .gymPage().gymNavigationTitle(String(localized: "备注"), back: { editingNotes = false }, fullHeightScroll: true)
             .tint(GymStyle.accent)
             }
         }
@@ -693,7 +693,7 @@ struct CollectionPanel: View {
                 .gymPageContent()
                 }
                 .gymPage()
-                .gymNavigationTitle(String(localized: "选择动作"), back: { choosingExercise = false })
+                .gymNavigationTitle(String(localized: "选择动作"), back: { choosingExercise = false }, fullHeightScroll: true)
                 .tint(GymStyle.accent)
             }
         }

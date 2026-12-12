@@ -28,3 +28,9 @@
 实时心率版制作与预览位于同级 `live-heart-preview/`。手机特写使用原生界面的 `heart-5.png` 和 `heart-6.png`，心率为模拟样本。运行本目录的 `counted-opening.py`，再用 `counted.ffconcat` 和原版 `score-counted.m4a` 合成。
 
 动作动图版位于同级 `exercise-motion-preview/`。实时训练、记录与趋势的动作图取自 iPhone 模拟器录屏。运行 `counted-opening.py` 和 `ending.py` 后，按 `counted.ffconcat` 拼接并配上 `full-brand/score-counted.m4a`，可重建《动作动图版预览》。
+
+月兔栗栗版位于同级 `moon-rabbit-preview/`。手机特写取自独立安装的 iPhone 模拟器训练页，动作、次数和心率用模拟数据驱动。按 `capture-frame.txt` 从录屏抽取 5 次和 6 次的连续画面，跳过数字过渡帧。原片的 `k=118` 对应卧推定格后的成片帧号 129（从 0 起算），手机数字和字幕在此同步切到 6 次。运行 `counted-opening.py` 后，按 `counted.ffconcat` 拼接原有记录与趋势片尾，配上 `full-brand/score-counted.m4a`，导出 `官网短片-月兔栗栗.mp4`。
+
+独立表情和耳朵动作的版本在同级 `moon-rabbit-live/`。使用 `rabbitHD.mov` 中带有抬头、视线变化和计数回应的连续帧，截取区间见该目录的 `capture-frame.txt`。沿用上述拼接和混音流程，输出 `官网短片-灵动栗栗.mp4`。
+
+头部回正和动作平滑处理后的预览位于同级 `moon-rabbit-smooth/`。手机训练页使用新版 `rabbitHD.mov` 的模拟器实录，按 `capture-frame.txt` 以 24 fps 取第 128–140 帧和第 147–164 帧。用相同流程合成 `官网短片-栗栗新版.mp4`，第 129 帧的手机计数与字幕同时切到 6 次。

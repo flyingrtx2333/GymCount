@@ -82,7 +82,7 @@ extension View {
     }
 
     @ViewBuilder
-    private func gymScrollEdge(fullHeight: Bool) -> some View {
+    func gymScrollEdge(fullHeight: Bool) -> some View {
         if #available(watchOS 26, *), fullHeight {
             scrollEdgeEffectHidden(true, for: .bottom)
         } else {
@@ -215,7 +215,7 @@ struct WorkoutDraftRecoveryView: View {
                     .accessibilityIdentifier("workout.draft.reset")
             }.gymPageContent()
         }
-        .gymPage().gymNavigationTitle(String(localized: "未完成训练"))
+        .gymPage().gymNavigationTitle(String(localized: "未完成训练"), fullHeightScroll: true)
         .alert(String(localized: "重置未完成训练？"), isPresented: $confirmingReset) {
             Button(String(localized: "取消"), role: .cancel) {}
             Button(String(localized: "保留并重置")) { dataManager.resetUnreadableWorkoutDraft() }
@@ -266,7 +266,7 @@ struct WorkoutRecoveryView: View {
                 }
             }.gymPageContent()
         }
-        .gymPage().gymNavigationTitle(String(localized: "未完成训练"))
+        .gymPage().gymNavigationTitle(String(localized: "未完成训练"), fullHeightScroll: true)
         .alert(String(localized: "放弃这次训练？"), isPresented: $confirmingDiscard) {
             Button(String(localized: "取消"), role: .cancel) {}
             Button(String(localized: "放弃训练"), role: .destructive) { dataManager.discardRecoveredWorkout() }
@@ -348,6 +348,7 @@ struct MainMenuView: View {
                     }
                     .buttonStyle(.plain)
                     .padding(.top, 2)
+                    .offset(y: -12)
                     .accessibilityLabel(String(localized: "清除筛选"))
                     .accessibilityValue(filter.titles.joined(separator: " · "))
                     .accessibilityIdentifier("workout.filter.clear")

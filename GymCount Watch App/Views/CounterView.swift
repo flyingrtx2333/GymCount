@@ -34,7 +34,7 @@ struct CounterView: View {
             onEnd: { Task { await dataManager.endWorkout() } }
         )
         .navigationBarBackButtonHidden(true)
-        .gymNavigationTitle(currentSession?.exerciseType.displayName ?? String(localized: "训练"))
+        .gymNavigationTitle(currentSession?.exerciseType.displayName ?? String(localized: "训练"), fullHeightScroll: true)
         .disabled(dataManager.isSavingWorkout)
         .overlay { if dataManager.isSavingWorkout { ProgressView() } }
         .sheet(isPresented: $showingWeightInput) {
