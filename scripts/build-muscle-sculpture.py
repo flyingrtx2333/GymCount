@@ -1,21 +1,27 @@
 """Bake the matte figure for the interactive muscle map, without changing the
 anatomical atlas used in the muscle inspector. Run from the repository root
-with Python 3.10+, numpy, scipy, Pillow and usdcat. Units are relative to a 2-unit standing figure,
+with Python 3.10+, numpy, scipy, Pillow, trimesh 5.2.5 and usdcat.
+Pass the local path of the reference head as the only argument. Source:
+https://raw.githubusercontent.com/mrdoob/three.js/r180/examples/models/gltf/LeePerrySmith/LeePerrySmith.glb
+
+Units are relative to a 2-unit standing figure,
 Y up, +Z anterior. See MuscleAnatomy-LICENSE.txt for the landmark attribution.
 """
 
+import hashlib
 import re
 import subprocess
+import sys
 import tempfile
 from collections import defaultdict
 from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
+import trimesh
 from numpy import cos, pi, sin
 from scipy.interpolate import PchipInterpolator
 from scipy.sparse import coo_matrix
-from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 APP = Path(__file__).resolve().parents[1] / "GymCount iOS"
@@ -96,7 +102,7 @@ def loft(layers, section, profile, borders, steps, relief, material, half=False,
     """Loft a continuous surface, then split after computing shared normals."""
     keys = sorted({row[0] for row in profile} | {row[0] for row in borders})
 
-    # Tighter sampling for the face and upper neck.
+    # Tighter sampling at the upper stations.
     def ring_count(lo, hi):
         spacing = 0.0025 if lo > 0.744 else 0.008
         return max(2, round((hi - lo) / spacing))
@@ -661,8 +667,125 @@ def legs(layers):
     )
 
 
+def scan_head(source):
+    """Fit the portrait to the neutral pose before cutting the neck."""
+    expected = "402b8a8ac9f03232e6d64b5962929703a069daf99d3c49ac8eb0e48bedc9c576"
+    if hashlib.sha256(source.read_bytes()).hexdigest() != expected:
+        raise ValueError("Expected the reference head from the three.js r180 release")
+    scan = trimesh.load(source, force="mesh", process=False)
+    scan.merge_vertices(merge_tex=True, merge_norm=True)
+    assert scan.is_volume
+    # Level the eyes, with the chin slightly tucked. Scale all three axes
+    # together so the profile and the front view share one set of features.
+    scan.apply_translation([0.083, 0, 0])
+    for angle, axis in [(0.037, [0, 0, 1]), (0.020, [1, 0, 0])]:
+        scan.apply_transform(trimesh.transformations.rotation_matrix(angle, axis, [0, 1.65, 0]))
+    scan.apply_scale(0.0508)
+    scan.apply_translation([0, 1 - scan.bounds[1, 1], 0.005])
+    v = scan.vertices
+    x, y, z = v.T
+    x -= 0.0058 * bell(y, 0.745, 0.045)
+    x *= 1 + 0.15 * bell(y, 0.750, 0.034)
+    # Shape a leaner jaw, cheek plane and brow in object space.
+    jaw = bell(y, 0.797, 0.022) * bell(z, 0.040, 0.034)
+    x *= 1 + 0.063 * jaw
+    x *= 1 - 0.054 * bell(y, 0.829, 0.017) * bell(z, 0.073, 0.027)
+    z += 0.0045 * bell(y, 0.898, 0.009) * bell(abs(x), 0.027, 0.021) * window(z, 0.095, 0.15)
+    z += 0.003 * bell(y, 0.855, 0.012) * bell(abs(x), 0.046, 0.018) * window(z, 0.064, 0.15)
+    y += 0.010 * bell(y, 0.756, 0.020) * bell(z, 0.076, 0.025)
+    z += 0.003 * bell(y, 0.786, 0.012) * bell(z, 0.123, 0.019)
+    z -= 0.011 * bell(y, 0.750, 0.075) * bell(z, -0.042, 0.10)
+    x *= 1 - 0.046 * window(abs(x), 0.077, 0.110, 0.009) * bell(y, 0.864, 0.039)
+    # Continue the neck tendons under the jaw towards the mastoids.
+    tendon = bell(abs(x), 0.050 + (y - 0.735) * 0.27, 0.014) * window(y, 0.700, 0.820)
+    z += 0.005 * tendon * bell(z, 0.026 - (y - 0.735) * 0.46, 0.029)
+    x += np.sign(x) * 0.0025 * tendon * bell(z, 0.021 - (y - 0.735) * 0.46, 0.027)
+    # Round the hyoid transition and deepen the underside of the jaw.
+    y += 0.003 * bell(y, 0.775, 0.011) * bell(z, 0.096, 0.015)
+    v, f = trimesh.remesh.subdivide_loop(scan.vertices, scan.faces, iterations=1)
+    _, v, f = next(cut_surfaces(v, f, {"neck": (v[:, 1] - 0.738) * 1000}))
+    head = trimesh.Trimesh(v, f, process=False)
+    head.merge_vertices(digits_vertex=6)
+    head.remove_unreferenced_vertices()
+    return np.asarray(head.vertices), np.asarray(head.faces)
+
+
+def portrait(layers, source):
+    """Join the head and the top of the torso above the clavicles."""
+    v, f = scan_head(source)
+    top = np.flatnonzero(abs(v[:, 1] - 0.738) <= 1.5e-5)
+
+    # Match the two different vertex counts by sweeping around the neck.
+    # Each event advances exactly one edge of the upper or lower ring.
+    torso = layers[SILVER][:2]
+    lower = []
+    for i, (p, triangles, n, depth) in enumerate(torso):
+        keep = triangles[(p[triangles, 1] < 0.73).all(axis=1)]
+        ids, faces = np.unique(keep, return_inverse=True)
+        layers[SILVER][i] = p[ids], faces.reshape(-1, 3), n[ids], depth[ids]
+        lower.append(p[ids[p[ids, 1] > 0.725]])
+    base = np.unique(np.vstack(lower), axis=0)
+    bottom = len(v) + np.arange(len(base))
+    v = np.vstack((v, base))
+    angles = np.arctan2(v[:, 0], v[:, 2] + 0.023) % (2 * pi)
+    a, b = [ids[np.argsort(angles[ids])] for ids in (bottom, top)]
+    events = np.concatenate([a, b])
+    lower_step = events[np.argsort(angles[events])] >= bottom[0]
+    i, j = lower_step.cumsum() - 1, (~lower_step).cumsum() - 1
+    band = np.column_stack((a[i - lower_step], np.where(lower_step, a[i], b[j]), b[j - ~lower_step]))
+    f = np.vstack((f, band))
+    # Even out spacing around the join without smoothing any facial features.
+    adj = coo_matrix((np.ones(f.size), (f.ravel(), f[:, [1, 2, 0]].ravel())), shape=(len(v), len(v)))
+    adj = (adj + adj.T).tocsr()
+    degree = np.asarray(adj.sum(axis=1))
+    weight = 0.65 * window(v[:, 1], 0.730, 0.750, 0.003)[:, None]
+    weight[bottom] = 0
+    for _ in range(8):
+        v += weight * ((adj @ v) / degree - v)
+    # Soften subpixel folds in the eyelids, lips and ear rims.
+    for _ in range(2):
+        v += 0.29 * (v[:, 1] > 0.760)[:, None] * ((adj @ v) / degree - v)
+    # Angle-weighting avoids hard specks on thin triangles in the lips,
+    # eyelids and ear rims. Check orientation at the actual export precision.
+    v = v.round(6)
+    mesh = trimesh.Trimesh(v, f, process=False)
+    assert mesh.is_winding_consistent and mesh.euler_number == 1
+    # The only open edges must be the matching ring on the torso.
+    boundary = mesh.edges_unique[np.bincount(mesh.edges_unique_inverse) == 1]
+    assert np.array_equal(np.unique(boundary), bottom)
+    assert v[:bottom[0], 1].min() > base[:, 1].max()
+    n = mesh.vertex_normals.copy()
+    assert np.all(mesh.area_faces > 1e-12)
+    assert np.all(np.einsum("ij,ij->i", mesh.face_normals, n[f].mean(axis=1)) > 0)
+    blend_collar(layers[SILVER][:2], v, n, base, bottom)
+    # Depth zero opts the whole portrait out of both planar charts.
+    layers[SILVER].append((v, f, n, np.zeros(len(v))))
+
+
+def blend_collar(torso, v, n, base, bottom):
+    # Both sides of the collar share a smooth normal field.
+    pieces = [(p, normal) for p, _, normal, _ in torso] + [(v, n)]
+    band = [(p, norm, abs(p[:, 1] - 0.728) < 0.036) for p, norm in pieces]
+    samples = np.vstack([p[ind] for p, _, ind in band])
+    values = np.vstack([norm[ind] for _, norm, ind in band])
+    tree = cKDTree(samples)
+    for p, norm, ind in band:
+        d, nn = tree.query(p[ind], k=80)
+        average = (values[nn] * bell(d, 0, 0.013)[:, :, None]).sum(axis=1)
+        mix = window(p[ind, 1], 0.706, 0.743, 0.006)[:, None]
+        result = (1 - mix) * norm[ind] + mix * average / np.linalg.norm(average, axis=1, keepdims=True)
+        norm[ind] = result / np.linalg.norm(result, axis=1, keepdims=True)
+    for p, _, normal, _ in torso:
+        border = p[:, 1] > 0.725
+        error, ids = cKDTree(base).query(p[border])
+        assert error.max() == 0
+        shared = n[bottom[ids]] + normal[border]
+        n[bottom[ids]] = normal[border] = shared / np.linalg.norm(shared, axis=1, keepdims=True)
+    assert np.all(np.linalg.norm(n, axis=1) > 0.999)
+
+
 def landmarks(layers):
-    """Keep the atlas head, ears, hands and feet in register with the new pose."""
+    """Keep the atlas hands and feet in register with the new pose."""
     source = subprocess.check_output(["usdcat", APP / "MuscleAnatomy.usdc"], text=True)
     mesh = source.split('def Xform "Landmarks"')[1]
 
@@ -672,21 +795,10 @@ def landmarks(layers):
 
     v = read("points")
     f = read("faceVertexIndices").astype(int)
-    adjacency = coo_matrix((np.ones(f.size), (f.ravel(), f[:, [1, 2, 0]].ravel())), shape=(len(v), len(v)))
-    _, components = connected_components(adjacency, directed=False)
-    ears = np.unique(components[(abs(v[:, 0]) > 0.095) & (v[:, 1] > 0.730)])
-    scalp = np.unique(components[v[:, 1] > 0.96])
-    eyes = np.unique(components[(v[:, 1] > 0.84) & (v[:, 1] < 0.87) & (v[:, 2] > 0.05)])
-    keep = (v[:, 1] < 0.7) | np.isin(components, np.r_[ears, scalp, eyes])
+    keep = v[:, 1] < 0.7
     ids, indices = np.unique(f[keep[f].all(axis=1)].ravel(), return_inverse=True)
     v, f = v[ids], indices.reshape(-1, 3)
     x, y, z = v.T
-    head = y > 0.72
-    x[head] *= 0.945
-    z[head] += 0.009
-    # Close the small orbital openings with their original landmarks.
-    lids = np.isin(components[ids], np.setdiff1d(eyes, scalp))
-    z[lids] += 0.005
     hand = (y < 0.20) & (y > -0.50)
     # Turn the palms toward the thighs and relax the fingers.
     palm = bell(y[hand], -0.085, 0.072)
@@ -714,8 +826,7 @@ def landmarks(layers):
     degree = np.maximum(1, np.asarray(adj.sum(axis=1)))
     for _ in range(3):
         v = v * 0.58 + 0.42 * (adj @ v) / degree
-    # The eyelid strips contain a few coincident endpoints. Recheck at
-    # export precision after relaxation so they cannot form zero-area faces.
+    # Recheck for zero-area triangles at export precision.
     v = fit("landmarks", v).round(6)
     a, b, c = v[f].transpose(1, 0, 2)
     f = f[np.linalg.norm(np.cross(b - a, c - a), axis=1) > 1e-12]
@@ -723,14 +834,12 @@ def landmarks(layers):
     v, f = v[used], remap.reshape(-1, 3)
     n = normals(v, f)
     depth = n[:, 2].copy()
-    head = v[:, 1] > 0.73
-    depth[head] = v[head, 2] + 0.025
     layers[SILVER].append((v, f, n, depth))
 
 
 def blend_junctions(layers):
     """Share shading across intersections with the atlas landmarks.
-    Only the neutral head, wrists and ankles can participate. Do not
+    Only the neutral wrists and ankles can participate. Do not
     smooth over the cut lines of the selectable muscles.
     """
     meshes = layers[SILVER]
@@ -835,7 +944,8 @@ def fit(section, points):
         feet = y < -0.8
         x[hands] += np.sign(x[hands]) * (0.018 - 0.012 * window(y[hands], -0.05, 0.0, 0.017))
         x[feet] += np.sign(x[feet]) * (0.070 + 0.004 * bell(y[feet], -0.922, 0.032))
-        rows = np.where(feet, 1246 - 828 * (y + 1), np.where(hands, 616 - 716 * y, 10 + (1 - y) * 512))
+        assert (hands | feet).all()
+        rows = np.where(feet, 1246 - 828 * (y + 1), 616 - 716 * y)
     else:
         rows, inner, outer, new_inner, new_outer = curve(y, SPANS[section])
         x[:] = (new_inner + (x * 618 - inner) * (new_outer - new_inner) / (outer - inner)) / 618
@@ -909,7 +1019,7 @@ class SurfaceAtlas:
         v = vertices[ids]
         x = v[:, 0] * 618
         row = 628 - v[:, 1] * 618
-        # Follow the slight turn of the head and rib cage in the front cast.
+        # Follow the slight turn of the rib cage in the front cast.
         front = 379 + 16 * bell(row, 383, 205) * bell(x, 0, 110)
         front += 4 * bell(row, 644, 169) - 7 * bell(row, 1010, 146)
         front -= 6 * window(row, 204, 680, 45) * window(abs(x), 125, 304, 28)
@@ -936,6 +1046,9 @@ class SurfaceAtlas:
         coverage *= np.clip((abs(normal[:, 2]) - 0.12) / 0.48, 0, 1)
         coverage = coverage[ids] * np.clip(1 - np.hypot(px - col, py - row) / 8, 0, 1)
         coverage = coverage**2 * (3 - 2 * coverage)
+        # Keep the projected face off the neck even at oblique angles.
+        coverage *= 1 - np.clip((v[:, 1] - 0.653) / 0.058, 0, 1)
+        assert not coverage[v[:, 1] > 0.725].any()
         distance = edge_distances(vertices, faces) if selectable else np.ones(count)
         attributes = np.column_stack([coverage, occlusion[ids], distance[ids]])
         return v, indices.reshape(-1, 3), normal[ids], uv, attributes
@@ -1003,6 +1116,7 @@ def export(layers):
         "#usda 1.0",
         "(",
         '    defaultPrim = "Sculpture"',
+        "    metersPerUnit = 1.0",
         '    upAxis = "Y"',
         ")",
         'def Xform "Sculpture" {',
@@ -1056,10 +1170,13 @@ def export(layers):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit("Usage: python3 scripts/build-muscle-sculpture.py /path/to/LeePerrySmith.glb")
     layers = defaultdict(list)
     torso(layers)
     arms(layers)
     legs(layers)
     landmarks(layers)
     blend_junctions(layers)
+    portrait(layers, Path(sys.argv[1]))
     export(layers)
