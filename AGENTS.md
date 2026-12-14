@@ -2,6 +2,12 @@
 
 @/Users/xiangjunsheng/.codex/RTK.md
 
+## 内部 TestFlight 2026-12-14（138）
+
+- 1.1.11（138）归档自 `0bc77301a5c11bd080193b26283bd19998d1e453`。趋势页 3D 肌群图重建头颈和五官，调整侧面光影。与 137 版对比，23 个体表肌肉分区和 92 个标注锚点未变。未纳入其他开发中的改动。
+- Apple 返回 `BUILD-STATUS: VALID`、`INTERNAL_ONLY`、`ARTIFACT_MATCH`，已回读 `flyingrtx` 组包含本版、`IN_BETA_TESTING` 状态及四语测试说明。正式版关联未变。Delivery UUID 为 `a0b22477-de26-4a16-bf17-e98597e97af9`，归档和凭证在 `build/TestFlight-1.1.11-138/`。
+- 847 个源码文件与 Git 一致，已核对三端签名、可执行文件 UUID、模型、贴图和授权说明。改版时 iPhone 16 Pro Max 模拟器 5 项界面检查及单独的旋转复测通过，真机效果待验证。旋转预览和本地短片分别在 `preview/orbit.mp4` 和 `preview/GymCount-Portrait.mp4`。
+
 ## 内部 TestFlight 2026-12-13（137）
 
 - 1.1.11（137）归档自 `c15f1cfc2b733d37c023132bfc60011428f03aee`。趋势页更新 3D 肌肉侧面、选中高亮、计划进度卡与分动作训练详情。其他开发改动未纳入。
