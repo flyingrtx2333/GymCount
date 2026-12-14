@@ -3,6 +3,7 @@ import SwiftUI
 
 #if GYMCOUNT_SYNC
 struct CompanionPortrait: View {
+    let character: CompanionCharacter
     let exercise: ExerciseType
     let training: Bool
     let resting: Bool
@@ -37,10 +38,11 @@ struct CompanionPortrait: View {
                 .frame(width: 120, height: 120)
                 .contentShape(Rectangle())
         }
-        .accessibilityLabel(Text("预览栗栗", bundle: strings))
+        .accessibilityLabel(Text(character.previewTitle(in: strings)))
         .accessibilityIdentifier("companion-3d-open")
-        .task {
-            if renderer == nil { renderer = await CompanionAssets.prepared.value }
+        .task(id: character) {
+            let selected = await CompanionAssets.load(character)
+            if !Task.isCancelled { renderer = selected }
         }
         .sheet(isPresented: $expanded) {
             NavigationStack {
@@ -61,7 +63,7 @@ struct CompanionPortrait: View {
                             })
                         .onTapGesture { request += 1 }
                         .accessibilityElement()
-                        .accessibilityLabel(Text("栗栗", bundle: strings))
+                        .accessibilityLabel(Text(character.name(in: strings)))
                         .accessibilityValue(Text(verbatim: "\(Int((offset.width * 180 / .pi).rounded()))°"))
                         .accessibilityIdentifier("companion-3d-model")
                         .accessibilityAdjustableAction { direction in
@@ -69,7 +71,7 @@ struct CompanionPortrait: View {
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                .navigationTitle(Text("栗栗", bundle: strings))
+                .navigationTitle(Text(character.name(in: strings)))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
@@ -89,27 +91,40 @@ struct CompanionPortrait: View {
     }
 
     @ViewBuilder private func model(playing: Bool, angle: CGSize) -> some View {
-        if let renderer {
+        if let renderer, renderer.character == character {
             let input = WorkoutFrame(move: move, exercise: exercise, motion: motion, repetition: repetition,
                                      request: request, playing: playing, orbit: Float(angle.width),
                                      tilt: Float(max(-0.21,min(0.32,angle.height))))
             CompanionViewport(renderer: renderer, playing: playing, content: .workout(playback, input))
         } else {
             // Also covers devices without an available Metal device.
-            Image("TrainingCompanion-idle").resizable().scaledToFit()
+            Image(character.assetPrefix + (resting ? "-rest" : "-idle")).resizable().scaledToFit()
         }
     }
 }
 #endif
 
 private enum CompanionAssets {
-    static let prepared = Task.detached(priority: .userInitiated) { () -> CompanionRenderer? in
-        guard let device = MTLCreateSystemDefaultDevice(),
-              let face = NSDataAsset(name: "CompanionStudio-expressions")?.data else { return nil }
-        do { return try CompanionRenderer(device: device, faceData: face) }
-        catch {
-            NSLog("Companion 3D initialization failed: %@", error.localizedDescription)
-            return nil
+    // Lazy, one shared renderer per visited character. A hidden pet never starts a load.
+    private static let lili = prepare(.lili)
+    private static let xinglan = prepare(.xinglan)
+
+    static func load(_ character: CompanionCharacter) async -> CompanionRenderer? {
+        switch character {
+        case .lili: await lili.value
+        case .xinglan: await xinglan.value
+        }
+    }
+
+    private static func prepare(_ character: CompanionCharacter) -> Task<CompanionRenderer?, Never> {
+        Task.detached(priority: .userInitiated) {
+            guard let device = MTLCreateSystemDefaultDevice(),
+                  let artwork = NSDataAsset(name: character.artworkName)?.data else { return nil }
+            do { return try CompanionRenderer(device: device, artwork: artwork, character: character) }
+            catch {
+                NSLog("Companion 3D initialization failed: %@", error.localizedDescription)
+                return nil
+            }
         }
     }
 }
@@ -117,6 +132,7 @@ private enum CompanionAssets {
 /// The training, records and settings pages have short animations independent of the
 /// workout clock and Watch motion.
 struct CompanionGreetingModel: View {
+    let character: CompanionCharacter
     let resting: Bool
     let request: Int
     let active: Bool
@@ -136,22 +152,23 @@ struct CompanionGreetingModel: View {
                 portrait
             }
         }
-        .task {
-            if renderer == nil { renderer = await CompanionAssets.prepared.value }
+        .task(id: character) {
+            let selected = await CompanionAssets.load(character)
+            if !Task.isCancelled { renderer = selected }
         }
     }
 
     @ViewBuilder private var portrait: some View {
-        if let renderer {
+        if let renderer, renderer.character == character {
             CompanionViewport(renderer: renderer, playing: canPlay,
                               content: .greeting(resting: resting, request: request, portrait: activity))
         } else {
             let poster = switch activity {
-            case .goal: "TrainingCompanion-goal"
-            case .writing: "TrainingCompanion-writing"
-            case .standard: resting ? "TrainingCompanion-rest" : "TrainingCompanion-idle"
+            case .goal: "-goal"
+            case .writing: "-writing"
+            case .standard: resting ? "-rest" : "-idle"
             }
-            Image(poster).resizable().scaledToFit()
+            Image(character.assetPrefix + poster).resizable().scaledToFit()
         }
     }
 }
@@ -236,9 +253,39 @@ private struct WorkoutFrame {
 }
 #endif
 
+/// Standalone preview. It never subscribes to motion, speaks, or writes a workout.
+struct CompanionShowcase: View {
+    let character: CompanionCharacter
+    let mode: CompanionPose.Preview
+    let orbit: Float
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @State private var renderer: CompanionRenderer?
+    @State private var visible = true
+
+    var body: some View {
+        Group {
+            if let renderer, renderer.character == character {
+                CompanionViewport(renderer: renderer, playing: visible && phase == .active && !reduced,
+                                  content: .showcase(orbit: orbit, mode: mode))
+                    .id(mode)
+            } else {
+                Image(character.assetPrefix + (mode == .closeup ? "-portrait" : "-idle")).resizable().scaledToFit()
+            }
+        }
+        .task(id: character) {
+            let selected = await CompanionAssets.load(character)
+            if !Task.isCancelled { renderer = selected }
+        }
+        .onAppear { visible = true }
+        .onDisappear { visible = false }
+    }
+}
+
 private struct CompanionViewport: UIViewRepresentable {
     enum Content {
         case greeting(resting: Bool, request: Int, portrait: CompanionPose.Portrait)
+        case showcase(orbit: Float, mode: CompanionPose.Preview)
         #if GYMCOUNT_SYNC
         case workout(CompanionPlayback, WorkoutFrame)
         #endif
@@ -264,8 +311,10 @@ private struct CompanionViewport: UIViewRepresentable {
 
     func updateUIView(_ view: Surface, context: Context) {
         switch content {
-        case .greeting(_, let request, _):
-            view.greeting.update(playing: playing, request: request)
+        case .showcase:
+            if !playing { view.showcaseStart = nil }
+        case .greeting(_, let request, let portrait):
+            view.greeting.update(playing: playing, request: request, portrait: portrait)
         #if GYMCOUNT_SYNC
         case .workout(let playback, let frame):
             playback.accept(frame)
@@ -283,6 +332,7 @@ private struct CompanionViewport: UIViewRepresentable {
     final class Surface: MTKView {
         var input: CompanionViewport?
         var greeting = CompanionGreetingClock()
+        var showcaseStart: CFTimeInterval?
         private let slots = DispatchSemaphore(value: 2)
 
         override func didMoveToWindow() {
@@ -292,7 +342,8 @@ private struct CompanionViewport: UIViewRepresentable {
         }
 
         func refresh() {
-            isPaused = window == nil || input?.playing != true || greeting.finished
+            isPaused = window == nil || input?.playing != true
+            preferredFramesPerSecond = greeting.gestureFinished ? 30 : 60
             enableSetNeedsDisplay = isPaused
             if isPaused && window != nil { setNeedsDisplay() }
         }
@@ -308,6 +359,11 @@ private struct CompanionViewport: UIViewRepresentable {
             buffer.addCompletedHandler { [slots] _ in slots.signal() }
             let pose: CompanionPose
             switch input.content {
+            case .showcase(let orbit, let mode):
+                let now = CACurrentMediaTime()
+                if input.playing && showcaseStart == nil { showcaseStart = now }
+                let t = showcaseStart.map { Float(now - $0) } ?? 0.96
+                pose = mode.sample(character: input.renderer.character, time: t, orbit: orbit)
             case .greeting(let resting, _, let activity):
                 pose = greeting.sample(resting: resting, at: input.playing ? CACurrentMediaTime() : nil, portrait: activity)
             #if GYMCOUNT_SYNC
@@ -318,7 +374,7 @@ private struct CompanionViewport: UIViewRepresentable {
             input.renderer.encode(pose, into: buffer, pass: pass)
             buffer.present(drawable)
             buffer.commit()
-            if greeting.finished { isPaused = true }
+            if greeting.gestureFinished && preferredFramesPerSecond != 30 { preferredFramesPerSecond = 30 }
         }
     }
 }

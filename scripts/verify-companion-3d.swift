@@ -101,9 +101,9 @@ import simd
                 smiled = smiled || pose.smile > 0.9
                 winked = winked || pose.blink.x - pose.blink.y > 0.9
             }
-            precondition(highest > first.y + 30 && smiled && winked && clock.finished)
+            precondition(highest > first.y + 30 && smiled && winked && clock.gestureFinished)
             clock.update(playing: true, request: 2)
-            precondition(!clock.finished)
+            precondition(!clock.gestureFinished)
             _ = clock.sample(resting: resting, at: 99)
             _ = clock.sample(resting: resting, at: 99.05)
             clock.update(playing: false, request: 2)
@@ -129,7 +129,7 @@ import simd
                 precondition(pose.joints[bell.rawValue].columns.1 == .zero)
             }
         }
-        precondition(clock.finished && wrote && lifted)
+        precondition(clock.gestureFinished && wrote && lifted)
         clock.update(playing: false, request: 0)
         let reduced = clock.sample(resting: false, at: nil, portrait: .writing)
         precondition(reduced.joints[pen].columns.3 == still.joints[pen].columns.3)
@@ -139,34 +139,161 @@ import simd
     static func verifyGoalPortrait() {
         var clock = CompanionGreetingClock()
         let start = clock.sample(resting: false, at: nil, portrait: .goal)
-        let watch = CompanionBone.leftForearm.rawValue, index = CompanionBone.rightIndexTip.rawValue
-        var nearest: Float = .infinity, farthest: Float = 0
-        for frame in 0...330 {
+        let watch = CompanionBone.leftForearm.rawValue
+        let index = CompanionDigit(1,3)
+        var nearest = Float.infinity, farthest: Float = 0, maxAngle: Float = 0
+        var taps = 0, touching = false
+        var previous = start
+        for frame in 0...540 {
+            if frame == 456 || frame == 470 {
+                clock.update(playing: true, request: frame, portrait: .goal)
+                precondition(!clock.gestureFinished)
+            }
             let pose = clock.sample(resting: false, at: Double(frame)/60, portrait: .goal)
             verifyAttachments(pose)
-            let dial = pose.joints[watch] * SIMD4(-5.38,-21.58,0.23,1)
-            let finger = pose.joints[index] * SIMD4(4.41,-11.09,0.86,1)
-            let gap = simd_distance(dial,finger)
+            let joints = pose.joints
+            // Editing while looking up must not jump back to the opening pose.
+            for part in [CompanionBone.head, .rightPalm, index.end] {
+                let prior = previous.joints[part.rawValue]
+                let current = joints[part.rawValue]
+                let delta = simd_distance(prior.columns.3,current.columns.3)
+                precondition(delta < 1.1 && simd_dot(prior.columns.1,current.columns.1) > 0.995,
+                             "Abrupt change in \(part) during watch tap")
+            }
+            previous = pose
+            let local = joints[watch].inverse
+            let finger = joints[index.end.rawValue] * SIMD4(index.pad,1)
+            let contact = local * finger - SIMD4(CompanionMesh.dial,1)
+            precondition(abs(contact.y) < 0.002 && abs(contact.z) < 0.002, "Missed watch centre")
+            let gap = -contact.x - index.padRadius
+            if gap < 0.001 && !touching { taps += 1 }
+            touching = gap < 0.001
             nearest = min(nearest,gap)
             farthest = max(farthest,gap)
+            let arm = joints[CompanionBone.rightForearm.rawValue].columns.1
+            let hand = joints[CompanionBone.rightPalm.rawValue].columns.1
+            maxAngle = max(maxAngle,acos(min(1,simd_dot(arm,hand))) * 180 / .pi)
+            for i in [0,1,2,4] {
+                let digit = CompanionDigit(1,i)
+                let tip = joints[digit.end.rawValue] * SIMD4(digit.pad,1)
+                let p = local * tip - SIMD4(CompanionMesh.dial,1)
+                // Check the pad against the full watch case, including its rim.
+                let outside = SIMD3(abs(p.x-1.19),abs(p.y),abs(p.z)) - SIMD3(1.19,3.25,2.91)
+                precondition(simd_length(simd_max(outside,.zero)) >= digit.padRadius, "Finger \(i) clips watch")
+            }
             for part in [CompanionBone.leftBell, .rightBell, .pen, .clipboard] {
-                precondition(pose.joints[part.rawValue].columns.1 == .zero)
+                precondition(joints[part.rawValue].columns.1 == .zero)
             }
         }
-        precondition(clock.finished && nearest < 1.7 && farthest > 3 && farthest < 5)
-        clock.update(playing: true, request: 6)
-        precondition(!clock.finished)
-        let replay = clock.sample(resting: false, at: 9, portrait: .goal)
-        precondition(replay.joints[index].columns.3 == start.joints[index].columns.3)
-        print("PASS goal portrait, watch tap, static first frame and replay after editing")
+        precondition(clock.gestureFinished && taps == 3 && abs(nearest) < 0.001 && abs(farthest-3.4) < 0.001)
+        precondition(maxAngle < 30, "Bent wrist")
+        clock.update(playing: false, request: 470, portrait: .goal)
+        let reduced = clock.sample(resting: false, at: nil, portrait: .goal)
+        precondition(reduced.joints[index.end.rawValue].columns.3 == start.joints[index.end.rawValue].columns.3)
+        print("PASS watch centre, finger clearance, rapid edits, wrist bend up to \(maxAngle) degrees")
     }
 
-    static func main() {
+    static func verifyExpression() {
+        let cases: [(CompanionPose.Portrait,Bool)] = [(.standard,false),(.standard,true),(.goal,false),(.writing,false)]
+        for (portrait,resting) in cases {
+            var clock = CompanionGreetingClock()
+            var low = SIMD4<Float>(repeating: .infinity), high = -low
+            var blinked = false, opened = false
+            let hand = CompanionBone.rightPalm.rawValue
+            var settledHand: SIMD4<Float>?
+            for frame in 0...360 {
+                let pose = clock.sample(resting: resting, at: Double(frame)/30, portrait: portrait)
+                guard clock.gestureFinished else { continue }
+                low = simd_min(low,pose.features)
+                high = simd_max(high,pose.features)
+                blinked = blinked || pose.blink.min() > 0.95
+                opened = opened || pose.blink.max() < 0.1
+                if portrait == .standard {
+                    let wrist = pose.joints[hand].columns.3
+                    if let settledHand { precondition(simd_distance(wrist,settledHand) < 0.001, "Repeated wave") }
+                    settledHand = wrist
+                }
+            }
+            let range = high - low
+            precondition(blinked && opened && range.x > 0.6 && range.y > 0.1 && range.z > 0.4 && range.w > 0.4)
+            clock.update(playing: false, request: 0, portrait: portrait)
+            let still = clock.sample(resting: resting, at: nil, portrait: portrait)
+            let initial = CompanionPose(resting ? .rest : .idle, progress: 0, portrait: portrait)
+            precondition(still.blink == initial.blink && still.features == initial.features)
+        }
+        // A counted rep has its own facial response without restarting the exercise.
+        let lifting = CompanionPose(.curl,progress:0.6,time:4)
+        let counted = CompanionPose(.curl,progress:0.6,time:4,rep:0.26)
+        precondition(counted.features.w > lifting.features.w + 0.4 &&
+                     counted.features.z > lifting.features.z + 0.4 && counted.smile > lifting.smile)
+        print("PASS eye movement, blink, brow and jaw after the greeting, reduced motion and rep response")
+    }
+
+    static func main() throws {
+        verifyExpression()
         verifyGoalPortrait()
         verifyRecordPortrait()
         verifyWelcome()
         verifyMotion()
-        let mesh = CompanionMesh()
+        for character in CompanionCharacter.allCases {
+            print("Checking \(character.rawValue)")
+            let data = try character.sourceArtwork()
+            let mesh = try CompanionMesh(character: character, artwork: data)
+            if character == .xinglan {
+                try verifyAtelier(mesh, data: data)
+            }
+            verifyCloseup(character, mesh)
+            verifyMesh(mesh)
+        }
+    }
+
+    static func verifyCloseup(_ character: CompanionCharacter, _ mesh: CompanionMesh) {
+        let head = mesh.vertices.filter {
+            [CompanionBone.head, .bun, .bob].contains(CompanionBone(rawValue: Int($0.position.w))!)
+        }
+        precondition(!head.isEmpty)
+        var extent: Float = 0
+        for step in 0..<24 {
+            for time: Float in [0,0.95,1.72,4.1] {
+                let pose = CompanionPose.Preview.closeup.sample(
+                    character: character, time: time, orbit: Float(step) * .pi/12
+                )
+                let camera = pose.joints.map { pose.view * $0 }
+                for v in head {
+                    var p = v.position
+                    p.w = 1
+                    var world = camera[Int(v.position.w)] * p
+                    if v.secondary.y > 0 {
+                        let other = camera[Int(v.secondary.x)] * p
+                        world += (other-world) * v.secondary.y
+                    }
+                    extent = max(extent,2 * max(abs(world.x),abs(world.y))/pose.span)
+                }
+            }
+        }
+        print("Close-up maximum extent \(extent)")
+        precondition(extent < 0.99, "Clipped hair in close-up")
+    }
+
+    static func verifyAtelier(_ mesh: CompanionMesh, data: Data) throws {
+        precondition(mesh.textures.count == 3 && mesh.textures.allSatisfy { $0.starts(with: [137,80,78,71]) })
+        let model = mesh.vertices.filter { $0.normal.w >= 10 }
+        precondition(model.count > 10000 && model.allSatisfy { $0.uv.min() >= 0 && $0.uv.max() <= 1 })
+        for side: Float in [-1,1] {
+            for kind: Float in [13,14] {
+                precondition(model.contains { $0.normal.w == kind && $0.position.x*side > 0 && abs($0.tint.y) > 0.5 })
+            }
+        }
+        for bad in [Data(), Data(data.dropLast()), Data(repeating: 255, count: 24)] {
+            do {
+                _ = try CompanionMesh(character: .xinglan, artwork: bad)
+                preconditionFailure("Accepted invalid model")
+            } catch CompanionMesh.ArtworkError.malformed { }
+        }
+        print("PASS mobile mesh, textures, bilateral lid and lash shapes, corrupt asset fallback")
+    }
+
+    static func verifyMesh(_ mesh: CompanionMesh) {
         var parts = [[CompanionMesh.Vertex]](repeating: [], count: CompanionBone.allCases.count)
         precondition(!mesh.indices.isEmpty && mesh.indices.count.isMultiple(of: 3))
         precondition(mesh.indices.allSatisfy { Int($0) < mesh.vertices.count })

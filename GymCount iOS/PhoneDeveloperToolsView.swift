@@ -2,6 +2,7 @@
 import SwiftUI
 
 struct PhoneDeveloperToolsView: View {
+    var companion = CompanionPreferences()
     var body: some View {
         List {
             Section {
@@ -13,7 +14,7 @@ struct PhoneDeveloperToolsView: View {
                     Label("App 语言", systemImage: "globe")
                 }
                 #if GYMCOUNT_SYNC
-                NavigationLink("预览栗栗") { CompanionPreview() }
+                NavigationLink(companion.character.previewTitle()) { CompanionPreview() }
                 #endif
             }
             .recordSectionStyle()
@@ -31,6 +32,7 @@ struct PhoneDeveloperToolsView: View {
 }
 #if GYMCOUNT_SYNC
 private struct CompanionPreview: View {
+    var companion = CompanionPreferences()
     @State private var language = ""
     @State private var exercise = ExerciseType.bicepCurl
     @State private var phase = LiveWorkoutState.Phase.training
@@ -96,7 +98,7 @@ private struct CompanionPreview: View {
                 }
             }
         }
-        .navigationTitle(Text("预览栗栗"))
+        .navigationTitle(Text(companion.character.previewTitle()))
         .navigationBarTitleDisplayMode(.inline)
     }
 }

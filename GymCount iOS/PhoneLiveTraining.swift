@@ -258,6 +258,7 @@ private struct TrainingWelcome: View {
 }
 
 struct PhoneLiveTrainingView: View {
+    var companion = CompanionPreferences()
     @ObservedObject var live: PhoneLiveTraining
     let isSelected: Bool
     let subscribe: (Bool) -> Void
@@ -447,8 +448,10 @@ struct PhoneLiveTrainingView: View {
                     active(workout)
                     LiveHeartRate(samples: live.heartRateSamples, connected: live.connection == .connected,
                                   height: compact ? 72 : 84)
-                    TrainingCompanion(workout: workout, connected: live.connection == .connected, motion: live.motion)
-                        .id(workout.id)
+                    if companion.isShown {
+                        TrainingCompanion(workout: workout, connected: live.connection == .connected, motion: live.motion)
+                            .id(workout.id)
+                    }
                     Button { confirmingEnd = workout.id } label: {
                         Text("结束训练").frame(maxWidth: .infinity)
                     }.accessibilityIdentifier("end-workout").buttonStyle(StudioSecondaryButton()).disabled(ending || workout.phase == .saving)
@@ -811,6 +814,7 @@ private struct LiveHeartRate: View {
 
 /// The companion follows the same Watch snapshot as the counter.
 struct TrainingCompanion: View {
+    var companion = CompanionPreferences()
     let workout: LiveWorkoutState
     let connected: Bool
     var strings: Bundle = .main
@@ -833,7 +837,7 @@ struct TrainingCompanion: View {
     }
 
     private var portrait: some View {
-        CompanionPortrait(exercise: workout.exercise, training: connected && workout.phase == .training,
+        CompanionPortrait(character: companion.character, exercise: workout.exercise, training: connected && workout.phase == .training,
                           resting: connected && resting, motion: motion, repetition: workout.liveRepetition,
                           request: $request, animating: motionEnabled, strings: strings)
     }
@@ -863,7 +867,7 @@ struct TrainingCompanion: View {
             } label: {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("栗栗", bundle: strings).font(Studio.Fonts.control)
+                        Text(companion.character.name(in: strings)).font(Studio.Fonts.control)
                         Text(reply ?? message).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -873,7 +877,7 @@ struct TrainingCompanion: View {
                 .frame(minHeight: typeSize.isAccessibilitySize ? 44 : 120)
                 .contentShape(Rectangle())
             }
-            .accessibilityHint(Text("点一下，让栗栗给你打气", bundle: strings))
+            .accessibilityHint(Text(companion.character == .lili ? "点一下，让栗栗给你打气" : "点一下，让星澜给你打气", bundle: strings))
             .accessibilityIdentifier("companion-encourage")
         }
         .padding(10)
@@ -883,7 +887,13 @@ struct TrainingCompanion: View {
         .task(id: moment) {
             reply = nil
             guard request > 0, connected else { return }
-            let fallback = resting ? String(localized: "下一组也一起。", bundle: strings, locale: locale) : String(localized: "栗栗给你加油！", bundle: strings, locale: locale)
+            let fallback = if resting {
+                String(localized: "下一组也一起。", bundle: strings, locale: locale)
+            } else if companion.character == .xinglan {
+                String(localized: "星澜给你加油！", bundle: strings, locale: locale)
+            } else {
+                String(localized: "栗栗给你加油！", bundle: strings, locale: locale)
+            }
             reply = fallback
             #if canImport(FoundationModels)
             if #available(iOS 26, *), SystemLanguageModel.default.availability == .available,

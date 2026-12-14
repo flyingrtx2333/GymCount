@@ -24,6 +24,7 @@ struct RecordWeek {
 }
 
 struct RecordWeekOverview: View {
+    var companion = CompanionPreferences()
     let week: RecordWeek
     let streak: Int
     let active: Bool
@@ -33,7 +34,7 @@ struct RecordWeekOverview: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if typeSize.isAccessibilitySize {
+            if typeSize.isAccessibilitySize || !companion.isShown {
                 metrics.padding(.vertical, 8)
             } else {
                 metrics
@@ -67,7 +68,7 @@ struct RecordWeekOverview: View {
         .foregroundStyle(Studio.ink)
         .padding(.leading, Studio.inset + 6)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.trailing, typeSize.isAccessibilitySize ? Studio.inset : 142)
+        .padding(.trailing, typeSize.isAccessibilitySize || !companion.isShown ? Studio.inset : 142)
     }
 
     private var studio: some View {
@@ -83,7 +84,7 @@ struct RecordWeekOverview: View {
                                          startPoint: .leading, endPoint: .trailing))
                     .overlay(LinearGradient(colors: [Studio.background, .clear, .clear, .clear, .clear],
                                             startPoint: .top, endPoint: .bottom))
-                CompanionGreetingModel(resting: false, request: 0, active: active, activity: .writing)
+                CompanionGreetingModel(character: companion.character, resting: false, request: 0, active: active, activity: .writing)
                     .frame(width: size, height: size)
             }
             .frame(width: width, height: height, alignment: .bottomTrailing)

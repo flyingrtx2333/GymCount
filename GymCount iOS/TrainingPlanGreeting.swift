@@ -29,6 +29,7 @@ struct TrainingPlanGreeting<Summary: View>: View {
         }
     }
 
+    var companion = CompanionPreferences()
     let moment: Moment
     let active: Bool
     @ViewBuilder var summary: Summary
@@ -41,7 +42,9 @@ struct TrainingPlanGreeting<Summary: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if typeSize >= .xxLarge {
+            if !companion.isShown {
+                summary.padding(.horizontal, Studio.inset).padding(.vertical, 12)
+            } else if typeSize >= .xxLarge {
                 // Leave the full content width for large type and long plan names.
                 HStack(spacing: 0) {
                     messageLabel
@@ -131,7 +134,7 @@ struct TrainingPlanGreeting<Summary: View>: View {
     private func figure(width: CGFloat, height: CGFloat) -> some View {
         let seated = moment == .rest
         let size = min(width * (seated ? 1.5 : 1.88), height * (seated ? 1.06 : 1.68))
-        return CompanionGreetingModel(resting: seated, request: request, active: active)
+        return CompanionGreetingModel(character: companion.character, resting: seated, request: request, active: active)
             .frame(width: size, height: size)
             .frame(width: width, height: height, alignment: seated ? .bottom : .top)
             .clipped()
@@ -143,9 +146,9 @@ struct TrainingPlanGreeting<Summary: View>: View {
             content().contentShape(Rectangle())
         }
         .buttonStyle(StudioRowPressStyle())
-        .accessibilityLabel(Text("栗栗"))
+        .accessibilityLabel(Text(companion.character.name()))
         .accessibilityValue(Text(message))
-        .accessibilityHint(Text("和栗栗打个招呼"))
+        .accessibilityHint(Text(companion.character == .lili ? "和栗栗打个招呼" : "和星澜打个招呼"))
         .accessibilityIdentifier(moment.companionID)
     }
 

@@ -1087,3 +1087,18 @@
 "训练播报" = "Workout announcements";
 "手表" = "Watch";
 "通知未授权 · 去开启" = "Notifications off · Enable";
+
+/* Companion library */
+"星澜" = "Xinglan";
+"宠物库" = "Companions";
+"已隐藏" = "Hidden";
+"显示宠物" = "Show companion";
+"预览星澜" = "Preview Xinglan";
+"星澜给你加油！" = "Xinglan is cheering you on!";
+"和星澜打个招呼" = "Say hi to Xinglan";
+"点一下，让星澜给你打气" = "Tap for a little encouragement from Xinglan";
+"问候" = "Wave";
+"特写" = "Close-up";
+"跟练" = "Workout";
+"重播动作" = "Replay animation";
+"拖动旋转" = "Drag to rotate";

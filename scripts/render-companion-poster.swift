@@ -12,23 +12,25 @@ import MetalKit
     static func main() throws {
         let catalog = URL(fileURLWithPath: "GymCount iOS/TrainingArtwork.xcassets")
         guard let device = MTLCreateSystemDefaultDevice() else { throw Failure.metal }
-        let renderer = try CompanionRenderer(
-            device: device,
-            faceData: Data(contentsOf: catalog.appendingPathComponent("CompanionStudio-expressions.dataset/expressions.png"))
-        )
-        for move in [CompanionPose.Move.idle, .rest] {
-            let url = catalog.appendingPathComponent("TrainingCompanion-\(move.rawValue).imageset/sprite.png")
-            try render(CompanionPose(move, progress: 0), with: renderer, to: url)
+        for character in CompanionCharacter.allCases {
+            let renderer = try CompanionRenderer(device: device, artwork: character.sourceArtwork(), character: character)
+            let poses: [(String,CompanionPose)] = [
+                ("portrait",CompanionPose(.idle, progress: 0, time: 2.17, portrait: .goal)),
+                ("idle",CompanionPose(.idle, progress: 0)),
+                ("rest",CompanionPose(.rest, progress: 0)),
+                ("goal",CompanionPose(.idle, progress: 0, portrait: .goal)),
+                ("writing",CompanionPose(.idle, progress: 0, portrait: .writing))
+            ]
+            for (name,pose) in poses {
+                let path = "\(character.assetPrefix)-\(name).imageset/sprite.png"
+                try render(pose, with: renderer, to: catalog.appendingPathComponent(path))
+            }
         }
-        try render(CompanionPose(.idle, progress: 0, portrait: .goal), with: renderer,
-                   to: catalog.appendingPathComponent("TrainingCompanion-goal.imageset/sprite.png"))
-        try render(CompanionPose(.idle, progress: 0, portrait: .writing), with: renderer,
-                   to: catalog.appendingPathComponent("TrainingCompanion-writing.imageset/sprite.png"))
     }
 
     static func render(_ pose: CompanionPose, with renderer: CompanionRenderer, to url: URL) throws {
         let device = renderer.device
-        let size = 720
+        let size = url.deletingLastPathComponent().lastPathComponent.hasSuffix("-portrait.imageset") ? 360 : 720
         func attachment(_ format: MTLPixelFormat, samples: Int, shared: Bool = false) throws -> MTLTexture {
             let desc = MTLTextureDescriptor.texture2DDescriptor(
                 pixelFormat: format, width: size, height: size, mipmapped: false
