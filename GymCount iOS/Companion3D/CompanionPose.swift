@@ -6,13 +6,21 @@ struct CompanionGreetingClock {
     private var lastFrame: TimeInterval?
     private var request = 0
     private var elapsed: Float = 0
-    var finished: Bool { elapsed >= 5.35 }
+    private var editAge: Float = 12
+    var gestureFinished: Bool { elapsed >= 5.35 && editAge >= 1.2 }
 
-    mutating func update(playing: Bool, request: Int) {
+    mutating func update(playing: Bool, request: Int, portrait: CompanionPose.Portrait = .standard) {
         // A tap during the wave still changes the reply without snapping the arm down.
-        if !playing || (request != self.request && elapsed >= 2.4) {
-            elapsed = 0
-            lastFrame = nil
+        if !playing {
+            self = CompanionGreetingClock()
+        } else if request != self.request {
+            if portrait == .goal {
+                // Repeated edits share a tap. Never rewind a raised head or a moving wrist.
+                if elapsed > 1 && editAge > 1.2 { editAge = 0 }
+            } else if elapsed >= 2.4 {
+                elapsed = 0
+                lastFrame = nil
+            }
         }
         self.request = request
     }
@@ -20,18 +28,46 @@ struct CompanionGreetingClock {
     mutating func sample(resting: Bool, at frame: TimeInterval?, portrait: CompanionPose.Portrait = .standard) -> CompanionPose {
         // Begin at the first drawable. A slow launch or a missed frame must not
         // skip the wave. Stop just before the next automatic standing wave.
-        if let frame, let lastFrame, !finished {
-            elapsed += Float(min(1.0 / 15, max(0, frame - lastFrame)))
+        if let frame, let lastFrame {
+            let delta = Float(min(1.0 / 15, max(0, frame - lastFrame)))
+            elapsed += delta
+            editAge = min(12, editAge + delta)
         }
         lastFrame = frame
         let t = min(elapsed, resting ? 5.35 : 5.2)
-        if portrait != .standard { return CompanionPose(.idle, progress: 0, time: t, portrait: portrait) }
-        return CompanionPose(resting ? .rest : .idle, progress: 0, time: t, tap: t - 0.18)
+        return CompanionPose(resting ? .rest : .idle, progress: 0, time: t,
+                             tap: portrait == .standard ? t - 0.18 : 12,
+                             portrait: portrait, faceTime: elapsed, editAge: editAge)
     }
 }
 
 struct CompanionPose {
     enum Portrait { case standard, writing, goal }
+    enum Preview: String {
+        case wave, closeup, curl
+
+        func sample(character: CompanionCharacter, time: Float, orbit: Float) -> CompanionPose {
+            switch self {
+            case .wave:
+                return CompanionPose(.idle, progress: 0, time: time, tap: time - 0.18, orbit: orbit)
+            case .curl:
+                let cycle = time.truncatingRemainder(dividingBy: 2.8)
+                let progress = 0.5 - 0.5*cos(cycle * 2 * .pi / 2.8)
+                return CompanionPose(.curl, progress: progress, time: time, rep: cycle - 1.28, orbit: orbit)
+            case .closeup:
+                // Orbit around the head instead of the hips. Keep the hair and
+                // collar in frame even during the turn and shoulder lift.
+                var pose = CompanionPose(.idle, progress: 0, time: time, tap: time - 0.18, orbit: orbit)
+                let star = character == .xinglan
+                let pivot = SIMD4<Float>(star ? -1.7 : 0, star ? 6 : 15.5, 0, 1)
+                let center = (pose.view * pose.joints[CompanionBone.head.rawValue]) * pivot
+                pose.span = star ? 66 : 81
+                pose.view.columns.3.x -= center.x
+                pose.view.columns.3.y -= center.y
+                return pose
+            }
+        }
+    }
     typealias V = SIMD3<Float>
     typealias M = simd_float4x4
     enum Move: String, CaseIterable {
@@ -45,6 +81,8 @@ struct CompanionPose {
     var span: Float = 195
     var blink = SIMD2<Float>.zero
     var smile: Float = 0
+    var clothSupport: Float = 0.6
+    var features = SIMD4<Float>.zero  // gaze X/Y, brow lift, jaw opening
 
     // Ground-plane contact points. Raised shoes cast a wider, lighter shadow.
     var contacts: [SIMD4<Float>] {
@@ -151,20 +189,51 @@ struct CompanionPose {
         translation(point) * rotation * translation(-point)
     }
 
-    private mutating func openHand(_ s: Float, _ palm: M, curl: Float, fan: Float, time: Float, pointing: Bool = false) {
+    private static func finger(_ digit: CompanionDigit, _ bend: V, _ spread: Float) -> (M,M,M) {
+        let root = around(digit.base, z(spread) * x(-bend.x))
+        let middle = root * around(digit.along(digit.first),x(-bend.y))
+        let end = digit.thumb ? middle : middle * around(digit.along(digit.second),x(-bend.z))
+        return (root, middle, end)
+    }
+
+    private static func pointingIndex(_ press: Float) -> (bend: V, spread: Float) {
+        (V(0.55,0.33,0.1) - V(0.045,0.03,0.02)*press, 0.21)
+    }
+
+    private mutating func openHand(_ s: Float, _ palm: M, curl: Float, fan: Float, time: Float,
+                                   press: Float? = nil) {
         joints[(s < 0 ? CompanionBone.leftPalm : .rightPalm).rawValue] = palm
-        let first = (s < 0 ? CompanionBone.leftLittle : .rightLittle).rawValue
-        for digit in 0..<5 {
-            let thumb = digit == 4
-            let i = (Float(digit)-1.5)*s
-            let base: V = thumb ? [s*2.5,-2.5,0] : [i*1.75,-5,0]
-            let mid: V = thumb ? [s*4.6,-5.55,0.84] : [i*2.31,-8.2,0.19]
-            let spread = (thumb ? 0.28*s : 0.092*i) * (fan-0.72)
-            let offset = 0.047 * sin(time*5.3 - 0.67*Float(digit))
-            let bend = (thumb ? 0.48 : (1.1-0.145*Float(digit))) * (pointing && digit == 3 ? 0 : curl) + offset
-            let root = palm * Self.around(base, Self.z(spread) * Self.x(-bend*0.63))
-            joints[first+digit] = root
-            joints[first+digit+5] = root * Self.around(mid,Self.x(-bend))
+        for i in 0..<5 {
+            let digit = CompanionDigit(s,i)
+            let bend: V
+            let spread: Float
+            if let press {
+                // Index uncurls slightly on contact. The other digits rest
+                // against the palm, with a little more flex on the ulnar side.
+                if i == 3 {
+                    (bend,spread) = Self.pointingIndex(press)
+                } else if digit.thumb {
+                    bend = V(0.55,0.33,0)
+                    spread = 0.62
+                } else {
+                    let f = Float(2-i)
+                    bend = V(0.96,1.16,0.54) + V(0.032,0.03,0.02)*f
+                    spread = -0.025*f
+                }
+            } else {
+                let value = max(0,curl + 0.038*sin(time*5.3 - 0.67*Float(i)))
+                if digit.thumb {
+                    bend = V(0.22+value*0.51,0.10+value*0.34,0)
+                    spread = s*(0.59 + 0.31*fan)
+                } else {
+                    bend = V(0.51,0.95,0.51)*value*(1.08-0.13*Float(i))
+                    spread = (Float(i)-1.5)*s*(0.035+0.14*fan)
+                }
+            }
+            let (root,middle,end) = Self.finger(digit,bend,spread)
+            joints[digit.root.rawValue] = palm * root
+            joints[digit.middle.rawValue] = palm * middle
+            if !digit.thumb { joints[digit.end.rawValue] = palm * end }
         }
     }
 
@@ -177,22 +246,50 @@ struct CompanionPose {
         return M(SIMD4(across,0),SIMD4(up,0),SIMD4(normal,0),SIMD4(wrist,1))
     }
 
+    // The body has a one-shot action, but the face has its own clock. Eyes
+    // find the target before the head moves, then lids, brows and jaw follow.
+    private mutating func animateFace(time: Float, portrait: Portrait, lookingUp: Float,
+                                      glance: Float, tap: Float, rep: Float, effort: Float, checking: Float) {
+        let cycle = time.truncatingRemainder(dividingBy: 11.6)
+        let pulse = Self.pulse
+        let shut = max(pulse(cycle,1.29,1.38,1.46,1.61),pulse(cycle,4.20,4.29,4.36,4.51),
+                       pulse(cycle,6.89,6.98,7.04,7.17),pulse(cycle,9.83,9.92,9.98,10.12))
+        let wink = pulse(tap,0.14,0.25,0.49,0.63)
+        let respond = max(pulse(tap,0.14,0.49,1.21,1.83),pulse(rep,0,0.17,0.38,0.77))
+        let notice = max(pulse(cycle,1.04,1.19,3.17,3.43),pulse(cycle,6.61,6.77,8.59,8.79))
+        let engaged = portrait == .standard ? respond : lookingUp
+        let side = pulse(cycle,5.72,5.91,6.47,6.68) - pulse(cycle,9.31,9.55,10.63,10.81)
+        let lively = max(respond,pulse(cycle,6.62,7.23,8.05,9.08))
+        let wide = pulse(cycle,1.41,1.66,2.04,2.39)
+        let laugh = pulse(cycle,2.47,2.65,2.89,3.14)
+        let happy = portrait == .standard ? max(respond,0.65*lively) : engaged
+        let squint = 0.12*effort + 0.056*happy
+        let shutBoth = max(shut, laugh*happy, squint)
+        blink = SIMD2(max(shutBoth,wink),shutBoth)
+        smile = min(1, max(smile,0.22+0.78*happy+0.10*sin(2.3*time)))
+        let down = portrait == .standard ? glance : max(1-notice,checking)
+        let follow = portrait == .writing ? 0.44*sin(2.92*time) : -0.18
+        let gazeX = 0.55*side + 0.025*(1-down) + follow*down
+        let gazeY = 0.06 + 0.15*wide - 0.74*down - 0.28*effort + 0.065*sin(3.2*time)
+        let brow = 0.71*happy + 0.32*wide + 0.24*side - 0.18*down - 0.38*effort
+        let open = 0.09 + 0.08*sin(3.15*time) + 0.24*effort
+        let beat = 0.79 + 0.13*cos(8.6*time+2.72) - 0.55*pulse(cycle,2.03,2.26,2.32,2.62)
+        features = SIMD4(gazeX,gazeY,brow,min(1,open+beat*happy))
+    }
+
     init(_ move: Move, progress: Float, time t: Float = 0, tap: Float = 12,
-         rep: Float = 12, sway: Float = 0, orbit: Float = 0, tilt: Float = 0, portrait: CompanionPose.Portrait = .standard) {
+         rep: Float = 12, sway: Float = 0, orbit: Float = 0, tilt: Float = 0,
+         portrait: Portrait = .standard, faceTime: Float? = nil, editAge: Float = 12) {
         let tr = Self.translation, rx = Self.x, ry = Self.y, rz = Self.z
         let pulse = Self.pulse
         let p = min(1,max(0,progress))
-        let cycle = t.truncatingRemainder(dividingBy: 9.6)
+        let life = faceTime ?? t
         let breath = 0.5-0.5*cos(t*2.14)
         let nod = max(pulse(tap,0,0.18,0.22,0.45),pulse(rep,0,0.14,0.21,0.43))
         let bounce = max(pulse(tap,0.22,0.42,0.55,0.89),pulse(rep,0.22,0.42,0.5,0.82))
-        let shut = max(pulse(cycle,1.55,1.66,1.72,1.86),pulse(cycle,4.26,4.36,4.40,4.52),
-                       pulse(cycle,4.54,4.62,4.66,4.78),pulse(cycle,8.17,8.25,8.31,8.40))
-        blink = SIMD2(max(shut,pulse(tap,0.1,0.19,0.55,0.63)),shut)
-        smile = max(pulse(tap,0.17,0.27,0.81,1.12),pulse(rep,0.06,0.14,0.47,0.62))
-
         let greeting = Greeting(move,t,tap)
         let floorPose = move == .crunch || move == .twist
+        if move == .rest || move == .bench { clothSupport = 35.6 }
         let quiet = floorPose || move == .bench
         let lowerBody = move == .squat || move == .split
         let drive = min(1,max(-1,sway / (lowerBody ? 0.34 : 0.11)))
@@ -217,7 +314,9 @@ struct CompanionPose {
         var yaw: Float = 0.42, elevation: Float = 0.085
         var headTurn: Float = -0.21 + 0.046*sin(1.6*t), headRoll: Float = 0
         var lift: Float = 0, advance: Float = 0
-        let lookUp = pulse(t,1.74,2.56,3.17,3.91)
+        let seconds = life.truncatingRemainder(dividingBy: 11.6)
+        let checking = pulse(editAge,0,0.38,0.78,1.2)
+        let lookUp = (1-checking) * max(pulse(seconds,1.16,1.9,3.31,3.96),pulse(seconds,6.75,7.38,8.72,9.45))
         switch move {
         case .idle where portrait == .goal:
             focus = [0,135.5,0]
@@ -227,8 +326,8 @@ struct CompanionPose {
             turn = 0.10
             lean = 0.08
             headTurn = 0.11 - 0.31*lookUp
-            pitch = 0.51 - 0.46*lookUp
-            smile = 0.28 + 0.65*lookUp
+            pitch = 0.445 - 0.414*lookUp
+            headRoll = 0.052*lookUp
         case .idle where portrait == .writing:
             focus = [0,136,0]
             span = 89
@@ -238,7 +337,7 @@ struct CompanionPose {
             lean = 0.07
             headTurn = -0.19 + 0.36*lookUp
             pitch = 0.43 - 0.37*lookUp
-            smile = 0.33 + 0.62*lookUp
+            headRoll = -0.055*lookUp
             // The pen tip follows the page, then lifts as the writer looks up.
             let board = tr([0,105+0.55*breath,30]) * ry(-0.13) * rx(0.79) * rz(0.07)
             let x = -5.5 + 2.1*sin(2.92*t) + 0.41*sin(15*t)
@@ -340,6 +439,14 @@ struct CompanionPose {
             focus = [0,81,-12]; span = 204 + max(0,tilt)*55
             joints[CompanionBone.bench.rawValue] = tr([0,35,-55]) * ry(.pi/2)
         }
+        animateFace(time: life, portrait: portrait, lookingUp: lookUp, glance: glance,
+                    tap: tap, rep: rep, effort: p, checking: checking)
+        if life > t {
+            // Keep the main gesture settled. Only small movements accompany the eyes.
+            let idle = life - t
+            headTurn += 0.041*sin(1.65*idle)
+            pitch += 0.033*sin(2.1*idle)
+        }
         turn += 0.165*glance
         lean += 0.087*glance
         pitch += 0.576*glance
@@ -364,7 +471,7 @@ struct CompanionPose {
         joints[CompanionBone.head.rawValue] = head
         let swing = sin(t*2.8)*0.038 + 0.12*bounce - 0.13*nod + sway + 0.11*greeting.settle
         let settle = sin(t*1.73-0.54) + 1.17*greeting.flick
-        joints[CompanionBone.bun.rawValue] = head * tr([0,37.61,0.69]) * rz(-0.079) * rx(swing*0.72) * rz(0.056*settle)
+        joints[CompanionBone.bun.rawValue] = head * tr(CompanionBone.crown) * rz(-0.079) * rx(swing*0.72) * rz(0.056*settle)
         joints[CompanionBone.bob.rawValue] = head * Self.around([0,23,0],rx(swing*0.31) * rz(0.032*settle))
         if elevation+tilt > 0 { joints[CompanionBone.floor.rawValue] = matrix_identity_float4x4 }
         view = rx(elevation+tilt) * ry(yaw+orbit) * tr(-focus)
@@ -373,7 +480,7 @@ struct CompanionPose {
         let bar: V = [0,93-29*p,-34+11*p]
         if move == .bench { joints[CompanionBone.bar.rawValue] = tr(bar) }
         let motion = Motion(move: move, time: t, progress: p, mid: mid, drive: drive, air: air,
-                            greeting: greeting, glance: glance)
+                            editAge: editAge, greeting: greeting, glance: glance)
         let shrug = lift + (quiet ? 0 : 0.51*air + 0.57*bounce - 0.46*nod)
         let protraction = advance + (quiet ? 0 : 0.29*air)
         for side: Float in [-1,1] {
@@ -385,6 +492,7 @@ struct CompanionPose {
     private struct Motion {
         let move: Move
         let time, progress, mid, drive, air: Float
+        let editAge: Float
         let greeting: Greeting
         let glance: Float
     }
@@ -463,6 +571,7 @@ struct CompanionPose {
         let shoulder = Self.apply(collar,[16.7*s,37,0])
         var wrist: V, elbow: V
         var palm: M?
+        var touch: Float?
         var watch: M?
         var gripAxis: V?
         var gripDirection: V?
@@ -470,24 +579,31 @@ struct CompanionPose {
         switch move {
         case .idle where portrait == .goal:
             if s < 0 {
-                wrist = Self.apply(body,[3,25+air*0.44,31])
-                elbow = Self.bend(shoulder,wrist,[-0.55,-1,0.20],25,25)
-                let reading = Self.grasp(elbow,direction:wrist-elbow,axis:[0,-1,-0.66])
+                wrist = Self.apply(body,[0.3,28.4+air*0.38,31.4])
+                elbow = Self.bend(shoulder,wrist,[-0.74,-0.96,0.25],25,25)
+                let reading = Self.grasp(elbow,direction:wrist-elbow,axis:[0,-1,-0.6])
                 watch = reading
-                palm = tr(wrist) * M(simd_quatf(reading)) * ry(1.47) * rx(-0.16)
-                curl = 0.67
+                palm = tr(wrist) * M(simd_quatf(reading)) * ry(1.52) * rx(-0.23)
+                curl = 0.43
             } else {
-                // The watch arm is solved first. Follow its face during the tap
-                // so that the fingertip stays aligned even while breathing.
-                let dial = Self.apply(joints[CompanionBone.leftForearm.rawValue],[-5.38,-21.58,0.23])
-                let press = max(Self.pulse(t,0.23,0.57,0.64,1),Self.pulse(t,3.9,4.25,4.34,4.75))
-                let point = rz(-1.09 + 0.17*press) * ry(0.54) * rx(-0.12)
-                let tip = dial + V(0,0.96+2.5*(1-press),0.48)
-                wrist = tip - Self.apply(point,[4.4,-11,0.86])
-                elbow = Self.bend(shoulder,wrist,[0.77,-1,0.05],25,25)
+                let reading = joints[CompanionBone.leftForearm.rawValue]
+                let press = max(Self.pulse(t,0.23,0.57,0.64,1),Self.pulse(t,3.9,4.25,4.34,4.75),
+                                Self.pulse(motion.editAge,0.16,0.52,0.63,1))
+                // Solve from the pad to the wrist, then from the wrist to the
+                // elbow. Use the actual curled finger, including its last joint.
+                let axis = V(0,0.49,-1)
+                let direction = V(-1,-0.19-0.11*press,0.42)
+                let point = Self.grasp(.zero,direction:direction,axis:axis)
+                let index = CompanionDigit(s,3)
+                let (bend,spread) = Self.pointingIndex(press)
+                let tip = Self.finger(index,bend,spread).2
+                let offset = Self.apply(point * tip,index.pad)
+                let gap = index.padRadius + 3.4*(1-press)
+                let pad = Self.apply(reading,CompanionMesh.dial - V(gap,0,0))
+                wrist = pad - offset
+                elbow = Self.bend(shoulder,wrist,[1,-0.12,-0.13],25,25)
                 palm = tr(wrist) * point
-                curl = 1.1
-                fan = 0.72
+                touch = press
             }
         case .idle where portrait == .writing:
             let pen = joints[CompanionBone.pen.rawValue], board = joints[CompanionBone.clipboard.rawValue]
@@ -611,7 +727,7 @@ struct CompanionPose {
                 forearm = tr(elbow) * M(rotation)
             }
             joints[bone(.leftForearm,.rightForearm)] = forearm
-            openHand(s,palm,curl:curl,fan:fan,time:t,pointing:portrait == .goal && s > 0)
+            openHand(s,palm,curl:curl,fan:fan,time:t,press:touch)
         } else if let axis = gripAxis {
             let grip = Self.grasp(wrist,direction:gripDirection ?? wrist-elbow,axis:axis)
             let forearm = Self.grasp(elbow,direction:wrist-elbow,axis:axis)

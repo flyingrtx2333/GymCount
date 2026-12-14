@@ -3,6 +3,7 @@ import Foundation
 
 // One indexed mesh, one pose palette. Dimensions are in centimetres, +Y up, +Z forward.
 enum CompanionBone: Int, CaseIterable {
+    static let crown = SIMD3<Float>(0,37.61,0.69)
     case floor, hips, jacket, head, bob, bun, bench, bar
     case leftThigh, rightThigh, leftCalf, rightCalf, leftShoe, rightShoe
     case leftArm, rightArm, leftForearm, rightForearm, leftHand, rightHand
@@ -21,6 +22,61 @@ enum CompanionBone: Int, CaseIterable {
     case rightLittle, rightRing, rightMiddle, rightIndex, rightThumb
     case rightLittleTip, rightRingTip, rightMiddleTip, rightIndexTip, rightThumbTip
     case clipboard, pen
+    // One more joint at the last crease of each long finger.
+    case leftLittleEnd, leftRingEnd, leftMiddleEnd, leftIndexEnd
+    case rightLittleEnd, rightRingEnd, rightMiddleEnd, rightIndexEnd
+}
+
+// Both the mesh and the pose solver use these rest-space knuckles. The thumb
+// has only two phalanges. Its base is set into the side of the palm.
+struct CompanionDigit {
+    typealias V = SIMD3<Float>
+    let root, middle, end: CompanionBone
+    let base: V
+    let first, second, length, radius: Float
+    let thumb: Bool
+
+    init(_ side: Float, _ index: Int) {
+        thumb = index == 4
+        let start = side < 0 ? CompanionBone.leftLittle : .rightLittle
+        let last = side < 0 ? CompanionBone.leftLittleEnd : .rightLittleEnd
+        root = CompanionBone(rawValue: start.rawValue + index)!
+        middle = CompanionBone(rawValue: start.rawValue + index + 5)!
+        end = thumb ? middle : CompanionBone(rawValue: last.rawValue + index)!
+        let scale: Float = [0.74,0.94,1,0.93,0.82][index]
+        first = 3.28 * scale
+        second = 5.48 * scale
+        length = (thumb ? 6.42 : 7.52) * scale
+        radius = [0.78,0.87,0.9,0.87,1.06][index]
+        let row: Float = [4.96,5.46,5.66,5.42,0][index]
+        base = thumb ? V(2.45*side,-2.2,0.55) : V((Float(index)-1.5)*1.81*side,-row,0)
+    }
+
+    func along(_ distance: Float) -> V { base - V(0,distance,0) }
+    var padRadius: Float { 0.76 * radius }
+    var pad: V { along(length - padRadius) }
+}
+
+enum CompanionCharacter: String, CaseIterable, Sendable {
+    case lili, xinglan
+
+    var artworkName: String { self == .xinglan ? "StarCompanion-model" : "CompanionStudio-expressions" }
+
+    #if os(macOS)
+    // The command line checks run with the repository as working directory.
+    func sourceArtwork() throws -> Data {
+        let file = self == .xinglan ? "Xinglan.bin" : "expressions.png"
+        return try Data(contentsOf: URL(fileURLWithPath: "GymCount iOS/TrainingArtwork.xcassets")
+            .appendingPathComponent(artworkName + ".dataset").appendingPathComponent(file))
+    }
+    #endif
+
+    var assetPrefix: String {
+        switch self {
+        case .lili: "TrainingCompanion"
+        case .xinglan: "StarCompanion"
+        }
+    }
 }
 
 struct CompanionMesh {
@@ -32,6 +88,8 @@ struct CompanionMesh {
         var tint: SIMD4<Float>
         var secondary = SIMD2<Float>.zero // bone index, weight in the same rest space
 
+        var uv = SIMD2<Float>.zero
+
         mutating func bind(_ bone: CompanionBone, _ amount: Float) {
             let t = max(0,min(1,amount))
             secondary = [Float(bone.rawValue), t*t*(3-2*t)]
@@ -40,11 +98,69 @@ struct CompanionMesh {
     private(set) var vertices = [Vertex]()
     private(set) var indices = [UInt32]()
     private var joint = CompanionBone.hips
-    private let skin = 0xffbf95, dark = 0x3b3435, mint = 0x9fbfae, piping = 0xfff2dc
-    private let teal = 0x3c394c, inset = 0x29263a, hair = 0x583528
-    private let lime = 0xd7f078, sole = 0x7da38f
+    private let star: Bool
+    private let skin, mint, teal, piping, sole: Int
+    private let dark = 0x3b3435, inset = 0x29263a, hair = 0x583528, lime = 0xd7f078
+    private let gold = 0xffce68, ocean = 0x326694, aqua = 0x48e5dc, indigo = 0x272547
 
-    init() {
+    // XLS1 is exported by design/training-companion/Xinglan/export.py.
+    // The artwork and the skin are bundled atomically, so a partial load
+    // always falls back to the matching poster before creating GPU buffers.
+    enum ArtworkError: Error { case malformed }
+    private(set) var textures = [Data]()
+
+    private mutating func importAtelier(_ data: Data) throws {
+        let bones: [CompanionBone] = [.head,.bob,.bun,.jacket,.neck,.lumbar,
+                                      .leftClavicle,.rightClavicle,.leftArm,.rightArm]
+        guard data.count >= 24, data.starts(with: "XLS1".utf8) else { throw ArtworkError.malformed }
+        let start = vertices.count
+        try data.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
+            func word(_ i: Int) -> Int { Int(bytes.loadUnaligned(fromByteOffset: i, as: UInt32.self)) }
+            func u16(_ i: Int) -> Int { Int(bytes.loadUnaligned(fromByteOffset: i, as: UInt16.self)) }
+            func fixed(_ i: Int) -> Float { Float(bytes.loadUnaligned(fromByteOffset: i, as: Int16.self)) }
+            func snorm(_ i: Int) -> Float { Float(Int8(bitPattern: bytes[i])) / 127 }
+            let nv = word(4), ni = word(8), sizes = [word(12),word(16),word(20)]
+            let faces = 24 + 28*nv
+            var imageOffset = faces + 2*ni
+            guard (1...65535).contains(nv), ni > 0, ni.isMultiple(of: 3),
+                  sizes.allSatisfy({ $0 > 0 }), imageOffset + sizes.reduce(0,+) == bytes.count
+            else { throw ArtworkError.malformed }
+            vertices.reserveCapacity(nv+42000)
+            indices.reserveCapacity(ni+240000)
+            for i in stride(from: 24, to: faces, by: 28) {
+                let joint = Int(bytes[i+24]), secondary = Int(bytes[i+25]), kind = bytes[i+9]
+                guard joint < bones.count, secondary < bones.count, (10...18).contains(kind)
+                else { throw ArtworkError.malformed }
+                let p = V(fixed(i),fixed(i+2),fixed(i+4)) / 512
+                let n = V(snorm(i+6),snorm(i+7),snorm(i+8))
+                let uv = SIMD2<Float>(Float(u16(i+10)),Float(u16(i+12))) / 65535
+                let color = V(Float(bytes[i+20]),Float(bytes[i+21]),Float(bytes[i+22])) / 255
+                let delta = V(fixed(i+14),fixed(i+16),fixed(i+18)) / 2048
+                let detail = (kind == 13 || kind == 14) ? delta : color
+                let v = Vertex(position: SIMD4(p,Float(bones[joint].rawValue)),normal: SIMD4(n,Float(kind)),
+                               tint: SIMD4(detail,Float(bytes[i+23])/255),
+                               secondary: [Float(bones[secondary].rawValue),Float(bytes[i+26])/255], uv: uv)
+                vertices.append(v)
+            }
+            for i in stride(from: faces, to: imageOffset, by: 2) {
+                let index = u16(i)
+                guard index < nv else { throw ArtworkError.malformed }
+                indices.append(UInt32(start+index))
+            }
+            for size in sizes {
+                textures.append(data.subdata(in: imageOffset..<(imageOffset+size)))
+                imageOffset += size
+            }
+        }
+    }
+
+    init(character: CompanionCharacter, artwork: Data) throws {
+        star = character == .xinglan
+        skin = star ? 0xffded1 : 0xffbf95
+        mint = star ? 0xeffaff : 0x9fbfae
+        teal = star ? indigo : 0x3c394c
+        piping = star ? 0xf3f7ff : 0xfff2dc
+        sole = star ? ocean : 0x7da38f
         vertices.reserveCapacity(56000)
         indices.reserveCapacity(300000)
         // The floor fades to fully transparent beyond the contact areas.
@@ -56,9 +172,15 @@ struct CompanionMesh {
             }
         }
         indices += [0,1,2, 1,2,3]
-        clothes()
-        portrait()
-        locks()
+        if star {
+            try importAtelier(artwork)
+            navigatorBelt()
+        } else {
+            textures = [artwork]
+            clothes()
+            portrait()
+            locks()
+        }
         for side: Float in [-1, 1] {
             legs(side)
             arms(side)
@@ -247,7 +369,7 @@ struct CompanionMesh {
             [15.8,12.97,14.69,-0.43],[21.7,13.79,15.11,-0.66],[26.9,13.54,14.14,-0.66],
             [31,11.74,12.4,-0.61],[34.1,7.53,8.48,-0.66],[35.8,0.06,0.08,-0.45]
         ]
-        surface(96,68,skin,1) { a,t in
+        surface(120,116,skin,1) { a,t in
             let r = Self.curve(shape,t), x = sin(a)*r.y, y = r.x
             func bulge(_ cx: Float, _ cy: Float, _ w: Float, _ h: Float) -> Float {
                 let dx = (abs(x)-cx)/w, dy = (y-cy)/h
@@ -367,10 +489,16 @@ struct CompanionMesh {
     // centre rings follow the bend, with normals computed before articulation.
     private mutating func limb(_ rings: [Ring], length: Float, hinge: CompanionBone) {
         let start = vertices.count
-        let width: Float = length == 36 ? 1.107 : 1.087
+        let width: Float = star ? (length == 36 ? 1.058 : 1.006) : (length == 36 ? 1.107 : 1.087)
         loft(rings.map { $0 * Ring(1,width,width,1) }, skin, 6, sides: 24, steps: 1)
         for i in start..<vertices.count {
             let h = vertices[i].position.y + length
+            if star && length == 25 && h > 13 {
+                // Taper the cap inside the high sleeve, leaving the elbow untouched.
+                let taper = max(0.46,1-(h-13.0)*0.054)
+                vertices[i].position.x *= taper
+                vertices[i].position.z *= taper
+            }
             if h >= 5 { continue }
             let ring = h > 1 ? 0 : h > -1 ? 1 : h > -5 ? 2 : 3
             vertices[i].position.y = ring == 3 ? h : 0
@@ -426,11 +554,16 @@ struct CompanionMesh {
               [-27,6.41,7.1,0.55],[-23,7.04,7.95,0.62],[-19,7.66,8.64,0.23],
               [-14,7.83,8.21,-0.21],[-10,7.24,7.43,-0.22],[-7,6.37,6.33,0],[-4,4.64,4.71,0],[-2,0.22,0.23,0]],
              length: 36, hinge: s < 0 ? .leftKneeTop : .rightKneeTop)
-        shorts(s)
-        joint = s < 0 ? .leftCalf : .rightCalf
-        loft([[-36,4.07,4.16,0],[-30,4.17,4.32,-0.41],[-26.4,4.46,5.04,-0.82],
-              [-23,4.97,5.41,-0.99],[-21.66,5.23,5.7,-1],[-21.41,4.89,5.23,-1]],piping,7,sides:22)
-        loft([[-24.74,4.89,5.41,-0.93],[-23.59,5.04,5.56,-0.97]],mint,7,sides:22)
+        if star {
+            cyclingShorts(s)
+            navigatorBoot(s)
+        } else {
+            shorts(s)
+            joint = s < 0 ? .leftCalf : .rightCalf
+            loft([[-36,4.07,4.16,0],[-30,4.17,4.32,-0.41],[-26.4,4.46,5.04,-0.82],
+                  [-23,4.97,5.41,-0.99],[-21.66,5.23,5.7,-1],[-21.41,4.89,5.23,-1]],piping,7,sides:22)
+            loft([[-24.74,4.89,5.41,-0.93],[-23.59,5.04,5.56,-0.97]],mint,7,sides:22)
+        }
         joint = s < 0 ? .leftShoe : .rightShoe
         let shoe = vertices.count
         loft([[-7.2,0.3,2,4.1],[-7,4.6,10.3,4.35],[-6.55,5.49,11.7,4.65],[-5.25,5.58,12.1,4.5]],sole,sides:24)
@@ -456,10 +589,21 @@ struct CompanionMesh {
             let y = 5.35-i*1.17, z = 6+i*1.59
             sweep([[-3.12,y-1.77,z,0.35],[0,y,z+0.6,0.41],[3.12,y-1.77,z,0.36]],0xfffaef)
         }
+        if star {
+            // Tongue and angular gold eyestays match the trim on the socks.
+            oval([0,4.97,5.63],[2.96,1.87,1.42],indigo,7,sides:16)
+            for side: Float in [-1,1] {
+                sweep([[5.18*side,0.2,-2,0.1],[5.48*side,0.82,3,0.29],
+                       [4.46*side,2.56,7.29,0.31],[2.28*side,5.22,7.64,0.1]],gold,4)
+            }
+            compass([0,5.2,7.34],1.17)
+        }
         for i in shoe..<vertices.count {
             vertices[i].bind(s < 0 ? .leftToe : .rightToe, (vertices[i].position.z-4.5)/6.5)
         }
     }
+
+    static let dial = V(-5.38,-21.58,0.23)
 
     private mutating func arms(_ s: Float) {
         joint = s < 0 ? .leftArm : .rightArm
@@ -468,24 +612,44 @@ struct CompanionMesh {
               [-25,3.79,4.04,0],[-22,4.06,4.42,0.11],[-19,4.49,4.96,0.23],
               [-15,4.82,5.38,0.29],[-12,4.98,5.51,0.2],[-8,5.39,5.61,0.14],[-3,5.47,5.52,0],[1,4.7,4.9,0]],
              length: 25, hinge: s < 0 ? .leftElbowTop : .rightElbowTop)
-        // Overhanging rolled tee sleeves. The stripe continues over the shoulder.
-        loft([[-15.62,5.58,6.15,0],[-15.76,7.08,7.36,0],[-14.61,8.02,8.19,0],[-12.94,7.71,8.07,0],
-              [-11.73,7.46,7.83,0],[-10.03,7.86,8.37,0],[-7.51,7.51,7.94,0],[-3.19,7.84,8.32,0],
-              [0.86,7.31,7.65,0],[3.96,5.62,6.14,0],[5.44,3.45,3.9,0],[5.89,0.11,0.1,0]],
-             mint,7,sides:28,steps:3)
-        loft([[-15.6,6.79,7.1,0],[-15.13,7.86,8.16,0],[-14.03,8.1,8.34,0],
-              [-12.83,7.9,8.23,0],[-12.26,7.61,7.87,0]],0x8db6a0,7,sides:26)
-        sweep([[-1.41*s,5.54,0,1.66],[1.5*s,5.99,0,1.74],[5.17*s,4.42,0,1.7],
-               [7.22*s,1.34,0,1.72],[7.77*s,-3.81,0,1.71],[7.54*s,-7.43,0,1.68],
-               [7.82*s,-10.1,0,1.68],[7.35*s,-12.67,0,1.58]],piping,7,axis:[0,1,0],flat:0.17)
+        if star {
+            navigatorSleeve(s)
+        } else {
+            // Overhanging rolled tee sleeves. The stripe continues over the shoulder.
+            loft([[-15.62,5.58,6.15,0],[-15.76,7.08,7.36,0],[-14.61,8.02,8.19,0],[-12.94,7.71,8.07,0],
+                  [-11.73,7.46,7.83,0],[-10.03,7.86,8.37,0],[-7.51,7.51,7.94,0],[-3.19,7.84,8.32,0],
+                  [0.86,7.31,7.65,0],[3.96,5.62,6.14,0],[5.44,3.45,3.9,0],[5.89,0.11,0.1,0]],
+                 mint,7,sides:28,steps:3)
+            loft([[-15.6,6.79,7.1,0],[-15.13,7.86,8.16,0],[-14.03,8.1,8.34,0],
+                  [-12.83,7.9,8.23,0],[-12.26,7.61,7.87,0]],0x8db6a0,7,sides:26)
+            sweep([[-1.41*s,5.54,0,1.66],[1.5*s,5.99,0,1.74],[5.17*s,4.42,0,1.7],
+                   [7.22*s,1.34,0,1.72],[7.77*s,-3.81,0,1.71],[7.54*s,-7.43,0,1.68],
+                   [7.82*s,-10.1,0,1.68],[7.35*s,-12.67,0,1.58]],piping,7,axis:[0,1,0],flat:0.17)
+        }
         joint = s < 0 ? .leftForearm : .rightForearm
         if s < 0 {
             loft([[-24.17,3.16,3.2,0],[-23.93,3.75,3.77,0],[-19.5,3.91,3.95,0],
                   [-19.18,3.28,3.47,0]],piping)
-            oval([-3.47,-21.58,0.23],[1.52,3.39,3.03],0xd6c4a4,4)
-            oval([-4.21,-21.58,0.23],[1.16,2.97,2.66],0x24252a,4)
+            // Rounded case and flat glass, centred on the touch plane.
+            let dial = CompanionMesh.dial
+            let rim: [(Float, Float)] = [(0.85,2.38),(1,1.85),(1,0.62),(0.95,0.26),(0.9,0.19)]
+            for glass in [false,true] {
+                let profile = glass ? [(Float(0.92),Float(0.22)),(0.89,0.04),(0.84,0),(0.01,0)] : rim
+                surface(40,profile.count-1,glass ? 0x22212b : 0xd6c4a4,4) { a,t in
+                    let (size,depth) = profile[Int((t*Float(profile.count-1)).rounded())]
+                    func edge(_ value: Float) -> Float { copysign(pow(abs(value),0.56),value) }
+                    return dial + V(depth,3.25*size*edge(cos(a)),2.91*size*edge(sin(a)))
+                }
+            }
+            let arc = (0...20).map { i -> Ring in
+                let a = Float(i)*0.265
+                return Ring(dial+V(-0.04,1.86*cos(a),1.86*sin(a)),0.16)
+            }
+            sweep(arc,lime,4,axis:[1,0,0],steps:1)
+            rod(dial+V(-0.08,0,0),dial+V(-0.08,0.8,-0.73),0.13,piping)
+            rod(dial+V(-0.08,0,0),dial+V(-0.08,0.58,0.94),0.13,piping)
         }
-        oval([0,-24.85,0],[3.18,3.38,3.25],skin,6,sides:18)
+        oval([0,-24.85,0],[2.86,3.08,2.76],skin,6,sides:20)
         joint = s < 0 ? .leftHand : .rightHand
         oval([0,-1.25,0],[3.4,4.15,3.65],skin,6)
         oval([0,-3.05,0],[4.1,3.48,3.91],skin,6)
@@ -493,25 +657,40 @@ struct CompanionMesh {
             oval([i*1.84,-4.12,2.61],[1.13,2.42-abs(i)*0.28,1.68],skin,6,sides:12)
         }
         oval([-s*3.2,-2.4,2.67],[1.85,2.76,1.95],skin,6)
-        joint = s < 0 ? .leftPalm : .rightPalm
-        oval([0,-3.21,0],[4.02,5.46,2.29],skin,6,sides:18)
-        let first = (s < 0 ? CompanionBone.leftLittle : .rightLittle).rawValue
-        for digit in 0..<5 {
-            joint = CompanionBone(rawValue: first+digit)!
+        let palm: CompanionBone = s < 0 ? .leftPalm : .rightPalm
+        joint = palm
+        // Rounded metacarpals and a continuous heel, narrow at the wrist.
+        loft([[-6.68,0.48,0.51,0],[-5.96,3.04,1.15,0],[-5.16,3.72,1.5,0.02],
+              [-3.78,3.74,1.83,0.13],[-1.88,3.33,2.25,0.06],
+              [0.1,2.78,2.46,0],[1.25,2.13,1.99,0],[1.74,0.2,0.3,0]],skin,6,sides:24)
+        oval([s*1.74,-2.85,1.04],[1.94,2.48,1.14],skin,6,sides:16)
+        for index in 0..<5 {
+            let digit = CompanionDigit(s,index)
             let start = vertices.count
-            if digit == 4 {
-                sweep([[s*1.8,-1.7,0.1,1.4],[s*3.6,-4.7,0.37,1.38],[s*5.32,-6.04,1.03,1.06],
-                       [s*6.14,-6.95,1.32,0.94],[s*6.49,-7.43,1.48,0.15]],skin,6)
-            } else {
-                let i = s*(Float(digit)-1.5)
-                let q = 14 - abs(i)*1.63 - 0.31*i*s
-                sweep([[i*1.75,-5,0,1.08],[i*2.31,-8.2,0.19,1.03],[i*2.94,-q+0.6,0.8,0.92],
-                       [i*3.04,-q,0.88,0.86],[i*3.12,-q-0.66,0.92,0.08]],skin,6)
+            let r = digit.radius, cap = digit.padRadius
+            let shaft = digit.length - cap
+            // Each ring has one weight along its centre line. The sides of a
+            // bent joint must bend together, including the rounded fingertip.
+            let rings = 20, sides = 12
+            joint = digit.root
+            surface(sides,rings,skin,6) { a,t in
+                let row = t * Float(rings)
+                let u = min(1,row/16)
+                let theta = max(0,row-16) * 0.39
+                let depth = -1.48 + (shaft+1.48)*u + cap*sin(theta)
+                let width = r*(1.19-0.43*u)*cos(theta)
+                return digit.along(depth) + V(sin(a)*width,0,-cos(a)*width)
             }
-            let tip = CompanionBone(rawValue: first+digit+5)!
-            for index in start..<vertices.count {
-                let depth = -vertices[index].position.y
-                vertices[index].bind(tip, (depth - (digit == 4 ? 4.3 : 7.2))/2.4)
+            for i in start..<vertices.count {
+                let depth = digit.base.y - vertices[i].position.y
+                if depth < 1.05 {
+                    vertices[i].bind(palm, (1.05-depth)/2.5)
+                } else if !digit.thumb && depth > digit.second-0.78 {
+                    vertices[i].position.w = Float(digit.middle.rawValue)
+                    vertices[i].bind(digit.end, (depth-digit.second+0.78)/1.56)
+                } else {
+                    vertices[i].bind(digit.middle, (depth-digit.first+0.82)/1.64)
+                }
             }
         }
     }
@@ -555,5 +734,116 @@ struct CompanionMesh {
             rod([-16,-34,z],[16,-34,z],2.3,0x41405a,4)
             oval([0,-6,z],[2.52,2.2,2.52],mint)
         }
+    }
+}
+
+// Xinglan • a coastal navigator. Hair, fasteners and fabric are solid geometry,
+// so the silhouette and shadows follow the same pose as the training rig.
+private extension CompanionMesh {
+    mutating func compass(_ center: V, _ scale: Float, facing: Float = 1) {
+        // Four long gold points around a raised, faceted sea-glass centre.
+        let outline: [Float] = [1,0.36,0.57,0.36,1.27,0.36,0.57,0.36]
+        for layer in 0...1 {
+            let size: Float = layer == 0 ? scale : scale*0.53
+            let level: Float = layer == 0 ? 0 : scale*0.24
+            surface(16,3,layer == 0 ? gold : aqua,4) { a,t in
+                let i = Int((a*8 / .pi).rounded())%8
+                let r = size*outline[i]*(t < 0.1 || t > 0.9 ? 0.02 : 1)
+                let depth = facing*(level+size*(t*0.53-0.13))
+                return center + V(r*sin(a),r*cos(a),depth)
+            }
+        }
+    }
+
+    mutating func cyclingShorts(_ s: Float) {
+        // Each cuff shares the thigh transform. Only the high waist blends
+        // towards the pelvis so the leg cannot escape a raised hem.
+        joint = s < 0 ? .leftThigh : .rightThigh
+        let start = vertices.count
+        let profile: [Ring] = [[-16.4,8.96,9.9,0.12],[-15.7,9.06,9.93,0.13],
+                               [-12,9.21,9.95,0],[-8,9.5,10.8,0],[-4,9.69,10.9,0],
+                               [1,8.91,10.4,0],[4,7.3,9.6,0],[7.5,6.5,8.7,0]]
+        loft(profile,indigo,7,sides:40,steps:3)
+        for i in start..<vertices.count {
+            vertices[i].bind(s < 0 ? .leftWaist : .rightWaist,(vertices[i].position.y+6)/11)
+        }
+        loft([[-16.56,9.05,9.97,0.14],[-16.03,9.17,10.05,0.14]],gold,4,sides:38)
+        loft([[-15.9,9.18,10.03,0.14],[-14.69,9.27,10.09,0.14]],0x40406f,7,sides:38)
+        for z: Float in [-1,1] {
+            sweep([[s*3.5,-16.3,9.42*z,0.13],[s*5.3,-13.3,8.44*z,0.41],
+                   [s*7.2,-10.2,6.65*z,0.37],[s*9.57,-5.2,1*z,0.05]],gold,4)
+        }
+    }
+
+    mutating func navigatorBelt() {
+        joint = .hips
+        loft([[-9.8,1,2,0],[-6,10,7,-0.5],[-1,14.72,8.5,0],[7.9,15.4,9,0]],indigo,7,sides:32)
+        joint = .lumbar
+        loft([[1,16.4,10.4,0],[5,16.7,10.6,0],[10,14.8,9.6,0],[14,13.5,8.5,0],
+              [18,12.6,8.45,0]],indigo,7,sides:40)
+        loft([[8.1,15.92,10.28,0],[11.73,15.22,9.88,0],[12.12,14.78,9.67,0]],inset,7,sides:40)
+        for y: Float in [8.2,11.9] {
+            loft([[y-0.18,16.02,10.41,0],[y+0.19,16.02,10.41,0]],gold,4,sides:40)
+        }
+        compass([0,10.15,10.4],2.8)
+        // The two cloth panels use the back of the turnaround. Each column
+        // follows one seam from the belt to the asymmetric, gold-trimmed hem.
+        for side: Float in [-1,1] {
+            let start = vertices.count
+            let hem: [Ring] = [[1,1250,508,30],[12,1277,523,33],[20,1304,540,37],
+                               [27,1326,604,47],[31,1338,570,41],[29,1351,555,38],
+                               [26,1339,524,33],[22,1327,484,25]]
+            surface(36,28,ocean,7,open:true) { a,t in
+                let u = a/(2 * .pi)
+                let v = side < 0 ? t : 1-t
+                let row = Self.curve(hem,u)
+                let theta = 0.13+u*1.86
+                let reach = sin(min(1,v*1.45)*1.57)
+                let x = sin(theta)*15.6
+                let z = -cos(theta)*10.4
+                let fold = v*(1.36*sin(17*u+1.1*v)-1.1)
+                return V(side*(x+(row.x-x)*reach),8.5-v*row.w,z*(1+v*0.59)+fold-2.5*v)
+            }
+            for i in start..<vertices.count {
+                let row = (i-start)/36, col = (i-start)%36
+                let v = Float(side < 0 ? row : 28-row)/28
+                let u = Float(col)/35
+                let bottom = Self.curve(hem,u)
+                vertices[i].bind(.hips,v*2.4)
+                vertices[i].normal.w = 19
+                vertices[i].tint.w = v
+                let x = (1220+39*u)*(1-v)+bottom.y*v
+                let y = 357+v*(bottom.z-357)
+                vertices[i].uv = [x/1536,y/1024]
+            }
+        }
+    }
+
+    mutating func navigatorSleeve(_ s: Float) {
+        // A gold cuff closes the puffed cap where it meets the upper arm.
+        loft([[-14.8,5.4,5.88,0],[-14.2,5.75,6,0],[-12.2,5.88,6.3,0]],gold,4,sides:24)
+        guard s > 0 else { return } // opposite wrist carries the watch
+        joint = .rightForearm
+        loft([[-23.9,3.34,3.58,0],[-18,4.11,4.28,-0.15],[-12,4.64,4.94,-0.21],
+              [-11,4.88,5.04,0]],indigo,7,sides:24)
+        for y: Float in [-23.9,-12] {
+            let r: Float = y < -20 ? 3.69 : 5.09
+            loft([[y,r,r+0.24,0],[y+0.71,r+0.13,r+0.29,0]],gold,4,sides:24)
+        }
+        compass([0,-16,4.38],1.73)
+    }
+
+    mutating func navigatorBoot(_ s: Float) {
+        joint = s < 0 ? .leftCalf : .rightCalf
+        loft([[-32,4.6,4.9,-0.94],[-23,5.4,5.87,-1],[-16,6.27,6.4,-1],[-11,6.52,6.71,-0.81],
+              [-7.1,6.26,6.43,-0.44],[-6.2,5.76,5.96,-0.36]],indigo,7,sides:24)
+        loft([[-8.7,6.55,6.9,-0.5],[-7.5,6.57,6.83,-0.5]],gold,4,sides:24)
+        for side: Float in [-1,1] {
+            sweep([[side*6.1,-8.2,1.47,0.16],[side*4.43,-9.4,4.19,0.24],
+                   [side*2.15,-12.6,5.59,0.19],[0,-17,5.84,0.08]],gold,4)
+            sweep([[side*2.8,-28,3.31,0.11],[side*1.51,-30,4.11,0.22],
+                   [0,-33,4,0.12]],gold,4)
+        }
+        compass([0,-16.47,5.82],1.58)
     }
 }

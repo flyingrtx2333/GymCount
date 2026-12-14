@@ -71,6 +71,7 @@ private struct SettingsRowLabel: View {
 }
 
 private struct DailyGoalRow: View {
+    var companion = CompanionPreferences()
     @ObservedObject var reminder: PhoneTrainingReminder
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var draft = ""
@@ -96,9 +97,9 @@ private struct DailyGoalRow: View {
         }
         .padding(.vertical, 12)
         .padding(.leading, Studio.inset)
-        .frame(maxWidth: .infinity, minHeight: typeSize.isAccessibilitySize ? 0 : 158, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: typeSize.isAccessibilitySize || !companion.isShown ? 0 : 158, alignment: .leading)
         .background {
-            if !typeSize.isAccessibilitySize {
+            if companion.isShown && !typeSize.isAccessibilitySize {
                 GeometryReader { geometry in
                     let width = geometry.size.width, height = geometry.size.height
                     let size = min(height, max(0, width - 204))
@@ -112,7 +113,7 @@ private struct DailyGoalRow: View {
                             .overlay(LinearGradient(colors: [Studio.background, .clear, .clear, .clear],
                                                     startPoint: .top, endPoint: .bottom))
                         if size > 100 {
-                            CompanionGreetingModel(resting: false, request: reminder.goalMinutes, active: visible, activity: .goal)
+                            CompanionGreetingModel(character: companion.character, resting: false, request: reminder.goalMinutes, active: visible, activity: .goal)
                                 .frame(width: size, height: size)
                         }
                     }.frame(width: width, height: height, alignment: .bottomTrailing)
@@ -196,6 +197,7 @@ private struct DailyGoalRow: View {
 }
 
 struct RecordSettingsView: View {
+    var companion = CompanionPreferences()
     private enum ExportIntent: Equatable { case trainingBackup, other }
     @EnvironmentObject private var store: PhoneWorkoutStore
     @EnvironmentObject private var trainingReminder: PhoneTrainingReminder
@@ -347,6 +349,18 @@ struct RecordSettingsView: View {
         })
         return VStack(alignment: .leading, spacing: 0) {
             DailyGoalRow(reminder: trainingReminder, editing: $editingGoal)
+            NavigationLink {
+                CompanionLibrary()
+            } label: {
+                SettingsRowLabel(title: String(localized: "宠物库"), symbol: "pawprint.fill",
+                                 value: companion.isShown ? companion.character.name() : String(localized: "已隐藏"))
+            }
+            .accessibilityIdentifier("settings-companion-library")
+            .buttonStyle(RecordPressStyle())
+            .padding(.horizontal, Studio.inset)
+            .background(Studio.surface)
+            Rectangle().fill(Studio.line).frame(height: Studio.hairline)
+                .padding(.leading, Studio.inset + (typeSize.isAccessibilitySize ? 0 : 40))
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 12) {
                     if !typeSize.isAccessibilitySize {
