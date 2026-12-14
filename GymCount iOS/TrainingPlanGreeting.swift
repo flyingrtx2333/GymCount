@@ -31,101 +31,104 @@ struct TrainingPlanGreeting<Summary: View>: View {
     @State private var request = 0
 
     private var message: String { request.isMultiple(of: 2) ? moment.greeting : moment.reply }
-    private var hasPlan: Bool { moment != .unplanned && moment != .rest }
 
     var body: some View {
-        Group {
-            if hasPlan && typeSize < .xxLarge {
-                HStack(spacing: 8) {
-                    greetingButton {
-                        Color.clear.frame(width: 108).frame(minHeight: 124)
-                            .overlay(alignment: .bottom) { figure(size: 212, width: 108, height: 124) }
-                    }
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(message).font(Studio.Fonts.section).foregroundStyle(Studio.accent)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .onTapGesture { respond() }.accessibilityHidden(true)
-                        summary
-                    }
-                    .padding(.vertical, 12)
-                    .padding(.trailing, Studio.inset)
+        VStack(alignment: .leading, spacing: 12) {
+            if typeSize >= .xxLarge {
+                // Leave the full content width for large type and long plan names.
+                HStack(spacing: 0) {
+                    messageLabel
+                    Spacer(minLength: 0)
+                    greetingButton { figure(width: 104, height: 128) }
                 }
+                .padding(.leading, Studio.inset)
+                .background(room.opacity(0.58))
+                summary.padding(.horizontal, Studio.inset)
             } else {
-                VStack(alignment: .leading, spacing: 12) {
-                    greetingButton { introduction }
-                    summary
+                ZStack(alignment: .topLeading) {
+                    // The scroll view proposes its height *after* pinned controls.
+                    Color.clear.containerRelativeFrame(.vertical) { available, _ in
+                        if heightClass == .compact { return 168 }
+                        return min(324, max(176, available - 3 * Studio.rowHeight - 10))
+                    }
+                    HStack(spacing: 0) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            messageLabel
+                            summary
+                        }
+                        .padding(.leading, Studio.inset + 8)
+                        .padding(.bottom, 46)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        Color.clear.frame(maxWidth: .infinity)
+                    }
                 }
-                .padding(hasPlan ? Studio.inset : 0)
+                .background(room)
+                .overlay(alignment: .trailing) {
+                    GeometryReader { bounds in
+                        let width = bounds.size.width / 2
+                        greetingButton { figure(width: width, height: bounds.size.height) }
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
+                }
             }
         }
+        .foregroundStyle(Studio.ink)
+        .padding(.horizontal, -Studio.inset)
         .onChange(of: moment) { _, _ in request = 0 }
         .onDisappear { request = 0 }
     }
 
-    @ViewBuilder private var introduction: some View {
-        if typeSize >= .xxLarge {
-            HStack(spacing: 12) {
-                figure(size: 120, width: 80, height: 120)
-                Text(message).font(Studio.Fonts.section).foregroundStyle(Studio.ink)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        } else if heightClass == .compact {
-            introduction(size: 144)
-        } else {
-            GeometryReader { bounds in
-                introduction(size: min(bounds.size.height, bounds.size.width * 0.67))
-                    .frame(maxHeight: .infinity)
-            }
-            // Leave space for the title, actions and insets on smaller phones.
-            .containerRelativeFrame(.vertical) { available, _ in
-                min(252, max(146, available - 276))
-            }
-        }
+    private var messageLabel: some View {
+        Text(message)
+            .font(Studio.Fonts.section)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(minHeight: Studio.controlHeight, alignment: .leading)
+            .contentTransition(.opacity)
+            .contentShape(Rectangle())
+            .onTapGesture { respond() }
+            .accessibilityHidden(true)
     }
 
-    private func introduction(size: CGFloat) -> some View {
-        HStack(spacing: 8) {
-            figure(size: size, width: size * 0.64, height: size)
-                .overlay(alignment: .topLeading) {
-                    Image(systemName: "sparkles")
-                        .font(Studio.Fonts.modalTitle)
-                        .foregroundStyle(Studio.accent.opacity(0.75))
-                        .offset(x: size * 0.045, y: size * 0.15)
+    private var room: some View {
+        Image(decorative: "TrainingRoom")
+            .resizable()
+            .overlay {
+                // Keep window highlights behind the text subdued in either appearance.
+                LinearGradient(stops: [
+                    .init(color: Studio.background, location: 0),
+                    .init(color: Studio.background.opacity(0.36), location: 0.25),
+                    .init(color: Studio.background.opacity(0.78), location: 0.76),
+                    .init(color: .clear, location: 0.84)
+                ], startPoint: .top, endPoint: .bottom)
+            }
+            .overlay {
+                if active && !reduced {
+                    LinearGradient(colors: [.white, .clear], startPoint: .leading, endPoint: .trailing)
+                        .keyframeAnimator(initialValue: 0.0, trigger: request) { light, value in
+                            light.opacity(value)
+                        } keyframes: { _ in
+                            CubicKeyframe(0.12, duration: 0.28)
+                            CubicKeyframe(0, duration: 0.55)
+                        }
                 }
-            VStack(alignment: .leading, spacing: 6) {
-                Text("栗栗").font(Studio.Fonts.control).foregroundStyle(Studio.accent)
-                Text(message).font(Studio.Fonts.modalTitle).foregroundStyle(Studio.ink)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(Studio.inset)
-            .background {
-                RoundedRectangle(cornerRadius: 18).fill(Studio.surface)
-                    .background(alignment: .leading) {
-                        RoundedRectangle(cornerRadius: 3).fill(Studio.surface)
-                            .frame(width: 15, height: 15).rotationEffect(.degrees(45))
-                            .offset(x: -5)
-                    }
-                    .shadow(color: Studio.ink.opacity(0.06), radius: 12, y: 5)
-            }
-            .padding(.bottom, size * 0.2)
-        }
-        .frame(maxWidth: .infinity)
+            .mask(fade)
+            .allowsHitTesting(false)
     }
 
-    private func figure(size: CGFloat, width: CGFloat, height: CGFloat) -> some View {
-        CompanionGreetingModel(resting: moment == .rest, request: request, active: active)
+    private var fade: some View {
+        LinearGradient(stops: [.init(color: .black, location: 0.89), .init(color: .clear, location: 1)],
+                       startPoint: .top, endPoint: .bottom)
+    }
+
+    private func figure(width: CGFloat, height: CGFloat) -> some View {
+        let seated = moment == .rest
+        let size = min(width * (seated ? 1.5 : 1.88), height * (seated ? 1.06 : 1.68))
+        return CompanionGreetingModel(resting: seated, request: request, active: active)
             .frame(width: size, height: size)
-            .frame(width: width, height: height, alignment: .top)
+            .frame(width: width, height: height, alignment: seated ? .bottom : .top)
             .clipped()
-            .background {
-                Circle()
-                    .fill(LinearGradient(colors: [Studio.accent.opacity(0.14), Studio.accent.opacity(0.015)],
-                                         startPoint: .top, endPoint: .bottom))
-                    .offset(y: hasPlan ? 0 : -height * 0.065)
-            }
+            .mask(fade)
     }
 
     private func greetingButton<Content: View>(@ViewBuilder content: () -> Content) -> some View {
