@@ -4,6 +4,7 @@
 
 ## 文档导航（按需读取，避免全量扫描）
 
+- [按问题定位代码与测试](docs/training-data-flow.md)
 - **文档总索引**：[docs/INDEX.md](docs/INDEX.md)
 - **各模块行为不变量**（同步、算法、反馈、整场报告、Duo/Watch 布局、Siri、提醒）：[docs/architecture-invariants.md](docs/architecture-invariants.md)
 - **历史 TestFlight / App Store 发布归档**（Build 27–140）：[docs/releases/testflight-history.md](docs/releases/testflight-history.md)
@@ -39,11 +40,12 @@
 ## 快速验证与精简构建（优先使用，节省日志 Token）
 
 ```bash
-./scripts/check.sh fast                  # 几秒内跑完全部独立 macOS Swift 逻辑校验（无模拟器）
+./scripts/check.sh counting              # 可选 counting、voice、sync、records、trends
+./scripts/check.sh fast                  # macOS 独立逻辑校验，无模拟器
 ./scripts/check.sh build sync            # GymCountSync Release 无签名编译（仅输出错误与摘要，完整日志落 build/logs/）
 ./scripts/check.sh build internal        # GymCount Internal TestFlight 无签名编译
 ./scripts/check.sh build standalone      # 独立 iPhone 工程 GymCount.xcodeproj Release 无签名编译
-./scripts/check.sh build all             # 依次编译以上全部三项
+./scripts/check.sh build all             # 依次编译以上三项，采集工程另用 build capture
 ./scripts/check.sh watch-tests           # 在指定复用 Watch 模拟器运行 GymCount Watch Tests（非并行）
 ```
 

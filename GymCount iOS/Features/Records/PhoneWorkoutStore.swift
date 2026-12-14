@@ -4,9 +4,12 @@ import UserNotifications
 
 @MainActor
 final class PhoneWorkoutStore: ObservableObject {
-    @Published var state = RecordSnapshot()
-    @Published var storageError: String?
-    @Published var timelineRevision = 0
+    @Published private(set) var state = RecordSnapshot()
+    func invalidateTimelines() { timelineRevision &+= 1 }
+    func reportStorageFailure() { storageError = String(localized: "记录未能保存，请重试") }
+
+    @Published private(set) var storageError: String?
+    @Published private(set) var timelineRevision = 0
     @Published private(set) var historyRevision = 0
     private(set) var storageBusy = false
     private var storageWaiters: [CheckedContinuation<Void, Never>] = []

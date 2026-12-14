@@ -39,28 +39,28 @@ enum CaptureSampleReceiveState: Equatable {
 
 @MainActor
 final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AVCaptureFileOutputRecordingDelegate {
-    @Published var busy = false
-    @Published var uploading = false
-    @Published var uploadStatus: CaptureUploadStatus?
+    @Published private(set) var busy = false
+    @Published private(set) var uploading = false
+    @Published private(set) var uploadStatus: CaptureUploadStatus?
     @Published var completedCaptureID: UUID?
-    @Published var recording = false
-    @Published var starting = false
-    @Published var count = 0
-    @Published var message = ""
-    @Published var history: [VideoCaptureManifest] = []
-    @Published var cameraReady = false
-    @Published var cameraDevice: AVCaptureDevice?
-    @Published var benchReviews: [UUID: BenchAnalysis] = [:]
-    @Published var sampleReceiveStates: [UUID: CaptureSampleReceiveState] = [:]
-    @Published var actualCountErrors: [UUID: String] = [:]
-    @Published var workoutSyncMessage = ""
-    @Published var workoutSyncState = WorkoutSyncState.idle {
+    @Published private(set) var recording = false
+    @Published private(set) var starting = false
+    @Published private(set) var count = 0
+    @Published private(set) var message = ""
+    @Published private(set) var history: [VideoCaptureManifest] = []
+    @Published private(set) var cameraReady = false
+    @Published private(set) var cameraDevice: AVCaptureDevice?
+    @Published private(set) var benchReviews: [UUID: BenchAnalysis] = [:]
+    @Published private(set) var sampleReceiveStates: [UUID: CaptureSampleReceiveState] = [:]
+    @Published private(set) var actualCountErrors: [UUID: String] = [:]
+    @Published private(set) var workoutSyncMessage = ""
+    @Published private(set) var workoutSyncState = WorkoutSyncState.idle {
         didSet {
             if workoutSyncState != .receiving && workoutSyncState != .connecting { workoutActivity.cancelTimeout() }
         }
     }
-    @Published var watchSetupState = WatchSetupState.checking
-    @Published var unavailableTimelineIDs: Set<UUID> = []
+    @Published private(set) var watchSetupState = WatchSetupState.checking
+    @Published private(set) var unavailableTimelineIDs: Set<UUID> = []
     let workoutStore: PhoneWorkoutStore?
     nonisolated let workoutInbox: URL
     nonisolated let workoutReceiverID: String
@@ -74,10 +74,11 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
     let connectivityEnabled: Bool
     let workoutActivity = WorkoutSyncActivity()
     var workoutRequestGeneration = UUID()
-    let camera = AVCaptureSession()
+    let recorder = CaptureCamera()
+    var camera: AVCaptureSession { recorder.session }
+    var movie: AVCaptureMovieFileOutput { recorder.output }
     let health = HKHealthStore()
-    let movie = AVCaptureMovieFileOutput()
-    let cameraQueue = DispatchQueue(label: "GymCount.camera")
+    lazy var commands = WatchCommandClient(health: health)
     var captureRotation: AVCaptureDevice.RotationCoordinator?
     var active: VideoCaptureManifest?
     var watchdog: Timer?
@@ -86,8 +87,8 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
     var captureScreenToken: UUID?
     var lastCaptureStatus: [UUID: NSDictionary] = [:]
     let root = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("VideoCaptures", isDirectory: true)
-    static let uploadLogger = Logger(subsystem: "com.flyingrtx.GymCount", category: "CaptureUpload")
-    lazy var uploadNetworkMonitor: NWPathMonitor = {
+    private static let uploadLogger = Logger(subsystem: "com.flyingrtx.GymCount", category: "CaptureUpload")
+    private lazy var uploadNetworkMonitor: NWPathMonitor = {
         let monitor = NWPathMonitor()
         monitor.start(queue: DispatchQueue(label: "GymCount.capture-network"))
         return monitor
@@ -126,348 +127,255 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
         if activateConnectivity && WCSession.isSupported() { WCSession.default.delegate = self; WCSession.default.activate() }
     }
 
-    #if GYMCOUNT_SYNC
-    enum WorkoutStartOutcome { case started, alreadyActive }
+    func publishSyncStatus(_ state: WorkoutSyncState) {
+        updateSync(state, message: state.title)
+    }
 
-    func startLiveWorkout(_ exercise: ExerciseType, weight: Double? = nil,
-                          willSendStart: () -> Void = {}) async throws -> WorkoutStartOutcome {
-        try Task.checkCancellation()
-        guard exercise.canStartWorkout else {
-            throw CaptureError.text(String(localized: "手表计数仍在校准"))
+    func publishSyncProgress(_ progress: String) {
+        if workoutSyncMessage != progress { workoutSyncMessage = progress }
+    }
+
+    func markTimelineUnavailable(_ id: UUID) { unavailableTimelineIDs.insert(id) }
+    func clearTimelineFailure(_ id: UUID) { unavailableTimelineIDs.remove(id) }
+
+    func updateSync(_ state: WorkoutSyncState, message text: String? = nil) {
+        workoutSyncState = state
+        if let text { workoutSyncMessage = text }
+    }
+
+    func updateWatchSetup(_ state: WatchSetupState) { watchSetupState = state }
+    func updateCaptureCount(_ value: Int) { count = value }
+    func showCaptureMessage(_ text: String) { message = text }
+    func updateSampleReceipt(_ id: UUID, _ state: CaptureSampleReceiveState) { sampleReceiveStates[id] = state }
+
+    func beginConnectingCamera() { busy = true; starting = true }
+    func finishConnectingCamera() { busy = false; starting = false }
+    func beginRecording() { finishConnectingCamera(); recording = true }
+    func beginStopping() { starting = false; commandGeneration = UUID(); busy = true }
+    func finishWithoutVideo() { active = nil; busy = false; recording = false }
+    func beginSavingVideo() { recording = false; busy = true }
+    func finishSavingVideo() { active = nil; busy = false }
+
+    func detachCamera() {
+        cameraReady = false
+        cameraDevice = nil
+        captureRotation = nil
+    }
+
+    func attachCamera() {
+        cameraDevice = (camera.inputs.first as? AVCaptureDeviceInput)?.device
+        captureRotation = cameraDevice.map { AVCaptureDevice.RotationCoordinator(device: $0, previewLayer: nil) }
+        cameraReady = true
+    }
+}
+
+extension PhoneCaptureStore {
+    func folder(_ id: UUID) -> URL { root.appendingPathComponent(id.uuidString, isDirectory: true) }
+    func videoURL(_ id: UUID) -> URL { folder(id).appendingPathComponent("video.mov") }
+    func sensorURL(_ id: UUID) -> URL { folder(id).appendingPathComponent("motion.json") }
+    func canDeleteCapture(_ id: UUID) -> Bool { !uploading && active?.id != id && sampleReceiveStates[id]?.isReceiving != true }
+    func deleteCapture(_ id: UUID) throws {
+        guard history.contains(where: { $0.id == id }) else { return }
+        guard canDeleteCapture(id) else {
+            throw CaptureError.text(String(localized: "请在采集或上传结束后再删除"))
         }
-        guard connectivityEnabled, WCSession.isSupported() else {
-            throw CaptureError.text(String(localized: "请打开配套手表应用，并让手机与手表保持连接"))
+        do { try FileManager.default.removeItem(at: folder(id)) }
+        catch {
+            reload()
+            throw CaptureError.text(String(localized: "删除采集记录失败，请稍后重试"))
         }
-        let session = WCSession.default
-        // A Siri invocation can launch the process before the first WCSession activation finishes.
-        for _ in 0..<30 {
-            if session.activationState == .activated { break }
-            try await Task.sleep(for: .milliseconds(100))
-        }
-        let setup = refreshWatchSetup()
-        guard setup == .ready || setup == .waiting else {
-            requestLiveWorkout()
-            throw CaptureError.text(liveTraining.connection.title)
-        }
-        if !session.isReachable {
-            try await openWatchApp(location: .unknown)
-            for _ in 0..<50 {
-                if session.isReachable { break }
-                try await Task.sleep(for: .milliseconds(100))
+        lastCaptureStatus.removeValue(forKey: id)
+        benchReviews.removeValue(forKey: id)
+        sampleReceiveStates.removeValue(forKey: id)
+        actualCountErrors.removeValue(forKey: id)
+        reload()
+    }
+    func reviewBench(_ id: UUID) async {
+        guard history.first(where: { $0.id == id })?.exercise == "bench_press" else { return }
+        let url = sensorURL(id)
+        let result = await Task.detached(priority: .utility) { () -> BenchAnalysis? in
+            struct Input: Decodable {
+                struct Point: Decodable { let t: Double }
+                let motion_samples: [BenchMotionSample]
+                let samples: [Point]
+                let duration_seconds: Double
             }
-        }
-        try Task.checkCancellation()
-        let status = try await request(["kind": LiveWorkoutUpdate.requestKind])
-        try Task.checkCancellation()
-        if let update = LiveWorkoutUpdate.decode(status), let state = update.state, state.phase != .finished {
-            receiveLiveWorkout(update, from: session, announce: false)
-            return .alreadyActive
-        }
-        guard status["supportsStart"] as? Bool == true else {
-            liveTraining.setConnection(.updateRequired)
-            throw CaptureError.text(liveTraining.connection.title)
-        }
-        var command: [String: Any] = ["kind": LiveWorkoutUpdate.startKind, "exercise": exercise.rawValue]
-        if let weight {
-            // Older Watch builds ignore an unknown weight field and would record a different load.
-            guard status["supportsStartWeight"] as? Bool == true else {
-                throw CaptureError.text(String(localized: "请更新手表上的健身计数器"))
+            guard let data = try? Data(contentsOf: url),
+                  let input = try? JSONDecoder().decode(Input.self, from: data) else { return nil }
+            guard let first = input.motion_samples.first, let last = input.motion_samples.last,
+                  let origin = input.samples.first?.t,
+                  first.t - origin <= 0.25, origin + input.duration_seconds - last.t <= 0.25 else {
+                var result = BenchAnalysis(); result.status = "insufficient_data"; return result
             }
-            command["weight"] = weight
-        }
-        // This is the point of no return. A WCSession message cannot be recalled.
-        try Task.checkCancellation()
-        willSendStart()
-        let response = try await request(command)
-        guard let update = LiveWorkoutUpdate.decode(response), let state = update.state else {
-            throw CaptureError.text(String(localized: "手表响应超时"))
-        }
-        receiveLiveWorkout(update, from: session, announce: true)
-        guard state.exercise == exercise, state.phase != .finished, weight == nil || state.weight == weight else {
-            throw CaptureError.text(String(localized: "计数未能开始，请在手表重试"))
-        }
-        return .started
+            return BenchPressAnalysis.analyze(input.motion_samples)
+        }.value
+        // A separate local review never rewrites the original Watch result,
+        // video labels, uploaded payload/hash, or historical actual_count.
+        guard history.contains(where: { $0.id == id }) else { return }
+        benchReviews[id] = result
+    }
+    @discardableResult
+    func save(_ manifest: VideoCaptureManifest) -> Bool {
+        do {
+            try FileManager.default.createDirectory(at: folder(manifest.id), withIntermediateDirectories: true)
+            try JSONEncoder().encode(manifest).write(to: folder(manifest.id).appendingPathComponent("manifest.json"), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            if let index = history.firstIndex(where: { $0.id == manifest.id }) { history[index] = manifest }
+            else { history.append(manifest); history.sort { $0.createdAt > $1.createdAt } }
+            return true
+        } catch { message = String(localized: "记录保存失败，请保留应用并检查存储空间"); return false }
+    }
+    func reload() {
+        let directories = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
+        history = directories.compactMap { url in
+            guard let data = try? Data(contentsOf: url.appendingPathComponent("manifest.json")) else { return nil }
+            return try? JSONDecoder().decode(VideoCaptureManifest.self, from: data)
+        }.sorted { $0.createdAt > $1.createdAt }
     }
 
-    func endLiveWorkout(_ id: UUID) async throws {
-        let status = try await request(["kind": LiveWorkoutUpdate.requestKind])
-        guard status["supportsEnd"] as? Bool == true else {
-            throw CaptureError.text(String(localized: "请更新手表上的健身计数器"))
+    func receiveAgain(_ id: UUID) async {
+        guard history.contains(where: { $0.id == id && !$0.sensorComplete }),
+              !uploading, sampleReceiveStates[id]?.isReceiving != true else { return }
+        let attempt = CaptureSampleReceiveState.receiving(UUID())
+        sampleReceiveStates[id] = attempt
+        do {
+            _ = try await commands.request(["command": "stop", "id": id.uuidString])
+            guard sampleReceiveStates[id] == attempt else { return }
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(30))
+                guard let self, self.sampleReceiveStates[id] == attempt else { return }
+                self.sampleReceiveStates[id] = .failed(String(localized: "采样接收超时，请保持手机与手表连接后重试"))
+            }
+        } catch {
+            guard sampleReceiveStates[id] == attempt else { return }
+            sampleReceiveStates[id] = .failed(error.localizedDescription)
         }
-        let reply = try await request(["kind": LiveWorkoutUpdate.endKind, "id": id.uuidString])
-        if let update = LiveWorkoutUpdate.decode(reply) {
-            receiveLiveWorkout(update, from: .default, announce: true)
-        }
-        requestWorkoutHistory()
     }
-
-    func subscribeToMotionPreview(_ active: Bool) {
-        motionPreviewRequested = active
-        guard connectivityEnabled else { return }
-        mirroredWorkout?.sendToRemoteWorkoutSession(data: active ? LiveMotionPacket.subscribe : LiveMotionPacket.unsubscribe) { _, _ in }
-        guard WCSession.isSupported() else { return }
-        let session = WCSession.default
-        guard session.activationState == .activated, session.isReachable else { return }
-        session.sendMessage(["kind": LiveMotionPacket.subscription, "active": active], replyHandler: nil, errorHandler: nil)
-    }
-    #endif
-
-    func requestLiveWorkout() {
-        #if GYMCOUNT_SYNC
-        guard connectivityEnabled, WCSession.isSupported() else { return }
-        let session = WCSession.default
-        if mirroredWorkout != nil && (session.activationState != .activated || !session.isReachable) { return }
-        switch refreshWatchSetup() {
-        case .checking: liveTraining.setConnection(.checking); return
-        case .unpaired: liveTraining.setConnection(.unpaired); return
-        case .waiting: liveTraining.setConnection(.waiting); return
-        case .notInstalled: liveTraining.setConnection(.notInstalled); return
-        case .ready: break
+    func markReference(_ id: UUID, at seconds: Double) -> Bool {
+        guard !uploading, var item = history.first(where: { $0.id == id }), seconds.isFinite, seconds >= 0,
+              !["rest", "walking", "other"].contains(item.exercise),
+              item.referenceEvents.count < 500,
+              item.videoDuration.map({ seconds <= $0 }) ?? false,
+              item.referenceEvents.last.map({ seconds > $0 + 0.2 }) ?? true else { return false }
+        item.referenceEvents.append(seconds); item.actualCount = item.referenceEvents.count
+        guard save(item) else {
+            actualCountErrors[id] = message
+            return false
         }
-        guard session.isReachable else { liveTraining.setConnection(.waiting); return }
-        session.sendMessage(["kind": LiveWorkoutUpdate.requestKind], replyHandler: { [weak self] reply in
-            let update = LiveWorkoutUpdate.decode(reply)
-            let supportsStart = reply["supportsStart"] as? Bool == true
-            Task { @MainActor in
-                guard let self, session.activationState == .activated, session.isReachable else { return }
-                if let update { self.receiveLiveWorkout(update, from: session, announce: false) }
-                if update == nil || (!supportsStart && self.liveTraining.workout == nil) {
-                    self.liveTraining.setConnection(.updateRequired)
+        return setActual(item.referenceEvents.count, for: id)
+    }
+    func undoReference(_ id: UUID) {
+        guard var item = history.first(where: { $0.id == id }), !item.referenceEvents.isEmpty else { return }
+        item.referenceEvents.removeLast(); item.actualCount = item.referenceEvents.count; save(item)
+        setActual(item.referenceEvents.count, for: id)
+    }
+    func adjustAlignment(_ id: UUID, by seconds: Double) {
+        guard var item = history.first(where: { $0.id == id }) else { return }
+        item.alignmentCorrection += seconds; save(item)
+    }
+    @discardableResult
+    func setActual(_ value: Int, for id: UUID) -> Bool {
+        let failure = String(localized: "记录保存失败，请保留应用并检查存储空间")
+        guard var item = history.first(where: { $0.id == id }) else {
+            actualCountErrors[id] = failure
+            return false
+        }
+        let value = ["rest", "walking", "other"].contains(item.exercise) ? 0 : min(500, max(0, value))
+        item.actualCount = value
+        do {
+            // Preserve protocol v2; apply the label only to the local sensor copy.
+            let sensor = sensorURL(id)
+            if item.sensorComplete || FileManager.default.fileExists(atPath: sensor.path) {
+                let data = try Data(contentsOf: sensor)
+                guard var json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                    throw CaptureError.text(failure)
                 }
+                json["actual_count"] = value
+                try JSONSerialization.data(withJSONObject: json).write(to: sensor, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
             }
-        }, errorHandler: { [weak self] _ in
-            Task { @MainActor in
-                if !session.isReachable, self?.mirroredWorkout == nil { self?.liveTraining.setConnection(.waiting) }
+            guard save(item) else {
+                actualCountErrors[id] = message
+                return false
             }
-        })
-        #endif
-    }
-
-    func requestWorkoutHistory(force: Bool = false, timelineID: UUID? = nil) {
-        guard connectivityEnabled, workoutStore != nil, WCSession.isSupported() else { return }
-        if force {
-            Task { @MainActor in await self.drainWorkoutInbox(); await self.drainTimelineInbox() }
-        }
-        let setup = refreshWatchSetup()
-        if timelineID == nil && !force && (workoutSyncState == .receiving || workoutSyncState == .connecting) { return }
-        let session = WCSession.default
-        if setup == .checking {
-            let generation = UUID(); workoutRequestGeneration = generation
-            workoutSyncState = .connecting; workoutSyncMessage = workoutSyncState.title
-            session.activate(); scheduleWorkoutTimeout(generation); return
-        }
-        guard setup != .unpaired else { workoutSyncState = .unpaired; workoutSyncMessage = workoutSyncState.title; return }
-        guard setup == .ready else {
-            workoutSyncState = setup == .waiting ? .waiting : .notInstalled
-            workoutSyncMessage = workoutSyncState.title
-            return
-        }
-        guard workoutActivity.beginRequest(force: force || timelineID != nil) else { return }
-        let generation = UUID(); workoutRequestGeneration = generation
-        var payload: [String: Any] = ["kind": WorkoutSync.requestKind, "receiver_id": workoutReceiverID,
-                                      "timeline_version": 1, "workout_report_version": 1, WorkoutReportSensors.capabilityKey: 1,
-                                      WorkoutSync.exerciseCapabilityKey: ExerciseType.allCases.map(\.rawValue), "force": force]
-        if let timelineID { payload["timeline_id"] = timelineID.uuidString; unavailableTimelineIDs.remove(timelineID) }
-        let pending = session.outstandingUserInfoTransfers.filter { $0.userInfo["kind"] as? String == WorkoutSync.requestKind }
-        if force { pending.forEach { $0.cancel() } }
-        if force || pending.isEmpty { session.transferUserInfo(payload) }
-        // Reachability is for live messages; background transfers can keep
-        // receiving while the Watch app is not reachable.
-        workoutSyncState = session.isReachable ? .connecting : .waiting
-        workoutSyncMessage = workoutSyncState.title
-        scheduleWorkoutTimeout(generation)
-        if session.isReachable {
-            session.sendMessage(payload, replyHandler: { [weak self] reply in
-                Task { @MainActor in
-                    guard let self, self.workoutRequestGeneration == generation else { return }
-                    if self.handleTimelineFailure(reply) { return }
-                    if reply["exercise_update_required"] as? Bool == true {
-                        self.workoutSyncState = .failed
-                        self.workoutSyncMessage = String(localized: "请更新手机 App 以同步新增动作")
-                        return
-                    }
-                    if let timelineID, reply["workout_timeline_id"] as? String == timelineID.uuidString,
-                       reply["workout_timeline_available"] as? Bool == false {
-                        self.unavailableTimelineIDs.insert(timelineID)
-                    }
-                    if reply["workout_history_ready"] as? Bool != true {
-                        self.workoutSyncState = .failed
-                        self.workoutSyncMessage = String(localized: "请先更新手表应用，再同步训练记录")
-                    } else if reply["workout_history_pending"] as? Int == 0,
-                              (reply["workout_timeline_pending"] as? Int ?? 0) == 0 {
-                        let confirmed = await self.workoutStore?.confirmReceivedSync() == true
-                        guard self.workoutRequestGeneration == generation else { return }
-                        if confirmed {
-                            self.workoutSyncState = .succeeded; self.workoutSyncMessage = self.workoutSyncState.title
-                        } else { self.workoutSyncState = .failed; self.workoutSyncMessage = self.workoutStore?.storageError ?? String(localized: "记录未能保存，请重试") }
-                    }
-                }
-            }, errorHandler: { _ in
-                // The background request is already queued. Only an inactivity
-                // deadline may move an active sync back to waiting.
-            })
+            actualCountErrors.removeValue(forKey: id)
+            return true
+        } catch {
+            message = failure
+            actualCountErrors[id] = failure
+            return false
         }
     }
-
-    #if GYMCOUNT_SYNC
-    func receiveLiveWorkout(_ update: LiveWorkoutUpdate, from session: WCSession, announce: Bool) {
-        guard session.activationState == .activated, session.isPaired else { return }
-        if let state = update.state { matchMirroredStart(state) }
-        receiveConfirmedWorkout(update, announce: announce)
+    func prepareUploadNetworkCheck() {
+        _ = uploadNetworkMonitor
     }
 
-    func receiveConfirmedWorkout(_ update: LiveWorkoutUpdate, announce: Bool) {
-        watchAppPresence.confirmLiveReply()
-        if watchSetupState != .ready { watchSetupState = .ready }
-        liveTraining.receive(update, announce: announce)
-    }
-    #endif
-
-    func refreshWatchSetup() -> WatchSetupState {
-        let session = WCSession.default
-        let state: WatchSetupState = session.activationState == .activated
-            ? watchAppPresence.state(paired: session.isPaired, installed: session.isWatchAppInstalled,
-                                     reachable: session.isReachable, directory: session.watchDirectoryURL)
-            : .checking
-        if watchSetupState != state { watchSetupState = state }
-        return state
-    }
-    func scheduleWorkoutTimeout(_ generation: UUID) {
-        guard workoutSyncState == .receiving || workoutSyncState == .connecting else { return }
-        workoutActivity.restartTimeout { [weak self] in
-            guard let self, self.workoutRequestGeneration == generation,
-                  self.workoutSyncState == .receiving || self.workoutSyncState == .connecting else { return }
-            self.workoutSyncState = .waiting; self.workoutSyncMessage = self.workoutSyncState.title
-        }
-    }
-
-    func handleTimelineFailure(_ reply: [String: Any]) -> Bool {
-        guard reply["workout_timeline_failed"] as? Bool == true else { return false }
-        workoutSyncState = .failed
-        workoutSyncMessage = String(localized: "训练时间轴接收失败，请重试同步")
+    func presentUploadNetworkPermissionIfNeeded(_ id: UUID) -> Bool {
+        let path = uploadNetworkMonitor.currentPath
+        guard path.status == .unsatisfied,
+              path.unsatisfiedReason == .wifiDenied || path.unsatisfiedReason == .cellularDenied else { return false }
+        uploadStatus = CaptureUploadStatus(id: id, stage: .networkPermission)
         return true
     }
 
-    func receiveWorkoutHistory(_ payload: [String: Any]) async -> [String: Any]? {
-        guard [WorkoutSync.batchKind, WorkoutSync.reportFileKind].contains(payload["kind"] as? String ?? "") else { return nil }
+    func upload(_ id: UUID) async {
+        guard !uploading, !presentUploadNetworkPermissionIfNeeded(id) else { return }
+        let status = CaptureUploadStatus(id: id, stage: .samples)
+        uploadStatus = status
+        let attemptID = status.attemptID
+        guard var item = history.first(where: { $0.id == id }), item.sensorComplete, item.actualCount != nil else {
+            message = String(localized: "请先收到采样并填写实际次数")
+            uploadStatus?.stage = .failed; uploadStatus?.detail = message
+            return
+        }
+        uploading = true
+        UIApplication.shared.isIdleTimerDisabled = true
+        defer { uploading = false; UIApplication.shared.isIdleTimerDisabled = recording }
+        message = String(localized: "正在上传采样…")
+        commands.watchFeedback("upload", message: message)
         do {
-            guard let workoutStore else { throw WorkoutSync.Failure.invalidPayload }
-            if payload["kind"] as? String == WorkoutSync.reportFileKind {
-                guard payload["receiver_id"] as? String == workoutReceiverID else {
-                    throw WorkoutSync.Failure.invalidPayload
-                }
-            }
-            let records = try WorkoutSync.decode(payload)
-            try await workoutStore.receiveWatchHistory(records)
-            #if GYMCOUNT_SYNC
-            if let id = liveTraining.workout?.id, records.contains(where: { $0.id == id }),
-               let saved = workoutStore.history.first(where: { $0.id == id })?.watchSummary {
-                liveTraining.confirmSavedWorkout(saved)
-            }
-            #endif
-            watchAppPresence.confirmPreviousUse()
-            if watchSetupState == .notInstalled {
-                _ = refreshWatchSetup()
-                requestLiveWorkout()
-            }
-            workoutRequestGeneration = UUID()
-            if workoutSyncState != .receiving { workoutSyncState = .receiving }
-            scheduleWorkoutTimeout(workoutRequestGeneration)
-            let progress = String(localized: "已接收 \(records.count) 条手表记录")
-            if workoutSyncMessage != progress { workoutSyncMessage = progress }
-            return ["kind": WorkoutSync.receiptKind, "receiver_id": workoutReceiverID,
-                    "workout_report_version": 1, "ids": records.map { $0.id.uuidString }]
+            let (reply, uploadedCount, checkExistingVideo) = try await CaptureCloudUpload.submitSamples(
+                id: id, localSensor: sensorURL(id), confirmedSensor: folder(id).appendingPathComponent("uploaded-motion.json"),
+                hasCloudRecord: item.cloudRecordID != nil)
+            item.cloudRecordID = reply.id; save(item)
+            guard item.videoComplete else { throw CaptureError.text(String(localized: "采样已上传，录像尚未保存完整")) }
+            message = String(localized: "正在上传录像…")
+            try await CaptureCloudUpload.uploadVideo(file: videoURL(id), manifest: item, sensor: reply, checkExisting: checkExistingVideo,
+                onStage: { [weak self] stage in
+                    guard let self, self.uploading, var status = self.uploadStatus,
+                          status.attemptID == attemptID else { return }
+                    status.stage = stage; status.progress = stage == .video ? 0 : nil
+                    self.uploadStatus = status
+                }, onProgress: { [weak self] fraction in
+                    guard let self, self.uploading, var status = self.uploadStatus,
+                          status.attemptID == attemptID, status.stage == .video else { return }
+                    status.progress = max(status.progress ?? 0, fraction)
+                    self.uploadStatus = status
+                })
+            item.cloudVideoUploadedAt = Date(); save(item)
+            message = uploadedCount == item.actualCount ? String(localized: "上传成功") : String(localized: "已上传；请在网站将次数改为 \(item.actualCount ?? 0)")
+            uploadStatus?.stage = .succeeded; uploadStatus?.progress = 1
+            uploadStatus?.detail = uploadedCount == item.actualCount ? "" : message
+            commands.watchFeedback("success", message: String(localized: "上传完成"))
         } catch {
-            workoutSyncState = .failed
-            workoutSyncMessage = String(localized: "手表记录保存失败，原记录仍保留在手表，请稍后重试")
-            return ["error": workoutSyncMessage]
+            let stage = uploadStatus?.stage ?? .samples
+            let nsError = error as NSError
+            let httpStatus = (error as? CaptureCloudUpload.UploadError)?.statusCode ?? 0
+            Self.uploadLogger.error("Capture upload stage \(String(describing: stage), privacy: .public) failed. Domain \(nsError.domain, privacy: .public), code \(nsError.code), HTTP \(httpStatus)")
+            let offline = (error as? URLError)?.code == .notConnectedToInternet
+            if offline, presentUploadNetworkPermissionIfNeeded(id) {
+                message = CaptureUploadStatus.Stage.networkPermission.title
+                commands.watchFeedback("failure", message: message)
+                return
+            }
+            let detail = offline ? String(localized: "无法联网。请检查网络与此 App 的无线数据权限。") : error.localizedDescription
+            message = String(localized: "\(stage.failureContext)：\(detail)")
+            uploadStatus?.stage = .failed; uploadStatus?.progress = nil; uploadStatus?.detail = message
+            uploadStatus?.offersNetworkSettings = offline
+            commands.watchFeedback("failure", message: message)
         }
     }
 
-    func queueWorkoutReceipt(_ receipt: [String: Any]) {
-        guard receipt["kind"] as? String == WorkoutSync.receiptKind else { return }
-        let session = WCSession.default
-        let ids = WorkoutSync.ids(receipt)
-        let exists = session.outstandingUserInfoTransfers.contains {
-            $0.userInfo["kind"] as? String == WorkoutSync.receiptKind && WorkoutSync.ids($0.userInfo) == ids
-        }
-        if !exists { session.transferUserInfo(receipt) }
-        if session.isReachable {
-            let generation = workoutRequestGeneration
-            session.sendMessage(receipt, replyHandler: { [weak self] reply in
-                Task { @MainActor in
-                    guard let self, self.workoutRequestGeneration == generation else { return }
-                    if self.handleTimelineFailure(reply) { return }
-                    guard reply["workout_history_ready"] as? Bool == true,
-                          reply["workout_history_pending"] as? Int == 0,
-                          (reply["workout_timeline_pending"] as? Int ?? 0) == 0 else { return }
-                    let confirmed = await self.workoutStore?.confirmReceivedSync() == true
-                    guard self.workoutRequestGeneration == generation else { return }
-                    if confirmed {
-                        self.workoutSyncState = .succeeded; self.workoutSyncMessage = self.workoutSyncState.title
-                    } else { self.workoutSyncState = .failed; self.workoutSyncMessage = self.workoutStore?.storageError ?? String(localized: "记录未能保存，请重试") }
-                }
-            }, errorHandler: nil)
-        }
-        Task { @MainActor in await self.drainTimelineInbox() }
-    }
-
-    func receiveWorkoutTimeline(_ file: URL, metadata: [String: Any]) async -> Bool {
-        do {
-            guard let workoutStore,
-                  let text = metadata["id"] as? String, let id = UUID(uuidString: text),
-                  metadata["receiver_id"].map({ ($0 as? String) == workoutReceiverID }) ?? true else {
-                throw WorkoutSync.Failure.invalidPayload
-            }
-            // Tombstoned records are intentionally discarded and acknowledged.
-            // Every other receipt follows successful atomic persistence.
-            let isReportSensor = metadata["kind"] as? String == WorkoutReportSensors.fileKind
-            var receipt: [String: Any] = ["kind": isReportSensor ? WorkoutReportSensors.receiptKind : WorkoutTimeline.receiptKind,
-                "receiver_id": workoutReceiverID, "ids": [id.uuidString]]
-            if isReportSensor {
-                guard metadata["receiver_id"] as? String == workoutReceiverID,
-                      let parentText = metadata["workout_id"] as? String,
-                      let parentID = UUID(uuidString: parentText) else { throw WorkoutSync.Failure.invalidPayload }
-                try await workoutStore.receiveWatchReportSensorFile(file, workoutID: parentID, segmentID: id)
-                receipt["workout_id"] = parentID.uuidString
-                unavailableTimelineIDs.remove(parentID)
-            } else {
-                try await workoutStore.receiveWatchTimelineFile(file, id: id)
-                unavailableTimelineIDs.remove(id)
-            }
-            workoutSyncState = .receiving; workoutSyncMessage = workoutSyncState.title
-            scheduleWorkoutTimeout(workoutRequestGeneration)
-            let session = WCSession.default
-            let queued = session.outstandingUserInfoTransfers.contains {
-                $0.userInfo["kind"] as? String == receipt["kind"] as? String && WorkoutSync.ids($0.userInfo) == [id] &&
-                    $0.userInfo["workout_id"] as? String == receipt["workout_id"] as? String
-            }
-            if !queued { session.transferUserInfo(receipt) }
-            if session.isReachable {
-                let generation = workoutRequestGeneration
-                session.sendMessage(receipt, replyHandler: { [weak self] reply in
-                    Task { @MainActor in
-                        guard let self, self.workoutRequestGeneration == generation else { return }
-                        if self.handleTimelineFailure(reply) { return }
-                        guard reply["workout_history_ready"] as? Bool == true,
-                              reply["workout_history_pending"] as? Int == 0,
-                              (reply["workout_timeline_pending"] as? Int ?? 0) == 0 else { return }
-                        let confirmed = await self.workoutStore?.confirmReceivedSync() == true
-                        guard self.workoutRequestGeneration == generation else { return }
-                        if confirmed {
-                            self.workoutSyncState = .succeeded; self.workoutSyncMessage = self.workoutSyncState.title
-                        } else {
-                            self.workoutSyncState = .failed
-                            self.workoutSyncMessage = self.workoutStore?.storageError ?? String(localized: "记录未能保存，请重试")
-                        }
-                    }
-                }, errorHandler: nil)
-            }
-            return true
-        } catch {
-            workoutSyncState = .failed
-            workoutSyncMessage = String(localized: "训练时间轴保存失败，请重试同步")
-            return false
-        }
+    func dismissUploadStatus(_ id: UUID) {
+        guard !uploading, uploadStatus?.id == id else { return }
+        uploadStatus = nil
     }
 }

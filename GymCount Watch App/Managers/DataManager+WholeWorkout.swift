@@ -112,13 +112,13 @@ extension DataManager {
     }
 
     @MainActor func cancelWorkoutWeight(_ request: WorkoutWeightRequest) {
-        if pendingWorkoutWeight?.id == request.id { pendingWorkoutWeight = nil }
+        if pendingWorkoutWeight?.id == request.id { updateWeightRequest(nil) }
     }
 
     @MainActor @discardableResult
     func confirmWorkoutWeight(_ request: WorkoutWeightRequest, value: Double) async -> Bool {
         guard pendingWorkoutWeight?.id == request.id, WorkoutWeight.range.contains(value) else { return false }
-        pendingWorkoutWeight = nil
+        updateWeightRequest(nil)
         guard currentSession?.id == request.sessionID else { return false }
         let accepted: Bool
         if request.sessionID == nil {
@@ -141,11 +141,11 @@ extension DataManager {
             return false
         }
         guard let weight = requestedWeight ?? settings.defaultWeight(for: exerciseType) else {
-            pendingWorkoutWeight = WorkoutWeightRequest(exercise: exerciseType, sessionID: nil)
+            updateWeightRequest(WorkoutWeightRequest(exercise: exerciseType, sessionID: nil))
             return false
         }
         guard validateWorkoutWeight(weight, for: exerciseType) else { return false }
-        isSavingWorkout = true; defer { isSavingWorkout = false }
+        beginWorkoutSave(); defer { endWorkoutSave() }
         completedWholeWorkout = nil; wholeWorkoutError = nil
         startWorkout(exerciseType: exerciseType, weight: weight, whole: true)
         guard let session = currentSession, session.wholeDraft != nil else { return false }
@@ -198,7 +198,7 @@ extension DataManager {
         let lastRep = session.repRecords.last?.timestamp ?? draft.completedSets.last?.endedAt ?? draft.startedAt
         let idle = now.timeIntervalSince(max(lastRep, idleAcknowledgedAt))
         if idle >= Self.wholeIdleLimit {
-            wholeWorkoutEndedAfterIdle = true
+            markIdleCompletion()
             await finishWholeWorkout()
         } else if idle >= Self.wholeIdleWarning, !wholeWorkoutIdlePrompt {
             wholeWorkoutIdlePrompt = true
@@ -226,7 +226,7 @@ extension DataManager {
             if draft.segmentID == nil {
                 draft.segmentID = UUID(); session.wholeDraft = draft
                 guard checkpoint(session) else { return nil }
-                currentSession = session
+                publishActiveSession(session)
             }
             let segment = WorkoutHistory(id: draft.segmentID!, date: start,
                 exerciseType: session.exerciseType, totalReps: session.totalReps,
@@ -261,7 +261,7 @@ extension DataManager {
         draft.segmentID = UUID()
         session.wholeDraft = draft; session.repRecords = []; session.activeDuration = nil
         guard checkpoint(session) else { reportCountingFailure(String(localized: "保存失败，计数已暂停，请重试")); return nil }
-        currentSession = session
+        publishActiveSession(session)
         automaticBenchCycles = [:]; automaticSquatCycles = [:]; removedBenchIDs = []
         diagnostics = nil
         motionDetector.onRawAcceleration = nil; motionDetector.onRawDeviceMotion = nil
@@ -288,7 +288,7 @@ extension DataManager {
     @MainActor @discardableResult
     func nextWholeWorkoutSet() async -> Bool {
         guard canChangeWholeWorkout, !isWholeWorkoutPaused, !isSavingWorkout else { return false }
-        isSavingWorkout = true; defer { isSavingWorkout = false }
+        beginWorkoutSave(); defer { endWorkoutSave() }
         guard await closeWholeSegment() != nil else { return false }
         restartWholeDetection(preserveRest: true)
         return true
@@ -303,12 +303,12 @@ extension DataManager {
             return false
         }
         guard let weight = requestedWeight ?? current.weightForSwitch(to: exerciseType, settings: settings) else {
-            pendingWorkoutWeight = WorkoutWeightRequest(exercise: exerciseType, sessionID: current.id)
+            updateWeightRequest(WorkoutWeightRequest(exercise: exerciseType, sessionID: current.id))
             return false
         }
         guard validateWorkoutWeight(weight, for: exerciseType) else { return false }
         if current.exerciseType == exerciseType && current.weight == weight { return true }
-        isSavingWorkout = true; defer { isSavingWorkout = false }
+        beginWorkoutSave(); defer { endWorkoutSave() }
         guard await closeWholeSegment() != nil, var session = currentSession else { return false }
         if session.exerciseType.equipment != exerciseType.equipment {
             var previous = session.wholeDraft?.previousEquipmentWeights ?? [:]
@@ -317,7 +317,7 @@ extension DataManager {
         }
         session.exerciseType = exerciseType; session.weight = weight
         guard checkpoint(session) else { reportCountingFailure(String(localized: "保存失败，计数已暂停，请重试")); return false }
-        currentSession = session
+        publishActiveSession(session)
         restartWholeDetection()
         return true
     }
@@ -325,11 +325,11 @@ extension DataManager {
     @MainActor
     func pauseWholeWorkout() async {
         guard canChangeWholeWorkout, !isWholeWorkoutPaused, !isSavingWorkout else { return }
-        isSavingWorkout = true; defer { isSavingWorkout = false }
+        beginWorkoutSave(); defer { endWorkoutSave() }
         guard await closeWholeSegment() != nil, var session = currentSession else { return }
         session.wholeDraft?.pausedAt = Date()
         guard checkpoint(session) else { reportCountingFailure(String(localized: "保存失败，计数已暂停，请重试")); return }
-        currentSession = session
+        publishActiveSession(session)
         wholeWorkoutIdlePrompt = false
         healthKitManager.liveWorkout.pause()
     }
@@ -343,7 +343,7 @@ extension DataManager {
         session.wholeDraft?.segmentStartedAt = Date()
         session.wholeDraft?.segmentID = UUID()
         guard checkpoint(session) else { return }
-        currentSession = session
+        publishActiveSession(session)
         healthKitManager.liveWorkout.resume()
         restartWholeDetection()
     }
@@ -351,14 +351,14 @@ extension DataManager {
     @MainActor @discardableResult
     func finishWholeWorkout() async -> Bool {
         guard isWholeWorkout, !isSavingWorkout, !historyReadFailed else { return false }
-        pendingWorkoutWeight = nil
+        updateWeightRequest(nil)
         let saveStarted = ProcessInfo.processInfo.systemUptime
         isFinishingWorkout = true
-        isSavingWorkout = true
+        beginWorkoutSave()
         let trace = WorkoutSaveDiagnostics.shared.begin("workout.save")
         defer {
             isFinishingWorkout = false
-            isSavingWorkout = false
+            endWorkoutSave()
             trace.end(outcome: self.currentSession == nil ? "saved" : "retained")
             workoutSaveLog.notice("phase=workout_total seconds=\(ProcessInfo.processInfo.systemUptime - saveStarted) saved=\(self.currentSession == nil)")
         }
@@ -408,7 +408,7 @@ extension DataManager {
             do { try WorkoutSaveDiagnostics.shared.measure("report.validate") { try report.validate() } }
             catch { saveError = String(localized: "训练数据校验失败，请重试"); return false }
             draft.pendingReport = report; session.wholeDraft = draft; session.endTime = end
-            currentSession = session
+            publishActiveSession(session)
             guard checkpoint(session) else { return false }
         }
         guard let session = currentSession, let draft = session.wholeDraft, let report = draft.pendingReport else { return false }
@@ -442,9 +442,7 @@ extension DataManager {
             }
         } catch { saveError = String(localized: "保存失败，训练仍在本页，请重试"); return false }
         workoutSaveLog.notice("phase=history_save seconds=\(ProcessInfo.processInfo.systemUptime - historyStarted)")
-        workoutHistory = next
-        currentSession = nil; checkpointedSession = nil
-        requiresWorkoutRecovery = false; canResumeRecoveredWorkout = false
+        commitSavedWorkout(next)
         wholeIdleTask?.cancel(); wholeIdleTask = nil
         try? draftStore.clear()
         completedWorkout = nil; completedWholeWorkout = report

@@ -18,10 +18,23 @@ struct WorkoutWeightRequest: Identifiable {
 }
 
 class DataManager: ObservableObject {
+    // Cross-file workout transitions keep session invalidation and history publication here.
+    func publishActiveSession(_ session: WorkoutSession) { currentSession = session }
+    func updateWeightRequest(_ request: WorkoutWeightRequest?) { pendingWorkoutWeight = request }
+    func beginWorkoutSave() { isSavingWorkout = true }
+    func endWorkoutSave() { isSavingWorkout = false }
+    func markIdleCompletion() { wholeWorkoutEndedAfterIdle = true }
+
+    func commitSavedWorkout(_ next: [WorkoutHistory]) {
+        workoutHistory = next
+        currentSession = nil; checkpointedSession = nil
+        requiresWorkoutRecovery = false; canResumeRecoveredWorkout = false
+    }
+
     static let shared = DataManager()
     
     var cachedSets: [WorkoutReport.SetRecord]?
-    @Published var currentSession: WorkoutSession? {
+    @Published private(set) var currentSession: WorkoutSession? {
         didSet {
             cachedSets = nil
             if wholeWorkoutIdlePrompt, let last = currentSession?.repRecords.last?.timestamp,
@@ -30,21 +43,21 @@ class DataManager: ObservableObject {
             }
         }
     }
-    @Published var requiresWorkoutRecovery = false
-    @Published var canResumeRecoveredWorkout = false
-    @Published var requiresDraftRecovery = false
-    @Published var workoutHistory: [WorkoutHistory] = [] {
+    @Published private(set) var requiresWorkoutRecovery = false
+    @Published private(set) var canResumeRecoveredWorkout = false
+    @Published private(set) var requiresDraftRecovery = false
+    @Published private(set) var workoutHistory: [WorkoutHistory] = [] {
         didSet { NotificationManager.shared.scheduleDailyReminder() }
     }
     var trainingDates: [Date] { workoutHistory.filter { $0.totalReps > 0 }.map(\.date) }
     @Published var settings = AppSettings.shared
-    @Published var pendingWorkoutWeight: WorkoutWeightRequest?
+    @Published private(set) var pendingWorkoutWeight: WorkoutWeightRequest?
     @Published var isFirstLaunch = true
     @Published var countingMessage = String(localized: "检测中")
     @Published var completedWorkout: WorkoutHistory?
     @Published var completedWholeWorkout: WorkoutReport?
     @Published var wholeWorkoutIdlePrompt = false
-    var wholeWorkoutEndedAfterIdle = false
+    private(set) var wholeWorkoutEndedAfterIdle = false
     @Published var wholeWorkoutError: String?
     static let wholeIdleWarning: TimeInterval = 5 * 60
     static let wholeIdleLimit: TimeInterval = 10 * 60
@@ -55,7 +68,7 @@ class DataManager: ObservableObject {
     let workoutSaveLog = Logger(subsystem: "com.flyingrtx.GymCount.watchkitapp", category: "WorkoutSave")
     @Published var saveError: String?
     var isFinishingWorkout = false
-    @Published var isSavingWorkout = false
+    @Published private(set) var isSavingWorkout = false
     var samplingInterrupted = false
     @Published var countingFailed = false
     var sensorWallAnchor = Date().timeIntervalSince1970 - ProcessInfo.processInfo.systemUptime

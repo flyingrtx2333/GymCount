@@ -5,7 +5,8 @@ ROOT="${0:A:h:h}"
 cd "$ROOT"
 
 LOG_DIR="$ROOT/build/logs"
-BIN_DIR="/tmp/gymcount-check"
+BIN_DIR="$(mktemp -d "${TMPDIR:-/tmp}/gymcount-check.XXXXXXXX")"
+trap 'rm -rf "$BIN_DIR"' EXIT
 mkdir -p "$LOG_DIR" "$BIN_DIR"
 
 WATCH_CORE=(
@@ -29,7 +30,11 @@ run_swift_check() {
   shift
   local out="$BIN_DIR/$name"
   local log="$LOG_DIR/fast-$name.log"
-  if xcrun swiftc -O -D GYMCOUNT_SYNC -parse-as-library "$@" -o "$out" > "$log" 2>&1 && "$out" >> "$log" 2>&1; then
+  local -a args=()
+  if [[ "$name" == counting ]]; then args=(--self-check); fi
+  local optimization=-Onone
+  if [[ "$name" == companion-3d ]]; then optimization=-O; fi
+  if xcrun swiftc "$optimization" -D GYMCOUNT_SYNC -parse-as-library "$@" -o "$out" > "$log" 2>&1 && "$out" "${args[@]}" >> "$log" 2>&1; then
     echo "PASS  fast/$name"
   else
     echo "FAIL  fast/$name (see $log)"
@@ -38,7 +43,7 @@ run_swift_check() {
   fi
 }
 
-run_fast() {
+run_sync() {
   local failed=0
   run_swift_check capture-sync \
     "${WATCH_CORE[@]}" \
@@ -54,12 +59,43 @@ run_fast() {
     "GymCount iOS/Features/CaptureSync/WorkoutSyncActivity.swift" \
     "scripts/verify-sync-activity.swift" || failed=1
 
+  return "$failed"
+}
+
+run_records() {
+  local failed=0
   run_swift_check equipment-weights \
     "${WATCH_CORE[@]}" \
     "${PHONE_RECORDS[@]}" \
     "GymCount iOS/Features/Trends/RecordTrainingInsights.swift" \
     "scripts/verify-equipment-weights.swift" || failed=1
 
+  return "$failed"
+}
+
+run_counting() {
+  run_swift_check counting "${WATCH_CORE[@]}" \
+    "GymCount Watch App/Detectors/UpperBodyMath.swift" \
+    "GymCount Watch App/Detectors/GravityArcStream.swift" \
+    "GymCount Watch App/Detectors/CrunchStream.swift" \
+    "GymCount Watch App/Detectors/DumbbellPressStream.swift" \
+    "GymCount Watch App/Detectors/UpperBodyDetector.swift" \
+    scripts/verify-upper-body-replay.swift
+}
+
+run_voice() {
+  run_swift_check voice "${WATCH_CORE[@]}" \
+    "GymCount iOS/Features/LiveTraining/TrainingCoach.swift" \
+    "GymCount iOS/Features/LiveTraining/TrainingSpeechFragments.swift" \
+    scripts/verify-voice-fragments.swift
+}
+
+run_fast() {
+  local failed=0
+  run_sync || failed=1
+  run_records || failed=1
+  run_counting || failed=1
+  run_voice || failed=1
   run_swift_check training-plan \
     "${WATCH_CORE[@]}" \
     "${PHONE_RECORDS[@]}" \
@@ -176,13 +212,18 @@ run_watch_tests() {
 
 case "${1:-help}" in
   fast)        run_fast ;;
+  counting)    run_counting ;;
+  voice)       run_voice ;;
+  sync)        run_sync ;;
+  records|trends) run_records ;;
   build)       run_build "${2:-sync}" ;;
   watch-tests) run_watch_tests "${2:-unit}" ;;
   all)         run_fast && run_build all && run_watch_tests unit ;;
   *)
     cat <<'USAGE'
 Usage: ./scripts/check.sh <command> [args]
-  fast                  Run standalone macOS Swift verification suites (seconds, zero simulator)
+  fast                  Run standalone macOS Swift verification suites (no simulator)
+  counting | voice | sync | records | trends    Focused checks (records and trends share fixtures)
   build [target]        Unsigned xcodebuild with concise output (sync | internal | standalone | capture | all)
   watch-tests [scope]   Run Watch tests on reusable simulator (unit [default, skips external-draft WholeWorkoutPersistenceTests] | unit-all | ui | all)
   all                   Run fast + build all + watch-tests unit
