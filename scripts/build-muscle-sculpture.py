@@ -1105,7 +1105,7 @@ def surface_origin(name, vertices, triangles):
 
 def export(layers):
     # Verify the selectable IDs against the actual application contract.
-    swift = (APP / "RecordMuscleHeatmap.swift").read_text().split("enum MuscleMapRegion:")[1]
+    swift = (APP / "Features/Trends/RecordMuscleHeatmap.swift").read_text().split("enum MuscleMapRegion:")[1]
     ids = dict(re.findall(r'case (\w+) = "(\w+)"', swift.split("var title:")[0]))
     deep = swift.split("static let atlasOnly: Set<Self> = [")[1].split("]")[0]
     expected = set(ids.values()) - {ids[key] for key in re.findall(r"\.(\w+)", deep)}

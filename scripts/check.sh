@@ -1,0 +1,192 @@
+#!/bin/zsh
+set -euo pipefail
+
+ROOT="${0:A:h:h}"
+cd "$ROOT"
+
+LOG_DIR="$ROOT/build/logs"
+BIN_DIR="/tmp/gymcount-check"
+mkdir -p "$LOG_DIR" "$BIN_DIR"
+
+WATCH_CORE=(
+  "GymCount Watch App/Models.swift"
+  "GymCount Watch App/WorkoutReport.swift"
+  "GymCount Watch App/WorkoutSync.swift"
+  "GymCount Watch App/TrainingActivity.swift"
+  "GymCount Watch App/ActionTiming.swift"
+  "GymCount Watch App/Detectors/SquatAnalysis.swift"
+  "GymCount Watch App/Detectors/BenchPressAnalysis.swift"
+)
+
+PHONE_RECORDS=(
+  "GymCount iOS/Features/Records/PhoneWorkoutModels.swift"
+  "GymCount iOS/Features/Records/PhoneWorkoutStore.swift"
+  "GymCount iOS/Features/Records/PhoneWorkoutStore+BackupExport.swift"
+)
+
+run_swift_check() {
+  local name="$1"
+  shift
+  local out="$BIN_DIR/$name"
+  local log="$LOG_DIR/fast-$name.log"
+  if xcrun swiftc -O -D GYMCOUNT_SYNC -parse-as-library "$@" -o "$out" > "$log" 2>&1 && "$out" >> "$log" 2>&1; then
+    echo "PASS  fast/$name"
+  else
+    echo "FAIL  fast/$name (see $log)"
+    grep -E ": error:|Fatal error|Precondition failed" "$log" | head -n 20 || tail -n 20 "$log"
+    return 1
+  fi
+}
+
+run_fast() {
+  local failed=0
+  run_swift_check capture-sync \
+    "${WATCH_CORE[@]}" \
+    "GymCount iOS/Features/Records/PhoneWorkoutModels.swift" \
+    "GymCount iOS/Features/CaptureSync/VideoCaptureManifest.swift" \
+    "scripts/verify-capture-sync.swift" || failed=1
+
+  run_swift_check watch-app-presence \
+    "GymCount iOS/Features/CaptureSync/WatchAppPresence.swift" \
+    "scripts/verify-watch-app-presence.swift" || failed=1
+
+  run_swift_check sync-activity \
+    "GymCount iOS/Features/CaptureSync/WorkoutSyncActivity.swift" \
+    "scripts/verify-sync-activity.swift" || failed=1
+
+  run_swift_check equipment-weights \
+    "${WATCH_CORE[@]}" \
+    "${PHONE_RECORDS[@]}" \
+    "GymCount iOS/Features/Trends/RecordTrainingInsights.swift" \
+    "scripts/verify-equipment-weights.swift" || failed=1
+
+  run_swift_check training-plan \
+    "${WATCH_CORE[@]}" \
+    "${PHONE_RECORDS[@]}" \
+    "GymCount iOS/Features/TrainingPlan/TrainingPlan.swift" \
+    "scripts/verify-training-plan.swift" || failed=1
+
+  run_swift_check companion-3d \
+    "GymCount iOS/Companion3D/CompanionMesh.swift" \
+    "GymCount iOS/Companion3D/CompanionPose.swift" \
+    "scripts/verify-companion-3d.swift" || failed=1
+
+  return "$failed"
+}
+
+run_xcode_build() {
+  local label="$1"
+  local project="$2"
+  local scheme="$3"
+  local config="$4"
+  local destination="$5"
+  local log="$LOG_DIR/build-$label.log"
+  if xcodebuild build \
+      -project "$project" \
+      -scheme "$scheme" \
+      -configuration "$config" \
+      -destination "$destination" \
+      CODE_SIGNING_ALLOWED=NO \
+      -quiet > "$log" 2>&1; then
+    local warns
+    warns=$(grep -c ": warning:" "$log" || true)
+    echo "PASS  build/$label (warnings: $warns, log: build/logs/build-$label.log)"
+  else
+    echo "FAIL  build/$label (log: build/logs/build-$label.log)"
+    grep -E ": error:|BUILD FAILED" "$log" | sort -u | head -n 30
+    return 1
+  fi
+}
+
+run_build() {
+  local target="${1:-sync}"
+  local failed=0
+  case "$target" in
+    sync)
+      run_xcode_build sync-release GymCountSync.xcodeproj "GymCount Capture" Release "generic/platform=iOS" || failed=1
+      ;;
+    internal)
+      run_xcode_build sync-internal GymCountSync.xcodeproj "GymCount Internal TestFlight" InternalTestFlight "generic/platform=iOS" || failed=1
+      ;;
+    standalone)
+      run_xcode_build standalone-release GymCount.xcodeproj "GymCount" Release "generic/platform=iOS" || failed=1
+      ;;
+    capture)
+      run_xcode_build capture-release GymCountCapture.xcodeproj "GymCount Capture" Release "generic/platform=iOS" || failed=1
+      ;;
+    all)
+      run_xcode_build sync-release GymCountSync.xcodeproj "GymCount Capture" Release "generic/platform=iOS" || failed=1
+      run_xcode_build sync-internal GymCountSync.xcodeproj "GymCount Internal TestFlight" InternalTestFlight "generic/platform=iOS" || failed=1
+      run_xcode_build standalone-release GymCount.xcodeproj "GymCount" Release "generic/platform=iOS" || failed=1
+      ;;
+    *)
+      echo "Unknown build target: $target (use: sync | internal | standalone | capture | all)" >&2
+      return 2
+      ;;
+  esac
+  return "$failed"
+}
+
+run_watch_tests() {
+  local scope="${1:-unit}"
+  local watch_udid="${GYMCOUNT_WATCH_SIM_ID:-F5D4F639-C91D-409A-BD9D-F0AC291A6D31}"
+  local log="$LOG_DIR/watch-tests-$scope.log"
+  if ! xcrun simctl list devices | grep -q "$watch_udid"; then
+    echo "FAIL  watch-tests: designated reusable Watch simulator $watch_udid not found." >&2
+    return 2
+  fi
+  local scope_args=()
+  case "$scope" in
+    unit)
+      scope_args=(
+        -only-testing:"GymCount Watch AppTests"
+        -skip-testing:"GymCount Watch AppTests/WholeWorkoutPersistenceTests"
+      )
+      ;;
+    unit-all)
+      scope_args=(-only-testing:"GymCount Watch AppTests")
+      ;;
+    ui)
+      scope_args=(-only-testing:"GymCount Watch AppUITests")
+      ;;
+    all)
+      scope_args=()
+      ;;
+    *)
+      echo "Unknown watch-tests scope: $scope (use: unit | unit-all | ui | all)" >&2
+      return 2
+      ;;
+  esac
+  if xcodebuild test \
+      -project GymCountSync.xcodeproj \
+      -scheme "GymCount Watch Tests" \
+      -configuration Debug \
+      -destination "platform=watchOS Simulator,id=$watch_udid" \
+      -parallel-testing-enabled NO \
+      "${scope_args[@]}" > "$log" 2>&1; then
+    local summary
+    summary=$(grep -E "Executed [0-9]+ tests?|Test run with [0-9]+ tests? .* passed" "$log" | tail -n 1 || echo "passed")
+    echo "PASS  watch-tests/$scope ($summary, log: build/logs/watch-tests-$scope.log)"
+  else
+    echo "FAIL  watch-tests/$scope (log: build/logs/watch-tests-$scope.log)"
+    grep -E "✘|recorded an issue|: error:|TEST FAILED" "$log" | head -n 30
+    return 1
+  fi
+}
+
+case "${1:-help}" in
+  fast)        run_fast ;;
+  build)       run_build "${2:-sync}" ;;
+  watch-tests) run_watch_tests "${2:-unit}" ;;
+  all)         run_fast && run_build all && run_watch_tests unit ;;
+  *)
+    cat <<'USAGE'
+Usage: ./scripts/check.sh <command> [args]
+  fast                  Run standalone macOS Swift verification suites (seconds, zero simulator)
+  build [target]        Unsigned xcodebuild with concise output (sync | internal | standalone | capture | all)
+  watch-tests [scope]   Run Watch tests on reusable simulator (unit [default, skips external-draft WholeWorkoutPersistenceTests] | unit-all | ui | all)
+  all                   Run fast + build all + watch-tests unit
+USAGE
+    exit 1
+    ;;
+esac

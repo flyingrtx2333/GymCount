@@ -1,0 +1,105 @@
+#if GYMCOUNT_SYNC
+import SwiftUI
+#if canImport(FoundationModels)
+import FoundationModels
+#endif
+
+/// The companion follows the same Watch snapshot as the counter.
+struct TrainingCompanion: View {
+    var companion = CompanionPreferences()
+    let workout: LiveWorkoutState
+    let connected: Bool
+    var strings: Bundle = .main
+    var motion: PhoneLiveMotion? = nil
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.locale) private var locale
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var request = 0
+    @State private var reply: String?
+    @State private var portraitVisible = true
+
+    private var resting: Bool { workout.phase == .resting || workout.phase == .idle }
+    private var motionEnabled: Bool { portraitVisible && !reduceMotion && scenePhase == .active }
+    private var message: String {
+        guard connected else { return String(localized: "我陪你等手表连接。", bundle: strings, locale: locale) }
+        if resting { return String(localized: "歇口气，我在这儿。", bundle: strings, locale: locale) }
+        if workout.phase == .training { return String(localized: "我陪你一下一下练。", bundle: strings, locale: locale) }
+        return String(localized: "我在，按你的节奏来。", bundle: strings, locale: locale)
+    }
+
+    private var portrait: some View {
+        CompanionPortrait(character: companion.character, exercise: workout.exercise, training: connected && workout.phase == .training,
+                          resting: connected && resting, motion: motion, repetition: workout.liveRepetition,
+                          request: $request, animating: motionEnabled, strings: strings)
+    }
+
+    private struct Moment: Equatable {
+        let phase: LiveWorkoutState.Phase
+        let connected: Bool
+        let exercise: ExerciseType
+        let group: Int
+        let request: Int
+    }
+
+    var body: some View {
+        let moment = Moment(phase: workout.phase, connected: connected, exercise: workout.exercise,
+                            group: workout.group, request: request)
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 12))
+        layout {
+            if #available(iOS 18, *) {
+                portrait.onScrollVisibilityChange(threshold: 0.01) { portraitVisible = $0 }
+            } else {
+                portrait
+            }
+            Button {
+                request += 1
+            } label: {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(companion.character.name(in: strings)).font(Studio.Fonts.control)
+                        Text(reply ?? message).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "bubble.left").foregroundStyle(Studio.muted)
+                }
+                .frame(minHeight: typeSize.isAccessibilitySize ? 44 : 120)
+                .contentShape(Rectangle())
+            }
+            .accessibilityHint(Text(companion.character == .lili ? "点一下，让栗栗给你打气" : "点一下，让星澜给你打气", bundle: strings))
+            .accessibilityIdentifier("companion-encourage")
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 16))
+        .buttonStyle(.plain)
+        .task(id: moment) {
+            reply = nil
+            guard request > 0, connected else { return }
+            let fallback = if resting {
+                String(localized: "下一组也一起。", bundle: strings, locale: locale)
+            } else if companion.character == .xinglan {
+                String(localized: "星澜给你加油！", bundle: strings, locale: locale)
+            } else {
+                String(localized: "栗栗给你加油！", bundle: strings, locale: locale)
+            }
+            reply = fallback
+            #if canImport(FoundationModels)
+            if #available(iOS 26, *), SystemLanguageModel.default.availability == .available,
+               SystemLanguageModel.default.supportsLocale(locale) {
+                let session = LanguageModelSession(instructions: "You are a friendly workout partner. Give one short, warm sentence in the requested language. No medical advice, instructions to increase effort, invented observations, or questions.")
+                let prompt = "Language: \(locale.identifier). Exercise: \(workout.exercise.rawValue). Phase: \(workout.phase.rawValue). Set: \(workout.group). Reps: \(workout.repetitions)."
+                if let response = try? await session.respond(to: prompt), !Task.isCancelled {
+                    let line = response.content.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !line.isEmpty && line.count <= 120 { reply = line }
+                }
+            }
+            #endif
+        }
+    }
+
+}
+#endif
