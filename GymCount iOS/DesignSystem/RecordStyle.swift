@@ -131,23 +131,6 @@ struct RecordViewPreferences: Codable {
     var data: Data { (try? JSONEncoder().encode(self)) ?? Data() }
 }
 
-extension ExerciseType {
-    var recordName: String { switch self {
-        case .benchPress: String(localized: "卧推")
-        case .squat: String(localized: "深蹲")
-        case .deadlift: String(localized: "硬拉")
-        case .overheadPress: String(localized: "杠铃推举")
-        case .frontRaise: String(localized: "哑铃前平举")
-        case .bulgarianSplitSquat: String(localized: "哑铃保加利亚深蹲")
-        case .barbellRow: String(localized: "杠铃划船")
-        case .bicepCurl: String(localized: "哑铃弯举")
-        case .dumbbellShoulderPress: String(localized: "哑铃推举")
-        case .lateralRaise: String(localized: "哑铃侧平举")
-        case .hammerCurl: String(localized: "哑铃锤式弯举")
-        case .crunch, .russianTwist: displayName
-    } }
-}
-
 extension View {
     func recordCanvasSpacing(sidebar: Bool = false, wide: Bool? = nil) -> some View {
         modifier(RecordCanvasSpacing(sidebar: sidebar, wide: wide))
