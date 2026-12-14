@@ -9,6 +9,19 @@ final class LiveWorkoutMetrics: NSObject, ObservableObject {
     struct HeartRatePoint: Equatable, Sendable {
         let date: Date
         let beatsPerMinute: Double
+
+        // Recheck before the phone's 30-second live window expires. Never
+        // search across a pause or before the last observed sample.
+        static func recoveryWindow(since start: Date, latest: Self?, at now: Date) -> DateInterval? {
+            let last = max(start, latest?.date ?? start)
+            guard now.timeIntervalSince(last) >= 15 else { return nil }
+            return DateInterval(start: max(last, now.addingTimeInterval(-30)), end: now)
+        }
+
+        func canReplace(_ last: Self?, since start: Date, at now: Date) -> Bool {
+            guard (1...300).contains(beatsPerMinute), date >= start, date <= now else { return false }
+            return last.map { date > $0.date } ?? true
+        }
     }
 
     struct Result: Equatable, Sendable {
@@ -20,10 +33,16 @@ final class LiveWorkoutMetrics: NSObject, ObservableObject {
     }
 
     @Published private(set) var isRunning = false
-    @Published private(set) var isPaused = false
+    @Published private(set) var isPaused = false {
+        didSet {
+            guard oldValue != isPaused, isRunning, !isFinishing else { return }
+            if isPaused { heartRateRecovery?.cancel() }
+            else { monitorHeartRate(since: .now) }
+        }
+    }
     @Published private(set) var isFinishing = false
-    private(set) var currentHeartRateAt: Date?
-    @Published private(set) var currentHeartRate: Double?
+    @Published private(set) var currentHeartRate: HeartRatePoint?
+    private var heartRateRecovery: Task<Void, Never>?
     @Published private(set) var activeEnergyKilocalories: Double?
     @Published private(set) var errorMessage: String?
     private(set) var workoutID: UUID?
@@ -85,8 +104,11 @@ final class LiveWorkoutMetrics: NSObject, ObservableObject {
             self.builder = builder
             session.delegate = self
             builder.delegate = self
-            builder.dataSource = HKLiveWorkoutDataSource(healthStore: healthStore,
-                workoutConfiguration: configuration)
+            let source = HKLiveWorkoutDataSource(healthStore: healthStore, workoutConfiguration: configuration)
+            if !source.typesToCollect.contains(heartRateType) {
+                source.enableCollection(for: heartRateType, predicate: nil)
+            }
+            builder.dataSource = source
             try await builder.addMetadata([
                 HKMetadataKeySyncIdentifier: "com.flyingrtx.GymCount.workout.\(id.uuidString)",
                 HKMetadataKeySyncVersion: 1,
@@ -98,6 +120,7 @@ final class LiveWorkoutMetrics: NSObject, ObservableObject {
             try await builder.beginCollection(at: startDate)
             guard generation == token, self.session === session else { throw CancellationError() }
             isRunning = true
+            if !isPaused { monitorHeartRate(since: startDate) }
             #if DEBUG || GYMCOUNT_CAPTURE
             WatchCaptureLink.shared.mirrorWorkout(session, id: id)
             #endif
@@ -123,7 +146,7 @@ final class LiveWorkoutMetrics: NSObject, ObservableObject {
     }
 
     /// Repeated save taps await the same HealthKit write.
-    func finish(at endDate: Date) async throws -> Result {
+    func finish(at endDate: Date, saveToHealth: Bool = true) async throws -> Result {
         if let finishedResult { return finishedResult }
         if let finishTask { return try await finishTask.value }
         guard let session, let builder, !isStarting else {
@@ -132,6 +155,7 @@ final class LiveWorkoutMetrics: NSObject, ObservableObject {
         guard let startedAt, endDate >= startedAt else { throw failure("训练时间无效") }
         endedAt = endDate
         isFinishing = true
+        heartRateRecovery?.cancel()
         let task = Task { @MainActor in
             let started = ProcessInfo.processInfo.systemUptime
             let trace = WorkoutSaveDiagnostics.shared.begin("health.finish")
@@ -150,6 +174,12 @@ final class LiveWorkoutMetrics: NSObject, ObservableObject {
                 phaseTrace.end()
                 saveLog.notice("phase=health_collection seconds=\(ProcessInfo.processInfo.systemUptime - phaseStarted)")
                 collectStatistics(from: builder)
+                guard saveToHealth else {
+                    let result = snapshot(workoutUUID: nil)
+                    finishedResult = result
+                    releaseSession(discard: true)
+                    return result
+                }
                 phase = "health_commit"
                 phaseStarted = ProcessInfo.processInfo.systemUptime
                 phaseTrace = WorkoutSaveDiagnostics.shared.begin("health.commit")
@@ -230,6 +260,8 @@ final class LiveWorkoutMetrics: NSObject, ObservableObject {
     }
 
     private func releaseSession(discard: Bool) {
+        heartRateRecovery?.cancel()
+        heartRateRecovery = nil
         session?.delegate = nil
         builder?.delegate = nil
         if session?.state != .ended { session?.end() }
@@ -251,9 +283,10 @@ final class LiveWorkoutMetrics: NSObject, ObservableObject {
         maximumHeartRate = positive(stats.maximumQuantity()?.doubleValue(for: heartRateUnit))
         guard let value = positive(stats.mostRecentQuantity()?.doubleValue(for: heartRateUnit)),
               let date = stats.mostRecentQuantityDateInterval()?.end else { return }
-        currentHeartRateAt = date
-        currentHeartRate = value
         let point = HeartRatePoint(date: date, beatsPerMinute: value)
+        if let startedAt, point.canReplace(currentHeartRate, since: startedAt, at: .now) {
+            currentHeartRate = point
+        }
         if let last = heartRateSamples.last, last.date == date {
             heartRateSamples[heartRateSamples.count - 1] = point
         } else if heartRateSamples.last.map({ $0.date < date }) ?? true {
@@ -263,6 +296,45 @@ final class LiveWorkoutMetrics: NSObject, ObservableObject {
                     limit: Self.maximumHeartRatePoints / 2)
             }
         }
+    }
+
+    // Rep updates can continue while the builder's heart-rate callback stalls.
+    // Only query when stale. Fallback readings are for the live display alone,
+    // leaving the builder's saved samples and workout statistics authoritative.
+    private func monitorHeartRate(since start: Date) {
+        heartRateRecovery?.cancel()
+        heartRateRecovery = Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(10)) } catch { return }
+                guard let self, self.isRunning, !self.isPaused, !self.isFinishing,
+                      let builder = self.builder else { return }
+                let now = Date()
+                guard self.session?.state == .running,
+                      HeartRatePoint.recoveryWindow(since: start, latest: self.currentHeartRate, at: now) != nil
+                else { continue }
+                self.collectStatistics(from: builder)
+                guard let window = HeartRatePoint.recoveryWindow(since: start, latest: self.currentHeartRate, at: now),
+                      let point = await self.latestWatchHeartRate(in: window),
+                      !Task.isCancelled, self.builder === builder, self.session?.state == .running,
+                      point.canReplace(self.currentHeartRate, since: window.start, at: window.end),
+                      -point.date.timeIntervalSinceNow <= 30 else { continue }
+                self.currentHeartRate = point
+            }
+        }
+    }
+
+    private func latestWatchHeartRate(in window: DateInterval) async -> HeartRatePoint? {
+        let filter = NSCompoundPredicate(andPredicateWithSubpredicates: [
+            HKQuery.predicateForSamples(withStart: window.start, end: window.end,
+                                        options: [.strictStartDate, .strictEndDate]),
+            HKQuery.predicateForObjects(from: [HKDevice.local()]),
+            NSCompoundPredicate(notPredicateWithSubpredicate:
+                HKQuery.predicateForObjects(withMetadataKey: HKMetadataKeyWasUserEntered, allowedValues: [true]))
+        ])
+        let query = HKSampleQueryDescriptor(predicates: [.quantitySample(type: heartRateType, predicate: filter)],
+                                            sortDescriptors: [SortDescriptor(\.endDate, order: .reverse)], limit: 1)
+        guard let sample = try? await query.result(for: healthStore).first, sample.count == 1 else { return nil }
+        return HeartRatePoint(date: sample.endDate, beatsPerMinute: sample.quantity.doubleValue(for: heartRateUnit))
     }
 
     // Keep original observations, including both endpoints. Averages/maximums come

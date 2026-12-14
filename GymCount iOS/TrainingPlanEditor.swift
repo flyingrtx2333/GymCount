@@ -266,7 +266,9 @@ struct TrainingMovementEditor: View {
                 Picker(String(localized: "动作"), selection: $item.exercise) {
                     ForEach(options, id: \.self) { Text($0.recordName).tag($0) }
                 }.accessibilityIdentifier("plan-movement-picker")
-                if !item.exercise.canStartWorkout {
+                if item.exercise.usesManualCounting {
+                    Label(String(localized: "手动计数"), systemImage: "hand.tap").foregroundStyle(Studio.muted)
+                } else if !item.exercise.canStartWorkout {
                     Label(String(localized: "手动补记"), systemImage: "square.and.pencil").foregroundStyle(Studio.muted)
                 }
                 Stepper(value: $item.sets, in: 1...99) { LabeledContent(String(localized: "目标组数"), value: "\(item.sets)") }

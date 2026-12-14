@@ -37,9 +37,8 @@ final class LocalizedNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Bench Press"].isSelected)
         XCTAssertFalse(app.buttons["Non-workout Activity"].exists)
         for name in ["Barbell Row", "Deadlift"] {
-            let choice = app.buttons[name]
-            XCTAssertTrue(choice.exists)
-            XCTAssertFalse(choice.isEnabled)
+            // The live picker lists only exercises that can start on Watch.
+            XCTAssertFalse(app.buttons[name].exists)
         }
         XCTAssertTrue(squat.isEnabled)
         squat.tap()

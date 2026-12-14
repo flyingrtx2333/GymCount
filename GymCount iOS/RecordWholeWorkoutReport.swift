@@ -18,6 +18,9 @@ struct RecordWholeWorkoutReport: View {
     let sourceMatches: Bool
     let history: [PhoneTrainingSession]
     let groupingEdited: Bool
+    var hasSetEdits = false
+    var restoreValues: (() -> Bool)? = nil
+    @State private var confirmRestore = false
     var saveGrouping: ([[UUID]]?) -> Bool
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reducedMotion
@@ -51,8 +54,20 @@ struct RecordWholeWorkoutReport: View {
                 RecordSessionHeatmap(bins: bins)
             }
             VStack(alignment: .leading, spacing: 4) {
-                if !sourceMatches {
+                if hasSetEdits {
+                    Text(String(localized: "已修正组数据，时间轴保留原始采样。")).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                } else if !sourceMatches {
                     Text(reportText("Original set details")).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                }
+                if (hasSetEdits || !sourceMatches), restoreValues != nil {
+                    Button(String(localized: "还原手表次数和重量")) { confirmRestore = true }
+                        .font(Studio.Fonts.control).foregroundStyle(Studio.accent)
+                        .frame(minHeight: Studio.controlHeight)
+                        .confirmationDialog(String(localized: "还原手表次数和重量"), isPresented: $confirmRestore) {
+                            Button(String(localized: "还原手表次数和重量"), role: .destructive) {
+                                if restoreValues?() != true { groupingFailed = true }
+                            }
+                        }
                 }
                 setsHeader
                 setTimeline
@@ -82,8 +97,10 @@ struct RecordWholeWorkoutReport: View {
             RecordMetric(title: reportText("Repetitions"), value: String(localized: "\(totalReps) 次"))
                 .accessibilityElement(children: .ignore).accessibilityLabel(String(localized: "总次数"))
                 .accessibilityValue(String(localized: "\(totalReps) 次")).accessibilityIdentifier("record-total-reps")
-            RecordMetric(title: String(localized: "训练时长"),
-                         value: sourceMatches ? report.activeDuration.map(reportTime) ?? "—" : "—")
+            let measured = sourceMatches ? report.measuredDuration : nil
+            let partial = measured != nil && report.activeDuration == nil
+            RecordMetric(title: partial ? String(localized: "已测时长") : String(localized: "训练时长"),
+                         value: measured.map(reportTime) ?? "—")
                 .accessibilityIdentifier("report-training-duration")
         }
     }
@@ -133,7 +150,7 @@ struct RecordWholeWorkoutReport: View {
                         .buttonStyle(RecordPressStyle()).accessibilityLabel(reportText("Show full session"))
                         .accessibilityIdentifier("report-clear-set")
                 }
-                if groupingEdited {
+                if groupingEdited && !hasSetEdits {
                     Menu {
                         Button(reportText("Restore automatic grouping")) {
                             if !saveGrouping(nil) { groupingFailed = true }
@@ -260,7 +277,7 @@ struct RecordWholeWorkoutReport: View {
                             .contentShape(Rectangle())
                     }.buttonStyle(.plain).accessibilityIdentifier("report-set-\(index + 1)")
                         .accessibilityElement(children: .combine)
-                    if sourceMatches, set.totalReps > 1 || (index > 0 && report.sets[index - 1].exercise == set.exercise) {
+                    if sourceMatches && !hasSetEdits, set.totalReps > 1 || (index > 0 && report.sets[index - 1].exercise == set.exercise) {
                         Menu {
                             if index > 0, report.sets[index - 1].exercise == set.exercise {
                                 Button(reportText("Merge with previous set")) { merge(at: index) }.accessibilityIdentifier("report-merge-previous")
@@ -295,8 +312,9 @@ struct RecordWholeWorkoutReport: View {
         var parts: [String] = []
         if exercises.count > 1 { parts.append(setName(index)) }
         if report.hasKnownWeights && set.exercise.equipment != .bodyweight { parts.append(weightText(set)) }
-        if let active = set.activeDuration {
-            parts.append((accessible ? String(localized: "训练时长") + " " : "") + reportTime(active))
+        if let active = set.measuredDuration {
+            let label = set.activeDuration == nil ? String(localized: "已测时长") : String(localized: "训练时长")
+            parts.append((accessible || set.activeDuration == nil ? label + " " : "") + reportTime(active))
         }
         return parts.joined(separator: " · ")
     }

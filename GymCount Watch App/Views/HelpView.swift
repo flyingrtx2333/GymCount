@@ -17,7 +17,7 @@ struct HelpView: View {
                 guide("计数核对", icon: "plusminus", text: "手表自动计数，用 − 或 + 调整本组次数。")
                 guide("查看记录", icon: "chart.bar.fill", text: "点「结束」保存，到首页的「历史」查看。")
                 guide("Siri", icon: "waveform", text: "说「用健身计数器开始哑铃侧平举」。要设置更短的口令，见 iPhone 的「设置 → 使用帮助」。")
-                guide("健康同步", icon: "heart", text: "在设置中开启「同步到运动圆环」，允许写入体能训练。")
+                guide("健康同步", icon: "heart", text: "在设置中允许写入体能训练，开启自动同步或手动同步历史记录。")
             }
             .gymPageContent()
         }

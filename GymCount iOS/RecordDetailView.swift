@@ -51,7 +51,8 @@ struct RecordDetailView: View {
                                 RecordWholeWorkoutReport(report: report, totalReps: item.totalReps,
                                                          maximumWeight: item.hasKnownWeight && !item.isBodyweightOnly ? item.maxWeight : nil,
                                                          sourceMatches: item.reportMatchesCorrection, history: store.history,
-                                                         groupingEdited: item.reportGrouping != nil,
+                                                         groupingEdited: item.reportGrouping != nil, hasSetEdits: item.setCorrections != nil,
+                                                         restoreValues: { store.restoreReportValues(id: item.id) },
                                                          saveGrouping: { store.updateReportGrouping(id: item.id, groups: $0) })
                             } else {
                                 (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16)) : AnyLayout(HStackLayout(spacing: 24))) {

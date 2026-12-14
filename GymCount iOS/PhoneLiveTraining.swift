@@ -37,7 +37,43 @@ final class PhoneLiveTraining: ObservableObject {
     private let voice: TrainingVoice
     private var lastUpdate: TimeInterval = 0
     private var lastAnnouncedRepetition: UUID?
+    private var pendingBegin: UUID?
     private var finishedWorkoutID: UUID?
+    private var restTask: Task<Void, Never>?
+    private var restAnchor: (UUID, ExerciseType, Date)?
+    private var deliveredRest: Set<RestAdvice> = []
+
+    private func updateRestClock(_ state: LiveWorkoutState?, now: Date) {
+        guard let state, state.hasRestClock == true, state.total > 0,
+              state.phase == .training || state.phase == .resting else {
+            restTask?.cancel()
+            restTask = nil
+            return
+        }
+        let anchor = (state.id, state.exercise, state.activityAt)
+        if let restAnchor, restAnchor == anchor {
+            if restTask != nil { return }
+        } else {
+            restAnchor = anchor
+            deliveredRest.removeAll()
+        }
+        restTask?.cancel()
+        // Let the Watch speak first. A sleeping display can delay its next packet.
+        restTask = Task { [weak self] in
+            for stage in RestAdvice.allCases {
+                let due = stage.deadline(after: anchor.2, for: anchor.1)
+                guard due >= now.addingTimeInterval(-1) else { continue }
+                do { try await Task.sleep(for: .seconds(max(0, due.timeIntervalSinceNow + 0.85))) }
+                catch { return }
+                guard !Task.isCancelled, let self, self.connection == .connected,
+                      let active = self.restAnchor, active == anchor else { return }
+                guard (-1...4).contains(-due.timeIntervalSinceNow),
+                      self.deliveredRest.insert(stage).inserted else { continue }
+                self.voice.speak(.restAdvice(stage, seconds: anchor.1.recommendedRestSeconds),
+                                 audible: self.voiceEnabled, duringTraining: false)
+            }
+        }
+    }
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
@@ -51,13 +87,18 @@ final class PhoneLiveTraining: ObservableObject {
     func setConnection(_ connection: Connection) {
         guard self.connection != connection else { return }
         self.connection = connection
-        if connection != .connected { voice.stopWorkoutAudio(preservingCompletion: true) }
+        if connection != .connected {
+            updateRestClock(nil, now: .now)
+            voice.stopWorkoutAudio(preservingCompletion: true)
+        }
         if connection == .unpaired || connection == .notInstalled { reset() }
         else if connection != .connected { liveActivity.connectionLost() }
     }
 
     func reset() {
+        updateRestClock(nil, now: .now)
         lastUpdate = 0
+        pendingBegin = nil
         workout = nil
         heartRateSamples = []
         liveActivity.clear()
@@ -71,8 +112,15 @@ final class PhoneLiveTraining: ObservableObject {
         setConnection(.connected)
         guard update.sentAt > lastUpdate else {
             // The Watch reuses the timestamp when a status reply confirms an unchanged workout.
-            if !wasConnected, update.sentAt == lastUpdate, let state = update.state, state == workout {
-                liveActivity.receive(state, at: now)
+            if update.sentAt == lastUpdate, let state = update.state, state == workout {
+                if !wasConnected {
+                    liveActivity.receive(state, at: now)
+                    updateRestClock(state, now: now)
+                }
+                if announce, pendingBegin == state.id, (-5...4).contains(now.timeIntervalSince1970 - update.sentAt) {
+                    pendingBegin = nil
+                    voice.speak(.begin(state.exercise), audible: voiceEnabled, duringTraining: true)
+                }
             }
             return
         }
@@ -92,10 +140,14 @@ final class PhoneLiveTraining: ObservableObject {
 
     private func apply(_ current: LiveWorkoutState, sentAt: TimeInterval, announce: Bool, wasConnected: Bool, now: Date) {
         let previous = workout
+        pendingBegin = nil
         liveActivity.receive(current, at: now)
         guard current.phase != .finished || previous?.id == current.id else { return }
-        let freshUpdate = (-5...4).contains(now.timeIntervalSince1970 - sentAt)
-        let freshRep = freshUpdate && (-5...4).contains(now.timeIntervalSince(current.activityAt))
+        let age = now.timeIntervalSince1970 - sentAt
+        let freshUpdate = (-5...4).contains(age)
+        // Allow a slightly delayed live rep, never replay an old status or stale milestones.
+        let freshRep = current.liveRepetition != nil && (-5...6).contains(age)
+            && (-5...6).contains(now.timeIntervalSince(current.activityAt))
         voice.updateWorkout(from: previous, to: current, freshRep: freshRep)
         motion.selectWorkout(current.id)
         if let rep = current.liveRepetition, previous?.liveRepetition != rep {
@@ -104,28 +156,37 @@ final class PhoneLiveTraining: ObservableObject {
         if previous?.id != current.id || current.phase == .finished { heartRateSamples = [] }
         if current.phase != .finished { recordHeartRate(current, now: now) }
         if previous != current { workout = current }
+        updateRestClock(current, now: now)
         if previous?.id != current.id, current.phase != .finished { started.send() }
         if current.phase == .finished, previous?.phase != .finished {
             finishedWorkoutID = current.id
             finished.send(current.id)
         }
-        guard freshUpdate else { return }
+        guard freshUpdate || freshRep else { return }
         let cue = LiveWorkoutCue.transition(from: previous, to: current,
             allowLiveCount: freshRep && current.liveRepetition != lastAnnouncedRepetition)
         let isCount = switch cue {
         case .count, .group(_, .some): true
         default: false
         }
+        guard freshUpdate || isCount else { return }
         if !announce, !isCount {
-            // Take a fresh repetition from either delivery path, even after reconnecting.
+            // An initial status reply can beat the matching push on the other transport.
+            if case .begin = cue, current.total == 0 { pendingBegin = current.id }
             guard wasConnected else { return }
             switch cue {
-            case .finish, .continueAfterRest, .rest60, .rest90, .rest120, nil: break
+            case .finish, .restAdvice, .continueAfterRest, .rest60, .rest90, .rest120, nil: break
             default: return
             }
         }
-        if let cue, [LiveWorkoutCue.continueAfterRest, .rest60, .rest90, .rest120].contains(cue) {
-            guard let deadline = current.restReminderAt, (-1...4).contains(now.timeIntervalSince(deadline)) else { return }
+        if case .restAdvice(let stage, _) = cue {
+            let deadline = stage.deadline(after: current.activityAt, for: current.exercise)
+            guard (-1...4).contains(now.timeIntervalSince(deadline)),
+                  current.hasRestClock != true || deliveredRest.insert(stage).inserted else { return }
+        } else if let cue, [LiveWorkoutCue.continueAfterRest, .rest60, .rest90, .rest120].contains(cue) {
+            // A paired older Watch may still send the old 30-second prompts.
+            guard current.restReminderSeconds == current.exercise.recommendedRestSeconds,
+                  let deadline = current.restReminderAt, (-1...4).contains(now.timeIntervalSince(deadline)) else { return }
         }
         let day = TrainingPlanCalendar.key(now, in: TrainingPlanCalendar.local)
         let prior = previous?.id == current.id ? previous : nil
@@ -147,7 +208,7 @@ final class PhoneLiveTraining: ObservableObject {
     }
 
     private func recordHeartRate(_ workout: LiveWorkoutState, now: Date) {
-        guard let bpm = workout.heartRate, bpm.isFinite, bpm > 0,
+        guard let bpm = workout.heartRate, (1...300).contains(bpm),
               let date = workout.heartRateAt, date >= workout.startedAt,
               (-5...120).contains(now.timeIntervalSince(date)) else { return }
         let point = WorkoutReport.HeartRatePoint(date: date, bpm: bpm)
@@ -263,11 +324,12 @@ struct PhoneLiveTrainingView: View {
     let isSelected: Bool
     let subscribe: (Bool) -> Void
     let refreshConnection: () -> Void
-    let start: (ExerciseType) async throws -> Void
+    let start: (ExerciseType, () -> Void) async throws -> Void
     @State private var selectedExercise = ExerciseType.benchPress
     @State private var starting = false
     @State private var startingExercise: ExerciseType?
-    @State private var startTask: Task<Void, Never>?
+    @State private var startTask: Task<Void, Error>?
+    @State private var startSent = false
     @State private var startError: String?
     @State private var freeTraining = false
     @State private var choosingExercise = false
@@ -336,6 +398,7 @@ struct PhoneLiveTrainingView: View {
                         .accessibilityIdentifier("watch-training-start-cancel")
                 }
                 .padding(.top, 4)
+                .disabled(startSent)
             }
             .multilineTextAlignment(.center)
             .padding(Studio.inset)
@@ -597,14 +660,26 @@ struct PhoneLiveTrainingView: View {
         guard !starting else { return }
         startingExercise = exercise
         starting = true
-        defer {
-            starting = false
-            startingExercise = nil
+        startSent = false
+        let task = Task { @MainActor in
+            try Task.checkCancellation()
+            try await start(exercise) { startSent = true }
         }
-        try await start(exercise)
+        startTask = task
+        defer {
+            if startTask == task {
+                startTask = nil
+                starting = false
+                startingExercise = nil
+                startSent = false
+            }
+        }
+        do { try await task.value }
+        catch { if !task.isCancelled { throw error } }
     }
 
     private func cancelStarting() {
+        guard !startSent else { return }
         startTask?.cancel()
         startTask = nil
         starting = false
@@ -614,8 +689,7 @@ struct PhoneLiveTrainingView: View {
     private func startSelectedExercise() {
         guard !starting else { return }
         startError = nil
-        startTask = Task { @MainActor in
-            defer { startTask = nil }
+        Task { @MainActor in
             do { try await startWithWatch(selectedExercise) }
             catch is CancellationError { return }
             catch {
@@ -754,24 +828,36 @@ private struct LiveHeartRate: View {
     let samples: [WorkoutReport.HeartRatePoint]
     let connected: Bool
     let height: CGFloat
+    @State private var waitingSince = Date()
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 5)) { timeline in
             let visible = samples.filter { (-5...120).contains(timeline.date.timeIntervalSince($0.date)) }
             let latest = visible.last
-            let fresh = connected && latest.map { timeline.date.timeIntervalSince($0.date) <= 30 } == true
+            let age = latest.map { max(0, timeline.date.timeIntervalSince($0.date)) }
+            let fresh = connected && (age ?? .infinity) <= 30
             let color = fresh ? Studio.heartRate : Studio.muted
-            let bpm = fresh ? latest?.bpm.formatted(.number.precision(.fractionLength(0))) : nil
+            let bpm = latest?.bpm.formatted(.number.precision(.fractionLength(0)))
             VStack(alignment: .leading, spacing: 6) {
                 LabeledContent {
                     Text((bpm ?? "—") + " BPM").font(Studio.Fonts.metric.monospacedDigit())
                         .accessibilityIdentifier("live-heart-rate-value")
                 } label: {
                     Label {
-                        Text(String(localized: "心率")).font(Studio.Fonts.body)
+                        if let age, !fresh {
+                            Text(String(localized: "上次心率 · \(Int(age)) 秒前"))
+                                .font(Studio.Fonts.body).foregroundStyle(Studio.muted)
+                        } else {
+                            Text(String(localized: "心率")).font(Studio.Fonts.body)
+                        }
                     } icon: {
                         Image(systemName: "heart.fill").foregroundStyle(color)
                     }
+                }
+                if !connected || (latest == nil && timeline.date.timeIntervalSince(waitingSince) >= 30) {
+                    Text(connected ? String(localized: "暂无心率，请检查手表佩戴和心率读取权限。") : String(localized: "等待手表连接"))
+                        .font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if let first = visible.first, let latest {
                     let upper = max(timeline.date, latest.date)

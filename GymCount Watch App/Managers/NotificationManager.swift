@@ -16,6 +16,14 @@ class NotificationManager: NSObject, ObservableObject, UNUserNotificationCenterD
     private var reminderGeneration = UUID()
     private var updatingReminder = false
     private let dailyScheduler = TrainingReminderScheduler()
+    private var excludedDays: Set<String> {
+        Set(UserDefaults.standard.stringArray(forKey: TrainingReminderPlan.exclusionsKey) ?? [])
+    }
+    @MainActor func setExcludedDays(_ keys: [String]) {
+        guard keys.count <= 60, Set(keys) != excludedDays else { return }
+        UserDefaults.standard.set(keys, forKey: TrainingReminderPlan.exclusionsKey)
+        if dailyReminderEnabled { scheduleDailyReminder() }
+    }
 
     private override init() {
         super.init()
@@ -28,7 +36,7 @@ class NotificationManager: NSObject, ObservableObject, UNUserNotificationCenterD
         Task { @MainActor in
             let id = notification.request.identifier
             let isTraining = id.hasPrefix("watch.training.daily.") || id == "daily_reminder"
-            let suppressed = isTraining && (!dailyReminderEnabled || TrainingStreak(dates: DataManager.shared.trainingDates).trainedToday)
+            let suppressed = isTraining && (!dailyReminderEnabled || excludedDays.contains(TrainingReminderPlan.dayKey(.now)) || TrainingStreak(dates: DataManager.shared.trainingDates).trainedToday)
             completionHandler(suppressed ? [] : [.banner, .sound])
         }
     }
@@ -74,7 +82,7 @@ class NotificationManager: NSObject, ObservableObject, UNUserNotificationCenterD
 
     func scheduleDailyReminder() {
         Task { @MainActor in
-            if TrainingStreak(dates: DataManager.shared.trainingDates).trainedToday {
+            if excludedDays.contains(TrainingReminderPlan.dayKey(.now)) || TrainingStreak(dates: DataManager.shared.trainingDates).trainedToday {
                 dailyScheduler.cancelToday(prefix: "watch.training.daily")
                 UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["daily_reminder"])
             }
@@ -98,7 +106,7 @@ class NotificationManager: NSObject, ObservableObject, UNUserNotificationCenterD
         do {
             try await dailyScheduler.replace(dates: DataManager.shared.trainingDates, enabled: enabled,
                 hour: components.hour ?? 20, minute: components.minute ?? 0,
-                prefix: "watch.training.daily", legacyIDs: ["daily_reminder"])
+                prefix: "watch.training.daily", legacyIDs: ["daily_reminder"], skipping: excludedDays)
             guard reminderGeneration == generation else { return false }
             return true
         } catch {

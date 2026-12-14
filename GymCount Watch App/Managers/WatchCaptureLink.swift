@@ -50,6 +50,7 @@ final class WatchCaptureLink: NSObject, ObservableObject, WCSessionDelegate, HKW
     private var lastPublishedStatus: NSDictionary?
     private var liveWorkoutObservation: AnyCancellable?
     private var liveWorkoutDeadline: Date?
+    private var liveRetry: Task<Void, Never>?
     private var liveWorkoutTimer: Task<Void, Never>?
     private var liveWorkoutUpdate = LiveWorkoutUpdate(sentAt: 0, state: nil)
     private enum MirrorStatus { case starting, active, unavailable }
@@ -94,9 +95,17 @@ final class WatchCaptureLink: NSObject, ObservableObject, WCSessionDelegate, HKW
         }
     }
 
+    nonisolated func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
+        guard let keys = applicationContext[TrainingReminderPlan.exclusionsKey] as? [String] else { return }
+        Task { @MainActor in NotificationManager.shared.setExcludedDays(keys) }
+    }
+
     nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
         Task { @MainActor in
             if activationState == .activated {
+                if let keys = session.receivedApplicationContext[TrainingReminderPlan.exclusionsKey] as? [String] {
+                    NotificationManager.shared.setExcludedDays(keys)
+                }
                 self.observeLiveWorkout()
                 self.syncWorkouts(retry: true)
             }
@@ -155,11 +164,39 @@ final class WatchCaptureLink: NSObject, ObservableObject, WCSessionDelegate, HKW
         }
     }
 
-    private func sendMirroredUpdate() {
+    private func sendMirroredUpdate(retry: Bool = false) {
         guard mirrorStatus == .active, let session = mirroredWorkout, session.state != .ended, session.state != .stopped,
               let id = liveWorkoutUpdate.state?.id, id == mirroredWorkoutID,
               let data = try? JSONEncoder().encode(liveWorkoutUpdate) else { return }
-        session.sendToRemoteWorkoutSession(data: data) { _, _ in }
+        let stamp = liveWorkoutUpdate.sentAt
+        session.sendToRemoteWorkoutSession(data: data) { [weak self] ok, _ in
+            if !ok && retry { Task { @MainActor in self?.retryLiveUpdate(stamp) } }
+        }
+    }
+
+    private func sendLiveUpdate(retry: Bool) {
+        sendMirroredUpdate(retry: retry)
+        let session = WCSession.default
+        let stamp = liveWorkoutUpdate.sentAt
+        guard session.activationState == .activated, session.isReachable else {
+            if retry { retryLiveUpdate(stamp) }
+            return
+        }
+        session.sendMessage(liveWorkoutUpdate.message, replyHandler: nil) { [weak self] _ in
+            if retry { Task { @MainActor in self?.retryLiveUpdate(stamp) } }
+        }
+    }
+
+    // Keep the original timestamp so delivery on both transports cannot repeat a cue.
+    private func retryLiveUpdate(_ stamp: TimeInterval) {
+        guard stamp == liveWorkoutUpdate.sentAt, liveRetry == nil,
+              let state = liveWorkoutUpdate.state, state.liveRepetition != nil || state.restAdvice != nil else { return }
+        liveRetry = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(450)) } catch { return }
+            guard let self, !Task.isCancelled, stamp == self.liveWorkoutUpdate.sentAt,
+                  Date().timeIntervalSince1970 - stamp < 3 else { return }
+            self.sendLiveUpdate(retry: false)
+        }
     }
 
     private func publishLiveWorkout(send: Bool = true) {
@@ -183,8 +220,9 @@ final class WatchCaptureLink: NSObject, ObservableObject, WCSessionDelegate, HKW
         var state = snapshot?.state
         let metrics = workouts.healthKitManager.liveWorkout
         if let id = state?.id, id == metrics.workoutID {
-            state?.heartRate = metrics.currentHeartRate
-            state?.heartRateAt = metrics.currentHeartRateAt
+            let reading = metrics.currentHeartRate
+            state?.heartRate = reading?.beatsPerMinute
+            state?.heartRateAt = reading?.date
         }
         if state == nil, let previous = liveWorkoutUpdate.state {
             if previous.phase == .finished {
@@ -197,11 +235,9 @@ final class WatchCaptureLink: NSObject, ObservableObject, WCSessionDelegate, HKW
         let changed = liveWorkoutUpdate.state != state
         guard changed || liveWorkoutUpdate.sentAt == 0 else { return }
         liveWorkoutUpdate = LiveWorkoutUpdate(sentAt: max(now.timeIntervalSince1970, liveWorkoutUpdate.sentAt + 0.0001), state: state)
-        if send && changed { sendMirroredUpdate() }
-        let session = WCSession.default
-        if send, changed, session.activationState == .activated, session.isReachable {
-            session.sendMessage(liveWorkoutUpdate.message, replyHandler: nil, errorHandler: nil)
-        }
+        liveRetry?.cancel()
+        liveRetry = nil
+        if send && changed { sendLiveUpdate(retry: true) }
     }
 
     private func motionRoute(for state: LiveWorkoutState?) -> MotionPreviewSubscription.Route? {

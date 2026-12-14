@@ -47,7 +47,7 @@ import AVFAudio
             try check(MandarinCoachingVoice.available.contains(.xiaoY), "Missing 小Y")
             for voice in MandarinCoachingVoice.available + [.original] {
                 defaults.set(voice.rawValue, forKey: MandarinCoachingVoice.preferenceKey)
-                probe.speak(.rest90, audible: true, duringTraining: false)
+                probe.speak(.restAdvice(.suggest, seconds: 90), audible: true, duringTraining: false)
                 try check(probe.loadedResource == voice.resource, "The next cue still used the previous voice")
                 probe.stop()
                 probe.speak(.count(5), audible: true, duringTraining: true)
@@ -173,6 +173,38 @@ import AVFAudio
             live.receive(update, announce: announce, now: now.addingTimeInterval(age))
         }
         func countText(_ n: Int) -> String { String(localized: "\(n) 次") }
+        // Real transition, freshness and de-duplication paths, without waiting for the wall clock.
+        do {
+            let replay = PhoneLiveTraining(defaults: defaults)
+            var spoken: [String] = []
+            let token = replay.$caption.compactMap { $0 }.sink { spoken.append($0) }
+            defer { token.cancel(); replay.reset() }
+            var sessionID = UUID()
+            var repAt = Date()
+            func rest(_ stage: RestAdvice?, after elapsed: Double, age: Double = 0, announce: Bool = true) {
+                let timestamp = repAt.addingTimeInterval(elapsed)
+                let state = LiveWorkoutState(id: sessionID, startedAt: repAt, exercise: .bicepCurl, weight: 5,
+                    group: 1, repetitions: 10, total: 10, activityAt: repAt,
+                    phase: stage == nil ? .training : .resting, restAdvice: stage)
+                replay.receive(.init(sentAt: timestamp.timeIntervalSince1970, state: state),
+                               announce: announce, now: timestamp.addingTimeInterval(age))
+            }
+            rest(nil, after: 0, announce: false)
+            rest(.suggest, after: 15, announce: false)
+            rest(.suggest, after: 30)
+            rest(.prepare, after: 75)
+            rest(.prepare, after: 75.1, announce: false)
+            rest(.ready, after: 90)
+            let expected = ["rest90", "soon", "ready"].compactMap { coaching.text($0, language: language) }
+            try check(spoken == expected && spoken.count == 3, "Wrong rest script \(spoken)")
+            sessionID = UUID()
+            repAt = repAt.addingTimeInterval(120)
+            rest(nil, after: 0, announce: false)
+            rest(.suggest, after: 26)
+            rest(.prepare, after: 75, age: 8)
+            rest(.ready, after: 105)
+            try check(spoken == expected, "Replayed an expired prompt")
+        }
         do {
             let manual = TrainingVoice(defaults: defaults)
             let state = LiveWorkoutState(id: id, startedAt: start, exercise: .russianTwist, weight: 0,
@@ -183,7 +215,7 @@ import AVFAudio
             manual.speak(.begin(.russianTwist), audible: false, duringTraining: true)
             let tips = (coaching.exercises["russian_twist"] ?? []).compactMap { coaching.text($0, language: language) }
             try check(tips.contains { hint.hasSuffix($0) }, "No guidance for manual mode")
-            manual.speak(.rest60, audible: true, duringTraining: false)
+            manual.speak(.restAdvice(.prepare, seconds: 60), audible: true, duringTraining: false)
             manual.speak(.count(1), audible: true, duringTraining: true)
             try check(hint == countText(1), "A rest prompt blocked a count")
             manual.stop()

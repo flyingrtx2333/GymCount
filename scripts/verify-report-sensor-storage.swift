@@ -46,8 +46,15 @@ import Foundation
         if report.sets.count == 1 && repetitions.count > 1 {
             check(phone.updateReportGrouping(id: source.id, groups: [Array(repetitions.prefix(1)), Array(repetitions.dropFirst())]))
         }
-        check(phone.updateRecord(id: source.id, date: source.date, sets: [], duration: nil,
-                                 summaryReps: source.totalReps + 1, summaryWeight: source.maxWeight))
+        func correctedSets(extra: Int) throws -> [PhoneTrainingSet] {
+            guard let grouped = phone.history.first?.workoutReport else { throw CocoaError(.fileReadCorruptFile) }
+            return grouped.sets.enumerated().map { index, set in
+                PhoneTrainingSet(id: set.id, exercise: set.exercise, weight: set.maxWeight,
+                                 reps: set.repetitions.count + (index == 0 ? extra : 0))
+            }
+        }
+        check(try phone.updateRecord(id: source.id, date: source.date, sets: correctedSets(extra: 1), duration: nil,
+                                     summaryReps: nil, summaryWeight: nil))
         try await phone.receiveWatchHistory(records)
         try await phone.receiveWatchReportSensorFile(timelineURL, workoutID: source.id, segmentID: timeline.id)
         check(phone.history[0].sourceWorkoutReport == report)
@@ -67,8 +74,9 @@ import Foundation
         try await restored.mergeBackup(preview)
         check(restored.history == phone.history)
         check(try await restored.loadReportSensor(source.id, segmentID: timeline.id) == timeline)
-        check(restored.updateRecord(id: source.id, date: source.date, sets: [], duration: nil,
-                                    summaryReps: source.totalReps + 2, summaryWeight: source.maxWeight))
+        check(try restored.updateRecord(id: source.id, date: source.date, sets: correctedSets(extra: 2), duration: nil,
+                                        summaryReps: nil, summaryWeight: nil))
+        check(restored.history[0].totalReps == source.totalReps + 2)
         let currentRecords = restored.history, currentSensorBytes = try Data(contentsOf: sensorURL(restored))
         try await restored.mergeBackup(preview)
         check(restored.history == currentRecords)

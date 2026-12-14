@@ -31,10 +31,8 @@ extension ExerciseType {
         }
     }
 
-    // The v2 upload schema still rejects haptic fields for crunches. Local
-    // feedback and the workout timeline retain the real completion events.
     var uploadFeedbackVersion: String? {
-        self == .crunch ? nil : completionFeedbackVersion
+        completionFeedbackVersion
     }
 }
 
@@ -459,6 +457,7 @@ final class UpperBodyDetector {
     let exercise: ExerciseType
     private(set) var cycles: [UpperBodyCycle] = []
     private(set) var interrupted = false
+    private var curlImpactAt: Double?
     var repCount: Int { cycles.count }
     var companionProgress: Double {
         if let arc { return arc.companionProgress }
@@ -524,6 +523,7 @@ final class UpperBodyDetector {
     }
 
     private func clearPhase() {
+        curlImpactAt = nil
         phase = .ready; home = nil; quietSince = nil; quietGravity = nil
         bias = 0; acceleration = 0; velocity = 0; travel = 0
         peakTravel = 0; peakSpeed = 0; returnTravel = 0; topSince = nil
@@ -537,8 +537,28 @@ final class UpperBodyDetector {
         let values = [sample.t, sample.gravity.x, sample.gravity.y, sample.gravity.z,
                       sample.user_acceleration.x, sample.user_acceleration.y, sample.user_acceleration.z,
                       sample.rotation_rate.x, sample.rotation_rate.y, sample.rotation_rate.z]
-        guard values.allSatisfy(\.isFinite), (0.5...1.5).contains(norm(sample.gravity.value)),
-              norm(sample.user_acceleration.value) <= 4 else { markInterrupted(); return nil }
+        guard values.allSatisfy(\.isFinite), (0.5...1.5).contains(norm(sample.gravity.value)) else {
+            markInterrupted(); return nil
+        }
+        let impact = norm(sample.user_acceleration.value) > 4
+        if let previousImpact = curlImpactAt {
+            curlImpactAt = nil
+            guard !impact, sample.t > previousImpact, sample.t - previousImpact <= 0.10 else {
+                markInterrupted(); return nil
+            }
+        }
+        if impact {
+            // Discard an isolated dumbbell impact and its unfinished arc. Require
+            // continuous samples on both sides before treating it as harmless.
+            guard exercise == .bicepCurl, let previous = lastTime,
+                  sample.t > previous, sample.t - previous <= 0.10 else {
+                markInterrupted(); return nil
+            }
+            clearPhase()
+            lastTime = nil
+            curlImpactAt = sample.t
+            return nil
+        }
         let gravity = sample.gravity.value / norm(sample.gravity.value)
         if crunch != nil {
             let interval = lastTime.map { sample.t - $0 } ?? 0

@@ -361,7 +361,9 @@ struct TrainingPlanHome: View {
                                 .accessibilityHidden(true)
                         }
                     }
-                    if !item.exercise.canStartWorkout {
+                    if item.exercise.usesManualCounting {
+                        Text(String(localized: "手动计数")).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                    } else if !item.exercise.canStartWorkout {
                         if inPast {
                             Button(String(localized: "手动补记")) { logSet(item.exercise, date) }
                                 .font(Studio.Fonts.control).foregroundStyle(Studio.accent)

@@ -220,8 +220,14 @@ final class AllPhonePagesTests: XCTestCase {
     }
 
     @MainActor func testFileDialogsWithoutWriting() {
-        let app = launch()
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--isolated-ui-test", "--ui-test-storage-id=duo-real-v1", "--reset-record-view-preferences",
+                               "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-records.appearance", "light"]
+        // Open Settings directly, without racing the initial Records tab transition.
+        app.launch()
         app.recordTab(2).tap()
+        XCTAssertTrue(app.staticTexts["settings-heading"].waitForExistence(timeout: 10))
         app.buttons["records-backup"].tap()
         XCTAssertTrue(app.buttons["保存"].waitForExistence(timeout: 10))
         shot(app, "backup-system-dialog")
@@ -231,8 +237,9 @@ final class AllPhonePagesTests: XCTestCase {
         _ = app.buttons["取消"].waitForExistence(timeout: 3)
         shot(app, "restore-system-dialog")
         cancelFileDialog(app)
-        waitStable(app.buttons["records-export"])
-        app.buttons["records-export"].tap(); app.buttons["训练汇总 CSV"].tap()
+        let export = app.descendants(matching: .any).matching(identifier: "records-export").firstMatch
+        waitStable(export)
+        export.tap(); app.buttons["训练汇总 CSV"].tap()
         XCTAssertTrue(app.buttons["保存"].waitForExistence(timeout: 10))
         shot(app, "csv-system-dialog")
         cancelFileDialog(app)

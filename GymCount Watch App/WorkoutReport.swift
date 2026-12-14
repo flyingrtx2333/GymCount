@@ -17,12 +17,19 @@ struct WorkoutReport: Codable, Equatable {
         var id: UUID
         var exercise: ExerciseType
         var repetitions: [Repetition]
-        var totalReps: Int { repetitions.count }
+        // Local presentation only. Never serialize synthetic sensor repetitions.
+        private enum CodingKeys: String, CodingKey { case id, exercise, repetitions }
+        var correctedCount: Int? = nil
+        var totalReps: Int { correctedCount ?? repetitions.count }
         var maxWeight: Double { repetitions.map(\.weight).max() ?? 0 }
-        var totalWeight: Double { repetitions.reduce(0) { $0 + $1.weight } }
+        var totalWeight: Double {
+            if let correctedCount { return Double(correctedCount) * maxWeight }
+            return repetitions.reduce(0) { $0 + $1.weight }
+        }
         var startedAt: Date { repetitions.first.map { $0.startedAt ?? $0.completedAt } ?? .distantPast }
         var endedAt: Date { repetitions.last?.completedAt ?? startedAt }
         var duration: TimeInterval { max(0, endedAt.timeIntervalSince(startedAt)) }
+        var measuredDuration: TimeInterval? { WorkoutReport.measuredDuration(repetitions) }
         var activeDuration: TimeInterval? {
             guard !repetitions.isEmpty, repetitions.allSatisfy({ $0.startedAt != nil }) else { return nil }
             return WorkoutReport.unionDuration(repetitions.map { TimeRange(startedAt: $0.startedAt!, endedAt: $0.completedAt) })
@@ -95,6 +102,17 @@ struct WorkoutReport: Codable, Equatable {
 
     /// Split only across a long gap between complete cycles; slow repetitions
     /// raise the threshold. Manual reps without a start cannot infer a new set.
+    // Incomplete intervals contribute no invented time. Keep activeDuration strict
+    // for raw sync validation and energy calculations.
+    var measuredDuration: TimeInterval? { Self.measuredDuration(sets.flatMap(\.repetitions)) }
+
+    static func measuredDuration(_ repetitions: [Repetition]) -> TimeInterval? {
+        let ranges = repetitions.compactMap { rep in
+            rep.startedAt.map { TimeRange(startedAt: $0, endedAt: rep.completedAt) }
+        }
+        return ranges.isEmpty ? nil : unionDuration(ranges)
+    }
+
     static func group(_ reps: [RepRecord], exercise: ExerciseType) -> [SetRecord] {
         let ordered = reps.sorted { $0.timestamp < $1.timestamp }
         let durations = ordered.compactMap { rep in rep.startedAt.map { rep.timestamp.timeIntervalSince($0) } }.filter { $0 > 0 }.sorted()
@@ -103,7 +121,8 @@ struct WorkoutReport: Codable, Equatable {
         var groups: [SetRecord] = []
         for rep in ordered {
             let newGroup = groups.last.map { last in
-                rep.startedAt.map { $0.timeIntervalSince(last.endedAt) >= gapThreshold } ?? false
+                let start = rep.startedAt ?? (exercise.usesManualCounting ? rep.timestamp : nil)
+                return start.map { $0.timeIntervalSince(last.endedAt) >= gapThreshold } ?? false
             } ?? true
             if newGroup { groups.append(SetRecord(id: rep.id, exercise: exercise, repetitions: [])) }
             groups[groups.count - 1].repetitions.append(Repetition(id: rep.id, completedAt: rep.timestamp, startedAt: rep.startedAt, weight: rep.weight))

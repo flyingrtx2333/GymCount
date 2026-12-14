@@ -10,7 +10,7 @@ struct WorkoutExerciseFilterSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: GymStyle.spacing) {
                     choices(String(localized: "器械")) {
-                        let equipment = Set(ExerciseType.trainingOptions.map(\.equipment))
+                        let equipment = Set(ExerciseType.liveOptions.map(\.equipment))
                         ForEach(ExerciseEquipment.allCases.filter(equipment.contains), id: \.self) { item in
                             choice(item.title, selected: selection.equipment == item) {
                                 selection.equipment = selection.equipment == item ? nil : item
@@ -19,7 +19,8 @@ struct WorkoutExerciseFilterSheet: View {
                         }
                     }
                     choices(String(localized: "肌群")) {
-                        ForEach(ExerciseMuscle.allCases, id: \.self) { muscle in
+                        let available = Set(ExerciseType.liveOptions.flatMap(\.muscles))
+                        ForEach(ExerciseMuscle.allCases.filter(available.contains), id: \.self) { muscle in
                             choice(muscle.title, selected: selection.muscles.contains(muscle)) {
                                 if !selection.muscles.insert(muscle).inserted {
                                     selection.muscles.remove(muscle)

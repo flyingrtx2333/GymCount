@@ -82,6 +82,20 @@ struct TrainingPlanSchedule: Codable, Equatable {
         return exceptions[key] ?? rules.last { $0.weekday == weekday && $0.from <= key }?.day ?? PlannedTrainingDay()
     }
 
+    func reminderDays(today: TrainingPlanActivity.Day, now: Date, calendar: Calendar) -> (skip: Set<String>, planned: Set<String>) {
+        var skip = Set<String>()
+        var planned = Set<String>()
+        guard startsOn != nil else { return (skip, planned) }
+        for offset in 0..<60 {
+            guard let date = calendar.date(byAdding: .day, value: offset, to: calendar.startOfDay(for: now)),
+                  let plan = day(on: date, in: calendar) else { continue }
+            let key = TrainingReminderPlan.dayKey(date, calendar: calendar)
+            if plan.isRest || (offset == 0 && today.completed(plan) >= plan.target) { skip.insert(key) }
+            else { planned.insert(key) }
+        }
+        return (skip, planned)
+    }
+
     func nextTraining(after date: Date, in calendar: Calendar) -> (Date, PlannedTrainingDay)? {
         guard let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: date)) else { return nil }
         let first = TrainingPlanCalendar.key(tomorrow, in: calendar)
@@ -174,6 +188,15 @@ final class TrainingPlanStore: ObservableObject {
         next.adopt(week, today: now, in: TrainingPlanCalendar.local)
         return commit(next)
     }
+    func backupData() throws -> Data {
+        guard readable else { throw CocoaError(.fileReadCorruptFile) }
+        return try JSONEncoder().encode(schedule)
+    }
+
+    func restore(_ plan: TrainingPlanSchedule) throws {
+        guard plan.isValid, commit(plan) else { throw CocoaError(.fileWriteUnknown) }
+    }
+
     private func commit(_ next: TrainingPlanSchedule) -> Bool {
         guard readable else { return false }
         do {

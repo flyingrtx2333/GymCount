@@ -55,9 +55,7 @@ class HealthKitManager: ObservableObject {
 
     @MainActor @discardableResult
     func saveWorkoutToHealthKit(_ history: WorkoutHistory) async -> Bool {
-        // Whole-training energy is collected by HKLiveWorkoutBuilder. Never re-export it
-        // through the legacy calorie estimator, even if HealthKit read access is denied.
-        if let report = history.workoutReport { return report.healthWorkoutID != nil }
+        if history.workoutReport?.healthWorkoutID != nil { return true }
         if let task = pending[history.id] { return (try? await task.value) != nil }
         checkAuthorizationStatus()
         guard isAuthorized else {
@@ -109,6 +107,40 @@ class HealthKitManager: ObservableObject {
         }
     }
 
+    private func backfill(_ report: WorkoutReport, id: UUID) async throws {
+        try report.validate()
+        let config = HKWorkoutConfiguration()
+        config.activityType = .traditionalStrengthTraining
+        config.locationType = .indoor
+        let builder = HKWorkoutBuilder(healthStore: healthStore, configuration: config, device: .local())
+        do {
+            try await builder.beginCollection(at: report.startedAt)
+            try await builder.addMetadata([
+                HKMetadataKeySyncIdentifier: Self.syncIdentifier(id), HKMetadataKeySyncVersion: 1,
+                "app_name": "GymCount", "whole_workout": true
+            ])
+            let events = report.pauses.filter { $0.duration > 0 }.flatMap { pause in
+                [HKWorkoutEvent(type: .pause, dateInterval: DateInterval(start: pause.startedAt, duration: 0), metadata: nil),
+                 HKWorkoutEvent(type: .resume, dateInterval: DateInterval(start: pause.endedAt, duration: 0), metadata: nil)]
+            }
+            if !events.isEmpty { try await builder.addWorkoutEvents(events) }
+            // Never estimate energy for a missing or interrupted live measurement.
+            let energy = HKQuantityType(.activeEnergyBurned)
+            if report.metricsComplete, let kcal = report.activeEnergyKcal, kcal > 0,
+               healthStore.authorizationStatus(for: energy) == .sharingAuthorized {
+                let sample = HKQuantitySample(type: energy, quantity: HKQuantity(unit: .kilocalorie(), doubleValue: kcal),
+                    start: report.startedAt, end: report.endedAt, metadata: [
+                        HKMetadataKeySyncIdentifier: Self.syncIdentifier(id, energy: true), HKMetadataKeySyncVersion: 1])
+                try await builder.addSamples([sample])
+            }
+            try await builder.endCollection(at: report.endedAt)
+            guard try await builder.finishWorkout() != nil else { throw CocoaError(.fileWriteUnknown) }
+        } catch {
+            builder.discardWorkout()
+            throw error
+        }
+    }
+
     private func existingWorkout(_ history: WorkoutHistory) async throws -> HKWorkout? {
         let identifier = Self.syncIdentifier(history.id)
         let stable = HKQuery.predicateForObjects(withMetadataKey: HKMetadataKeySyncIdentifier, allowedValues: [identifier])
@@ -130,6 +162,12 @@ class HealthKitManager: ObservableObject {
     @MainActor
     private func writeWorkout(_ history: WorkoutHistory) async throws {
         let existing = try await existingWorkout(history)
+        if let report = history.workoutReport {
+            // Only an explicit backfill reaches this path. Keep the original report
+            // immutable so an iPhone that has already imported it can recognize it.
+            if existing == nil { try await backfill(report, id: history.id) }
+            return
+        }
         // The live builder already persisted the workout and its real energy samples.
         if (existing?.metadata?["whole_workout"] as? NSNumber)?.boolValue == true { return }
         let workout: HKWorkout

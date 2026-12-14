@@ -45,6 +45,9 @@ final class PhoneLiveMotion: ObservableObject {
         let now = date.timeIntervalSince1970
         guard let latest = frames.last, latest.companionExercise == exercise,
               let progress = latest.companionProgress, latest.time <= now + 0.3 else { return 0 }
+        // Short network gaps should hold the pose, longer ones should relax it.
+        let age = now - latest.time
+        if age > 0.8 { return progress * max(0, 1 - (age - 0.8) / 0.6) }
         // Use sensor time inside each 320 ms packet. This keeps the pet moving
         // between arrivals and holds the last measured pose instead of predicting motion.
         let presentation = now - 0.38

@@ -39,15 +39,62 @@ struct PhoneTrainingSession: Codable, Identifiable, Equatable {
     var note: String?
     var recordedDuration: TimeInterval?
     var reportGrouping: [[UUID]]?
+    var setCorrections: [UUID: Correction]?
     private var summary: WorkoutHistory? { watchSummary ?? legacySummary }
 
     var sourceWorkoutReport: WorkoutReport? { summary?.workoutReport }
     var sourceReportWithSets: WorkoutReport? {
-        guard let report = sourceWorkoutReport, !report.sets.isEmpty else { return nil }
+        guard let report = setCorrections == nil ? sourceWorkoutReport : workoutReport, !report.sets.isEmpty else { return nil }
         return report
     }
     var workoutReport: WorkoutReport? { try? groupedWorkoutReport() }
     func groupedWorkoutReport() throws -> WorkoutReport? {
+        let source = try originalGroupedReport()
+        guard let edits = setCorrections else { return source }
+        guard var report = source, correction == nil, !edits.isEmpty,
+              Set(edits.keys).isSubset(of: Set(report.sets.map(\.id))),
+              report.hasKnownWeights || edits.count == report.sets.count else { throw RecordFileError.invalid }
+        for index in report.sets.indices {
+            var set = report.sets[index]
+            guard let edit = edits[set.id] else { continue }
+            guard (1...10_000).contains(edit.reps), WorkoutWeight.range.contains(edit.weight),
+                  set.exercise.equipment != .bodyweight || edit.weight == 0 else { throw RecordFileError.invalid }
+            if edit.reps != set.repetitions.count { set.correctedCount = edit.reps }
+            for i in set.repetitions.indices { set.repetitions[i].weight = edit.weight }
+            report.sets[index] = set
+        }
+        report.weightsRecorded = true
+        guard report.totalReps <= 10_000 else { throw RecordFileError.invalid }
+        return report
+    }
+
+    var reportDrafts: [RecordSetDraft]? {
+        guard let report = workoutReport, !report.sets.isEmpty else { return nil }
+        return report.sets.map { set in
+            var row = RecordSetDraft(PhoneTrainingSet(id: set.id, exercise: set.exercise, weight: set.maxWeight, reps: set.totalReps))
+            if set.exercise.equipment != .bodyweight && (!report.hasKnownWeights || PhoneTrainingSet(uniformSet: set) == nil) {
+                row.weight = ""
+            }
+            return row
+        }
+    }
+
+    mutating func correctSets(_ changes: [PhoneTrainingSet]) throws {
+        guard let report = try originalGroupedReport(), !changes.isEmpty,
+              changes.count == report.sets.count else { throw RecordFileError.invalid }
+        var edits: [UUID: Correction] = [:]
+        for (set, change) in zip(report.sets, changes) {
+            guard set.id == change.id, change.exercise == set.exercise else { throw RecordFileError.invalid }
+            if !report.hasKnownWeights || PhoneTrainingSet(uniformSet: set) != change {
+                edits[set.id] = Correction(reps: change.reps, weight: change.weight)
+            }
+        }
+        correction = nil
+        setCorrections = edits.isEmpty ? nil : edits
+        _ = try groupedWorkoutReport()
+    }
+
+    private func originalGroupedReport() throws -> WorkoutReport? {
         guard var report = sourceWorkoutReport else {
             guard reportGrouping == nil else { throw RecordFileError.invalid }
             return nil
@@ -66,12 +113,12 @@ struct PhoneTrainingSession: Codable, Identifiable, Equatable {
         return report
     }
     var isBodyweightOnly: Bool { exercise.equipment == .bodyweight && exercises.allSatisfy { $0.equipment == .bodyweight } }
-    var hasKnownWeight: Bool { correction != nil || (sourceWorkoutReport?.hasKnownWeights ?? true) }
+    var hasKnownWeight: Bool { setCorrections != nil || correction != nil || (sourceWorkoutReport?.hasKnownWeights ?? true) }
     var reportMatchesCorrection: Bool {
         guard let correction, let summary else { return true }
         return correction.reps == summary.totalReps && correction.weight == summary.maxWeight
     }
-    var canAttributeTotalsToExercises: Bool { sourceReportWithSets == nil || reportMatchesCorrection }
+    var canAttributeTotalsToExercises: Bool { sourceReportWithSets == nil || reportMatchesCorrection || exercises.count == 1 }
     // Only source-aligned sets can contribute to filters and statistics.
     var measuredSets: [PhoneTrainingSet] {
         if let report = workoutReport, reportMatchesCorrection, report.hasKnownWeights {
@@ -97,7 +144,7 @@ struct PhoneTrainingSession: Codable, Identifiable, Equatable {
     func repetitions(for exercise: ExerciseType?) -> Int {
         guard let exercise else { return totalReps }
         if let report = sourceReportWithSets {
-            guard reportMatchesCorrection else { return 0 }
+            guard reportMatchesCorrection else { return exercises == [exercise] ? totalReps : 0 }
             return report.sets.filter { $0.exercise == exercise }.reduce(0) { $0 + $1.totalReps }
         }
         if let summary { return summary.exerciseType == exercise ? totalReps : 0 }
@@ -106,7 +153,7 @@ struct PhoneTrainingSession: Codable, Identifiable, Equatable {
     func maximumWeight(for exercise: ExerciseType?) -> Double {
         guard let exercise else { return maxWeight }
         if let report = sourceReportWithSets {
-            guard reportMatchesCorrection else { return 0 }
+            guard reportMatchesCorrection else { return exercises == [exercise] ? maxWeight : 0 }
             return report.sets.filter { $0.exercise == exercise }.map(\.maxWeight).max() ?? 0
         }
         if let summary { return summary.exerciseType == exercise ? maxWeight : 0 }
@@ -116,19 +163,23 @@ struct PhoneTrainingSession: Codable, Identifiable, Equatable {
         guard let exercise, let report = sourceWorkoutReport else { return activeDuration }
         guard reportMatchesCorrection else { return nil }
         let sets = report.sets.filter { $0.exercise == exercise }
-        let measured = sets.compactMap(\.activeDuration)
-        guard !sets.isEmpty, measured.count == sets.count else { return nil }
-        return measured.reduce(0, +)
+        return WorkoutReport.measuredDuration(sets.flatMap(\.repetitions))
     }
-    var totalReps: Int { correction?.reps ?? summary?.totalReps ?? sets.reduce(0) { $0 + $1.reps } }
-    var maxWeight: Double { correction?.weight ?? summary?.maxWeight ?? sets.map(\.weight).max() ?? weight }
+    var totalReps: Int {
+        if setCorrections != nil, let report = workoutReport { return report.totalReps }
+        return correction?.reps ?? summary?.totalReps ?? sets.reduce(0) { $0 + $1.reps }
+    }
+    var maxWeight: Double {
+        if setCorrections != nil, let report = workoutReport { return report.maxWeight }
+        return correction?.weight ?? summary?.maxWeight ?? sets.map(\.weight).max() ?? weight
+    }
     var isSummary: Bool { summary != nil }
     var displayDuration: TimeInterval? { activeDuration }
     var duration: TimeInterval { summary?.duration ?? max(0, (endTime ?? Date()).timeIntervalSince(startTime)) }
     var activeDuration: TimeInterval? {
         if manualEntry == true { return recordedDuration }
         guard let summary, correction.map({ $0.reps == summary.totalReps }) ?? true else { return nil }
-        return summary.activeDuration ?? sourceWorkoutReport?.activeDuration
+        return summary.activeDuration ?? sourceWorkoutReport?.measuredDuration
     }
     var exercises: [ExerciseType] {
         if let report = sourceReportWithSets {
@@ -139,6 +190,7 @@ struct PhoneTrainingSession: Codable, Identifiable, Equatable {
         return ExerciseType.allCases.filter { exercise in sets.contains { $0.exercise == exercise && $0.reps > 0 } }
     }
     var volume: Double? {
+        if setCorrections != nil { return workoutReport?.totalWeight }
         if let report = sourceWorkoutReport, !report.hasKnownWeights { return nil }
         if let summary {
             guard totalReps == summary.totalReps, maxWeight == summary.maxWeight else { return nil }
@@ -221,7 +273,7 @@ struct RecordFilter: Equatable, Codable {
         }
         let matching = hasExerciseSelection ? Set(ExerciseType.allCases.filter(matchesExercise)) : nil
         return { item in
-            guard item.totalReps > 0 else { return false }
+            guard item.totalReps > 0 || (!throughNow && item.correction?.reps == 0) else { return false }
             let date = item.startTime
             if let lower, date < lower { return false }
             if let endExclusive, date >= endExclusive { return false }
@@ -248,7 +300,7 @@ struct RecordFilter: Equatable, Codable {
             let selected = all.filter(matchesExercise)
             if item.sourceReportWithSets != nil {
                 let durations = selected.compactMap { item.measuredActiveDuration(for: $0) }
-                value = !selected.isEmpty && durations.count == selected.count ? durations.reduce(0, +) : nil
+                value = durations.isEmpty ? nil : durations.reduce(0, +)
             } else {
                 // A manually recorded duration belongs to the whole workout.
                 value = !selected.isEmpty && selected.count == all.count ? item.activeDuration : nil
@@ -363,9 +415,10 @@ struct RecordSetDraft: Codable, Identifiable, Hashable {
     init(_ set: PhoneTrainingSet) {
         id = set.id; exercise = set.exercise; weight = WorkoutWeight.inputText(set.weight); reps = String(set.reps); imported = set.imported
     }
-    var parsed: PhoneTrainingSet? {
+    var parsed: PhoneTrainingSet? { parsed(maxReps: 999) }
+    func parsed(maxReps: Int) -> PhoneTrainingSet? {
         guard let weight = WorkoutWeight.parse(weight), WorkoutWeight.range.contains(weight),
-              let reps = Int(reps), (1...999).contains(reps) else { return nil }
+              let reps = Int(reps), (1...maxReps).contains(reps) else { return nil }
         return PhoneTrainingSet(id: id, exercise: exercise, weight: weight, reps: reps, imported: imported)
     }
 }
@@ -419,6 +472,7 @@ struct RecordBackup: Codable {
     var snapshot: RecordSnapshot
     var timelines: [WorkoutTimeline]? = nil
     var reportSensors: [RecordReportSensorBackup]? = nil
+    var trainingPlan: Data? = nil
 }
 
 struct RecordRestorePreview: Identifiable {
@@ -427,6 +481,8 @@ struct RecordRestorePreview: Identifiable {
     let added: Int
     let skipped: Int
     let drafts: Int
+    let recoverable: Int
+    let draftsIncludingDeleted: Int
 }
 
 enum RecordFileError: LocalizedError {
@@ -466,6 +522,7 @@ final class PhoneWorkoutStore: ObservableObject {
             }
         }
     }
+    var onTrainingHistoryChanged: (([Date: TimeInterval]) -> Void)?
     var onTrainingDurationsChanged: (([Date: TimeInterval]) -> Void)?
     var session: PhoneTrainingSession? { state.session }
     var editorDrafts: [RecordEditorDraft] { state.editorDrafts }
@@ -497,6 +554,7 @@ final class PhoneWorkoutStore: ObservableObject {
         if historyChanged {
             let durations = trainingDurations
             if durations != oldDurations { onTrainingDurationsChanged?(durations) }
+            onTrainingHistoryChanged?(durations)
         }
     }
 
@@ -615,7 +673,7 @@ final class PhoneWorkoutStore: ObservableObject {
             _ = try record.groupedWorkoutReport()
         }
         for draft in snapshot.editorDrafts {
-            guard draft.date.timeIntervalSince1970.isFinite, draft.sets.count <= 500, draft.note.count <= 2000,
+            guard draft.date.timeIntervalSince1970.isFinite, draft.sets.count <= 1_000, draft.note.count <= 2000,
                   Set(draft.sets.map(\.id)).count == draft.sets.count,
                   [draft.duration, draft.summaryReps, draft.summaryWeight].allSatisfy({ $0.count <= 64 }),
                   draft.sets.allSatisfy({ $0.weight.count <= 64 && $0.reps.count <= 64 }) else { throw RecordFileError.invalid }
@@ -716,7 +774,7 @@ final class PhoneWorkoutStore: ObservableObject {
     func lastSets(for exercise: ExerciseType) -> [PhoneTrainingSet] {
         for record in history {
             let sets: [PhoneTrainingSet]
-            if let source = record.sourceWorkoutReport {
+            if let source = record.workoutReport {
                 guard source.hasKnownWeights, record.reportMatchesCorrection,
                       source.sets.contains(where: { $0.exercise == exercise }),
                       let report = record.workoutReport else { continue }
@@ -765,8 +823,10 @@ final class PhoneWorkoutStore: ObservableObject {
     func updateRecord(id: UUID, date: Date, sets: [PhoneTrainingSet], duration: TimeInterval?, summaryReps: Int?, summaryWeight: Double?, note: String? = nil, draftID: UUID? = nil) -> Bool {
         guard let index = history.firstIndex(where: { $0.id == id }), (note?.count ?? 0) <= 2000 else { return false }
         var next = state; var record = next.history[index]
-        if record.isSummary {
-            guard let summaryReps, (0...1_000_000).contains(summaryReps), let summaryWeight, WorkoutWeight.range.contains(summaryWeight) else { return false }
+        if record.isSummary, record.sourceReportWithSets != nil {
+            do { try record.correctSets(sets) } catch { return false }
+        } else if record.isSummary {
+            guard let summaryReps, (1...1_000_000).contains(summaryReps), let summaryWeight, WorkoutWeight.range.contains(summaryWeight) else { return false }
             record.correction = .init(reps: summaryReps, weight: summaryWeight)
         } else {
             guard validRecord(date: date, sets: sets, duration: duration), let first = sets.first else { return false }
@@ -782,8 +842,16 @@ final class PhoneWorkoutStore: ObservableObject {
         return commit(next)
     }
     @discardableResult
+    func restoreReportValues(id: UUID) -> Bool {
+        guard let index = history.firstIndex(where: { $0.id == id }), history[index].sourceReportWithSets != nil else { return false }
+        var next = state
+        next.history[index].setCorrections = nil
+        next.history[index].correction = nil
+        return commit(next)
+    }
+    @discardableResult
     func updateReportGrouping(id: UUID, groups: [[UUID]]?) -> Bool {
-        guard let index = history.firstIndex(where: { $0.id == id }), history[index].sourceWorkoutReport != nil else { return false }
+        guard let index = history.firstIndex(where: { $0.id == id }), history[index].sourceWorkoutReport != nil, history[index].setCorrections == nil else { return false }
         var next = state
         next.history[index].reportGrouping = groups
         return commit(next)
@@ -876,22 +944,11 @@ final class PhoneWorkoutStore: ObservableObject {
         do { backup = try JSONDecoder().decode(RecordBackup.self, from: data) }
         catch { throw RecordFileError.invalid }
         try Self.validateBackup(backup)
-        let present = Set(history.map(\.id)).union(state.deletedIDs)
-        let added = backup.snapshot.history.filter { !present.contains($0.id) }.count
-        let drafts = mergedDrafts(backup.snapshot.editorDrafts).count - state.editorDrafts.count
-        return RecordRestorePreview(backup: backup, added: added, skipped: backup.snapshot.history.count - added, drafts: drafts)
+        return preview(backup)
     }
-    private func mergedDrafts(_ incoming: [RecordEditorDraft]) -> [RecordEditorDraft] {
-        var result = state.editorDrafts
-        for draft in incoming {
-            if let id = draft.recordID, state.deletedIDs.contains(id) { continue }
-            if !result.contains(where: { $0.id == draft.id || ($0.recordID != nil && $0.recordID == draft.recordID) }) { result.append(draft) }
-        }
-        return result
-    }
-    func restore(_ preview: RecordRestorePreview) throws {
+    func restore(_ preview: RecordRestorePreview, includeDeleted: Bool = false) throws {
         guard !storageBusy else { throw RecordFileError.unavailable }
-        let next = try RecordFileWorkspace(snapshot: state, snapshotURL: snapshotURL).restore(preview, readable: readable)
+        let next = try RecordFileWorkspace(snapshot: state, snapshotURL: snapshotURL).restore(preview, readable: readable, includeDeleted: includeDeleted)
         readable = true; publish(next); timelineRevision &+= 1
     }
 
@@ -1002,13 +1059,13 @@ final class PhoneWorkoutStore: ObservableObject {
         publish(next); timelineRevision &+= 1
     }
 
-    func exportBackup() async throws -> URL {
+    func exportBackup(trainingPlan: Data? = nil) async throws -> URL {
         await beginFileOperation(); defer { endFileOperation() }
         guard readable else { throw RecordFileError.unavailable }
         let files = RecordFileWorkspace(snapshot: state, snapshotURL: snapshotURL)
         return try await WorkoutFileIO.shared.perform {
             let url = FileManager.default.temporaryDirectory.appendingPathComponent("PowerReps-Backup-" + UUID().uuidString + ".json")
-            do { try files.writeBackup(to: url); return url }
+            do { try files.writeBackup(to: url, trainingPlan: trainingPlan); return url }
             catch { try? FileManager.default.removeItem(at: url); throw error }
         }
     }
@@ -1029,16 +1086,24 @@ final class PhoneWorkoutStore: ObservableObject {
         return backup
     }
     private func preview(_ backup: RecordBackup) -> RecordRestorePreview {
-        let present = Set(history.map(\.id)).union(state.deletedIDs)
-        let added = backup.snapshot.history.filter { !present.contains($0.id) }.count
-        let drafts = mergedDrafts(backup.snapshot.editorDrafts).count - state.editorDrafts.count
-        return RecordRestorePreview(backup: backup, added: added, skipped: backup.snapshot.history.count - added, drafts: drafts)
+        let existing = Set(history.map(\.id))
+        let missing = Set(backup.snapshot.history.map(\.id)).subtracting(existing)
+        let recoverable = missing.intersection(state.deletedIDs)
+        let added = missing.count - recoverable.count
+        let files = RecordFileWorkspace(snapshot: state, snapshotURL: snapshotURL)
+        func draftCount(restoring ids: Set<UUID>) -> Int {
+            files.mergedDrafts(backup.snapshot.editorDrafts, restoring: ids).count - state.editorDrafts.count
+        }
+        let drafts = draftCount(restoring: [])
+        return RecordRestorePreview(backup: backup, added: added, skipped: backup.snapshot.history.count - added,
+                                    drafts: drafts, recoverable: recoverable.count,
+                                    draftsIncludingDeleted: recoverable.isEmpty ? drafts : draftCount(restoring: recoverable))
     }
 
-    func mergeBackup(_ preview: RecordRestorePreview) async throws {
+    func mergeBackup(_ preview: RecordRestorePreview, includeDeleted: Bool = false, previousPlan: Data? = nil) async throws {
         await beginFileOperation(); defer { endFileOperation() }
         let files = RecordFileWorkspace(snapshot: state, snapshotURL: snapshotURL), canRead = readable
-        let next = try await WorkoutFileIO.shared.perform { try files.restore(preview, readable: canRead) }
+        let next = try await WorkoutFileIO.shared.perform { try files.restore(preview, readable: canRead, includeDeleted: includeDeleted, previousPlan: previousPlan) }
         readable = true; publish(next); timelineRevision &+= 1
     }
 
@@ -1107,10 +1172,10 @@ private struct RecordFileWorkspace {
         try writeBackup(to: url)
         return try Data(contentsOf: url)
     }
-    func writeBackup(to destination: URL) throws {
+    func writeBackup(to destination: URL, trainingPlan: Data? = nil) throws {
         let url = destination.deletingLastPathComponent().appendingPathComponent(".backup-" + UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: url) }
-        let header = try JSONEncoder().encode(RecordBackup(snapshot: snapshot))
+        let header = try JSONEncoder().encode(RecordBackup(snapshot: snapshot, trainingPlan: trainingPlan))
         guard header.last == 125 else { throw RecordFileError.invalid }
         try header.dropLast().write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         let handle = try FileHandle(forWritingTo: url)
@@ -1151,10 +1216,10 @@ private struct RecordFileWorkspace {
             _ = try FileManager.default.replaceItemAt(destination, withItemAt: url)
         } else { try FileManager.default.moveItem(at: url, to: destination) }
     }
-    private func mergedDrafts(_ incoming: [RecordEditorDraft]) -> [RecordEditorDraft] {
+    func mergedDrafts(_ incoming: [RecordEditorDraft], restoring: Set<UUID>) -> [RecordEditorDraft] {
         var result = snapshot.editorDrafts
         for draft in incoming {
-            if let id = draft.recordID, snapshot.deletedIDs.contains(id) { continue }
+            if let id = draft.recordID, snapshot.deletedIDs.contains(id), !restoring.contains(id) { continue }
             if !result.contains(where: { $0.id == draft.id || ($0.recordID != nil && $0.recordID == draft.recordID) }) { result.append(draft) }
         }
         return result
@@ -1216,22 +1281,23 @@ private struct RecordFileWorkspace {
         if old != cache.attempts { try? JSONEncoder().encode(cache).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
         return next
     }
-    func restore(_ preview: RecordRestorePreview, readable: Bool) throws -> RecordSnapshot {
+    func restore(_ preview: RecordRestorePreview, readable: Bool, includeDeleted: Bool, previousPlan: Data? = nil) throws -> RecordSnapshot {
         // Recompute from current state: Watch batches may have arrived during preview.
         try PhoneWorkoutStore.validateBackup(preview.backup)
         var next = state
-        let existing = Set(history.map(\.id)), blocked = existing.union(state.deletedIDs)
+        let existing = Set(history.map(\.id)), blocked = includeDeleted ? existing : existing.union(state.deletedIDs)
         let added = preview.backup.snapshot.history.filter { !blocked.contains($0.id) }
         let addedIDs = Set(added.map(\.id))
         next.history += added
+        next.deletedIDs.subtract(addedIDs)
         next.deletedIDs.formUnion(preview.backup.snapshot.deletedIDs.subtracting(existing))
-        next.editorDrafts = mergedDrafts(preview.backup.snapshot.editorDrafts)
+        next.editorDrafts = mergedDrafts(preview.backup.snapshot.editorDrafts, restoring: addedIDs)
         if next.session == nil { next.session = preview.backup.snapshot.session }
         next.history.sort { $0.startTime > $1.startTime }
         try PhoneWorkoutStore.validate(next)
         if readable {
             try PhoneWorkoutStore.write(state, to: snapshotURL.deletingLastPathComponent().appendingPathComponent("before-restore.json"))
-            try writeBackup(to: snapshotURL.deletingLastPathComponent().appendingPathComponent("before-restore-training-records.json"))
+            try writeBackup(to: snapshotURL.deletingLastPathComponent().appendingPathComponent("before-restore-training-records.json"), trainingPlan: previousPlan)
         } else if FileManager.default.fileExists(atPath: snapshotURL.path) {
             // Preserve the exact unreadable file before explicitly confirmed recovery.
             let original = snapshotURL.deletingLastPathComponent().appendingPathComponent("before-recovery-" + UUID().uuidString + ".json")

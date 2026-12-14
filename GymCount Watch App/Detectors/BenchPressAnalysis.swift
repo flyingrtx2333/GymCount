@@ -236,7 +236,7 @@ final class BenchPressStream {
 // Causal feedback only. Never called by finish(), count reconciliation or video
 // labels. A full lower/press/held return is required before emitting one event.
 final class BenchPressFeedback {
-    static let version = "bench-live-top-return-20261205-v3"
+    static let version = "bench-live-top-return-20261214-v4"
     private(set) var lastCycle: BenchCycle?
     private var last: Double?
     private var top: SIMD3<Double>?
@@ -315,7 +315,13 @@ final class BenchPressFeedback {
                 up += max(0, velocity)*dt
                 // Conservative face-plane gate excludes standing preparation in
                 // current recordings. Other wrist postures require device validation.
-                let returned = distance < (heldSince == nil ? 0.10 : 0.15) && abs(top.z) < 0.5 && rate < 1.5
+                // A brief wrist roll can interrupt the hold even when the bar
+                // has returned. Only bridge it after a substantial down/up cycle
+                // already entered the top zone. Never trigger while rolling.
+                let rollingAtTop = heldSince.map { sample.t - $0 <= 0.20 } == true && down >= 0.15 && up >= 0.10 &&
+                    span >= 0.25 && distance < 0.15 && rate <= 2.5
+                let returned = distance < (heldSince == nil ? 0.10 : 0.15) &&
+                    abs(top.z) < 0.5 && (rate < 1.5 || rollingAtTop)
                 // On a slow press, integrated speed drifts toward zero before lockout.
                 // Require a deep descent, a sustained ascent, and a near-full return.
                 let slowPress = sample.t - turn >= 1 && span >= 0.25 &&
@@ -323,11 +329,11 @@ final class BenchPressFeedback {
                 if returned, sample.t - turn > 0.25, sample.t - start >= 1,
                    span >= 0.15, down >= 0.04, up >= 0.035 || slowPress {
                     if heldSince == nil { heldSince = sample.t }
-                    strictTopSince = distance < 0.08 ? (strictTopSince ?? sample.t) : nil
+                    strictTopSince = distance < 0.08 && rate < 1.5 ? (strictTopSince ?? sample.t) : nil
                     let held = sample.t - (heldSince ?? sample.t)
                     let centered = sample.t - (strictTopSince ?? sample.t) >= 0.25
                     // A wrist may roll outward again while the arms stay extended.
-                    if centered || (held >= 0.25 && distance >= 0.105) || (held >= 0.42 && strictTopSince == nil) {
+                    if rate < 1.5 && (centered || (held >= 0.25 && distance >= 0.105) || (held >= 0.42 && strictTopSince == nil)) {
                         lastCycle = BenchCycle(start: start, turn: turn, end: sample.t)
                         state = 0; velocity = 0; acceleration = 0; heldSince = nil; strictTopSince = nil
                         return sample.t

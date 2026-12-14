@@ -333,7 +333,7 @@ private struct WholeWorkoutExercisePicker: View {
         NavigationStack {
         ScrollView {
             VStack(spacing: GymStyle.spacing) {
-                ForEach(ExerciseType.trainingOptions, id: \.self) { exercise in
+                ForEach(ExerciseType.liveOptions, id: \.self) { exercise in
                     ExerciseCard(exercise: exercise, isSelected: exercise == selected) {
                         dismiss()
                         choose(exercise)
@@ -364,8 +364,8 @@ struct WholeWorkoutSummaryView: View {
                     Spacer(minLength: 0)
                     Text(String(localized: "\(report.sets.count) 组")).font(GymStyle.caption)
                 }.accessibilityIdentifier("whole.summary.reps")
-                if let active = report.activeDuration {
-                    metric(String(localized: "训练时长"), value: time(active))
+                if let active = report.measuredDuration {
+                    metric(report.activeDuration == nil ? String(localized: "已测时长") : String(localized: "训练时长"), value: time(active))
                         .accessibilityIdentifier("whole.summary.duration")
                 }
                 if let interval = report.intervalDuration { metric(String(localized: "组间间隔"), value: time(interval)) }

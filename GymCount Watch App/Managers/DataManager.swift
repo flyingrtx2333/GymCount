@@ -56,6 +56,7 @@ class DataManager: ObservableObject {
     @Published var saveError: String?
     private var isFinishingWorkout = false
     @Published private(set) var isSavingWorkout = false
+    private var samplingInterrupted = false
     @Published var countingFailed = false
     private var sensorWallAnchor = Date().timeIntervalSince1970 - ProcessInfo.processInfo.systemUptime
     private var diagnostics: WorkoutDiagnostics?
@@ -128,12 +129,18 @@ class DataManager: ObservableObject {
                 session.activeDuration = self.measuredDuration(for: session)
             }
             // Publish and give feedback before potentially slow checkpoint I/O.
+            if isLive && self.samplingInterrupted {
+                self.samplingInterrupted = false
+                self.countingFailed = false
+                self.countingMessage = session.exerciseType.initialCountingMessage
+            }
             self.livePhoneRepetition = isLive ? id : nil
             self.currentSession = session
             RepCompletionFeedback.play(isLive: isLive) { self.diagnostics?.raw.markFeedback(at: $0) }
             self.checkpoint(session)
         }
         motionDetector.onBenchAnalysis = { [weak self] in self?.applyBenchAnalysis($0) }
+        motionDetector.onSamplingInterruption = { [weak self] in self?.reportCountingFailure($0, sampling: true) }
         motionDetector.onCountingError = { [weak self] in self?.reportCountingFailure($0) }
         motionDetector.onActiveDuration = { [weak self] duration in
             guard let self, !self.requiresWorkoutRecovery, var session = self.currentSession, session.isActive else { return }
@@ -150,8 +157,7 @@ class DataManager: ObservableObject {
     private func applyBenchAnalysis(_ result: BenchAnalysis) {
         guard !requiresWorkoutRecovery, var session = currentSession, session.isActive, session.exerciseType == .benchPress else { return }
         if result.status == "insufficient_data" {
-            countingFailed = true
-            countingMessage = String(localized: "采样中断，请手动核对")
+            reportCountingFailure(String(localized: "采样中断，请手动核对"), sampling: true)
             return
         }
         // A one-rep set may have a valid live completion while V8 still needs a
@@ -364,6 +370,7 @@ class DataManager: ObservableObject {
         currentSession = session
         requiresWorkoutRecovery = false
         canResumeRecoveredWorkout = false
+        samplingInterrupted = false
         countingFailed = false
         countingMessage = session.exerciseType.initialCountingMessage
         automaticBenchCycles = [:]; automaticSquatCycles = [:]; removedBenchIDs = []
@@ -398,8 +405,9 @@ class DataManager: ObservableObject {
         resetCurrentWorkout()
     }
 
-    func reportCountingFailure(_ message: String) {
-        guard currentSession != nil else { return }
+    func reportCountingFailure(_ message: String, sampling: Bool = false) {
+        guard currentSession != nil, !sampling || !countingFailed || samplingInterrupted else { return }
+        samplingInterrupted = sampling
         countingMessage = message
         if !countingFailed { WKInterfaceDevice.current().play(.failure) }
         countingFailed = true
@@ -414,7 +422,7 @@ class DataManager: ObservableObject {
         }
         guard WorkoutWeight.range.contains(weight) else { return }
         wholeWorkoutEndedAfterIdle = false
-        completedWorkout = nil; saveError = nil; countingFailed = false
+        completedWorkout = nil; saveError = nil; countingFailed = false; samplingInterrupted = false
         automaticBenchCycles = [:]; automaticSquatCycles = [:]; removedBenchIDs = []
         countingMessage = exerciseType.initialCountingMessage
         if exerciseType == .deadlift { WKInterfaceDevice.current().play(.click) }
@@ -892,13 +900,10 @@ extension DataManager {
         let draft = session.wholeDraft
         let previousSets = draft?.completedSets ?? []
         let lastRep = session.repRecords.last?.timestamp ?? previousSets.last?.endedAt
-        let activity = max(lastRep ?? session.startTime, draft?.segmentStartedAt ?? session.resumedAt ?? session.startTime)
+        let restStart = lastRep.flatMap { $0 >= idleAcknowledgedAt ? $0 : nil }
+        let activity = restStart ?? max(lastRep ?? session.startTime, draft?.segmentStartedAt ?? session.resumedAt ?? session.startTime)
         let idleAt = max(activity, idleAcknowledgedAt).addingTimeInterval(Self.wholeIdleWarning)
-        let restAt = lastRep.map { $0.addingTimeInterval(15) }
-        let reminders = [30, 60, 90, 120].compactMap { seconds in
-            lastRep.map { (seconds: seconds, date: $0.addingTimeInterval(Double(seconds))) }
-        }
-        let due = reminders.last { $0.date <= now }
+        let rest = restStart.map { RestAdvice.schedule(after: $0, for: session.exerciseType, at: now) }
         let phase: LiveWorkoutState.Phase
         let next: Date?
         if isFinishingWorkout {
@@ -911,10 +916,10 @@ extension DataManager {
             phase = .paused; next = nil
         } else if now >= idleAt {
             phase = .idle; next = nil
-        } else if let restAt, now >= restAt, lastRep ?? .distantPast >= idleAcknowledgedAt {
-            phase = .resting; next = min(reminders.first { $0.date > now }?.date ?? idleAt, idleAt)
+        } else if rest?.due != nil {
+            phase = .resting; next = min(rest?.next ?? idleAt, idleAt)
         } else {
-            phase = .training; next = restAt.flatMap { $0 > now ? min($0, idleAt) : nil } ?? idleAt
+            phase = .training; next = min(rest?.next ?? idleAt, idleAt)
         }
         let liveRepetition = session.repRecords.last?.id == livePhoneRepetition ? livePhoneRepetition : nil
         let group = displayedGroup
@@ -925,16 +930,17 @@ extension DataManager {
         let planSets = Dictionary(grouping: closed, by: { $0.exercise.rawValue }).mapValues {
             Array($0.map(\.totalReps).sorted(by: >).prefix(99))
         }
-        let durations = previousSets.compactMap(\.activeDuration)
-        let movement = durations.count == previousSets.count && (session.totalReps == 0 || session.activeDuration != nil)
-            ? durations.reduce(session.activeDuration ?? 0, +) : nil
+        let durations = previousSets.compactMap(\.measuredDuration)
+        let currentDuration = session.activeDuration ?? WorkoutReport.measuredDuration(currentSets.flatMap(\.repetitions))
+        let hasRepetitions = session.totalReps > 0 || !previousSets.isEmpty
+        let movement = durations.isEmpty && currentDuration == nil && hasRepetitions
+            ? nil : durations.reduce(currentDuration ?? 0, +)
         return (LiveWorkoutState(id: session.id, startedAt: session.startTime, exercise: session.exerciseType,
             weight: session.weight, group: group.number, repetitions: group.reps,
             total: previousSets.reduce(session.totalReps) { $0 + $1.totalReps },
             activityAt: max(activity, session.startTime), phase: phase, liveRepetition: liveRepetition, previousSetReps: prior,
             closedPlanSets: draft == nil ? nil : planSets, currentMovementDuration: movement,
-            restReminderAt: phase == .resting ? due?.date : nil,
-            restReminderSeconds: phase == .resting ? due?.seconds : nil), next)
+            restAdvice: phase == .resting ? rest?.due : nil, hasRestClock: restStart != nil), next)
     }
     #endif
 
@@ -1108,19 +1114,20 @@ extension DataManager {
         return end
     }
 
-    private func restartWholeDetection() {
+    private func restartWholeDetection(preserveRest: Bool = false) {
         guard let session = currentSession, !isWholeWorkoutPaused, !requiresWorkoutRecovery else { return }
         let diagnostics = WorkoutDiagnostics(prepareTimeline: true); self.diagnostics = diagnostics
         motionDetector.onRawAcceleration = { diagnostics.raw.append($0) }
         motionDetector.onRawDeviceMotion = { diagnostics.raw.appendMotion($0) }
         motionDetector.onRawBenchAnalysis = { diagnostics.raw.setBenchAnalysis($0) }
         motionDetector.onRawRepDetected = { diagnostics.raw.markRep(at: $0) }
+        samplingInterrupted = false
         countingFailed = false
         countingMessage = session.exerciseType.initialCountingMessage
         sensorWallAnchor = Date().timeIntervalSince1970 - ProcessInfo.processInfo.systemUptime
         motionDetector.configureForExercise(session.exerciseType)
         motionDetector.startDetection()
-        continueWholeWorkoutAfterIdle()
+        if !preserveRest { continueWholeWorkoutAfterIdle() }
     }
 
     @MainActor @discardableResult
@@ -1128,7 +1135,7 @@ extension DataManager {
         guard canChangeWholeWorkout, !isWholeWorkoutPaused, !isSavingWorkout else { return false }
         isSavingWorkout = true; defer { isSavingWorkout = false }
         guard await closeWholeSegment() != nil else { return false }
-        restartWholeDetection()
+        restartWholeDetection(preserveRest: true)
         return true
     }
 
@@ -1225,7 +1232,8 @@ extension DataManager {
             var report = WorkoutReport(startedAt: draft.startedAt, endedAt: end, sets: draft.completedSets, pauses: draft.pauses)
             if draft.healthSessionStarted == true && !requiresWorkoutRecovery {
                 do {
-                    let result = try await healthKitManager.liveWorkout.finish(at: end)
+                    let result = try await healthKitManager.liveWorkout.finish(at: end,
+                        saveToHealth: settings.healthKitSyncEnabled && settings.autoSyncToHealthKit)
                     report.activeEnergyKcal = result.activeEnergyKilocalories
                     report.measuredAverageHeartRate = result.averageHeartRate
                     report.measuredMaximumHeartRate = result.maximumHeartRate
@@ -1285,7 +1293,7 @@ extension DataManager {
         wholeIdleTask?.cancel(); wholeIdleTask = nil
         try? draftStore.clear()
         completedWorkout = nil; completedWholeWorkout = report
-        if draft.healthSessionStarted == true && report.healthWorkoutID == nil {
+        if settings.healthKitSyncEnabled && settings.autoSyncToHealthKit && report.healthWorkoutID == nil {
             wholeWorkoutError = String(localized: "训练已保存，健康记录未写入")
         }
         WKInterfaceDevice.current().play(.success)

@@ -68,13 +68,17 @@ import Foundation
         precondition(restored.updateReportGrouping(id: source.id, groups: nil))
         precondition(restored.history[0].workoutReport == report)
 
-        precondition(restored.updateRecord(id: source.id, date: source.date, sets: [], duration: nil,
-                                          summaryReps: source.totalReps + 1, summaryWeight: source.maxWeight))
-        try restored.acceptWatchHistory(records)
-        let corrected = restored.history[0]
+        // Preserve legacy total-only edits from old backups, even when no load was measured.
+        var legacyEdit = try JSONDecoder().decode(RecordBackup.self, from: restored.backupData())
+        legacyEdit.snapshot.history[0].correction = .init(reps: source.totalReps + 1, weight: source.maxWeight)
+        let compatible = store("legacy-edit")
+        try compatible.restore(compatible.previewRestore(JSONEncoder().encode(legacyEdit)))
+        try compatible.acceptWatchHistory(records)
+        let corrected = compatible.history[0]
         precondition(corrected.totalReps == source.totalReps + 1 && corrected.sourceWorkoutReport == report)
         precondition(!corrected.reportMatchesCorrection && corrected.activeDuration == nil)
-        precondition(!RecordFilter(exercise: .squat).includes(corrected))
+        precondition(RecordFilter(exercise: .squat).includes(corrected))
+        precondition(corrected.repetitions(for: .squat) == source.totalReps + 1)
         precondition(restored.deleteRecords(ids: [source.id]))
         try restored.acceptWatchHistory(records)
         precondition(restored.history.isEmpty)

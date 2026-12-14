@@ -59,18 +59,27 @@ struct GymCountPhoneApp: App {
         #endif
         _store = StateObject(wrappedValue: workoutStore)
         let reminders = PhoneTrainingReminder(defaults: defaults, prefix: reminderID + ".daily")
-        workoutStore.onTrainingDurationsChanged = { [weak reminders] durations in reminders?.recordsChanged(durations: durations) }
+        reminders.planDays = { [weak plans, weak workoutStore] in
+            guard let plans, let workoutStore else { return ([], []) }
+            let now = Date(), calendar = TrainingPlanCalendar.local
+            let records = workoutStore.history.filter { calendar.isDate($0.startTime, inSameDayAs: now) }
+            let today = TrainingPlanActivity(records: records, now: now, calendar: calendar).day(on: now, in: calendar)
+            return plans.schedule.reminderDays(today: today, now: now, calendar: calendar)
+        }
+        workoutStore.onTrainingHistoryChanged = { [weak reminders] in reminders?.recordsChanged(durations: $0) }
         reminders.recordsChanged(durations: workoutStore.trainingDurations)
         _trainingReminder = StateObject(wrappedValue: reminders)
         #if GYMCOUNT_SYNC
         let captureStore = PhoneCaptureStore(workoutStore: workoutStore, defaults: defaults,
             activateConnectivity: !ProcessInfo.processInfo.arguments.contains("--isolated-ui-test"))
+        reminders.shareExclusions = { [weak captureStore] in captureStore?.shareReminderExclusions($0) }
         captureStore.liveTraining.planMilestone = { previous, current, now in
             let calendar = TrainingPlanCalendar.local
             guard calendar.isDate(current.startedAt, inSameDayAs: now) else { return nil }
             let records = workoutStore.history.filter { $0.id != current.id && calendar.isDate($0.startTime, inSameDayAs: now) }
             let day = TrainingPlanActivity(records: records, now: now, calendar: calendar).day(on: now, in: calendar)
-            if let plan = plans.schedule.day(on: now, in: calendar), !plan.isRest {
+            if let plan = plans.schedule.day(on: now, in: calendar) {
+                guard !plan.isRest else { return nil }
                 return day.planMilestone(plan, previous: previous, current: current)
             }
             let remaining = Double(reminders.goalMinutes * 60) - (day.duration ?? 0)
@@ -105,6 +114,9 @@ struct GymCountPhoneApp: App {
                 .environmentObject(trainingReminder)
                 .defaultAppStorage(trainingDefaults)
                 .task { await store.enrichRetainedDurations() }
+                .onChange(of: trainingPlans.schedule) { _, _ in
+                    trainingReminder.recordsChanged(durations: store.trainingDurations)
+                }
                 .task {
                     await trainingReminder.refresh(
                         requestPermission: !ProcessInfo.processInfo.arguments.contains("--isolated-ui-test"))
