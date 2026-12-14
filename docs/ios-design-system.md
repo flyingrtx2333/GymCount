@@ -1,6 +1,6 @@
 # PowerReps iOS 视觉规范
 
-本规范覆盖记录、趋势、设置，以及训练详情、补记、时间轴、同步、采集与上传。实现入口为 `GymCount iOS/RecordStyle.swift` 中的 `Studio` 与共享组件。页面按信息角色引用样式，不另设同级字号、正文边距或按钮形状。
+本规范覆盖记录、趋势、设置，以及训练详情、补记、时间轴、同步、采集与上传。实现入口为 `GymCount iOS/DesignSystem/RecordStyle.swift` 中的 `Studio` 与共享组件。页面按信息角色引用样式，不另设同级字号、正文边距或按钮形状。
 
 ## 颜色
 

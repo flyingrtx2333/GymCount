@@ -90,7 +90,8 @@ struct RecordDetailView: View {
                             } label: {
                                 Label(String(localized: "传感器数据"), systemImage: "waveform.path")
                                     .font(Studio.Fonts.section).frame(minHeight: Studio.controlHeight)
-                            }.accessibilityIdentifier("record-sensors-disclosure")
+                                    .accessibilityIdentifier("record-sensors-disclosure")
+                            }
                         }.listRowInsets(EdgeInsets(top: 4, leading: Studio.inset, bottom: 12, trailing: Studio.inset))
                             .listRowBackground(Color.clear).listRowSeparator(.hidden)
                     } else if let timeline, timeline.id == item.id {
@@ -104,7 +105,8 @@ struct RecordDetailView: View {
                             } label: {
                                 Label(String(localized: "传感器数据"), systemImage: "waveform.path")
                                     .font(Studio.Fonts.section).frame(minHeight: Studio.controlHeight)
-                            }.accessibilityIdentifier("record-sensors-disclosure")
+                                    .accessibilityIdentifier("record-sensors-disclosure")
+                            }
                         }.listRowInsets(EdgeInsets(top: 4, leading: Studio.inset, bottom: 12, trailing: Studio.inset))
                             .listRowBackground(Color.clear).listRowSeparator(.hidden)
                     } else if timelineLoading && item.isSummary && item.workoutReport == nil {

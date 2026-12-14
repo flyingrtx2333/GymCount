@@ -62,8 +62,17 @@ run_sync() {
   return "$failed"
 }
 
+run_charts() {
+  run_swift_check record-charts "${WATCH_CORE[@]}" \
+    "GymCount iOS/Features/Records/WorkoutSensorChannel.swift" \
+    "GymCount iOS/Features/Records/WorkoutCurve.swift" \
+    "GymCount iOS/Features/Trends/MuscleProjection.swift" \
+    scripts/verify-record-charts.swift
+}
+
 run_records() {
   local failed=0
+  run_charts || failed=1
   run_swift_check equipment-weights \
     "${WATCH_CORE[@]}" \
     "${PHONE_RECORDS[@]}" \
@@ -223,6 +232,7 @@ case "${1:-help}" in
   voice)       run_voice ;;
   companion)   run_companion ;;
   sync)        run_sync ;;
+  charts)      run_charts ;;
   records|trends) run_records ;;
   build)       run_build "${2:-sync}" ;;
   watch-tests) run_watch_tests "${2:-unit}" ;;
@@ -231,7 +241,7 @@ case "${1:-help}" in
     cat <<'USAGE'
 Usage: ./scripts/check.sh <command> [args]
   fast                  Run standalone macOS Swift verification suites (no simulator)
-  counting | voice | companion | sync | records | trends    Focused checks (records and trends share fixtures)
+  counting | voice | companion | sync | charts | records | trends    Focused checks (records and trends share fixtures)
   build [target]        Unsigned xcodebuild with concise output (sync | internal | standalone | capture | all)
   watch-tests [scope]   Run Watch tests on reusable simulator (unit [default, skips external-draft WholeWorkoutPersistenceTests] | unit-all | ui | all)
   all                   Run fast + build all + watch-tests unit
