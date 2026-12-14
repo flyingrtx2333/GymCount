@@ -4,6 +4,8 @@
 
 ## 素材和剪辑
 
+2026-12-14 晨光周历的本地预览保存在仓库的 `evidence/ui-concepts/ios-records-20261214/studio/Film/`。在独立模拟器容器用 `seed.py` 写入演示记录，运行 `Capture.swift` 录制记录与趋势页。用 `extract.py` 提取原生界面和过渡，再运行 `ending.py`。栗栗的书写动作只播放一次。将 138 版 `GymCount-Portrait.mp4` 开场 191 帧与新的 `picture-pair.mp4` 片尾 220 帧拼接，保留原音轨，得到 `GymCount-RecordWeek.mp4`。预览和录屏仅保存在本机。
+
 制作目录位于外置盘的 `/Volumes/江波龙/GymCount-Store-Voice-1.1.8/homepage-film/`。动作原片、分屏和海报版主片在 `three-movements/native-wide/`。片尾可复用的工程在 `ending-review/`。
 
 - 弯举、卧推、深蹲和手表特写使用本地双节点 MiniMax H3 生成的 1920 × 832 原片。保留各镜头的任务、提示词、种子、参考图和原始视频。场景或表演变动才重新生成运动员镜头。

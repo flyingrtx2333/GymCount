@@ -3,11 +3,13 @@ import SwiftUI
 
 struct MandarinRecordingSection: Identifiable {
     enum Category: CaseIterable {
-        case encouragement, counting, workout, exercises, quantities, completion, fragments
+        case encouragement, rest, counting, workout, exercises, quantities, completion, fragments
 
         init(clip: String) {
             switch clip.split(separator: "-", maxSplits: 1).first {
             case "encourage": self = .encouragement
+            case "coach":
+                self = clip.hasPrefix("coach-rest") || clip == "coach-soon" || clip == "coach-ready" ? .rest : .exercises
             case "count": self = .counting
             case "begin", "exercise", "completed": self = .exercises
             case "reps": self = .quantities
@@ -20,6 +22,7 @@ struct MandarinRecordingSection: Identifiable {
         var title: String {
             switch self {
             case .encouragement: String(localized: "鼓励语")
+            case .rest: String(localized: "组间休息")
             case .counting: String(localized: "报数")
             case .workout: String(localized: "训练提示")
             case .exercises: String(localized: "动作播报")
@@ -46,7 +49,7 @@ struct MandarinRecordingSection: Identifiable {
             throw CocoaError(.fileNoSuchFile)
         }
         let transcripts = try JSONDecoder().decode([Transcript].self, from: Data(contentsOf: url))
-        var audio = try TrainingVoice.loadRecordings(named: voice.resource)
+        var audio = try voice.recordings()
         let numbers = NumberFormatter()
         numbers.locale = Locale(identifier: traditional ? "zh_TW" : "zh_CN")
         numbers.numberStyle = .spellOut
@@ -62,6 +65,12 @@ struct MandarinRecordingSection: Identifiable {
         }
         for line in transcripts {
             if let data = audio.removeValue(forKey: line.id) { append(id: line.id, text: line.text, data: data) }
+        }
+        for (key, line) in TrainingCoach.Catalog.bundled.lines.sorted(by: { $0.key < $1.key }) {
+            let id = "coach-" + key
+            if let text = line["zh"], let data = audio.removeValue(forKey: id) {
+                append(id: id, text: text, data: data)
+            }
         }
         // A newly bundled recording is still playable before its transcript is supplied.
         for (key, data) in audio.sorted(by: { $0.key.localizedStandardCompare($1.key) == .orderedAscending }) {

@@ -1078,3 +1078,12 @@
 "主练 %lld 组" = "%lld direct sets";
 "组数不详" = "Sets unknown";
 "所选时段" = "Selected period";
+
+"提醒时间" = "Reminder time";
+"次数播报" = "Rep counts";
+"动作指导" = "Form cues";
+"鼓励与达标" = "Encouragement and goals";
+"组间休息提醒" = "Rest between sets";
+"训练播报" = "Workout announcements";
+"手表" = "Watch";
+"通知未授权 · 去开启" = "Notifications off · Enable";

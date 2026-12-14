@@ -6,6 +6,10 @@ For the app's 小Y voice, export the manifest with --studio-manifest,
 render it with render-training-voice-studio.py, then pack the WAVs with --studio-wavs.
 Use --mandarin-catalog to refresh the in-app listening library without rendering audio.
 For Kokoro packs, pass the Kokoro v1.1 ONNX folder and install sherpa-onnx.
+Use --coach with that folder and the app resource directory for the separate coaching clips.
+For 小Y coaching, combine --coach with --studio-manifest to export mandarin-coach-cues.json.
+Use render-training-voice-studio.py with --reference-wav pointing to the decoded rest-90-2
+clip from TrainingAudio-zh-xiaoy.json. Pack the WAV folder with --coach --studio-wavs.
 Model: https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh
 Both modes need ffmpeg.
 """
@@ -33,6 +37,8 @@ EXERCISES = {
     "front_raise": ("哑铃前平举", "dumbbell front raise"),
     "bulgarian_split_squat": ("保加利亚分腿蹲", "Bulgarian split squat"),
     "hammer_curl": ("锤式弯举", "hammer curl"),
+    "crunch": ("卷腹", "crunches"),
+    "russian_twist": ("俄罗斯转体", "Russian twists"),
 }
 KEYS = {
     "plan-exercise": ("这个动作的计划组数全部完成了。", "All planned sets for this exercise are complete."),
@@ -175,15 +181,18 @@ def phrases(chinese):
         yield f"finish-{total}", f"练完了，共{number}次。" if chinese else f"Workout complete. {number} {unit}."
 
 
-def engine(folder):
+def engine(folder, extra_lexicon=None):
     import sherpa_onnx
 
+    lexicons = [folder / "lexicon-us-en.txt", folder / "lexicon-zh.txt"]
+    if extra_lexicon:
+        lexicons.append(extra_lexicon)
     model = sherpa_onnx.OfflineTtsKokoroModelConfig(
         model=str(folder / "model.int8.onnx"),
         voices=str(folder / "voices.bin"),
         tokens=str(folder / "tokens.txt"),
         data_dir=str(folder / "espeak-ng-data"),
-        lexicon=",".join(str(folder / name) for name in ("lexicon-us-en.txt", "lexicon-zh.txt")),
+        lexicon=",".join(map(str, lexicons)),
     )
     return sherpa_onnx.OfflineTts(sherpa_onnx.OfflineTtsConfig(
         model=sherpa_onnx.OfflineTtsModelConfig(kokoro=model, num_threads=2),
@@ -281,11 +290,16 @@ def main():
     mode.add_argument("--studio-wavs", action="store_true", help="Encode the complete set of 小Y WAV files from source")
     mode.add_argument("--mandarin-catalog", action="store_true", help="Write titles for the bundled Mandarin recordings")
     mode.add_argument("--english-only", action="store_true", help="Generate only English with Kokoro")
+    parser.add_argument("--coach", action="store_true", help="Use only form and rest cues (Kokoro or 小Y studio)")
     parser.add_argument("--approved-clips", type=Path, help="Directory containing the approved Mandarin audition clips")
     parser.add_argument("--extend", action="store_true", help="Keep existing audio and generate only missing keys")
     args = parser.parse_args()
     if args.approved_clips and not args.mandarin_minimax:
         parser.error("The approved clips belong to the original Mandarin voice")
+    if args.coach:
+        if args.mandarin_minimax or args.mandarin_catalog:
+            parser.error("Coaching clips require Kokoro or the studio workflow")
+        catalog = json.loads((Path(__file__).resolve().parents[1] / "GymCount iOS/TrainingCoach.json").read_text())
     args.output.mkdir(parents=True, exist_ok=True)
 
     def existing(path):
@@ -308,11 +322,15 @@ def main():
     with tempfile.TemporaryDirectory() as work:
         m4a = Path(work) / "cue.m4a"
         if args.studio_manifest or args.studio_wavs:
-            manifest = {key: mandarin_phrase(key, text) for key, text in phrases(chinese=True)}
+            if args.coach:
+                manifest = {"coach-" + key: line["zh"] for key, line in catalog["lines"].items()}
+            else:
+                manifest = {key: mandarin_phrase(key, text) for key, text in phrases(chinese=True)}
             if args.studio_manifest:
-                (args.output / "mandarin-cues.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
+                name = "mandarin-coach-cues.json" if args.coach else "mandarin-cues.json"
+                (args.output / name).write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
                 return
-            path = args.output / "TrainingAudio-zh-xiaoy.json"
+            path = args.output / ("TrainingCoach-zh-xiaoy.json" if args.coach else "TrainingAudio-zh-xiaoy.json")
             bank = existing(path)
             rate = 44100
             for key in manifest:
@@ -325,7 +343,8 @@ def main():
             if bank.keys() != manifest.keys():
                 raise ValueError("Unexpected cue IDs in the 小Y pack")
             save(path, bank)
-            save_mandarin_catalog()
+            if not args.coach:
+                save_mandarin_catalog()
             return
         if args.mandarin_minimax:
             path = args.output / "TrainingAudio-zh.json"
@@ -338,21 +357,32 @@ def main():
             return
         import sherpa_onnx
 
-        tts = engine(args.source)
+        extra = None
+        if args.coach:
+            # Kokoro's bundled dictionary lacks the plurals and otherwise silently skips them.
+            extra = Path(work) / "coach-lexicon.txt"
+            extra.write_text("elbows ˈ ɛ l b ˌ O z\nforearms f ˈ ɔ ɹ ˌ ɑ ɹ m z\nminutes m ˈ ɪ n ə t s\npalms p ˈ ɑ m z\n")
+        tts = engine(args.source, extra)
         for language, speaker in (("zh", 3), ("en", 0)):  # zf_001 · af_maple
             if args.english_only and language != "en":
                 continue
-            path = args.output / f"TrainingAudio-{language}.json"
+            if args.coach:
+                path = args.output / f"TrainingCoach-{language}.json"
+                cues = ((f"coach-{key}", words[language]) for key, words in catalog["lines"].items())
+            else:
+                path = args.output / f"TrainingAudio-{language}.json"
+                cues = phrases(chinese=language == "zh")
             bank = existing(path)
-            for key, phrase in phrases(chinese=language == "zh"):
+            for key, phrase in cues:
                 if key in bank:
                     continue
                 config = sherpa_onnx.GenerationConfig()
                 config.sid = speaker
-                config.speed = 1.12 if key.startswith("count-") else 1.03
+                config.speed = 1.10 if args.coach else (1.12 if key.startswith("count-") else 1.03)
                 config.silence_scale = 0.16
                 audio = tts.generate(phrase.replace("’", "'"), config)
-                bank[key] = base64.b64encode(encode(audio.samples, audio.sample_rate, m4a)).decode("ascii")
+                clip = encode(audio.samples, audio.sample_rate, m4a, bitrate="48k" if args.coach else "28k")
+                bank[key] = base64.b64encode(clip).decode("ascii")
             save(path, bank)
             print(language, len(bank), path.stat().st_size, flush=True)
 

@@ -259,12 +259,13 @@ struct RecordExerciseLabel: View {
 struct RecordFilterLabel: View {
     let title: String
     var exercise: ExerciseType? = nil
+    var font: Font = Studio.Fonts.control
     var body: some View {
         HStack(spacing: 4) {
             if let exercise {
                 RecordExerciseIcon(exercise: exercise, size: 20)
             }
-            Text(title).font(Studio.Fonts.control).fixedSize(horizontal: false, vertical: true)
+            Text(title).font(font).fixedSize(horizontal: false, vertical: true)
             Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold)).foregroundStyle(Studio.muted)
         }.foregroundStyle(Studio.ink).frame(minWidth: Studio.controlHeight, minHeight: Studio.controlHeight).contentShape(Rectangle())
     }
@@ -294,7 +295,7 @@ struct RecordExerciseFilterButton: View {
     var body: some View {
         Button { presented = true } label: {
             Group {
-                if showRange { RecordFilterLabel(title: filter.exerciseSelectionTitle) }
+                if showRange { RecordFilterLabel(title: filter.exerciseSelectionTitle, font: .subheadline.weight(.medium)) }
                 else { Label(title, systemImage: "line.3.horizontal.decrease") }
             }
                 .font(Studio.Fonts.control)
@@ -625,7 +626,7 @@ struct RecordDateFilterMenu: View {
             }
             Button(String(localized: "自定义日期"), action: openCustom)
         } label: {
-            RecordFilterLabel(title: filter.period.title)
+            RecordFilterLabel(title: filter.period.title, font: .subheadline.weight(.medium))
                 .frame(maxWidth: expand ? .infinity : nil, alignment: .leading)
         }
     }

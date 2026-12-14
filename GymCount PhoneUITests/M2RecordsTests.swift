@@ -311,6 +311,34 @@ final class M2RecordsTests: XCTestCase {
         app.recordTab(2).tap()
         XCTAssertTrue(app.buttons["records-backup"].waitForExistence(timeout: 5))
     }
+    @MainActor func testRecordWeekDayAndReturn() {
+        let app = launch("record-week-" + UUID().uuidString)
+        let today = app.buttons["record-week-today"]
+        let earlier = app.buttons.matching(identifier: "record-week-day")
+        XCTAssertTrue(today.waitForExistence(timeout: 5))
+        XCTAssertEqual(earlier.count, 6)
+        XCTAssertEqual(today.value as? String, "0 次")
+        app.buttons["add-record"].tap()
+        fill(app.textFields["重量（公斤）"].firstMatch, "42.5")
+        app.buttons["下一项"].tap(); app.typeText("8")
+        app.buttons["完成"].tap()
+        app.buttons["save-record"].tap()
+        XCTAssertTrue(recordCount(1, in: app).waitForExistence(timeout: 5))
+        XCTAssertEqual(today.value as? String, "8 次")
+        today.tap()
+        let back = app.buttons["record-return-range"]
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["history-record"].firstMatch.isHittable)
+        back.tap()
+        XCTAssertTrue(today.waitForExistence(timeout: 5))
+        earlier.firstMatch.tap()
+        XCTAssertTrue(recordCount(0, in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["清除筛选"].exists)
+        back.tap()
+        XCTAssertTrue(today.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["history-record"].firstMatch.isHittable)
+    }
+
     @MainActor func testM2EntryPersistenceAndKeyboard() {
         let id = "m2-entry-" + UUID().uuidString
         let app = launch(id)

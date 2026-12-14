@@ -44,10 +44,14 @@ import AVFAudio
         if Bundle.main.preferredLocalizations.first?.hasPrefix("zh") == true {
             let probe = TrainingVoice(defaults: defaults)
             let saved = defaults.string(forKey: MandarinCoachingVoice.preferenceKey)
+            try check(MandarinCoachingVoice.available.contains(.xiaoY), "Missing 小Y")
             for voice in MandarinCoachingVoice.available + [.original] {
                 defaults.set(voice.rawValue, forKey: MandarinCoachingVoice.preferenceKey)
-                probe.speak(.count(5), audible: true, duringTraining: false)
+                probe.speak(.rest90, audible: true, duringTraining: false)
                 try check(probe.loadedResource == voice.resource, "The next cue still used the previous voice")
+                probe.stop()
+                probe.speak(.count(5), audible: true, duringTraining: true)
+                try check(probe.loadedResource == voice.resource, "Count and coaching voice disagree")
                 probe.stop()
             }
             defaults.set(saved, forKey: MandarinCoachingVoice.preferenceKey)
@@ -58,12 +62,41 @@ import AVFAudio
                 let fragments = TrainingVoice.numberFragments(for: key, korean: korean)
                 try check(!fragments.isEmpty && fragments.allSatisfy { bank[$0] != nil }, "Missing \(name) components for \(key)")
             }
+            for exercise in ExerciseType.liveOptions {
+                for kind in ["begin", "exercise", "completed"] {
+                    try check(bank[kind + "-" + exercise.rawValue] != nil, "Missing \(name) \(kind) \(exercise)")
+                }
+            }
             for cue in ["daily-goal", "rest-thirty", "encourage-tenReps", "completed-front_raise", "begin-bulgarian_split_squat"] {
                 try check(bank[cue] != nil, "Missing \(name) cue \(cue)")
             }
         }
         let probe = TrainingVoice(defaults: defaults)
         let language = Bundle.main.preferredLocalizations.first ?? "en"
+        let coaching = TrainingCoach.Catalog.bundled
+        var deck = TrainingCoach()
+        for exercise in ExerciseType.trainingOptions.filter(\.canStartWorkout) {
+            let options = coaching.exercises[exercise.rawValue] ?? []
+            let first = (0..<12).compactMap { _ in deck.draw(for: exercise) }
+            try check(Set(first) == Set(options) && Set(first).count == 12, "Incomplete tip deck for \(exercise)")
+            try check(first.last != deck.draw(for: exercise), "Immediate tip repeat for \(exercise)")
+            for key in options {
+                try check(coaching.text(key, language: language)?.isEmpty == false, "Missing hint \(key)")
+            }
+        }
+        let stockCoach = try TrainingVoice.loadRecordings(named: "TrainingCoach-zh")
+        for locale in ["zh", "zh-xiaoy", "en", "ko"] {
+            let audio = try TrainingVoice.loadRecordings(named: "TrainingCoach-" + locale)
+            try check(Set(audio.keys) == Set(coaching.lines.keys.map { "coach-" + $0 }), "Incomplete coaching audio")
+            for (key, data) in audio {
+                if locale == "zh-xiaoy" {
+                    try check(data != stockCoach[key], "Default recording in 小Y pack: \(key)")
+                }
+                let clip = try AVAudioPlayer(data: data)
+                try check(clip.duration > 0 && clip.duration < 5, "Invalid clip \(key)")
+            }
+        }
+        let benchTips = Set((coaching.exercises["bench_press"] ?? []).compactMap { coaching.text($0, language: language) })
         let expectedResource = language.hasPrefix("zh")
             ? MandarinCoachingVoice.resolve(defaults.string(forKey: MandarinCoachingVoice.preferenceKey)).resource
             : (language == "ko" ? "TrainingAudio-ko" : "TrainingAudio-en")
@@ -85,9 +118,13 @@ import AVFAudio
             guard let url = Bundle.main.url(forResource: voice.resource, withExtension: "json") else {
                 throw Failure(description: "Missing audio resource: \(voice.resource)")
             }
-            let bank = try JSONDecoder().decode([String: Data].self, from: Data(contentsOf: url))
-            let sections = try await MandarinRecordingSection.load(voice: voice, traditional: false)
+            var bank = try JSONDecoder().decode([String: Data].self, from: Data(contentsOf: url))
+            let expectedTips = try TrainingVoice.loadRecordings(named: voice == .xiaoY ? "TrainingCoach-zh-xiaoy" : "TrainingCoach-zh")
+            bank.merge(expectedTips) { _, tip in tip }
+            let sections = try await MandarinRecordingSection.load(voice: voice, traditional: language == "zh-Hant")
             let recordings = sections.flatMap(\.recordings)
+            try check(sections.first { $0.id == .rest }?.recordings.count == 6, "Missing rest advice previews")
+            try check(recordings.filter { $0.id.hasPrefix("coach-") }.count == 81, "Missing coach previews")
             try check(recordings.count == bank.count && Set(recordings.map(\.id)) == Set(bank.keys), "Library omitted or duplicated a clip")
             let counting = sections.first { $0.id == .counting }?.recordings ?? []
             try check(counting.map(\.id) == (1...99).map { "count-\($0)" }, "Missing or misordered counts for \(voice)")
@@ -136,8 +173,24 @@ import AVFAudio
             live.receive(update, announce: announce, now: now.addingTimeInterval(age))
         }
         func countText(_ n: Int) -> String { String(localized: "\(n) 次") }
+        do {
+            let manual = TrainingVoice(defaults: defaults)
+            let state = LiveWorkoutState(id: id, startedAt: start, exercise: .russianTwist, weight: 0,
+                group: 1, repetitions: 0, total: 0, activityAt: start, phase: .training)
+            var hint = ""
+            manual.onCaption = { hint = $0 ?? "" }
+            manual.updateWorkout(from: nil, to: state)
+            manual.speak(.begin(.russianTwist), audible: false, duringTraining: true)
+            let tips = (coaching.exercises["russian_twist"] ?? []).compactMap { coaching.text($0, language: language) }
+            try check(tips.contains { hint.hasSuffix($0) }, "No guidance for manual mode")
+            manual.speak(.rest60, audible: true, duringTraining: false)
+            manual.speak(.count(1), audible: true, duringTraining: true)
+            try check(hint == countText(1), "A rest prompt blocked a count")
+            manual.stop()
+        }
         func verifySpacing(_ cues: [(Int, String)]) throws {
-            try check(cues.count >= 2 && (3...4).contains(cues[0].0), "First cue out of range: \(cues)")
+            try check(!cues.isEmpty && (3...4).contains(cues[0].0), "First cue out of range: \(cues)")
+            try check(cues.count >= 2, "Missing second cue: \(cues), recent captions: \(history.suffix(16))")
             for (previous, next) in zip(cues, cues.dropFirst()) {
                 try check((5...8).contains(next.0 - previous.0) && previous.1 != next.1, "Cue spacing or repeat: \(cues)")
             }
@@ -240,11 +293,15 @@ import AVFAudio
             // Advance immediately when encouragement starts, while its audio is still playing.
             let deadline = ContinuousClock.now + .milliseconds(1100)
             while ContinuousClock.now < deadline {
-                if let text = live.caption, lines.contains(text) { audible.append((i, text)); break }
+                if let text = live.caption, lines.contains(text) || benchTips.contains(text) {
+                    audible.append((i, text))
+                    break
+                }
                 try await Task.sleep(for: .milliseconds(15))
             }
         }
         try verifySpacing(audible)
+        try check(audible.contains { benchTips.contains($0.1) }, "No exercise guidance between counts")
 
         // Several counts arrive while "four" is playing. A silent save suppresses coaching.
         id = UUID()

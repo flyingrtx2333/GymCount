@@ -113,7 +113,57 @@ import simd
         print("PASS standing and seated welcome, delayed draw, tap, replay and reduced motion")
     }
 
+    static func verifyRecordPortrait() {
+        var clock = CompanionGreetingClock()
+        let pen = CompanionBone.pen.rawValue, board = CompanionBone.clipboard.rawValue
+        let still = clock.sample(resting: false, at: nil, portrait: .writing)
+        var wrote = false, lifted = false
+        for frame in 0...330 {
+            let pose = clock.sample(resting: false, at: Double(frame)/60, portrait: .writing)
+            verifyAttachments(pose)
+            let tip = pose.joints[board].inverse * pose.joints[pen].columns.3
+            precondition(abs(tip.x) < 13 && abs(tip.y) < 13 && tip.z <= -0.91)
+            wrote = wrote || simd_distance(still.joints[pen].columns.3,pose.joints[pen].columns.3) > 1
+            lifted = lifted || tip.z < -2
+            for bell in [CompanionBone.leftBell, .rightBell] {
+                precondition(pose.joints[bell.rawValue].columns.1 == .zero)
+            }
+        }
+        precondition(clock.finished && wrote && lifted)
+        clock.update(playing: false, request: 0)
+        let reduced = clock.sample(resting: false, at: nil, portrait: .writing)
+        precondition(reduced.joints[pen].columns.3 == still.joints[pen].columns.3)
+        print("PASS record portrait, clipboard contact, look up and reduced motion")
+    }
+
+    static func verifyGoalPortrait() {
+        var clock = CompanionGreetingClock()
+        let start = clock.sample(resting: false, at: nil, portrait: .goal)
+        let watch = CompanionBone.leftForearm.rawValue, index = CompanionBone.rightIndexTip.rawValue
+        var nearest: Float = .infinity, farthest: Float = 0
+        for frame in 0...330 {
+            let pose = clock.sample(resting: false, at: Double(frame)/60, portrait: .goal)
+            verifyAttachments(pose)
+            let dial = pose.joints[watch] * SIMD4(-5.38,-21.58,0.23,1)
+            let finger = pose.joints[index] * SIMD4(4.41,-11.09,0.86,1)
+            let gap = simd_distance(dial,finger)
+            nearest = min(nearest,gap)
+            farthest = max(farthest,gap)
+            for part in [CompanionBone.leftBell, .rightBell, .pen, .clipboard] {
+                precondition(pose.joints[part.rawValue].columns.1 == .zero)
+            }
+        }
+        precondition(clock.finished && nearest < 1.7 && farthest > 3 && farthest < 5)
+        clock.update(playing: true, request: 6)
+        precondition(!clock.finished)
+        let replay = clock.sample(resting: false, at: 9, portrait: .goal)
+        precondition(replay.joints[index].columns.3 == start.joints[index].columns.3)
+        print("PASS goal portrait, watch tap, static first frame and replay after editing")
+    }
+
     static func main() {
+        verifyGoalPortrait()
+        verifyRecordPortrait()
         verifyWelcome()
         verifyMotion()
         let mesh = CompanionMesh()
