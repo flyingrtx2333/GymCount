@@ -10,10 +10,10 @@ extension WatchCaptureLink {
     func showCapturePage(exercise: String? = nil) {
         guard DataManager.shared.pendingWorkoutWeight == nil else { return }
         let store = CollectionStore.shared
-        if let draft = store.draft { requestedExercise = draft.exercise }
+        if let draft = store.draft { selectCaptureExercise(draft.exercise) }
         else if !store.recording, let exercise,
                 (ExerciseType(rawValue: exercise) != nil || ["rest", "walking", "other"].contains(exercise)) {
-            requestedExercise = exercise
+            selectCaptureExercise(exercise)
         }
         showingCapture = true
     }
@@ -143,11 +143,11 @@ extension WatchCaptureLink {
         }
         guard !startingCapture, workout == nil, !store.recording, store.draft == nil,
               DataManager.shared.canStartWorkout() else { throw failure(String(localized: "请先结束或保存当前采集")) }
-        startingCapture = true
+        beginCaptureStart()
         let startToken = UUID()
         if !remote { pendingStandaloneStart = startToken }
         defer {
-            startingCapture = false
+            finishCaptureStart()
             if pendingStandaloneStart == startToken { pendingStandaloneStart = nil }
         }
         guard await authorizeCapture() else { throw failure(String(localized: "请先允许体能训练权限")) }
@@ -201,54 +201,6 @@ extension WatchCaptureLink {
     }
 
     func noteSampleOrigin(_ origin: Double?) { sampleOrigin = origin ?? sampleOrigin }
-
-    // Entering capture requests permission once; returning from the system sheet must not reopen it.
-    func requestInitialCaptureAuthorization() async {
-        guard allowsAutomaticAuthorization, !attemptedInitialAuthorization, !authorizing,
-              !CollectionStore.shared.recording, CollectionStore.shared.draft == nil else { return }
-        attemptedInitialAuthorization = true
-        _ = await authorizeCapture()
-    }
-
-    func refreshAuthorization() {
-        needsAuthorization = !authorization.available() || authorization.status() != .sharingAuthorized
-        if !needsAuthorization {
-            authorizationMessage = ""
-            showingAuthorizationHelp = false
-        }
-    }
-
-    func authorizeCapture() async -> Bool {
-        guard authorization.available() else {
-            authorizationMessage = String(localized: "健康功能暂不可用"); showingAuthorizationHelp = true; return false
-        }
-        refreshAuthorization()
-        if !needsAuthorization { return true }
-        guard !authorizing else { return false }
-        authorizing = true; authorizationMessage = ""
-        defer { authorizing = false; refreshAuthorization() }
-        do {
-            let requestStatus = try await authorization.requestStatus()
-            authorizationLog.info("Checking workout write permission: status=\(self.authorization.status().rawValue), request=\(requestStatus.rawValue)")
-            // Already-decided permissions do not present a sheet. Never promise another popup.
-            if requestStatus != .unnecessary { try await authorization.request() }
-            refreshAuthorization()
-            guard !needsAuthorization else {
-                authorizationMessage = String(localized: "手表尚未获得体能训练权限")
-                showingAuthorizationHelp = true
-                WKInterfaceDevice.current().play(.failure)
-                return false
-            }
-            return true
-        } catch {
-            let failure = error as NSError
-            authorizationLog.error("Authorization failed: \(failure.domain, privacy: .public) / \(failure.code)")
-            authorizationMessage = String(localized: "权限检查失败（\(failure.code)），请重试")
-            showingAuthorizationHelp = true
-            WKInterfaceDevice.current().play(.failure)
-            return false
-        }
-    }
 
     func startFromWatch(exercise: String) async {
         if !["bench_press", "squat"].contains(exercise) { WKInterfaceDevice.current().play(.click) }

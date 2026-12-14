@@ -56,7 +56,7 @@ extension PhoneWorkoutStore {
     func restore(_ preview: RecordRestorePreview, includeDeleted: Bool = false) throws {
         guard !storageBusy else { throw RecordFileError.unavailable }
         let next = try RecordFileWorkspace(snapshot: state, snapshotURL: snapshotURL).restore(preview, readable: readable, includeDeleted: includeDeleted)
-        readable = true; publish(next); timelineRevision &+= 1
+        readable = true; publish(next); invalidateTimelines()
     }
 
     func confirmReceivedSync() async -> Bool {
@@ -67,7 +67,7 @@ extension PhoneWorkoutStore {
         do {
             try await WorkoutFileIO.shared.perform { try Self.validate(next); try Self.write(next, to: url) }
             publish(next); return true
-        } catch { storageError = String(localized: "记录未能保存，请重试"); return false }
+        } catch { reportStorageFailure(); return false }
     }
 
     func exportBeforeRestore() async throws -> URL {
@@ -133,7 +133,7 @@ extension PhoneWorkoutStore {
             guard timeline.id == segmentID else { throw WorkoutSync.Failure.invalidPayload }
             try archive.retain(timeline, for: source)
         }
-        timelineRevision &+= 1
+        invalidateTimelines()
     }
 
     func receiveWatchHistory(_ records: [WorkoutSync.Record]) async throws {
@@ -163,7 +163,7 @@ extension PhoneWorkoutStore {
         guard readable else { throw RecordFileError.unavailable }
         let files = RecordFileWorkspace(snapshot: state, snapshotURL: snapshotURL)
         let next = try await WorkoutFileIO.shared.perform { try files.acceptTimeline(try loading(), id: id) }
-        publish(next); timelineRevision &+= 1
+        publish(next); invalidateTimelines()
     }
 
     func exportBackup(trainingPlan: Data? = nil) async throws -> URL {
@@ -211,7 +211,7 @@ extension PhoneWorkoutStore {
         await beginFileOperation(); defer { endFileOperation() }
         let files = RecordFileWorkspace(snapshot: state, snapshotURL: snapshotURL), canRead = readable
         let next = try await WorkoutFileIO.shared.perform { try files.restore(preview, readable: canRead, includeDeleted: includeDeleted, previousPlan: previousPlan) }
-        readable = true; publish(next); timelineRevision &+= 1
+        readable = true; publish(next); invalidateTimelines()
     }
 
     func enrichRetainedDurations() async {

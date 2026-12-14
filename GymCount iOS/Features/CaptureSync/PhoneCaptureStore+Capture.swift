@@ -8,68 +8,6 @@ import Network
 
 @MainActor
 extension PhoneCaptureStore {
-    func folder(_ id: UUID) -> URL { root.appendingPathComponent(id.uuidString, isDirectory: true) }
-    func videoURL(_ id: UUID) -> URL { folder(id).appendingPathComponent("video.mov") }
-    func sensorURL(_ id: UUID) -> URL { folder(id).appendingPathComponent("motion.json") }
-    func canDeleteCapture(_ id: UUID) -> Bool { !uploading && active?.id != id && sampleReceiveStates[id]?.isReceiving != true }
-    func deleteCapture(_ id: UUID) throws {
-        guard history.contains(where: { $0.id == id }) else { return }
-        guard canDeleteCapture(id) else {
-            throw CaptureError.text(String(localized: "请在采集或上传结束后再删除"))
-        }
-        do { try FileManager.default.removeItem(at: folder(id)) }
-        catch {
-            reload()
-            throw CaptureError.text(String(localized: "删除采集记录失败，请稍后重试"))
-        }
-        lastCaptureStatus.removeValue(forKey: id)
-        benchReviews.removeValue(forKey: id)
-        sampleReceiveStates.removeValue(forKey: id)
-        actualCountErrors.removeValue(forKey: id)
-        reload()
-    }
-    func reviewBench(_ id: UUID) async {
-        guard history.first(where: { $0.id == id })?.exercise == "bench_press" else { return }
-        let url = sensorURL(id)
-        let result = await Task.detached(priority: .utility) { () -> BenchAnalysis? in
-            struct Input: Decodable {
-                struct Point: Decodable { let t: Double }
-                let motion_samples: [BenchMotionSample]
-                let samples: [Point]
-                let duration_seconds: Double
-            }
-            guard let data = try? Data(contentsOf: url),
-                  let input = try? JSONDecoder().decode(Input.self, from: data) else { return nil }
-            guard let first = input.motion_samples.first, let last = input.motion_samples.last,
-                  let origin = input.samples.first?.t,
-                  first.t - origin <= 0.25, origin + input.duration_seconds - last.t <= 0.25 else {
-                var result = BenchAnalysis(); result.status = "insufficient_data"; return result
-            }
-            return BenchPressAnalysis.analyze(input.motion_samples)
-        }.value
-        // A separate local review never rewrites the original Watch result,
-        // video labels, uploaded payload/hash, or historical actual_count.
-        guard history.contains(where: { $0.id == id }) else { return }
-        benchReviews[id] = result
-    }
-    @discardableResult
-    func save(_ manifest: VideoCaptureManifest) -> Bool {
-        do {
-            try FileManager.default.createDirectory(at: folder(manifest.id), withIntermediateDirectories: true)
-            try JSONEncoder().encode(manifest).write(to: folder(manifest.id).appendingPathComponent("manifest.json"), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-            if let index = history.firstIndex(where: { $0.id == manifest.id }) { history[index] = manifest }
-            else { history.append(manifest); history.sort { $0.createdAt > $1.createdAt } }
-            return true
-        } catch { message = String(localized: "记录保存失败，请保留应用并检查存储空间"); return false }
-    }
-    func reload() {
-        let directories = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
-        history = directories.compactMap { url in
-            guard let data = try? Data(contentsOf: url.appendingPathComponent("manifest.json")) else { return nil }
-            return try? JSONDecoder().decode(VideoCaptureManifest.self, from: data)
-        }.sorted { $0.createdAt > $1.createdAt }
-    }
-
     func enterCaptureScreen() async {
         let token = UUID(); captureScreenToken = token
         while configuring {
@@ -82,14 +20,11 @@ extension PhoneCaptureStore {
 
     func leaveCaptureScreen() {
         captureScreenToken = nil
-        cameraReady = false
-        cameraDevice = nil
-        captureRotation = nil
+        detachCamera()
         commandGeneration = UUID()
-        if active == nil { busy = false; starting = false; watchdog?.invalidate(); watchdog = nil }
+        if active == nil { finishConnectingCamera(); watchdog?.invalidate(); watchdog = nil }
         if movie.isRecording { movie.stopRecording() }
-        let session = camera
-        cameraQueue.async { session.stopRunning() }
+        recorder.stop()
         Task {
             await stop(reason: String(localized: "已离开采集工具，本组采集结束"))
         }
@@ -99,55 +34,34 @@ extension PhoneCaptureStore {
         guard !cameraReady, !configuring else { return }
         #if targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("--capture-start-timeout-test") {
-            cameraReady = true
+            attachCamera()
             return
         }
         #endif
         configuring = true; defer { configuring = false }
         let permitted = await AVCaptureDevice.requestAccess(for: .video)
         guard captureScreenToken == token else { return }
-        guard permitted else { message = String(localized: "请在系统设置中允许相机权限"); return }
+        guard permitted else { showCaptureMessage(String(localized: "请在系统设置中允许相机权限")); return }
         do {
-            guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) else { throw CaptureError.text(String(localized: "相机不可用")) }
-            let input = try AVCaptureDeviceInput(device: device)
-            let session = camera, output = movie
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                cameraQueue.async {
-                    if !session.inputs.isEmpty {
-                        session.startRunning(); continuation.resume(); return
-                    }
-                    session.beginConfiguration()
-                    session.sessionPreset = .hd1280x720
-                    guard session.canAddInput(input), session.canAddOutput(output) else {
-                        session.commitConfiguration(); continuation.resume(throwing: CaptureError.text(String(localized: "无法配置录像"))); return
-                    }
-                    session.addInput(input); session.addOutput(output)
-                    output.maxRecordedDuration = CMTime(seconds: 185, preferredTimescale: 600)
-                    session.commitConfiguration(); session.startRunning()
-                    continuation.resume()
-                }
-            }
+            try await recorder.start()
             guard captureScreenToken == token else {
-                let session = camera
-                cameraQueue.async { session.stopRunning() }
+                recorder.stop()
                 return
             }
-            cameraDevice = (camera.inputs.first as? AVCaptureDeviceInput)?.device
-            captureRotation = cameraDevice.map { AVCaptureDevice.RotationCoordinator(device: $0, previewLayer: nil) }
-            cameraReady = true
-        } catch { message = error.localizedDescription }
+            attachCamera()
+        } catch { showCaptureMessage(error.localizedDescription) }
     }
 
     func start(exercise: String) async {
         guard !busy, !recording, cameraReady, captureScreenToken != nil else { return }
-        busy = true; starting = true; message = String(localized: "正在连接手表…")
+        beginConnectingCamera(); showCaptureMessage(String(localized: "正在连接手表…"))
         let generation = UUID(); commandGeneration = generation
         watchdog?.invalidate()
         do {
             try await authorizeCaptureOnPhone()
         } catch {
             guard generation == commandGeneration else { return }
-            busy = false; starting = false; message = error.localizedDescription
+            finishConnectingCamera(); showCaptureMessage(error.localizedDescription)
             return
         }
         guard generation == commandGeneration, captureScreenToken != nil else { return }
@@ -160,15 +74,15 @@ extension PhoneCaptureStore {
         do {
             try await wakeWatchIfNeeded(generation: generation)
             guard generation == commandGeneration, captureScreenToken != nil else { return }
-            var ready = try await request(["command": "prepare", "exercise": exercise])
+            var ready = try await commands.request(["command": "prepare", "exercise": exercise])
             if ready["authorizationPending"] as? Bool == true {
                 // Human authorization has its own bounded wait, outside the connection deadline.
                 watchdog?.invalidate(); watchdog = nil
-                message = String(localized: "请在手机或手表上授权")
+                showCaptureMessage(String(localized: "请在手机或手表上授权"))
                 for _ in 0..<60 {
                     try await Task.sleep(nanoseconds: 1_000_000_000)
                     guard generation == commandGeneration, captureScreenToken != nil else { return }
-                    ready = try await request(["command": "prepare", "exercise": exercise])
+                    ready = try await commands.request(["command": "prepare", "exercise": exercise])
                     if ready["ready"] as? Bool == true { break }
                 }
                 guard generation == commandGeneration, captureScreenToken != nil else { return }
@@ -183,10 +97,10 @@ extension PhoneCaptureStore {
             guard generation == commandGeneration, captureScreenToken != nil else { return }
             guard ready["ready"] as? Bool == true else { throw CaptureError.text(String(localized: "手表未就绪，请打开手表采集页后重试")) }
             var best: (offset: Double, rtt: Double)?
-            message = String(localized: "正在准备采集…")
+            showCaptureMessage(String(localized: "正在准备采集…"))
             for _ in 0..<5 {
                 let sent = Date().timeIntervalSince1970
-                let response = try await request(["command": "ping"])
+                let response = try await commands.request(["command": "ping"])
                 guard generation == commandGeneration, captureScreenToken != nil else { return }
                 let received = Date().timeIntervalSince1970
                 guard let watchReceived = response["received"] as? Double, let watchSent = response["sent"] as? Double else { throw CaptureError.text(String(localized: "手表校时失败")) }
@@ -199,9 +113,9 @@ extension PhoneCaptureStore {
             guard let best, best.rtt < 1 else { throw CaptureError.text(String(localized: "手表连接延迟过高，请靠近手机后重试")) }
             let id = UUID()
             active = VideoCaptureManifest(id: id, exercise: exercise, createdAt: Date(), watchClockOffset: best.offset, clockRoundTrip: best.rtt)
-            count = 0; save(active!)
+            updateCaptureCount(0); save(active!)
             UIApplication.shared.isIdleTimerDisabled = true
-            message = String(localized: "正在准备采集…")
+            showCaptureMessage(String(localized: "正在准备采集…"))
             // Capture keeps its starting orientation; the preview can continue adapting.
             if let angle = captureRotation?.videoRotationAngleForHorizonLevelCapture,
                let connection = movie.connection(with: .video), connection.isVideoRotationAngleSupported(angle) {
@@ -211,8 +125,8 @@ extension PhoneCaptureStore {
         } catch {
             if generation == commandGeneration {
                 watchdog?.invalidate(); watchdog = nil
-                busy = false; starting = false; message = error.localizedDescription; UIApplication.shared.isIdleTimerDisabled = false
-                watchFeedback("failure", message: message)
+                finishConnectingCamera(); showCaptureMessage(error.localizedDescription); UIApplication.shared.isIdleTimerDisabled = false
+                commands.watchFeedback("failure", message: message)
             }
         }
     }
@@ -229,9 +143,9 @@ extension PhoneCaptureStore {
         if active != nil { await stop(reason: reason); return }
         commandGeneration = UUID()
         watchdog?.invalidate(); watchdog = nil
-        busy = false; starting = false; message = reason
+        finishConnectingCamera(); showCaptureMessage(reason)
         UIApplication.shared.isIdleTimerDisabled = false
-        watchFeedback("failure", message: reason)
+        commands.watchFeedback("failure", message: reason)
     }
 
     func stop(reason: String? = nil) async {
@@ -239,179 +153,14 @@ extension PhoneCaptureStore {
             if starting { await cancelStart(reason: reason ?? String(localized: "已取消，可重新开始")) }
             return
         }
-        starting = false
-        commandGeneration = UUID(); busy = true; watchdog?.invalidate(); watchdog = nil
+        beginStopping(); watchdog?.invalidate(); watchdog = nil
         // Keep recording through the Watch stop acknowledgement so its final samples are on video.
-        do { _ = try await request(["command": "stop", "id": current.id.uuidString]) }
+        do { _ = try await commands.request(["command": "stop", "id": current.id.uuidString]) }
         catch { active?.error = String(localized: "手表结束未确认；可在记录页重试接收数据") }
         if let reason { active?.error = reason }
         if let active { save(active) }
         if movie.isRecording { movie.stopRecording() }
-        else { active = nil; busy = false; recording = false; UIApplication.shared.isIdleTimerDisabled = false }
-    }
-
-    func receiveAgain(_ id: UUID) async {
-        guard history.contains(where: { $0.id == id && !$0.sensorComplete }),
-              !uploading, sampleReceiveStates[id]?.isReceiving != true else { return }
-        let attempt = CaptureSampleReceiveState.receiving(UUID())
-        sampleReceiveStates[id] = attempt
-        do {
-            _ = try await request(["command": "stop", "id": id.uuidString])
-            guard sampleReceiveStates[id] == attempt else { return }
-            Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .seconds(30))
-                guard let self, self.sampleReceiveStates[id] == attempt else { return }
-                self.sampleReceiveStates[id] = .failed(String(localized: "采样接收超时，请保持手机与手表连接后重试"))
-            }
-        } catch {
-            guard sampleReceiveStates[id] == attempt else { return }
-            sampleReceiveStates[id] = .failed(error.localizedDescription)
-        }
-    }
-    func markReference(_ id: UUID, at seconds: Double) -> Bool {
-        guard !uploading, var item = history.first(where: { $0.id == id }), seconds.isFinite, seconds >= 0,
-              !["rest", "walking", "other"].contains(item.exercise),
-              item.referenceEvents.count < 500,
-              item.videoDuration.map({ seconds <= $0 }) ?? false,
-              item.referenceEvents.last.map({ seconds > $0 + 0.2 }) ?? true else { return false }
-        item.referenceEvents.append(seconds); item.actualCount = item.referenceEvents.count
-        guard save(item) else {
-            actualCountErrors[id] = message
-            return false
-        }
-        return setActual(item.referenceEvents.count, for: id)
-    }
-    func undoReference(_ id: UUID) {
-        guard var item = history.first(where: { $0.id == id }), !item.referenceEvents.isEmpty else { return }
-        item.referenceEvents.removeLast(); item.actualCount = item.referenceEvents.count; save(item)
-        setActual(item.referenceEvents.count, for: id)
-    }
-    func adjustAlignment(_ id: UUID, by seconds: Double) {
-        guard var item = history.first(where: { $0.id == id }) else { return }
-        item.alignmentCorrection += seconds; save(item)
-    }
-    @discardableResult
-    func setActual(_ value: Int, for id: UUID) -> Bool {
-        let failure = String(localized: "记录保存失败，请保留应用并检查存储空间")
-        guard var item = history.first(where: { $0.id == id }) else {
-            actualCountErrors[id] = failure
-            return false
-        }
-        let value = ["rest", "walking", "other"].contains(item.exercise) ? 0 : min(500, max(0, value))
-        item.actualCount = value
-        do {
-            // Preserve protocol v2; apply the label only to the local sensor copy.
-            let sensor = sensorURL(id)
-            if item.sensorComplete || FileManager.default.fileExists(atPath: sensor.path) {
-                let data = try Data(contentsOf: sensor)
-                guard var json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-                    throw CaptureError.text(failure)
-                }
-                json["actual_count"] = value
-                try JSONSerialization.data(withJSONObject: json).write(to: sensor, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-            }
-            guard save(item) else {
-                actualCountErrors[id] = message
-                return false
-            }
-            actualCountErrors.removeValue(forKey: id)
-            return true
-        } catch {
-            message = failure
-            actualCountErrors[id] = failure
-            return false
-        }
-    }
-    func prepareUploadNetworkCheck() {
-        _ = uploadNetworkMonitor
-    }
-
-    func presentUploadNetworkPermissionIfNeeded(_ id: UUID) -> Bool {
-        let path = uploadNetworkMonitor.currentPath
-        guard path.status == .unsatisfied,
-              path.unsatisfiedReason == .wifiDenied || path.unsatisfiedReason == .cellularDenied else { return false }
-        uploadStatus = CaptureUploadStatus(id: id, stage: .networkPermission)
-        return true
-    }
-
-    func upload(_ id: UUID) async {
-        guard !uploading, !presentUploadNetworkPermissionIfNeeded(id) else { return }
-        let status = CaptureUploadStatus(id: id, stage: .samples)
-        uploadStatus = status
-        let attemptID = status.attemptID
-        guard var item = history.first(where: { $0.id == id }), item.sensorComplete, item.actualCount != nil else {
-            message = String(localized: "请先收到采样并填写实际次数")
-            uploadStatus?.stage = .failed; uploadStatus?.detail = message
-            return
-        }
-        uploading = true
-        UIApplication.shared.isIdleTimerDisabled = true
-        defer { uploading = false; UIApplication.shared.isIdleTimerDisabled = recording }
-        message = String(localized: "正在上传采样…")
-        watchFeedback("upload", message: message)
-        do {
-            let confirmedSensor = folder(id).appendingPathComponent("uploaded-motion.json")
-            let localSensor = sensorURL(id)
-            let (sensorData, uploadedCount, hasConfirmedSamples) = try await WorkoutFileIO.shared.perform { () -> (Data, Int?, Bool) in
-                let hasConfirmedSamples = FileManager.default.fileExists(atPath: confirmedSensor.path)
-                let bytes = try Data(contentsOf: hasConfirmedSamples ? confirmedSensor : localSensor)
-                let count = ((try JSONSerialization.jsonObject(with: bytes)) as? [String: Any])?["actual_count"] as? Int
-                return (bytes, count, hasConfirmedSamples)
-            }
-            let checkExistingVideo = item.cloudRecordID != nil || hasConfirmedSamples
-            let data = try await CaptureCloudUpload.post("sessions", body: sensorData)
-            let reply = try JSONDecoder().decode(CaptureCloudUpload.SensorReply.self, from: data)
-            guard reply.session_id == id else { throw CaptureError.text(String(localized: "采样关联失败，请重试")) }
-            try await WorkoutFileIO.shared.perform { try sensorData.write(to: confirmedSensor, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
-            item.cloudRecordID = reply.id; save(item)
-            guard item.videoComplete else { throw CaptureError.text(String(localized: "采样已上传，录像尚未保存完整")) }
-            message = String(localized: "正在上传录像…")
-            try await CaptureCloudUpload.uploadVideo(file: videoURL(id), manifest: item, sensor: reply, checkExisting: checkExistingVideo,
-                onStage: { [weak self] stage in
-                    guard let self, self.uploading, var status = self.uploadStatus,
-                          status.attemptID == attemptID else { return }
-                    status.stage = stage; status.progress = stage == .video ? 0 : nil
-                    self.uploadStatus = status
-                }, onProgress: { [weak self] fraction in
-                    guard let self, self.uploading, var status = self.uploadStatus,
-                          status.attemptID == attemptID, status.stage == .video else { return }
-                    status.progress = max(status.progress ?? 0, fraction)
-                    self.uploadStatus = status
-                })
-            item.cloudVideoUploadedAt = Date(); save(item)
-            message = uploadedCount == item.actualCount ? String(localized: "上传成功") : String(localized: "已上传；请在网站将次数改为 \(item.actualCount ?? 0)")
-            uploadStatus?.stage = .succeeded; uploadStatus?.progress = 1
-            uploadStatus?.detail = uploadedCount == item.actualCount ? "" : message
-            watchFeedback("success", message: String(localized: "上传完成"))
-        } catch {
-            let stage = uploadStatus?.stage ?? .samples
-            let nsError = error as NSError
-            let httpStatus = (error as? CaptureCloudUpload.UploadError)?.statusCode ?? 0
-            Self.uploadLogger.error("Capture upload stage \(String(describing: stage), privacy: .public) failed. Domain \(nsError.domain, privacy: .public), code \(nsError.code), HTTP \(httpStatus)")
-            let offline = (error as? URLError)?.code == .notConnectedToInternet
-            if offline, presentUploadNetworkPermissionIfNeeded(id) {
-                message = CaptureUploadStatus.Stage.networkPermission.title
-                watchFeedback("failure", message: message)
-                return
-            }
-            let detail = offline ? String(localized: "无法联网。请检查网络与此 App 的无线数据权限。") : error.localizedDescription
-            message = String(localized: "\(stage.failureContext)：\(detail)")
-            uploadStatus?.stage = .failed; uploadStatus?.progress = nil; uploadStatus?.detail = message
-            uploadStatus?.offersNetworkSettings = offline
-            watchFeedback("failure", message: message)
-        }
-    }
-
-    func dismissUploadStatus(_ id: UUID) {
-        guard !uploading, uploadStatus?.id == id else { return }
-        uploadStatus = nil
-    }
-
-    private func watchFeedback(_ event: String, message: String? = nil) {
-        guard WCSession.default.activationState == .activated, WCSession.default.isReachable else { return }
-        var payload = ["command": "feedback", "event": event]
-        if let message { payload["message"] = message }
-        WCSession.default.sendMessage(payload, replyHandler: nil, errorHandler: nil)
+        else { finishWithoutVideo(); UIApplication.shared.isIdleTimerDisabled = false }
     }
 
     private func authorizeCaptureOnPhone() async throws {
@@ -421,7 +170,7 @@ extension PhoneCaptureStore {
         guard HKHealthStore.isHealthDataAvailable() else { throw CaptureError.text(String(localized: "这台手机无法使用健康权限")) }
         let workout = HKObjectType.workoutType()
         if health.authorizationStatus(for: workout) == .sharingAuthorized { return }
-        message = String(localized: "请确认体能训练授权…")
+        showCaptureMessage(String(localized: "请确认体能训练授权…"))
         try await health.requestAuthorization(toShare: [workout], read: [])
         guard health.authorizationStatus(for: workout) == .sharingAuthorized else {
             throw CaptureError.text(String(localized: "体能训练未获授权；若此前拒绝，请在健康中开启体能训练写入"))
@@ -433,48 +182,14 @@ extension PhoneCaptureStore {
         if ProcessInfo.processInfo.arguments.contains("--capture-start-timeout-test") { return }
         #endif
         if WCSession.default.activationState == .activated, WCSession.default.isReachable { return }
-        message = String(localized: "正在打开手表采集页…")
-        try await openWatchApp(location: .indoor)
+        showCaptureMessage(String(localized: "正在打开手表采集页…"))
+        try await commands.openWatchApp(location: .indoor)
         for _ in 0..<50 {
             guard generation == commandGeneration, captureScreenToken != nil else { throw CancellationError() }
             if WCSession.default.activationState == .activated, WCSession.default.isReachable { return }
             try await Task.sleep(nanoseconds: 100_000_000)
         }
         throw CaptureError.text(String(localized: "手表已收到打开请求，但连接尚未就绪，请重试"))
-    }
-
-    func openWatchApp(location: HKWorkoutSessionLocationType) async throws {
-        let configuration = HKWorkoutConfiguration()
-        configuration.activityType = .traditionalStrengthTraining
-        configuration.locationType = location
-        let _: [String: Any] = try await ReplyGate.wait(cancellable: true) { gate in
-            health.startWatchApp(with: configuration) { success, _ in
-                if success { gate.finish(.success([:])) }
-                else { gate.finish(.failure(CaptureError.text(String(localized: "未能打开手表应用，请确认已安装并完成体能训练授权")))) }
-            }
-            DispatchQueue.global().asyncAfter(deadline: .now() + 10) {
-                gate.finish(.failure(CaptureError.text(String(localized: "打开手表超时，请抬腕查看后重试"))))
-            }
-        }
-    }
-
-    func request(_ payload: [String: Any]) async throws -> [String: Any] {
-        #if targetEnvironment(simulator)
-        if ProcessInfo.processInfo.arguments.contains("--capture-start-timeout-test") {
-            // Reproduce a readiness reply arriving after the whole-start deadline.
-            try await Task.sleep(nanoseconds: 8_000_000_000)
-            return ["ready": true]
-        }
-        #endif
-        guard WCSession.default.activationState == .activated, WCSession.default.isReachable else { throw CaptureError.text(String(localized: "请打开配套手表应用，并让手机与手表保持连接")) }
-        let checkingStatus = payload["kind"] as? String == LiveWorkoutUpdate.requestKind
-        return try await ReplyGate.wait(cancellable: checkingStatus) { gate in
-            WCSession.default.sendMessage(payload, replyHandler: { response in
-                if let error = response["error"] as? String { gate.finish(.failure(CaptureError.text(error))) }
-                else { gate.finish(.success(response)) }
-            }, errorHandler: { gate.finish(.failure($0)) })
-            DispatchQueue.global().asyncAfter(deadline: .now() + 15) { gate.finish(.failure(CaptureError.text(String(localized: "手表响应超时")))) }
-        }
     }
 
     nonisolated func fileOutput(_ output: AVCaptureFileOutput, didStartRecordingTo fileURL: URL, from connections: [AVCaptureConnection]) {
@@ -485,13 +200,13 @@ extension PhoneCaptureStore {
             let generation = self.commandGeneration
             item.videoStartedAt = estimatedStart; self.active = item; self.save(item)
             do {
-                self.message = String(localized: "正在准备采集…")
-                _ = try await self.request(["command": "start", "id": item.id.uuidString, "exercise": item.exercise])
+                self.showCaptureMessage(String(localized: "正在准备采集…"))
+                _ = try await self.commands.request(["command": "start", "id": item.id.uuidString, "exercise": item.exercise])
                 guard self.active?.id == item.id, self.commandGeneration == generation, self.movie.isRecording else {
-                    _ = try? await self.request(["command": "stop", "id": item.id.uuidString]); return
+                    _ = try? await self.commands.request(["command": "stop", "id": item.id.uuidString]); return
                 }
-                self.busy = false; self.starting = false; self.recording = true; self.watchdog?.invalidate()
-                self.message = String(localized: "采集中")
+                self.beginRecording(); self.watchdog?.invalidate()
+                self.showCaptureMessage(String(localized: "采集中"))
                 self.watchdog = Timer.scheduledTimer(withTimeInterval: 180, repeats: false) { [weak self] _ in
                     Task { @MainActor in await self?.stop() }
                 }
@@ -507,14 +222,13 @@ extension PhoneCaptureStore {
             item.videoComplete = successful
             if !successful { item.error = String(localized: "录像未完整保存，请检查空间或相机中断") }
             self.active = item; self.save(item)
-            self.recording = false; self.busy = true; self.watchdog?.invalidate()
+            self.beginSavingVideo(); self.watchdog?.invalidate()
             UIApplication.shared.isIdleTimerDisabled = false
             // Camera/system termination must also stop Watch sampling.
-            _ = try? await self.request(["command": "stop", "id": item.id.uuidString])
+            _ = try? await self.commands.request(["command": "stop", "id": item.id.uuidString])
             let saved = self.history.first(where: { $0.id == item.id }) ?? item
-            self.message = saved.error ?? (saved.sensorComplete ? String(localized: "录像与采样已保存，请核对实际次数后上传") : String(localized: "录像已保存，等待采样"))
-            self.active = nil
-            self.busy = false
+            self.showCaptureMessage(saved.error ?? (saved.sensorComplete ? String(localized: "录像与采样已保存，请核对实际次数后上传") : String(localized: "录像已保存，等待采样")))
+            self.finishSavingVideo()
             if self.captureScreenToken != nil { self.completedCaptureID = item.id }
         }
     }

@@ -89,10 +89,42 @@ enum VerifyUpperBodyReplay {
         }
     }
 
+    static func checkCrunchRoute(partialHoldFrames: Int, expectedCount: Int) {
+        let detector = UpperBodyDetector(exercise: .crunch)!
+        precondition(ExerciseType.crunch.uploadFeedbackVersion == ExerciseType.crunch.countingAlgorithmVersion)
+        precondition(UpperBodyDetector(exercise: .russianTwist) == nil)
+        var t = 0.0
+        var pose = 0.0
+        func move(to target: Double, frames: Int) {
+            let step = (target - pose) / Double(frames)
+            for _ in 0..<frames {
+                pose += step
+                t += 0.025
+                _ = detector.append(.init(t: t, gravity: .init(x: sin(pose), y: 0, z: cos(pose)),
+                    user_acceleration: .init(x: 0, y: 0, z: 0),
+                    rotation_rate: .init(x: 0, y: step * 40, z: 0)))
+            }
+        }
+        for angle in [0.5, 1.2, 1.2] {
+            move(to: 0, frames: 36)
+            move(to: 0, frames: 32)
+            move(to: angle, frames: 36)
+            move(to: angle, frames: angle == 0.5 ? partialHoldFrames : 80)
+        }
+        precondition(detector.repCount == expectedCount && !detector.interrupted)
+        t += 0.2
+        move(to: 1.2, frames: 1)
+        precondition(detector.interrupted && detector.repCount == expectedCount)
+    }
+
     static func main() throws {
         try checkDumbbellRoutes()
+        checkCrunchRoute(partialHoldFrames: 10, expectedCount: 2)
+        // Characterize v1 only. A 2 s partial hold can shift the resting baseline
+        // and miss the next lift. Revisit with labeled samples before tuning.
+        checkCrunchRoute(partialHoldFrames: 80, expectedCount: 1)
         if CommandLine.arguments[1] == "--self-check" {
-            print("Dumbbell routes: 3 presses, 6 lateral raises, 6 front raises, 6 hammer curls")
+            print("Dumbbell routes: 3 presses, 6 lateral raises, 6 front raises, 6 hammer curls; core: short and prolonged partial holds (v1 baseline)")
             return
         }
         let source = URL(fileURLWithPath: CommandLine.arguments[1])

@@ -22,7 +22,7 @@
 复现收件回归（私有输入只读，末项可选，用于保存隔离合并结果）：
 
 ```sh
-rtk bypass xcrun swiftc -O 'GymCount Watch App/Models.swift' 'GymCount Watch App/WorkoutReport.swift' 'GymCount Watch App/WorkoutSync.swift' 'GymCount Watch App/ActionTiming.swift' 'GymCount Watch App/Detectors/BenchPressAnalysis.swift' 'GymCount Watch App/Detectors/SquatAnalysis.swift' 'GymCount Watch App/TrainingActivity.swift' 'GymCount iOS/PhoneTrainingReminder.swift' 'GymCount iOS/PhoneWorkoutStore.swift' 'GymCount iOS/WorkoutMessageInbox.swift' scripts/verify-workout-inbox.swift -o /tmp/gymcount-verify-inbox
+rtk bypass xcrun swiftc -parse-as-library -D GYMCOUNT_SYNC 'GymCount Watch App/'{Models,WorkoutReport,WorkoutSync,ActionTiming,TrainingActivity}.swift 'GymCount Watch App/Detectors/'{BenchPressAnalysis,SquatAnalysis}.swift 'GymCount iOS/Features/Records/'{PhoneWorkoutModels,PhoneWorkoutStore,PhoneWorkoutStore+BackupExport}.swift 'GymCount iOS/Features/CaptureSync/WorkoutMessageInbox.swift' scripts/verify-workout-inbox.swift -o /tmp/gymcount-verify-inbox
 rtk bypass /tmp/gymcount-verify-inbox /path/to/private/records-v3.json /path/to/private/IncomingWorkouts /path/to/private/merged-records.json
 ```
 
@@ -51,7 +51,7 @@ rtk bypass /tmp/gymcount-verify-inbox /path/to/private/records-v3.json /path/to/
 复现（私有备份不提交）：
 
 ```sh
-rtk bypass xcrun swiftc -O 'GymCount Watch App/Models.swift' 'GymCount Watch App/WorkoutSync.swift' 'GymCount iOS/PhoneWorkoutStore.swift' scripts/verify-workout-history-import.swift -o /tmp/gymcount-verify-history
+rtk bypass xcrun swiftc -parse-as-library -D GYMCOUNT_SYNC 'GymCount Watch App/'{Models,WorkoutReport,WorkoutSync,ActionTiming,TrainingActivity}.swift 'GymCount Watch App/Detectors/'{BenchPressAnalysis,SquatAnalysis}.swift 'GymCount iOS/Features/Records/'{PhoneWorkoutModels,PhoneWorkoutStore,PhoneWorkoutStore+BackupExport}.swift 'GymCount iOS/Features/CaptureSync/WorkoutMessageInbox.swift' scripts/verify-workout-history-import.swift -o /tmp/gymcount-verify-history
 rtk bypass /tmp/gymcount-verify-history /path/to/private/watch-history-original.json
 ```
 

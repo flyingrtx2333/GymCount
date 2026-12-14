@@ -59,7 +59,7 @@ import AVFAudio
         for (name, korean) in [("TrainingAudio-en", false), ("TrainingAudio-ko", true)] {
             let bank = try TrainingVoice.loadRecordings(named: name)
             for key in ["count-100", "group-101", "reps-10000", "finish-1234"] {
-                let fragments = TrainingVoice.numberFragments(for: key, korean: korean)
+                let fragments = TrainingSpeechFragments.numberFragments(for: key, korean: korean)
                 try check(!fragments.isEmpty && fragments.allSatisfy { bank[$0] != nil }, "Missing \(name) components for \(key)")
             }
             for exercise in ExerciseType.liveOptions {
@@ -153,11 +153,11 @@ import AVFAudio
                 try check(bank["encourage-\(line.rawValue)"]?.isEmpty == false, "Missing \(line) in \(voice)")
             }
             for key in ["count-100", "group-13", "reps-102", "finish-9999"] {
-                let parts = TrainingVoice.mandarinFragments(for: key, in: bank)
+                let parts = TrainingSpeechFragments.mandarinFragments(for: key, in: bank)
                 try check(!parts.isEmpty && parts.allSatisfy { bank[$0]?.isEmpty == false }, "Missing pieces for \(key) in \(voice)")
             }
-            try check(TrainingVoice.mandarinFragments(for: "finish-12", in: bank) == ["finish-prefix", "reps-12"], "Recorded completion quantity")
-            try check(TrainingVoice.mandarinFragments(for: "group-13", in: bank) == ["set-prefix", "count-10", "count-3", "set-unit"], "Group number order")
+            try check(TrainingSpeechFragments.mandarinFragments(for: "finish-12", in: bank) == ["finish-prefix", "reps-12"], "Recorded completion quantity")
+            try check(TrainingSpeechFragments.mandarinFragments(for: "group-13", in: bank) == ["set-prefix", "count-10", "count-3", "set-unit"], "Group number order")
         }
         var id = UUID()
         let start = Date()

@@ -25,10 +25,10 @@ extension PhoneCaptureStore {
                 if self.motionPreviewRequested && session.isReachable { self.subscribeToMotionPreview(true) }
             #endif
                 self.requestLiveWorkout()
-                self.workoutSyncState = .idle
+                self.updateSync(.idle)
                 await self.drainWorkoutInbox(); await self.drainTimelineInbox(); self.requestWorkoutHistory()
             }
-            else if error != nil { self.workoutSyncState = .failed; self.workoutSyncMessage = String(localized: "连接手表失败，请重试") }
+            else if error != nil { self.updateSync(.failed, message: String(localized: "连接手表失败，请重试")) }
         }
     }
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
@@ -50,7 +50,7 @@ extension PhoneCaptureStore {
             self.mirroredWorkout?.delegate = nil
             self.mirroredWorkout = nil
             self.mirroredWorkoutID = nil
-            self.watchSetupState = .checking
+            self.updateWatchSetup(.checking)
             self.liveTraining.setConnection(.checking)
             self.liveTraining.reset()
         }
@@ -78,8 +78,7 @@ extension PhoneCaptureStore {
             Task { @MainActor in await self.drainWorkoutInbox() }
         } catch {
             Task { @MainActor in
-                self.workoutSyncState = .failed
-                self.workoutSyncMessage = String(localized: "手表记录保存失败，原记录仍保留在手表，请稍后重试")
+                self.updateSync(.failed, message: String(localized: "手表记录保存失败，原记录仍保留在手表，请稍后重试"))
             }
         }
     }
@@ -96,13 +95,11 @@ extension PhoneCaptureStore {
             do {
                 scan = try await WorkoutFileIO.shared.perform { try inbox.pending(excluding: excluded) }
             } catch {
-                workoutSyncState = .failed
-                workoutSyncMessage = String(localized: "训练报告接收失败，请重试同步")
+                updateSync(.failed, message: String(localized: "训练报告接收失败，请重试同步"))
                 break
             }
             if scan.unreadableFiles > 0 {
-                workoutSyncState = .failed
-                workoutSyncMessage = String(localized: "训练报告接收失败，请重试同步")
+                updateSync(.failed, message: String(localized: "训练报告接收失败，请重试同步"))
             }
             if scan.entries.isEmpty {
                 if revision != workoutInboxRevision { continue }
@@ -115,7 +112,7 @@ extension PhoneCaptureStore {
                           receipt["kind"] as? String == WorkoutSync.receiptKind else { continue }
                     queueWorkoutReceipt(receipt)
                     try await WorkoutFileIO.shared.perform { try inbox.remove(entry) }
-                } catch { workoutSyncState = .failed }
+                } catch { updateSync(.failed) }
             }
         }
     }
@@ -196,7 +193,7 @@ extension PhoneCaptureStore {
         guard let text = status["id"] as? String, let id = UUID(uuidString: text) else { return }
         guard var item = active?.id == id ? active : history.first(where: { $0.id == id }) else { return }
         guard lastCaptureStatus[id] != (status as NSDictionary) else { return }
-        if let count = status["count"] as? Int { item.detectedCount = count; if active?.id == id { self.count = count } }
+        if let count = status["count"] as? Int { item.detectedCount = count; if active?.id == id { self.updateCaptureCount(count) } }
         if let origin = status["sample_origin"] as? Double, origin > 0 { item.sampleOriginOnPhone = origin - item.watchClockOffset }
         if let error = status["error"] as? String { item.error = error }
         if active?.id == id { active = item }
@@ -220,8 +217,7 @@ extension PhoneCaptureStore {
                 Task { @MainActor in await self.drainWorkoutInbox() }
             } catch {
                 Task { @MainActor in
-                    self.workoutSyncState = .failed
-                    self.workoutSyncMessage = String(localized: "训练报告接收失败，请重试同步")
+                    self.updateSync(.failed, message: String(localized: "训练报告接收失败，请重试同步"))
                 }
             }
             return
@@ -251,8 +247,7 @@ extension PhoneCaptureStore {
                 Task { @MainActor in await self.drainTimelineInbox() }
             } catch {
                 Task { @MainActor in
-                    self.workoutSyncState = .failed
-                    self.workoutSyncMessage = String(localized: "训练时间轴接收失败，请重试同步")
+                    self.updateSync(.failed, message: String(localized: "训练时间轴接收失败，请重试同步"))
                 }
             }
             return
@@ -275,15 +270,15 @@ extension PhoneCaptureStore {
                 if let detected = json["detected_count"] as? Int { item.detectedCount = detected }
                 if self.active?.id == id { self.active = item }
                 guard self.save(item) else {
-                    self.sampleReceiveStates[id] = .failed(self.message)
+                    self.updateSampleReceipt(id, .failed(self.message))
                     return
                 }
-                self.message = String(localized: "已保存")
-                self.sampleReceiveStates[id] = .succeeded
+                self.showCaptureMessage(String(localized: "已保存"))
+                self.updateSampleReceipt(id, .succeeded)
                 await self.reviewBench(id)
             } catch {
-                self.message = String(localized: "手表采样保存失败，请重试接收")
-                self.sampleReceiveStates[id] = .failed(self.message)
+                self.showCaptureMessage(String(localized: "手表采样保存失败，请重试接收"))
+                self.updateSampleReceipt(id, .failed(self.message))
             }
         }
     }
@@ -360,35 +355,3 @@ extension PhoneCaptureStore: HKWorkoutSessionDelegate {
     }
 }
 #endif
-
-enum CaptureError: LocalizedError {
-    case text(String)
-    var errorDescription: String? { if case let .text(text) = self { return text }; return nil }
-}
-final class ReplyGate: @unchecked Sendable {
-    private let lock = NSLock()
-    private var continuation: CheckedContinuation<[String: Any], Error>?
-    @MainActor
-    static func wait(cancellable: Bool, send: (ReplyGate) -> Void) async throws -> [String: Any] {
-        let gate = ReplyGate()
-        return try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
-                gate.install(continuation)
-                if cancellable && Task.isCancelled { gate.finish(.failure(CancellationError())) }
-                else { send(gate) }
-            }
-        } onCancel: {
-            if cancellable { gate.finish(.failure(CancellationError())) }
-        }
-    }
-
-    private func install(_ value: CheckedContinuation<[String: Any], Error>) {
-        lock.lock()
-        continuation = value
-        lock.unlock()
-    }
-    func finish(_ result: Result<[String: Any], Error>) {
-        lock.lock(); let pending = continuation; continuation = nil; lock.unlock()
-        pending?.resume(with: result)
-    }
-}
