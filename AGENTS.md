@@ -19,11 +19,11 @@
 - `DesignSystem/` — 统一视觉规范（`RecordStyle.swift`, `RecordPalette.swift`, `ExerciseMotionImage.swift`），与 [docs/ios-design-system.md](docs/ios-design-system.md) 保持单一事实源
 - `Features/Records/` — 训练记录模型、存储、备份导出、详情、编辑与时间轴（`PhoneWorkoutModels.swift`, `PhoneWorkoutStore.swift`, `PhoneWorkoutStore+BackupExport.swift`, `RecordDetailView.swift`, `RecordEditorView.swift`, `RecordWholeWorkoutReport.swift`, `RecordWorkoutTimeline.swift`, `RecordWeekOverview.swift`, `RecordDateSheet.swift`）
 - `Features/Trends/` — 趋势、洞察、热力图、3D 肌肉解剖与周榜（`RecordTrendsView.swift`, `RecordInsightsView.swift`, `RecordTrainingInsights.swift`, `RecordTrendChartSection.swift`, `RecordTimeChart.swift`, `RecordTrainingHeatmap.swift`, `RecordSessionHeatmap.swift`, `RecordMuscleHeatmap.swift`, `RecordMuscleHeatmapView.swift`, `MuscleAnatomyView.swift`, `WeeklyLeaderboard.swift`）
-- `Features/LiveTraining/` — 实时训练、波形、语音教练与陪伴形象（`PhoneLiveTraining.swift`, `PhoneLiveTrainingView.swift`, `TrainingCompanionView.swift`, `PhoneLiveTrainingSummary.swift`, `PhoneLiveWaveform.swift`, `CompanionLibrary.swift`, `CompanionWorkoutPortrait.swift`, `TrainingVoice.swift`, `TrainingCoach.swift`, `MandarinVoiceLibraryView.swift`, `WorkoutLiveActivity.swift`）
+- `Features/LiveTraining/` — 实时训练、波形、语音教练（`PhoneLiveTraining.swift`, `PhoneLiveTrainingView.swift`, `PhoneLiveTrainingSummary.swift`, `PhoneLiveMotion.swift`, `PhoneLiveWaveform.swift`, `TrainingVoice.swift`, `TrainingCoach.swift`, `MandarinVoiceLibraryView.swift`, `WorkoutLiveActivity.swift`）
 - `Features/TrainingPlan/` — 周计划与训练提醒（`TrainingPlan.swift`, `TrainingPlanHome.swift`, `TrainingPlanEditor.swift`, `TrainingPlanGreeting.swift`, `PhoneTrainingReminder.swift`）
 - `Features/CaptureSync/` — Watch 通信、采集与同步收件箱（`PhoneCaptureStore.swift`, `PhoneCaptureStore+Capture.swift`, `PhoneCaptureStore+WCSession.swift`, `PhoneCaptureView.swift`, `PhoneDeveloperToolsView.swift`, `VideoCaptureManifest.swift`, `WatchAppPresence.swift`, `WorkoutMessageInbox.swift`, `WorkoutSyncActivity.swift`）
 - `Features/Settings/` — 设置、外观、声线配置与帮助（`RecordSettingsView.swift`, `RecordAppearanceView.swift`, `SettingsTrainingVoice.swift`, `RecordHelpView.swift`）
-- `Companion3D/` — Metal 3D 栗栗/星岚网格、骨骼姿势与渲染器
+- `Features/FitnessCompanion/` — [健身伴侣定位表](docs/fitness-companion.md)，按改动读取对应文件，用 `./scripts/check.sh companion` 验证
 - 根目录资源（保持原路径）：`*.lproj/`, `*.xcassets/`, `ExerciseAnimations/`, `MandarinClipTitles.json`, `TrainingAudio-*.json`, `TrainingCoach*.json`（`GymCount.xcodeproj` 例外清单与音频脚本直接引用）
 
 ### Watch 端（`GymCount Watch App/`）
@@ -40,7 +40,7 @@
 ## 快速验证与精简构建（优先使用，节省日志 Token）
 
 ```bash
-./scripts/check.sh counting              # 可选 counting、voice、sync、records、trends
+./scripts/check.sh counting              # 可选 counting、voice、companion、sync、records、trends
 ./scripts/check.sh fast                  # macOS 独立逻辑校验，无模拟器
 ./scripts/check.sh build sync            # GymCountSync Release 无签名编译（仅输出错误与摘要，完整日志落 build/logs/）
 ./scripts/check.sh build internal        # GymCount Internal TestFlight 无签名编译

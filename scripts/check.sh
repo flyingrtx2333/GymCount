@@ -90,6 +90,16 @@ run_voice() {
     scripts/verify-voice-fragments.swift
 }
 
+run_companion() {
+  local base="GymCount iOS/Features/FitnessCompanion"
+  local -a model=("$base"/Core/*.swift "$base"/Mesh/*.swift "$base"/Animation/*.swift)
+  local failed=0
+  run_swift_check companion-3d "${model[@]}" scripts/verify-companion-3d.swift || failed=1
+  run_swift_check companion-playback "${WATCH_CORE[@]}" "$base"/{Core,Animation,Playback}/*.swift \
+    "GymCount iOS/Features/LiveTraining/PhoneLiveMotion.swift" scripts/verify-companion-playback.swift || failed=1
+  return "$failed"
+}
+
 run_fast() {
   local failed=0
   run_sync || failed=1
@@ -102,10 +112,7 @@ run_fast() {
     "GymCount iOS/Features/TrainingPlan/TrainingPlan.swift" \
     "scripts/verify-training-plan.swift" || failed=1
 
-  run_swift_check companion-3d \
-    "GymCount iOS/Companion3D/CompanionMesh.swift" \
-    "GymCount iOS/Companion3D/CompanionPose.swift" \
-    "scripts/verify-companion-3d.swift" || failed=1
+  run_companion || failed=1
 
   return "$failed"
 }
@@ -214,6 +221,7 @@ case "${1:-help}" in
   fast)        run_fast ;;
   counting)    run_counting ;;
   voice)       run_voice ;;
+  companion)   run_companion ;;
   sync)        run_sync ;;
   records|trends) run_records ;;
   build)       run_build "${2:-sync}" ;;
@@ -223,7 +231,7 @@ case "${1:-help}" in
     cat <<'USAGE'
 Usage: ./scripts/check.sh <command> [args]
   fast                  Run standalone macOS Swift verification suites (no simulator)
-  counting | voice | sync | records | trends    Focused checks (records and trends share fixtures)
+  counting | voice | companion | sync | records | trends    Focused checks (records and trends share fixtures)
   build [target]        Unsigned xcodebuild with concise output (sync | internal | standalone | capture | all)
   watch-tests [scope]   Run Watch tests on reusable simulator (unit [default, skips external-draft WholeWorkoutPersistenceTests] | unit-all | ui | all)
   all                   Run fast + build all + watch-tests unit

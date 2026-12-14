@@ -7,6 +7,7 @@
 | 计数、震动 | Watch 的 `MotionDetector` → `Detectors/` → `DataManager` → `RepCompletionFeedback` | `counting`，再用 `watch-tests` 检查实时反馈 |
 | 手表震动、手机漏报 | `WatchCaptureLink` → `CaptureSync/PhoneCaptureStore+WCSession` 的消息与 HealthKit 镜像 → `PhoneCaptureStore+LiveWorkout` → `LiveTraining/PhoneLiveTraining.receive` → `TrainingVoice.speak` | `voice` 测数字拼接与教练提示，锁屏、真机连接和实际出声需配对设备 |
 | 录像与采样 | `PhoneCaptureStore+Capture` 协调 `CaptureCamera` 和 `WatchCommandClient`。上传时 `CaptureSampleUpload` 先确认样本，`CaptureCloudUpload.uploadVideo` 后传录像 | `sync` 测校时、清单和同步状态，内部构建验证超时取消 |
+| 健身伴侣动作不同步 | `LiveMotionPacket` → `PhoneLiveMotion` → `CompanionMotion` → `CompanionPlayback`，见[健身伴侣](fitness-companion.md) | `companion` |
 | 手表记录未到达 | `WatchCaptureLink+WorkoutSync` → `PhoneCaptureStore+WCSession` → `PhoneCaptureStore+WorkoutSync` → `Records/PhoneWorkoutStore` → 回执 | `records`，私有备份回放见 [同步验证](watch-workout-sync.md) |
 | 统计或筛选异常 | `PhoneWorkoutModels` → `Trends/RecordTrainingInsights` | `trends` 和 records 共用记录与统计用例 |
 

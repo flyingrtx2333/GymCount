@@ -33,6 +33,7 @@
 - [ios-duo-20261103.md](ios-duo-20261103.md) — iPhone Duo 折叠/分栏原生适配
 - [ios-records-performance-20261113.md](ios-records-performance-20261113.md) — 记录与趋势性能修复
 - [performance-repair-20261027.md](performance-repair-20261027.md) — iOS / watchOS 性能与冗余修复
+- [fitness-companion.md](fitness-companion.md) — 健身伴侣代码与验证入口
 - [phone-training-flow.md](phone-training-flow.md) — iPhone 多组训练与记录流程
 - [training-insights.md](training-insights.md) — 趋势统计与环图
 - [training-streak-20261027.md](training-streak-20261027.md) — 连续训练天数与晚间提醒

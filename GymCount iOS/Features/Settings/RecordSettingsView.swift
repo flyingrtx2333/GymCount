@@ -385,7 +385,7 @@ struct RecordSettingsView: View {
             NavigationLink {
                 CompanionLibrary()
             } label: {
-                SettingsRowLabel(title: String(localized: "宠物库"), symbol: "pawprint.fill",
+                SettingsRowLabel(title: String(localized: "健身伴侣"), symbol: "figure.strengthtraining.traditional",
                                  value: companion.isShown ? companion.character.name() : String(localized: "已隐藏"))
             }
             .accessibilityIdentifier("settings-companion-library")

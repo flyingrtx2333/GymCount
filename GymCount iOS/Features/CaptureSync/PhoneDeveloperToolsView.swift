@@ -52,7 +52,7 @@ private struct CompanionPreview: View {
     var body: some View {
         List {
             Section {
-                TrainingCompanion(workout: LiveWorkoutState(
+                FitnessCompanionView(workout: LiveWorkoutState(
                     id: session, startedAt: started, exercise: exercise, weight: exercise.usesManualCounting ? 0 : 5,
                     group: 1, repetitions: count, total: count, activityAt: started,
                     phase: phase, liveRepetition: repetition), connected: connected, strings: strings)

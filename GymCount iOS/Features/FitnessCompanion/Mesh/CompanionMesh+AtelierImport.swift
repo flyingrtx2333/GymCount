@@ -1,0 +1,52 @@
+import simd
+import Foundation
+
+extension CompanionMeshBuilder {
+    // XLS1 is exported by design/training-companion/Xinglan/export.py.
+    // The artwork and the skin are bundled atomically, so a partial load
+    // always falls back to the matching poster before creating GPU buffers.
+    mutating func importAtelier(_ data: Data) throws {
+        let bones: [CompanionBone] = [.head,.bob,.bun,.jacket,.neck,.lumbar,
+                                      .leftClavicle,.rightClavicle,.leftArm,.rightArm]
+        guard data.count >= 24, data.starts(with: "XLS1".utf8) else { throw ArtworkError.malformed }
+        let start = vertices.count
+        try data.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
+            func word(_ i: Int) -> Int { Int(bytes.loadUnaligned(fromByteOffset: i, as: UInt32.self)) }
+            func u16(_ i: Int) -> Int { Int(bytes.loadUnaligned(fromByteOffset: i, as: UInt16.self)) }
+            func fixed(_ i: Int) -> Float { Float(bytes.loadUnaligned(fromByteOffset: i, as: Int16.self)) }
+            func snorm(_ i: Int) -> Float { Float(Int8(bitPattern: bytes[i])) / 127 }
+            let nv = word(4), ni = word(8), sizes = [word(12),word(16),word(20)]
+            let faces = 24 + 28*nv
+            var imageOffset = faces + 2*ni
+            guard (1...65535).contains(nv), ni > 0, ni.isMultiple(of: 3),
+                  sizes.allSatisfy({ $0 > 0 }), imageOffset + sizes.reduce(0,+) == bytes.count
+            else { throw ArtworkError.malformed }
+            vertices.reserveCapacity(nv+42000)
+            indices.reserveCapacity(ni+240000)
+            for i in stride(from: 24, to: faces, by: 28) {
+                let joint = Int(bytes[i+24]), secondary = Int(bytes[i+25]), kind = bytes[i+9]
+                guard joint < bones.count, secondary < bones.count, (10...18).contains(kind)
+                else { throw ArtworkError.malformed }
+                let p = V(fixed(i),fixed(i+2),fixed(i+4)) / 512
+                let n = V(snorm(i+6),snorm(i+7),snorm(i+8))
+                let uv = SIMD2<Float>(Float(u16(i+10)),Float(u16(i+12))) / 65535
+                let color = V(Float(bytes[i+20]),Float(bytes[i+21]),Float(bytes[i+22])) / 255
+                let delta = V(fixed(i+14),fixed(i+16),fixed(i+18)) / 2048
+                let detail = (kind == 13 || kind == 14) ? delta : color
+                let v = Vertex(position: SIMD4(p,Float(bones[joint].rawValue)),normal: SIMD4(n,Float(kind)),
+                               tint: SIMD4(detail,Float(bytes[i+23])/255),
+                               secondary: [Float(bones[secondary].rawValue),Float(bytes[i+26])/255], uv: uv)
+                vertices.append(v)
+            }
+            for i in stride(from: faces, to: imageOffset, by: 2) {
+                let index = u16(i)
+                guard index < nv else { throw ArtworkError.malformed }
+                indices.append(UInt32(start+index))
+            }
+            for size in sizes {
+                textures.append(data.subdata(in: imageOffset..<(imageOffset+size)))
+                imageOffset += size
+            }
+        }
+    }
+}

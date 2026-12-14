@@ -1,0 +1,79 @@
+#if GYMCOUNT_SYNC
+import Foundation
+
+struct CompanionWorkoutFrame {
+    let move: CompanionPose.Move
+    let exercise: ExerciseType
+    let motion: PhoneLiveMotion?
+    let repetition: UUID?
+    let request: Int
+    let playing: Bool
+    let orbit: Float
+    let tilt: Float
+}
+
+// The card and enlarged view share one clock. Neither the animation nor the
+// camera gesture writes to the live workout, even when there is no sensor.
+@MainActor final class CompanionPlayback {
+    private var move: CompanionPose.Move?
+    private var started = Date()
+    private var tapped: Date?
+    private var counted: Date?
+    private var lastRep: UUID?
+    private var lastRequest = 0
+    private var previous: (date: Date, progress: Float)?
+    private var angle: Float = 0
+    private var velocity: Float = 0
+
+    func accept(_ input: CompanionWorkoutFrame, at now: Date = .now) {
+        if move != input.move {
+            move = input.move
+            started = now
+            previous = nil
+            tapped = nil
+            counted = nil
+        } else {
+            let cooldown: TimeInterval = input.move == .idle || input.move == .rest ? 2.18 : 1.88
+            if input.request != lastRequest && (tapped.map { now.timeIntervalSince($0) > cooldown } ?? true) {
+                tapped = now
+            }
+            if input.repetition != lastRep { counted = input.repetition == nil ? nil : now }
+        }
+        lastRep = input.repetition
+        lastRequest = input.request
+    }
+
+    func sample(_ input: CompanionWorkoutFrame, at date: Date = .now) -> CompanionPose {
+        let t = input.playing ? Float(date.timeIntervalSince(started)) : 0
+        let tap = input.playing ? tapped.map { Float(date.timeIntervalSince($0)) } ?? 12 : 12
+        let rep = input.playing ? counted.map { Float(date.timeIntervalSince($0)) } ?? 12 : 12
+        var p: Float = 0
+        if input.playing && input.move != .rest && input.move != .idle {
+            if input.exercise.usesManualCounting {
+                let period: Float = 3.6
+                p = 0.5 - 0.5*cos(2 * .pi * t / period)
+            } else if let motion = input.motion {
+                p = Float(motion.companionProgress(for: input.exercise, at: date))
+            } else if rep >= 0 && rep < 1.75 {
+                // The developer preview can simulate one rep without a Watch.
+                p = 0.5 - 0.5*cos(2 * .pi * rep / 1.75)
+            }
+        }
+        let dt = Float(previous.map { date.timeIntervalSince($0.date) } ?? 1)
+        if let previous, dt > 0 && dt < 0.12 {
+            let rate = max(-1, min(1, (p - previous.progress) / max(dt,0.005)))
+            let drive = rate * (input.move == .squat || input.move == .split ? 0.34 : 0.11)
+            for _ in 0..<5 {
+                velocity += ((drive-angle)*140-velocity*14) * dt/5
+                angle += velocity * dt/5
+            }
+        } else {
+            angle = 0
+            velocity = 0
+        }
+        previous = input.playing ? (date,p) : nil
+        return CompanionPose(input.move, progress:p, time:t, tap:tap, rep:rep, sway:angle,
+                             orbit:input.orbit, tilt:input.tilt)
+    }
+}
+#endif
