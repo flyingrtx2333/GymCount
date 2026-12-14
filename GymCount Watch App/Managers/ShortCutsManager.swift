@@ -199,7 +199,9 @@ struct AddRepIntent: AppIntent {
         
         // 添加一次
         dataManager.addRep()
-        
+        guard let updated = dataManager.currentSession, updated.id == session.id,
+              updated.totalReps == session.totalReps + 1 else { throw AddRepError.unavailable }
+
         let exerciseName = session.exerciseType.displayName
         let newTotal = session.totalReps + 1
         print("✅ 快捷指令: 成功添加一次 \(exerciseName)，当前总数: \(newTotal)")
@@ -292,12 +294,14 @@ enum StopWorkoutError: Error, CustomLocalizedStringResourceConvertible {
 }
 
 enum AddRepError: Error, CustomLocalizedStringResourceConvertible {
-    case noActiveWorkout
+    case noActiveWorkout, unavailable
     
     var localizedStringResource: LocalizedStringResource {
         switch self {
         case .noActiveWorkout:
             return "当前没有正在进行的锻炼"
+        case .unavailable:
+            return "当前无法加次数，请在手表上检查训练状态"
         }
     }
 }

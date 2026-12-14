@@ -53,16 +53,21 @@ struct TrainingReminderPlan {
         }
     }
 
+    // Share only local calendar days to skip, never exercises or health data.
+    static let exclusionsKey = "training.reminder.exclusions"
+    static func dayKey(_ date: Date, calendar: Calendar = .current) -> String {
+        identifier(for: date, calendar: calendar, prefix: "day")
+    }
     let entries: [Entry]
     init(dates: [Date], now: Date = Date(), calendar: Calendar = .current,
-         hour: Int = 20, minute: Int = 0, prefix: String) {
+         hour: Int = 20, minute: Int = 0, prefix: String, skipping: Set<String> = []) {
         let activity = TrainingStreak(dates: dates, now: now, calendar: calendar)
         let today = calendar.startOfDay(for: now)
         // One-shot requests allow a saved workout to remove today's reminder.
         // Refresh after saves and activation. Leave room for other app notifications.
         entries = (0..<60).compactMap { offset in
             guard let day = calendar.date(byAdding: .day, value: offset, to: today),
-                  !activity.days.contains(day),
+                  !activity.days.contains(day), !skipping.contains(Self.dayKey(day, calendar: calendar)),
                   let date = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: day),
                   date > now else { return nil }
             let risk = offset == 0 ? activity.current : offset == 1 && activity.trainedToday ? activity.current : 0
@@ -91,7 +96,8 @@ final class TrainingReminderScheduler {
     }
 
     func replace(dates: [Date], enabled: Bool, hour: Int = 20, minute: Int = 0,
-                 prefix: String, legacyIDs: [String] = [], goalMinutes: Int? = nil) async throws {
+                 prefix: String, legacyIDs: [String] = [], goalMinutes: Int? = nil,
+                 skipping: Set<String> = [], planned: Set<String> = []) async throws {
         revision &+= 1
         let version = revision
         if busy { await withCheckedContinuation { waiters.append($0) } }
@@ -119,13 +125,15 @@ final class TrainingReminderScheduler {
         guard [.authorized, .provisional].contains(settings.authorizationStatus) else {
             throw TrainingReminderError.permission
         }
-        let plan = TrainingReminderPlan(dates: dates, hour: hour, minute: minute, prefix: prefix)
+        let plan = TrainingReminderPlan(dates: dates, hour: hour, minute: minute, prefix: prefix, skipping: skipping)
         do {
             for entry in plan.entries {
                 guard version == revision else { return }
                 let content = UNMutableNotificationContent()
                 content.title = String(localized: "训练提醒")
-                if let goalMinutes {
+                if planned.contains(TrainingReminderPlan.dayKey(entry.date)) {
+                    content.body = String(localized: "今天的训练计划还没完成。")
+                } else if let goalMinutes {
                     content.body = String(localized: "今天的训练还未达到 \(goalMinutes) 分钟目标。")
                 } else { content.body = entry.body }
                 content.sound = .default

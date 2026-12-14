@@ -114,6 +114,8 @@ enum ExerciseType: String, CaseIterable, Codable, Sendable {
         [.benchPress, .squat, .deadlift, .dumbbellShoulderPress, .lateralRaise, .frontRaise, .bulgarianSplitSquat, .barbellRow, .bicepCurl, .hammerCurl, .crunch, .russianTwist]
     }
 
+    static var liveOptions: [Self] { trainingOptions.filter(\.canStartWorkout) }
+
     var preferredForNewWorkout: Self { self == .overheadPress ? .dumbbellShoulderPress : self }
 
     var hasCalibratedCounting: Bool {

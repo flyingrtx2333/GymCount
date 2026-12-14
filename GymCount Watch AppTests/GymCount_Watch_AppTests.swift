@@ -6,6 +6,60 @@ import HealthKit
 @MainActor
 @Suite(.serialized)
 struct GymCount_Watch_AppTests {
+    @Test func benchLockoutToleratesOnlyBriefWristRollAfterFullPress() {
+        func simulate(rollFrames: Int, complete: Bool = true, shallow: Bool = false) -> [Double] {
+            let detector = BenchPressFeedback()
+            var t = 0.0, hits = [Double]()
+            func push(_ angle: Double, _ acceleration: Double, _ rate: Double) {
+                t += 0.025
+                let g = BenchVector(x: cos(angle), y: sin(angle), z: 0)
+                let sample = BenchMotionSample(t: t, gravity: g,
+                    user_acceleration: .init(x: g.x * acceleration, y: g.y * acceleration, z: 0),
+                    rotation_rate: .init(x: 0, y: 0, z: rate))
+                if let hit = detector.append(sample) { hits.append(hit) }
+            }
+            for _ in 0..<32 { push(0, 0, 0) }
+            let depth = shallow ? 0.12 : 0.38
+            for i in 1...36 { push(depth * Double(i)/36, i <= 18 ? -0.17 : 0.17, 0.5) }
+            let endpoint = complete ? 0.07 : 0.18
+            for i in 1...36 { push(depth - (depth - endpoint)*Double(i)/36, i <= 18 ? 0.17 : -0.17, 0.5) }
+            for _ in 0..<rollFrames { push(endpoint, 0, 1.9) }
+            for _ in 0..<30 { push(max(endpoint, 0.12), 0, 0.4) }
+            return hits
+        }
+        let completed = simulate(rollFrames: 2)
+        #expect(completed.count == 1)
+        #expect((completed.first ?? 0) > 2.65)
+        #expect(simulate(rollFrames: 20).isEmpty)
+        #expect(simulate(rollFrames: 2, complete: false).isEmpty)
+        #expect(simulate(rollFrames: 2, shallow: true).isEmpty)
+    }
+
+    @Test func curlRejectsAnImpactWithoutHidingSustainedSensorFailure() throws {
+        let detector = try #require(UpperBodyDetector(exercise: .bicepCurl))
+        func push(_ t: Double, _ acceleration: Double) {
+            _ = detector.append(.init(t: t, gravity: .init(x: 0, y: 0, z: 1),
+                user_acceleration: .init(x: acceleration, y: 0, z: 0),
+                rotation_rate: .init(x: 0, y: 0, z: 0)))
+        }
+        push(0, 0)
+        push(0.025, 4.53)
+        push(0.05, 0)
+        #expect(!detector.interrupted && detector.repCount == 0)
+        push(0.075, 4.2)
+        push(0.10, 4.3)
+        #expect(detector.interrupted)
+        detector.resetCount()
+        push(0, 0)
+        push(0.025, 4.2)
+        push(0.4, 0)
+        #expect(detector.interrupted)
+        detector.resetCount()
+        push(0, 0)
+        push(0.025, .nan)
+        #expect(detector.interrupted)
+    }
+
     @Test func crunchCountsOncePerLiftEvenWhenTheWristMovesDuringReturn() throws {
         let detector = try #require(UpperBodyDetector(exercise: .crunch))
         #expect(UpperBodyDetector(exercise: .russianTwist) == nil)

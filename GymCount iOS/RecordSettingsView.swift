@@ -214,6 +214,10 @@ struct RecordSettingsView: View {
     @State private var contentType = UTType.json
     @State private var filename = "PowerReps-Records"
     @State private var exportIntent: ExportIntent?
+    @EnvironmentObject private var plans: TrainingPlanStore
+    @State private var includeDeleted = false
+    @State private var replacePlan = false
+    @State private var backupPlan: TrainingPlanSchedule?
     @State private var preview: RecordRestorePreview?
     @State private var message: String?
     @State private var busy = false
@@ -301,21 +305,40 @@ struct RecordSettingsView: View {
                     let url = try result.get()
                     let access = url.startAccessingSecurityScopedResource()
                     defer { if access { url.stopAccessingSecurityScopedResource() } }
-                    preview = try await store.readBackup(url)
+                    let value = try await store.readBackup(url)
+                    includeDeleted = false
+                    replacePlan = false
+                    backupPlan = nil
+                    if let data = value.backup.trainingPlan {
+                        let saved = try JSONDecoder().decode(TrainingPlanSchedule.self, from: data)
+                        guard saved.isValid else { throw RecordFileError.invalid }
+                        backupPlan = saved
+                    }
+                    preview = value
                 } catch { message = error.localizedDescription }
             }
         }
         .fullScreenCover(item: $preview) { value in
+            let extra = includeDeleted ? value.recoverable : 0
+            let draftCount = includeDeleted ? value.draftsIncludingDeleted : value.drafts
             RecordCompactDialog(title: String(localized: "恢复备份"), symbol: "arrow.down.doc",
                                 identifier: "record-restore-preview", busy: busy) {
                 Text(value.backup.createdAt.formatted(date: .abbreviated, time: .shortened))
                     .font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
                 Divider()
                 VStack(spacing: 8) {
-                    LabeledContent(String(localized: "新增记录"), value: value.added.formatted())
-                    LabeledContent(String(localized: "跳过记录"), value: value.skipped.formatted())
-                    if value.drafts > 0 {
-                        LabeledContent(String(localized: "新增草稿"), value: value.drafts.formatted())
+                    LabeledContent(String(localized: "新增记录"), value: (value.added + extra).formatted())
+                    LabeledContent(String(localized: "跳过记录"), value: max(0, value.skipped - extra).formatted())
+                    if value.recoverable > 0 {
+                        Toggle("恢复已删除的记录", isOn: $includeDeleted).disabled(busy)
+                            .accessibilityIdentifier("restore-deleted-records")
+                    }
+                    if let backupPlan, backupPlan != plans.schedule {
+                        Toggle("用备份替换当前训练计划", isOn: $replacePlan).disabled(busy)
+                            .accessibilityIdentifier("restore-training-plan")
+                    }
+                    if draftCount > 0 {
+                        LabeledContent(String(localized: "新增草稿"), value: draftCount.formatted())
                     }
                 }.font(Studio.Fonts.body).monospacedDigit()
                 if store.requiresRecovery {
@@ -331,7 +354,17 @@ struct RecordSettingsView: View {
                         busy = true
                         Task { @MainActor in
                             defer { busy = false }
-                            do { try await store.mergeBackup(value); preview = nil; message = String(localized: "恢复完成") }
+                            do {
+                                let previous = try? plans.backupData()
+                                if replacePlan && previous == nil { throw RecordFileError.unavailable }
+                                try await store.mergeBackup(value, includeDeleted: includeDeleted, previousPlan: previous)
+                                preview = nil
+                                if replacePlan, let backupPlan {
+                                    do { try plans.restore(backupPlan) }
+                                    catch { message = String(localized: "记录已恢复，训练计划保存失败。"); return }
+                                }
+                                message = String(localized: "恢复完成")
+                            }
                             catch { preview = nil; message = error.localizedDescription }
                         }
                     }.buttonStyle(StudioPrimaryButton()).disabled(busy).accessibilityIdentifier("confirm-restore")
@@ -567,7 +600,7 @@ struct RecordSettingsView: View {
         busy = true
         Task { @MainActor in
             defer { busy = false }
-            do { present(try await store.exportBackup(), name: "PowerReps-Records", intent: .trainingBackup) }
+            do { present(try await store.exportBackup(trainingPlan: plans.backupData()), name: "PowerReps-Records", intent: .trainingBackup) }
             catch { message = error.localizedDescription }
         }
     }

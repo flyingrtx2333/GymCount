@@ -93,6 +93,8 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
         return monitor
     }()
 
+    private var pendingReminderExclusions: Set<String>?
+
     init(workoutStore: PhoneWorkoutStore? = nil, defaults: UserDefaults = .standard, activateConnectivity: Bool = true) {
         self.workoutStore = workoutStore
         let hasWatchHistory = workoutStore?.lastSyncAt != nil || workoutStore?.history.contains {
@@ -123,7 +125,9 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
     #if GYMCOUNT_SYNC
     enum WorkoutStartOutcome { case started, alreadyActive }
 
-    func startLiveWorkout(_ exercise: ExerciseType, weight: Double? = nil) async throws -> WorkoutStartOutcome {
+    func startLiveWorkout(_ exercise: ExerciseType, weight: Double? = nil,
+                          willSendStart: () -> Void = {}) async throws -> WorkoutStartOutcome {
+        try Task.checkCancellation()
         guard exercise.canStartWorkout else {
             throw CaptureError.text(String(localized: "手表计数仍在校准"))
         }
@@ -148,7 +152,9 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
                 try await Task.sleep(for: .milliseconds(100))
             }
         }
+        try Task.checkCancellation()
         let status = try await request(["kind": LiveWorkoutUpdate.requestKind])
+        try Task.checkCancellation()
         if let update = LiveWorkoutUpdate.decode(status), let state = update.state, state.phase != .finished {
             receiveLiveWorkout(update, from: session, announce: false)
             return .alreadyActive
@@ -165,11 +171,14 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
             }
             command["weight"] = weight
         }
+        // This is the point of no return. A WCSession message cannot be recalled.
+        try Task.checkCancellation()
+        willSendStart()
         let response = try await request(command)
         guard let update = LiveWorkoutUpdate.decode(response), let state = update.state else {
             throw CaptureError.text(String(localized: "手表响应超时"))
         }
-        receiveLiveWorkout(update, from: session, announce: false)
+        receiveLiveWorkout(update, from: session, announce: true)
         guard state.exercise == exercise, state.phase != .finished, weight == nil || state.weight == weight else {
             throw CaptureError.text(String(localized: "计数未能开始，请在手表重试"))
         }
@@ -896,8 +905,7 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
         let configuration = HKWorkoutConfiguration()
         configuration.activityType = .traditionalStrengthTraining
         configuration.locationType = location
-        let _: [String: Any] = try await withCheckedThrowingContinuation { continuation in
-            let gate = ReplyGate(continuation)
+        let _: [String: Any] = try await ReplyGate.wait(cancellable: true) { gate in
             health.startWatchApp(with: configuration) { success, _ in
                 if success { gate.finish(.success([:])) }
                 else { gate.finish(.failure(CaptureError.text(String(localized: "未能打开手表应用，请确认已安装并完成体能训练授权")))) }
@@ -917,8 +925,8 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
         }
         #endif
         guard WCSession.default.activationState == .activated, WCSession.default.isReachable else { throw CaptureError.text(String(localized: "请打开配套手表应用，并让手机与手表保持连接")) }
-        return try await withCheckedThrowingContinuation { continuation in
-            let gate = ReplyGate(continuation)
+        let checkingStatus = payload["kind"] as? String == LiveWorkoutUpdate.requestKind
+        return try await ReplyGate.wait(cancellable: checkingStatus) { gate in
             WCSession.default.sendMessage(payload, replyHandler: { response in
                 if let error = response["error"] as? String { gate.finish(.failure(CaptureError.text(error))) }
                 else { gate.finish(.success(response)) }
@@ -969,9 +977,22 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
         }
     }
 
+    func shareReminderExclusions(_ keys: Set<String>) {
+        guard connectivityEnabled, WCSession.isSupported() else { return }
+        pendingReminderExclusions = keys
+        let session = WCSession.default
+        guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { return }
+        var context = session.applicationContext
+        let name = TrainingReminderPlan.exclusionsKey
+        guard context[name] as? [String] != keys.sorted() else { return }
+        context[name] = keys.sorted()
+        try? session.updateApplicationContext(context)
+    }
+
     nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
         Task { @MainActor in
             if activationState == .activated {
+                if let keys = self.pendingReminderExclusions { self.shareReminderExclusions(keys) }
             #if GYMCOUNT_SYNC
                 if self.motionPreviewRequested && session.isReachable { self.subscribeToMotionPreview(true) }
             #endif
@@ -1323,7 +1344,25 @@ private enum CaptureError: LocalizedError {
 private final class ReplyGate: @unchecked Sendable {
     private let lock = NSLock()
     private var continuation: CheckedContinuation<[String: Any], Error>?
-    init(_ continuation: CheckedContinuation<[String: Any], Error>) { self.continuation = continuation }
+    @MainActor
+    static func wait(cancellable: Bool, send: (ReplyGate) -> Void) async throws -> [String: Any] {
+        let gate = ReplyGate()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                gate.install(continuation)
+                if cancellable && Task.isCancelled { gate.finish(.failure(CancellationError())) }
+                else { send(gate) }
+            }
+        } onCancel: {
+            if cancellable { gate.finish(.failure(CancellationError())) }
+        }
+    }
+
+    private func install(_ value: CheckedContinuation<[String: Any], Error>) {
+        lock.lock()
+        continuation = value
+        lock.unlock()
+    }
     func finish(_ result: Result<[String: Any], Error>) {
         lock.lock(); let pending = continuation; continuation = nil; lock.unlock()
         pending?.resume(with: result)

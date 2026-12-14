@@ -12,7 +12,7 @@ enum VerifyTrainingPlan {
         PlannedExercise(exercise: .lateralRaise, sets: 2, reps: 12)
     ])
 
-    @MainActor static func main() throws {
+    @MainActor static func main() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let defaults = UserDefaults(suiteName: root.lastPathComponent)!
         defer {
@@ -86,6 +86,32 @@ enum VerifyTrainingPlan {
         let done = TrainingPlanActivity.Day(repsPerSet: [.bicepCurl: [10, 10]])
         precondition(done.planMilestone(mixed, previous: live(9), current: live(10)) == nil)
         let resting = live(10, .resting)
+        let intervals: [(ExerciseType, Int)] = [
+            (.benchPress, 180), (.squat, 180), (.dumbbellShoulderPress, 120), (.bulgarianSplitSquat, 120),
+            (.lateralRaise, 90), (.frontRaise, 90), (.bicepCurl, 90), (.hammerCurl, 90),
+            (.crunch, 60), (.russianTwist, 60)
+        ]
+        precondition(Set(intervals.map(\.0)) == Set(ExerciseType.trainingOptions.filter(\.canStartWorkout)))
+        for (exercise, seconds) in intervals {
+            precondition(exercise.recommendedRestSeconds == seconds)
+            var prior = LiveWorkoutState(id: resting.id, startedAt: now, exercise: exercise, weight: 0,
+                group: 1, repetitions: 10, total: 10, activityAt: now, phase: .training)
+            for (delay, stage) in [(15, RestAdvice.suggest), (seconds - 15, .prepare), (seconds, .ready)] {
+                let date = now.addingTimeInterval(Double(delay))
+                let before = RestAdvice.schedule(after: now, for: exercise, at: date.addingTimeInterval(-0.01))
+                precondition(before.next == date && before.due != stage)
+                let due = RestAdvice.schedule(after: now, for: exercise, at: date)
+                precondition(due.due == stage)
+                let current = LiveWorkoutState(id: prior.id, startedAt: now, exercise: exercise, weight: 0,
+                    group: 1, repetitions: 10, total: 10, activityAt: now, phase: .resting, restAdvice: stage)
+                let update = LiveWorkoutUpdate(sentAt: date.timeIntervalSince1970, state: current)
+                let restored = LiveWorkoutUpdate.decode(update.message)?.state
+                precondition(restored == current)
+                precondition(LiveWorkoutCue.transition(from: prior, to: current) == .restAdvice(stage, seconds: seconds))
+                precondition(LiveWorkoutCue.transition(from: current, to: current) == nil)
+                prior = current
+            }
+        }
         var reminder = resting
         reminder.restReminderAt = now.addingTimeInterval(30)
         precondition(LiveWorkoutCue.transition(from: resting, to: reminder) == .continueAfterRest)
@@ -99,7 +125,58 @@ enum VerifyTrainingPlan {
             precondition(LiveWorkoutCue.transition(from: reminder, to: reminder) == nil)
         }
         #endif
-        precondition(records.updateRecord(id: watch.id, date: start, sets: [], duration: nil, summaryReps: 1, summaryWeight: 12))
+        precondition(!records.updateRecord(id: watch.id, date: start, sets: [], duration: nil, summaryReps: 1, summaryWeight: 12))
+        precondition(!records.updateRecord(id: oldSummary.id, date: start, sets: [], duration: nil, summaryReps: 0, summaryWeight: 12))
+        let corrected = [PhoneTrainingSet(id: rep.id, exercise: set.exercise, weight: 14, reps: 9),
+                         PhoneTrainingSet(id: second.id, exercise: set.exercise, weight: 10, reps: 1)]
+        precondition(records.updateRecord(id: watch.id, date: start, sets: corrected, duration: nil, summaryReps: nil, summaryWeight: nil))
+        try records.acceptWatchHistory([watch])
+        let revised = records.history.first { $0.id == watch.id }!
+        let filter = RecordFilter(exercise: set.exercise)
+        precondition(filter.includes(revised) && filter.reps(revised) == 10 && filter.weight(revised) == 14)
+        precondition(revised.sourceWorkoutReport == report && revised.volume == 136 && revised.measuredSets == corrected)
+        precondition(!records.updateReportGrouping(id: watch.id, groups: nil))
+        precondition(day().completed(.init(exercise: set.exercise, sets: 2, reps: 8)) == 1)
+        precondition(records.csv(records: [revised], sets: true, filter: filter).contains("\"1\",\"9\",\"14.0\""))
+        let draft = RecordEditorDraft(recordID: watch.id, date: start, sets: revised.reportDrafts!)
+        precondition(records.saveDraft(draft))
+        let backupURL = try await records.exportBackup(trainingPlan: plans.backupData())
+        defer { try? FileManager.default.removeItem(at: backupURL) }
+        let beforeDelete = try await records.readBackup(backupURL)
+        let restoredPlan = try JSONDecoder().decode(TrainingPlanSchedule.self, from: beforeDelete.backup.trainingPlan!)
+        precondition(restoredPlan == plans.schedule)
+        precondition(records.deleteRecords(ids: [watch.id]))
+        let afterDelete = try await records.readBackup(backupURL)
+        precondition(afterDelete.added == 0 && afterDelete.recoverable == 1)
+        precondition(afterDelete.drafts == 0 && afterDelete.draftsIncludingDeleted == 1)
+        try await records.mergeBackup(afterDelete)
+        precondition(records.wasDeleted(watch.id) && !records.editorDrafts.contains(draft))
+        try await records.mergeBackup(afterDelete, includeDeleted: true, previousPlan: plans.backupData())
+        precondition(records.editorDrafts.contains(draft))
+        precondition(!records.wasDeleted(watch.id) && records.history.contains(revised))
+        precondition(records.restoreReportValues(id: watch.id))
+        let restoredSource = records.history.first { $0.id == watch.id }!
+        precondition(restoredSource.sourceWorkoutReport == report && restoredSource.setCorrections == nil && restoredSource.totalReps == 2)
+        precondition(records.updateReportGrouping(id: watch.id, groups: nil))
+        let complete = TrainingPlanActivity.Day(repsPerSet: [.benchPress: [8,8,8], .dumbbellShoulderPress: [10,10,10], .lateralRaise: [12,12]])
+        let remindersForWeek = plans.schedule.reminderDays(today: complete, now: now, calendar: calendar)
+        let today = TrainingReminderPlan.dayKey(now, calendar: calendar)
+        let tomorrow = TrainingReminderPlan.dayKey(calendar.date(byAdding: .day, value: 1, to: now)!, calendar: calendar)
+        precondition(remindersForWeek.skip.contains(today) && remindersForWeek.skip.contains(tomorrow))
+        precondition(plans.schedule.reminderDays(today: day(), now: now, calendar: calendar).planned.contains(today))
+        let scheduled = TrainingReminderPlan(dates: [], now: now, calendar: calendar, hour: 17, minute: 35,
+                                             prefix: "test", skipping: remindersForWeek.skip)
+        precondition(!scheduled.entries.isEmpty && scheduled.entries.allSatisfy {
+            remindersForWeek.planned.contains(TrainingReminderPlan.dayKey($0.date, calendar: calendar))
+                && calendar.component(.hour, from: $0.date) == 17 && calendar.component(.minute, from: $0.date) == 35
+        })
+        let reps = [RepRecord(id: UUID(), timestamp: start, weight: 0), RepRecord(id: UUID(), timestamp: start.addingTimeInterval(114), weight: 0)]
+        precondition(WorkoutReport.group(reps, exercise: .russianTwist).count == 2)
+        precondition(WorkoutReport.group(reps, exercise: .squat).count == 1)
+        var partialReport = report
+        partialReport.sets[0].repetitions[0].startedAt = start
+        precondition(partialReport.activeDuration == nil && partialReport.measuredDuration == 1)
+        precondition(ExerciseType.liveOptions.count == 10 && !ExerciseType.liveOptions.contains(.deadlift))
         precondition(day().completed(upper) == 3)
         precondition(records.deleteRecords(ids: [manualID]))
         precondition(day().completed(upper) == 0)

@@ -7,6 +7,10 @@ import Testing
 @Suite(.serialized)
 struct WorkoutSaveDiagnosticsTests {
     @Test func recordsQueueWaitSeparatelyAndPreservesReturnAndError() async throws {
+        // Drain earlier suites before measuring this operation. The production
+        // logger intentionally drops events while its bounded queue is full.
+        let logger = WorkoutSaveDiagnostics.shared
+        logger.flushForTesting()
         let (entered, signal) = AsyncStream<Void>.makeStream()
         let release = DispatchSemaphore(value: 0)
         let blocker = Task.detached {
@@ -32,9 +36,11 @@ struct WorkoutSaveDiagnosticsTests {
         } catch {
             #expect((error as NSError).domain == "DiagnosticTest" && (error as NSError).code == 7)
         }
-        let logger = WorkoutSaveDiagnostics.shared
         logger.flushForTesting()
-        let text = try String(contentsOf: logger.directory.appendingPathComponent("workout-save-v1.jsonl"), encoding: .utf8)
+        // A span can start just before file rotation and finish in the new file.
+        let previous = logger.directory.appendingPathComponent("workout-save-v1.previous.jsonl")
+        let prior = FileManager.default.fileExists(atPath: previous.path) ? try String(contentsOf: previous, encoding: .utf8) : ""
+        let text = try prior + String(contentsOf: logger.directory.appendingPathComponent("workout-save-v1.jsonl"), encoding: .utf8)
         #expect(!text.contains("PRIVATE-MARKER"))
         let rows = try text.split(separator: "\n").map { try #require(JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any]) }
         let lastOperation = try #require(rows.last { $0["phase"] as? String == "file.test.queued" }?["operation"] as? String)

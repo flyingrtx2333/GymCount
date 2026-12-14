@@ -21,7 +21,7 @@ struct RecordHelpView: View {
                         .padding(.leading, typeSize.isAccessibilitySize ? 0 : iconWidth + 12)
                         .accessibilityIdentifier("help-workout-shortcuts")
                 }
-                guide("实时播报", icon: "speaker.wave.2", text: "在「训练」页查看次数和波形，点扬声器切换语音报数。")
+                guide("实时播报", icon: "speaker.wave.2", text: "在「训练」页查看次数和心率。点扬声器开关语音，在设置中选择播报内容。")
                 #endif
                 guide("训练记录", icon: "list.bullet.rectangle", text: "点「补记」添加训练，向左轻扫记录可编辑或删除。")
                 guide("趋势", icon: "chart.xyaxis.line", text: "点柱子查看对应时段的动作和肌群，再点一次取消选择。")

@@ -494,6 +494,41 @@ final class WorkoutFileIO: @unchecked Sendable {
     }
 }
 
+extension ExerciseType {
+    var recommendedRestSeconds: Int {
+        switch self {
+        case .crunch, .russianTwist: 60
+        case .bicepCurl, .hammerCurl, .frontRaise, .lateralRaise: 90
+        case .dumbbellShoulderPress, .overheadPress, .bulgarianSplitSquat, .barbellRow: 120
+        case .benchPress, .squat, .deadlift: 180
+        }
+    }
+}
+
+// All three offsets refer to the last rep, including the 15 s spent detecting a break.
+enum RestAdvice: String, Codable, CaseIterable, Sendable {
+    case suggest, prepare, ready
+
+    func deadline(after lastRep: Date, for exercise: ExerciseType) -> Date {
+        let seconds = switch self {
+        case .suggest: 15
+        case .prepare: exercise.recommendedRestSeconds - 15
+        case .ready: exercise.recommendedRestSeconds
+        }
+        return lastRep.addingTimeInterval(Double(seconds))
+    }
+
+    static func schedule(after lastRep: Date, for exercise: ExerciseType, at now: Date) -> (due: Self?, next: Date?) {
+        var due: Self?
+        for stage in allCases {
+            let deadline = stage.deadline(after: lastRep, for: exercise)
+            if now < deadline { return (due, deadline) }
+            due = stage
+        }
+        return (due, nil)
+    }
+}
+
 struct LiveWorkoutState: Codable, Equatable, Sendable {
     enum Phase: String, Codable, Sendable {
         case training, resting, idle, paused, review, saving, finished
@@ -519,6 +554,9 @@ struct LiveWorkoutState: Codable, Equatable, Sendable {
     // Largest closed sets per exercise suffice for every supported plan (up to 99 sets).
     var closedPlanSets: [String: [Int]]? = nil
     var currentMovementDuration: TimeInterval? = nil
+    var restAdvice: RestAdvice? = nil
+    var hasRestClock: Bool? = nil
+    // Older watches use fixed 30/60/90/120-second reminders.
     var restReminderAt: Date? = nil
     var restReminderSeconds: Int? = nil
 
@@ -531,7 +569,7 @@ struct LiveWorkoutState: Codable, Equatable, Sendable {
                     repetitions: min(sets.last?.totalReps ?? repetitions, saved.totalReps),
                     total: saved.totalReps, activityAt: activityAt, phase: .finished,
                     completedExercises: ExerciseTotal.from(saved),
-                    completedActiveDuration: saved.activeDuration ?? saved.workoutReport?.activeDuration,
+                    completedActiveDuration: saved.activeDuration ?? saved.workoutReport?.measuredDuration,
                     completedSetReps: sets.isEmpty ? nil : sets.suffix(Self.recapSetLimit).map(\.totalReps))
     }
 
@@ -602,6 +640,7 @@ struct LiveWorkoutUpdate: Codable, Sendable {
 enum LiveWorkoutCue: Equatable {
     case begin(ExerciseType), exercise(ExerciseType), count(Int), group(Int, Int?)
     case plannedSet, plannedExercise
+    case restAdvice(RestAdvice, seconds: Int)
     case rest60, rest90, rest120
     case rest, continueAfterRest, dailyGoal, idle, pause, resume, review, finish([LiveWorkoutState.ExerciseTotal]?, Int)
 
@@ -617,6 +656,11 @@ enum LiveWorkoutCue: Equatable {
         }
         guard let previous = prior else {
             return current.phase == .training ? .begin(current.exercise) : nil
+        }
+        if current.phase == .resting, let stage = current.restAdvice {
+            guard previous.restAdvice != stage || previous.activityAt != current.activityAt ||
+                    previous.exercise != current.exercise else { return nil }
+            return .restAdvice(stage, seconds: current.exercise.recommendedRestSeconds)
         }
         if current.phase == .resting, let deadline = current.restReminderAt,
            previous.restReminderAt != deadline {

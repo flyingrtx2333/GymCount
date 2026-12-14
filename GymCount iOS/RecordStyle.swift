@@ -344,6 +344,7 @@ struct ExerciseSelectionSheet: View {
 
     private var catalog: [ExerciseType] {
         if purpose == .records { return ExerciseType.allCases }
+        if purpose == .training { return ExerciseType.liveOptions }
         if purpose == .manual && selected == .overheadPress { return [.overheadPress] + ExerciseType.trainingOptions }
         return ExerciseType.trainingOptions
     }
@@ -460,7 +461,8 @@ struct ExerciseSelectionSheet: View {
         let equipmentInCatalog = Set(catalog.map(\.equipment))
         return VStack(alignment: .leading, spacing: 12) {
             group(String(localized: "肌群")) {
-                ForEach(ExerciseMuscle.allCases, id: \.self) { muscle in
+                let available = Set(catalog.flatMap(\.muscles))
+                ForEach(ExerciseMuscle.allCases.filter(available.contains), id: \.self) { muscle in
                     RecordChoiceButton(muscle.title, selected: tags.muscles.contains(muscle)) {
                         var next = tags
                         if !next.muscles.insert(muscle).inserted { next.muscles.remove(muscle) }
@@ -574,7 +576,7 @@ struct RecordChoiceButton: View {
     }
 
     var body: some View {
-        let selectable = purpose == .manual || (exercise?.canStartWorkout ?? true)
+        let selectable = exercise.map { purpose?.allows($0) ?? true } ?? true
         let manual = purpose == .training && exercise?.usesManualCounting == true
         let tint = selectable ? Studio.accent : Studio.muted
         Button(action: action) {

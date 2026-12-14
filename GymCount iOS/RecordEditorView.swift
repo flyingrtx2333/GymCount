@@ -30,24 +30,26 @@ struct RecordEditorView: View {
         _showOptionalFields = State(initialValue: !initial.duration.isEmpty || !initial.note.isEmpty)
     }
     private var record: PhoneTrainingSession? { store.history.first { $0.id == draft.recordID } }
-    private var summary: Bool { record?.isSummary == true }
+    private var editingReport: Bool { record?.sourceReportWithSets != nil }
+    private var summary: Bool { record?.isSummary == true && !editingReport }
+    private var maxReps: Int { editingReport ? 10_000 : 999 }
     private var needsSummaryWeight: Bool { record?.isBodyweightOnly != true }
     private var editsDuration: Bool { !summary && (record == nil || record?.manualEntry == true) }
     private var changed: Bool { draft != initial }
     private var duration: Double? { Double(draft.duration.replacingOccurrences(of: ",", with: ".")).map { $0 * 60 } }
     private var validDuration: Bool { draft.duration.isEmpty || (duration.map { $0.isFinite && (0...86400).contains($0) } ?? false) }
     private var validSummary: Bool {
-        validReps(draft.summaryReps, range: 0...1_000_000) && (!needsSummaryWeight || validWeight(draft.summaryWeight))
+        validReps(draft.summaryReps, range: 1...1_000_000) && (!needsSummaryWeight || validWeight(draft.summaryWeight))
     }
     private var firstInvalidField: String? {
         if summary {
-            if !validReps(draft.summaryReps, range: 0...1_000_000) { return "summary-reps" }
+            if !validReps(draft.summaryReps, range: 1...1_000_000) { return "summary-reps" }
             if needsSummaryWeight && !validWeight(draft.summaryWeight) { return "summary-weight" }
         } else {
             if draft.sets.isEmpty { return "training-sets" }
             for set in draft.sets {
                 if !validWeight(set.weight) { return set.id.uuidString + ":weight" }
-                if !validReps(set.reps, range: 1...999) { return set.id.uuidString + ":reps" }
+                if !validReps(set.reps, range: 1...maxReps) { return set.id.uuidString + ":reps" }
             }
             if editsDuration && !validDuration { return "duration" }
         }
@@ -82,7 +84,14 @@ struct RecordEditorView: View {
                                 }
                             }
                         } else {
-                            if typeSize.isAccessibilitySize {
+                            if editingReport {
+                                if initial.sets.contains(where: { $0.weight.isEmpty }) {
+                                    Text(String(localized: "请核对各组的重量。")).font(Studio.Fonts.caption)
+                                }
+                                if record?.reportMatchesCorrection == false {
+                                    validation(String(localized: "保存后将按各组重新计算总次数和重量。"))
+                                }
+                            } else if typeSize.isAccessibilitySize {
                                 VStack(alignment: .leading, spacing: 8) {
                                     Text(String(localized: "日期")).font(Studio.Fonts.body)
                                         .fixedSize(horizontal: false, vertical: true)
@@ -106,7 +115,7 @@ struct RecordEditorView: View {
                                             .overlay(alignment: .bottom) { Rectangle().fill(Studio.line).frame(height: Studio.hairline) }
                                     }
                                     if attempted && draft.sets.isEmpty { validation(String(localized: "请输入有效次数和重量")) }
-                                    setActions.frame(maxWidth: .infinity, alignment: .leading)
+                                    if !editingReport { setActions.frame(maxWidth: .infinity, alignment: .leading) }
                                 }
                             }.id("training-sets")
                         }
@@ -193,6 +202,10 @@ struct RecordEditorView: View {
                     }
             }
         }.tint(Studio.accent).foregroundStyle(Studio.ink)
+            .onAppear {
+                // Older builds kept only totals in unfinished Watch edits.
+                if draft.sets.isEmpty, let rows = record?.reportDrafts { draft.sets = rows }
+            }
             .animation(RecordMotion.animation(reduced: reduceMotion), value: draft.sets.count)
             .animation(RecordMotion.animation(reduced: reduceMotion), value: attempted)
             .interactiveDismissDisabled(changed || store.editorDrafts.contains { $0.id == draft.id })
@@ -288,7 +301,7 @@ struct RecordEditorView: View {
             Text(String(localized: "动作")).frame(maxWidth: .infinity, alignment: .leading)
             Text(draft.sets.allSatisfy { $0.exercise.equipment == .bodyweight } ? "" : String(localized: "公斤")).frame(width: weightWidth)
             Text(String(localized: "次数")).frame(width: repsWidth)
-            Color.clear.frame(width: Studio.controlHeight, height: 1)
+            if !editingReport { Color.clear.frame(width: Studio.controlHeight, height: 1) }
         }.font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
             .accessibilityHidden(true)
             .padding(.bottom, 8)
@@ -298,8 +311,10 @@ struct RecordEditorView: View {
             if expandedRows {
                 HStack(spacing: 8) {
                     setNumber(set.wrappedValue)
-                    exercisePicker(set)
-                    removeButton(set.wrappedValue)
+                    if editingReport {
+                        RecordExerciseLabel(exercise: set.wrappedValue.exercise, size: 24).frame(maxWidth: .infinity, alignment: .leading)
+                    } else { exercisePicker(set) }
+                    if !editingReport { removeButton(set.wrappedValue) }
                 }
                 (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))) {
                     if set.wrappedValue.exercise.equipment != .bodyweight {
@@ -310,7 +325,9 @@ struct RecordEditorView: View {
             } else {
                 HStack(spacing: 6) {
                     setNumber(set.wrappedValue)
-                    exercisePicker(set)
+                    if editingReport {
+                        RecordExerciseLabel(exercise: set.wrappedValue.exercise, size: 24).frame(maxWidth: .infinity, alignment: .leading)
+                    } else { exercisePicker(set) }
                     if set.wrappedValue.exercise.equipment == .bodyweight {
                         Text(String(localized: "徒手")).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
                             .lineLimit(1).minimumScaleFactor(0.7).frame(width: weightWidth)
@@ -320,11 +337,15 @@ struct RecordEditorView: View {
                     }
                     compactEntry(set.reps, key: set.wrappedValue.id.uuidString + ":reps", decimal: false, label: String(localized: "次数"))
                         .frame(width: repsWidth)
-                    removeButton(set.wrappedValue)
+                    if !editingReport { removeButton(set.wrappedValue) }
                 }
             }
-            if attempted && set.wrappedValue.parsed == nil {
-                validation(set.wrappedValue.exercise.equipment == .bodyweight ? String(localized: "次数 1–999") : String(localized: "重量 0–500 公斤，次数 1–999"))
+            if attempted && set.wrappedValue.parsed(maxReps: maxReps) == nil {
+                if editingReport {
+                    validation(validWeight(set.wrappedValue.weight) ? String(localized: "请输入 1–10000 次") : String(localized: "重量须在 0–500 公斤之间"))
+                } else {
+                    validation(set.wrappedValue.exercise.equipment == .bodyweight ? String(localized: "次数 1–999") : String(localized: "重量 0–500 公斤，次数 1–999"))
+                }
             }
         }.frame(minHeight: 64).padding(.vertical, expandedRows ? 8 : 0)
     }
@@ -427,7 +448,7 @@ struct RecordEditorView: View {
             return
         }
         saving = true; focus = nil
-        let sets = draft.sets.compactMap(\.parsed)
+        let sets = draft.sets.compactMap { $0.parsed(maxReps: maxReps) }
         let savedDuration = editsDuration ? duration : nil
         let saved: Bool
         if let id = draft.recordID {

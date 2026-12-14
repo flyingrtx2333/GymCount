@@ -20,7 +20,7 @@ struct SplashView: View {
         } else {
             VStack(spacing: 10) {
                 // Logo
-                Image("AppIcon")
+                Image("LaunchLogo")
                     .resizable()
                     .aspectRatio(contentMode: .fit)
                     .frame(width: 52, height: 52)

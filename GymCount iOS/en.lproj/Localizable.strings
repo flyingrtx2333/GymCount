@@ -939,6 +939,7 @@
 "自由训练" = "Free training";
 
 "心率" = "Heart Rate";
+"上次心率 · %lld 秒前" = "Last heart rate · %lld s ago";
 
 "结束训练" = "End Workout";
 
@@ -1078,13 +1079,26 @@
 "主练 %lld 组" = "%lld direct sets";
 "组数不详" = "Sets unknown";
 "所选时段" = "Selected period";
-
+"保存后将按各组重新计算总次数和重量。" = "Saving recalculates the total reps and weight from these sets.";
+"已修正组数据，时间轴保留原始采样。" = "Sets edited. The timeline shows the original measurements.";
+"恢复已删除的记录" = "Restore deleted records";
+"用备份替换当前训练计划" = "Replace current plan with backup";
+"记录已恢复，训练计划保存失败。" = "Records restored. Couldn’t save the training plan.";
+"今天的训练计划还没完成。" = "You still have sets left in today’s plan.";
 "提醒时间" = "Reminder time";
 "次数播报" = "Rep counts";
 "动作指导" = "Form cues";
 "鼓励与达标" = "Encouragement and goals";
 "组间休息提醒" = "Rest between sets";
 "训练播报" = "Workout announcements";
+"查看实时心率需允许读取「心率」。" = "Allow access to Heart Rate to see live readings.";
+"在「训练」页查看次数和心率。点扬声器开关语音，在设置中选择播报内容。" = "See reps and heart rate in Training. Tap the speaker to toggle audio. Choose announcements in Settings.";
+"暂无心率，请检查手表佩戴和心率读取权限。" = "No heart rate yet. Check your Watch fit and Heart Rate access.";
+"请核对各组的重量。" = "Check the weight for each set.";
+"请输入 1–10000 次" = "Enter 1–10,000 reps";
+"还原手表次数和重量" = "Restore Watch reps and weights";
+"已测时长" = "Measured time";
+
 "手表" = "Watch";
 "通知未授权 · 去开启" = "Notifications off · Enable";
 

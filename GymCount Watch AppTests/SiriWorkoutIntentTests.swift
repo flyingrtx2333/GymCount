@@ -339,7 +339,7 @@ struct SiriWorkoutIntentTests {
             #expect(exercise.usesManualCounting == !automatic)
             #expect(exercise.usesUpperBodyDetector == automatic)
             #expect(exercise.completionFeedbackVersion == (automatic ? exercise.countingAlgorithmVersion : nil))
-            #expect(exercise.uploadFeedbackVersion == nil)
+            #expect(exercise.uploadFeedbackVersion == (automatic ? exercise.countingAlgorithmVersion : nil))
             try #require(await store.switchWholeWorkoutExercise(exerciseType: exercise))
             #expect(store.currentSession?.weight == 0 && store.pendingWorkoutWeight == nil)
             #expect((store.motionDetector.isDetecting || store.countingFailed) == automatic)

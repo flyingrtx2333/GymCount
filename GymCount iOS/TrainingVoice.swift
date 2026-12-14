@@ -328,7 +328,7 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
 
     func speak(_ cue: LiveWorkoutCue, audible: Bool, duringTraining: Bool, milestone: LiveWorkoutCue? = nil) {
         switch cue {
-        case .rest, .rest60, .rest90, .rest120, .continueAfterRest:
+        case .restAdvice, .rest, .rest60, .rest90, .rest120, .continueAfterRest:
             guard enabled("rest"), playing != .count, playing != .completion else { return }
         case .dailyGoal, .plannedExercise, .plannedSet:
             guard enabled("encouragement") else { return }
@@ -620,6 +620,15 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
         coach.draw(for: exercise).flatMap { coachingPrompt($0) }
     }
 
+    private func restPrompt(_ stage: RestAdvice, seconds: Int) -> Prompt {
+        let key = switch stage {
+        case .suggest: "rest\(seconds)"
+        case .prepare: "soon"
+        case .ready: "ready"
+        }
+        return coachingPrompt(key) ?? prompt(for: .rest)
+    }
+
     private func variation(_ options: [Prompt]) -> Prompt {
         let key = options[0].clip
         let index = nextVariant[key] ?? Int.random(in: options.indices)
@@ -629,6 +638,7 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
 
     private func prompt(for cue: LiveWorkoutCue) -> Prompt {
         switch cue {
+        case .restAdvice(let stage, let seconds): restPrompt(stage, seconds: seconds)
         case .begin(let exercise): .init("begin-\(exercise.rawValue)", String(localized: "开始。\(exercise.recordName)。"))
         case .exercise(let exercise): .init("exercise-\(exercise.rawValue)", exercise.recordName)
         case .count(let reps): count(reps)

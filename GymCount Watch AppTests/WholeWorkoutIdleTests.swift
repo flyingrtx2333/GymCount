@@ -5,6 +5,89 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct WholeWorkoutIdleTests {
+    @Test func onlyLiveSensorCountsClearRecoverableInterruptions() async throws {
+        let store = DataManager.shared
+        try #require(store.currentSession == nil && !store.requiresDraftRecovery)
+        let health = store.settings.healthKitSyncEnabled
+        store.settings.healthKitSyncEnabled = false
+        defer {
+            store.resetCurrentWorkout()
+            store.settings.healthKitSyncEnabled = health
+        }
+        try #require(await store.startWholeWorkout(exerciseType: .bicepCurl, weight: 5))
+        #if targetEnvironment(simulator)
+        store.countingFailed = false
+        #endif
+        let motion = store.motionDetector
+        motion.onSamplingInterruption?("gap")
+        #expect(store.countingFailed)
+        store.addRep()
+        #expect(store.countingFailed)
+        let time = ProcessInfo.processInfo.systemUptime
+        let cycle = DetectedRepetition.upperBody(.bicepCurl, UpperBodyCycle(start: time, end: time + 0.1))
+        motion.onRepDetected?(cycle, true)
+        #expect(!store.countingFailed)
+        let last = try #require(store.currentSession?.repRecords.last?.timestamp)
+        let status = try #require(store.liveWorkout(at: last.addingTimeInterval(15)))
+        #expect(status.state.restAdvice == .suggest)
+        motion.onCountingError?("hardware")
+        motion.onSamplingInterruption?("another gap")
+        motion.onRepDetected?(.upperBody(.bicepCurl, UpperBodyCycle(start: time + 0.2, end: time + 0.4)), true)
+        #expect(store.countingFailed && store.countingMessage == "hardware")
+    }
+
+    @Test func restAdviceFollowsLastRepAndCancelsOnResume() async throws {
+        let store = DataManager.shared
+        try #require(store.currentSession == nil && !store.requiresDraftRecovery)
+        let health = store.settings.healthKitSyncEnabled
+        store.settings.healthKitSyncEnabled = false
+        defer {
+            store.resetCurrentWorkout()
+            store.settings.healthKitSyncEnabled = health
+        }
+        try #require(await store.startWholeWorkout(exerciseType: .bicepCurl, weight: 5))
+        // The simulator has no motion sensors. Emulate an active run for the schedule assertions.
+        #if targetEnvironment(simulator)
+        store.countingFailed = false
+        #endif
+        store.addRep()
+        let last = try #require(store.currentSession?.repRecords.last?.timestamp)
+        func check(_ time: Double, phase: LiveWorkoutState.Phase, due: RestAdvice?, next: Double?) throws {
+            let snapshot = try #require(store.liveWorkout(at: last.addingTimeInterval(time)))
+            #expect(snapshot.state.phase == phase)
+            #expect(snapshot.state.restAdvice == due)
+            #expect(snapshot.nextUpdate == next.map { last.addingTimeInterval($0) })
+        }
+        try check(14, phase: .training, due: nil, next: 15)
+        try check(15, phase: .resting, due: .suggest, next: 75)
+        try check(60, phase: .resting, due: .suggest, next: 75)
+        try check(75, phase: .resting, due: .prepare, next: 90)
+        try check(90, phase: .resting, due: .ready, next: 300)
+        try check(300, phase: .idle, due: nil, next: nil)
+        try #require(await store.nextWholeWorkoutSet())
+        #if targetEnvironment(simulator)
+        store.countingFailed = false
+        #endif
+        let closed = try #require(store.liveWorkout(at: last.addingTimeInterval(15)))
+        #expect(closed.state.group == 2 && closed.state.repetitions == 0)
+        #expect(closed.state.hasRestClock == true && closed.state.activityAt == last)
+        try check(15, phase: .resting, due: .suggest, next: 75)
+        try check(90, phase: .resting, due: .ready, next: 300)
+        store.addRep()
+        let restarted = try #require(store.liveWorkout(at: .now))
+        #expect(restarted.state.phase == .training && restarted.state.restAdvice == nil)
+        try #require(await store.switchWholeWorkoutExercise(exerciseType: .squat, weight: 20))
+        #if targetEnvironment(simulator)
+        store.countingFailed = false
+        #endif
+        let switched = try #require(store.liveWorkout(at: last.addingTimeInterval(90)))
+        #expect(switched.state.phase == .training && switched.state.restAdvice == nil)
+        store.addRep()
+        await store.pauseWholeWorkout()
+        let paused = try #require(store.liveWorkout(at: Date().addingTimeInterval(180)))
+        #expect(paused.state.phase == .paused && paused.state.restAdvice == nil && paused.nextUpdate == nil)
+    }
+
     @Test func continuingClearsWarningAndTimeoutSavesBothSets() async throws {
         let store = DataManager.shared
         try #require(store.currentSession == nil && !store.requiresDraftRecovery)

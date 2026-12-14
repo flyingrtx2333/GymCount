@@ -80,7 +80,7 @@ private struct RecordsWorkspace: View {
         TabView(selection: $tab) {
             #if GYMCOUNT_SYNC
             PhoneLiveTrainingView(live: capture.liveTraining, isSelected: tab == 4, subscribe: capture.subscribeToMotionPreview,
-                                  refreshConnection: capture.requestLiveWorkout, start: { _ = try await capture.startLiveWorkout($0) },
+                                  refreshConnection: capture.requestLiveWorkout, start: { _ = try await capture.startLiveWorkout($0, willSendStart: $1) },
                                   end: capture.endLiveWorkout, openRecord: openFinishedRecord, logSet: openPlanEntry, showRecords: openPlanRecords)
                 .tabItem { Label(String(localized: "训练"), systemImage: "dumbbell") }.tag(4)
             #else
@@ -538,6 +538,7 @@ private struct RecordsWorkspace: View {
         }) { editor = saved; return }
         let exercise = record?.exercise ?? plannedExercise ?? (source ?? filter).exerciseForNewRecord(lastExercise: store.lastExercise)
         var draft = RecordEditorDraft(recordID: record?.id, date: record?.startTime ?? date, sets: record?.sets.map(RecordSetDraft.init) ?? [RecordSetDraft(exercise: exercise, weight: store.suggestedWeight(for: exercise).map { WorkoutWeight.inputText($0) } ?? "")])
+        if let rows = record?.reportDrafts { draft.sets = rows }
         draft.duration = record?.recordedDuration.map { ($0 / 60).formatted(.number.grouping(.never)) } ?? ""
         draft.summaryReps = record.map { String($0.totalReps) } ?? ""
         draft.summaryWeight = record.flatMap { $0.hasKnownWeight ? WorkoutWeight.inputText($0.maxWeight) : nil } ?? ""

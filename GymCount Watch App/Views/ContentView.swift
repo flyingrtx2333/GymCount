@@ -291,7 +291,10 @@ struct MainMenuView: View {
     @State private var scrolledExercise: ExerciseType?
 
     private var exerciseFilter: ExerciseTagFilter {
-        savedFilter.flatMap { try? JSONDecoder().decode(ExerciseTagFilter.self, from: $0) } ?? ExerciseTagFilter()
+        var filter = savedFilter.flatMap { try? JSONDecoder().decode(ExerciseTagFilter.self, from: $0) } ?? ExerciseTagFilter()
+        let catalog = ExerciseType.liveOptions
+        filter.muscles.formIntersection(catalog.flatMap(\.muscles))
+        return filter
     }
 
     private func applyFilter(_ filter: ExerciseTagFilter) {
@@ -310,7 +313,7 @@ struct MainMenuView: View {
 
     var body: some View {
         let filter = exerciseFilter
-        let exercises = ExerciseType.trainingOptions.filter(filter.matches)
+        let exercises = ExerciseType.liveOptions.filter(filter.matches)
         let activeExercise = scrolledExercise.flatMap { current in
             exercises.contains(current) ? current : nil
         } ?? (exercises.contains(selectedExercise) ? selectedExercise : exercises.first)

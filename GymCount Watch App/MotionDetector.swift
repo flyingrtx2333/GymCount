@@ -80,6 +80,7 @@ class MotionDetector: ObservableObject {
     private let sampleRate = 40.0 // 采样率
     
     var onBenchAnalysis: ((BenchAnalysis) -> Void)?
+    var onSamplingInterruption: ((String) -> Void)?
     var onCountingError: ((String) -> Void)?
     var onActiveDuration: ((TimeInterval?) -> Void)?
     var onRepDetected: ((DetectedRepetition, Bool) -> Void)?
@@ -154,7 +155,7 @@ class MotionDetector: ObservableObject {
                 if let error, self.shouldReportMotionError(error, stream: "accelerometer", runID: runID) {
                     DispatchQueue.main.async { [weak self] in
                         guard let self, self.generation == runID, self.isDetecting else { return }
-                        self.onCountingError?(String(localized: "运动采样中断，请手动核对"))
+                        (self.onSamplingInterruption ?? self.onCountingError)?(String(localized: "运动采样中断，请手动核对"))
                     }
                 }
                 return 
@@ -177,7 +178,7 @@ class MotionDetector: ObservableObject {
                         }
                         DispatchQueue.main.async {
                             guard self.generation == runID, self.isDetecting else { return }
-                            self.onCountingError?(String(localized: "运动采样中断，请手动核对"))
+                            (self.onSamplingInterruption ?? self.onCountingError)?(String(localized: "运动采样中断，请手动核对"))
                         }
                     }
                     return
@@ -317,7 +318,7 @@ class MotionDetector: ObservableObject {
             let token = generation
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.generation == token, self.isDetecting else { return }
-                self.onCountingError?(String(localized: "运动采样中断，请手动核对"))
+                (self.onSamplingInterruption ?? self.onCountingError)?(String(localized: "运动采样中断，请手动核对"))
             }
         }
     }
@@ -331,7 +332,7 @@ class MotionDetector: ObservableObject {
         let token = generation
         DispatchQueue.main.async { [weak self] in
             guard let self, self.generation == token, self.isDetecting else { return }
-            self.onCountingError?(String(localized: "采样中断，请手动核对"))
+            (self.onSamplingInterruption ?? self.onCountingError)?(String(localized: "采样中断，请手动核对"))
         }
     }
 
