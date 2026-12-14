@@ -2,6 +2,13 @@
 
 @/Users/xiangjunsheng/.codex/RTK.md
 
+## 内部 TestFlight 2026-12-14（140）
+
+- 1.1.11（140）归档自 `1f8335abb709552f15fe802a41dd6bf8ca46f272`。自由训练、记录与设置页加入栗栗的问候、书写和看表动作，支持按周历选日、编辑每日目标与提醒时间、中文声线试听、四项播报偏好和恢复训练语音。未纳入独立开发中的手表计数、实时传输时序、训练计划提醒联动、记录编辑和备份变更。
+- Apple 返回 `BUILD-STATUS: VALID`、`INTERNAL_ONLY` 和 `ARTIFACT_MATCH`。已回读 `flyingrtx` 内测组包含本版、`IN_BETA_TESTING` 状态及简中、繁中、英文、韩文测试说明。正式版关联未变。Delivery UUID 为 `cb869503-12ca-4b6e-aa61-66bc32c60a90`。归档、安装包、验证凭证及本地预览在 `build/TestFlight-1.1.11-140/`。
+- 862 个源文件与 Git 一致。三端签名、可执行文件 UUID、3D 资源与四语文案已核验。独立 iPhone 工程 Release 编译通过。检查了 1,773 段音频的读取与时长、5,760 帧动作及 5,184 组姿势。归档仍有 HealthKit 弃用及 Swift 闭包捕获警告。
+- iPhone SE 模拟器内测配置 10 项、Apple Watch Series 9 模拟器 Debug 配置 40 项测试通过。缺少真实训练恢复草稿，未运行 `WholeWorkoutPersistenceTests`。未实测真机佩戴、熄屏计数及手机扬声器联动。
+
 ## 内部 TestFlight 2026-12-14（139）
 
 - 1.1.11（139）归档自 `90ab6c81791c1d69c4a023de5c84746a44ddb2f3`。「今日训练」改用晨光训练室，浅色和深色模式分别显示晨光与灯光。保留 3D 栗栗的问候和点按回应，调整训练入口并排布局和动作清单底部留白。未纳入另行开发的「手动计数」标识等改动。
