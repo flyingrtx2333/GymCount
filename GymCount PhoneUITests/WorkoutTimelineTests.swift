@@ -15,6 +15,12 @@ final class WorkoutTimelinePhoneTests: XCTestCase {
         XCTAssertTrue(record.waitForExistence(timeout: 15), "Seed the isolated store with the real capture before running")
         record.tap()
         XCTAssertTrue(app.buttons["record-more-actions"].waitForExistence(timeout: 5))
+        if storage == "timeline-real-bench" {
+            let sensors = app.descendants(matching: .any)["record-sensors-disclosure"].firstMatch
+            reveal(sensors, in: app)
+            sensors.tap()
+            reveal(app.descendants(matching: .any)["workout-sensor-chart"].firstMatch, in: app)
+        }
         return app
     }
     @MainActor private func reveal(_ element: XCUIElement, in app: XCUIApplication) {

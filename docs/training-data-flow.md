@@ -17,3 +17,17 @@
 - `TrainingSpeechFragments` 拼接数字，`TrainingVoiceLibrary` 加载音频，`TrainingCoach` 抽选提示。优先级、抢占、音频会话和中断恢复由 `TrainingVoice` 统一处理。
 - 训练状态、采集状态和历史版本由各自的 Store 或 Manager 写入。跨文件操作调用状态转换方法，保留 @Published 通知顺序。确认采样后重试沿用已上传的字节。记录持久化完成后才能确认接收。
 - 手表单元测试默认跳过依赖外部草稿的 `WholeWorkoutPersistenceTests`。有关宏、发布与真机验收，见 [工作约定](../AGENTS.md)。
+
+
+## 按任务查找文件
+
+下表省略 `.swift`。公共组件在 `GymCount iOS/DesignSystem/`，业务页面在 `GymCount iOS/Features/`。
+
+| 任务 | 先读 | 验证 |
+|---|---|---|
+| 筛选或选择动作 | `DesignSystem/RecordExerciseFilter` → `ExerciseSelectionSheet`，选项布局用 `RecordChoiceGrid` | `NewExercisesTests/testFilterPanelDraftAndApply` |
+| 公共样式 | `RecordStyle` 管字体与交互，标题在 `RecordPageHeader`，指标在 `RecordMetrics`，弹窗在 `RecordDialogs` | 检查辅助字号和窄屏 |
+| Watch 采集漏样或上传失败 | Watch 的 `Capture/RawCapture` → `CollectionStore` → `CaptureUploadQueue`，传输字段在 `CaptureRecord` | `watch-tests`。保留传感器独立时间，只有 201 确认后自动移除队列文件 |
+| 标注、选中与光照 | `Trends/MuscleSceneView` 控制相机与选中，`MuscleProjection` 判断标注能否放下，`MuscleCalloutOverlay` 排字。模型加载、光照与材质分别在 `MuscleSceneModel`、`MuscleSceneLighting`、`MuscleSceneShaders` | `charts` 检查几何，`TrainingInsightsTests` 检查模型命中与旋转 |
+| 目标、提醒或手表状态 | `Settings/TrainingPreferences`、`DailyGoalRow`、`RecordSyncDialog`。导入导出仍由 `RecordSettingsView` 协调 | `TrainingReminderTests` |
+| 时间线峰值、断点与分组 | `Records/WorkoutSensorChannel` → `WorkoutCurve` → `RecordWorkoutTimeline`。分组背景和整场加载在 `RecordSetRegion`、`RecordReportSensors` | `charts`、`WorkoutTimelinePhoneTests`，禁止跨采样缺口补点 |

@@ -342,6 +342,29 @@ struct GymCount_Watch_AppTests {
         #expect(store.message == "上传完成")
     }
 
+    @Test func onlyCreatedAcknowledgesTheOriginalCaptureBytes() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let statuses = [409, 429, 200, 201]
+        var bodies: [Data] = []
+        let queue = CaptureUploadQueue(folder: folder) { request in
+            let status = statuses[bodies.count]
+            bodies.append(try #require(request.httpBody))
+            return (Data(), HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
+        }
+        let capture = record()
+        let saved = try queue.save(capture)
+        try #require(saved)
+        let file = queue.file(for: capture.session_id)
+        let original = try Data(contentsOf: file)
+        for status in statuses {
+            let response = try await queue.upload(file)
+            #expect(response == status)
+            #expect(bodies.last == original)
+            #expect(queue.files() == (status == 201 ? [] : [file]))
+        }
+    }
+
     @Test func networkFailurePreservesQueueUntilExplicitDiscard() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }

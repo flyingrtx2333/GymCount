@@ -31,6 +31,7 @@
   `Models.swift`, `WorkoutReport.swift`, `WorkoutSync.swift`, `TrainingActivity.swift`, `ActionTiming.swift`, `Detectors/BenchPressAnalysis.swift`, `Detectors/SquatAnalysis.swift`, `Managers/ShortCutsManager.swift`
 - `Detectors/` — 各动作计数检测器（`BenchPress.swift`, `BenchPressAnalysis.swift`, `Squat.swift`, `SquatAnalysis.swift`, `Deadlift.swift`, `UpperBodyDetector.swift`）
 - `Managers/` — 数据与会话管理（`DataManager.swift`, `DataManager+HealthKit.swift`, `DataManager+WholeWorkout.swift`, `WorkoutSessionDelegate.swift`, `WatchCaptureLink.swift`, `WatchCaptureLink+WorkoutSync.swift`, `WatchCaptureLink+Capture.swift`, `HealthKitManager.swift`, `LiveWorkoutMetrics.swift`, `NotificationManager.swift`, `WorkoutFeedback.swift`）
+- `Capture/` — 传感器、记录格式、草稿与上传队列，界面在 `Views/CollectionView.swift` 和 `CollectionPanel.swift`
 - `Views/` — watchOS SwiftUI 视图
 
 ### 架构维护原则
@@ -40,7 +41,7 @@
 ## 快速验证与精简构建（优先使用，节省日志 Token）
 
 ```bash
-./scripts/check.sh counting              # 可选 counting、voice、companion、sync、records、trends
+./scripts/check.sh counting              # 可选 counting、voice、companion、charts、sync、records、trends
 ./scripts/check.sh fast                  # macOS 独立逻辑校验，无模拟器
 ./scripts/check.sh build sync            # GymCountSync Release 无签名编译（仅输出错误与摘要，完整日志落 build/logs/）
 ./scripts/check.sh build internal        # GymCount Internal TestFlight 无签名编译
