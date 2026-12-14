@@ -20,6 +20,10 @@ import MetalKit
             let url = catalog.appendingPathComponent("TrainingCompanion-\(move.rawValue).imageset/sprite.png")
             try render(CompanionPose(move, progress: 0), with: renderer, to: url)
         }
+        try render(CompanionPose(.idle, progress: 0, portrait: .goal), with: renderer,
+                   to: catalog.appendingPathComponent("TrainingCompanion-goal.imageset/sprite.png"))
+        try render(CompanionPose(.idle, progress: 0, portrait: .writing), with: renderer,
+                   to: catalog.appendingPathComponent("TrainingCompanion-writing.imageset/sprite.png"))
     }
 
     static func render(_ pose: CompanionPose, with renderer: CompanionRenderer, to url: URL) throws {

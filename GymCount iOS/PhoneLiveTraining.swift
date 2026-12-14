@@ -179,24 +179,54 @@ final class PhoneLiveTraining: ObservableObject {
 }
 
 private struct TrainingWelcome: View {
+    let active: Bool
     @EnvironmentObject private var store: PhoneWorkoutStore
+    @EnvironmentObject private var reminder: PhoneTrainingReminder
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var daysSinceTraining: Int?
     @State private var dayIndex = 0
+    @State private var today = TrainingPlanActivity.Day()
 
     var body: some View {
-        Text(message)
-            .font(Studio.Fonts.section)
-            .foregroundStyle(Studio.ink)
-            .multilineTextAlignment(.leading)
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityAddTraits(.isHeader)
-            .accessibilityIdentifier("live-training-welcome")
-            .onChange(of: store.historyRevision, initial: true) { refresh() }
-            .onChange(of: scenePhase) { _, phase in
-                if phase == .active { refresh() }
+        TrainingPlanGreeting(moment: .freeTraining(message), active: active) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("自由训练")
+                    .font(Studio.Fonts.title.bold())
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("live-training-welcome")
+                duration
             }
-            .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in refresh() }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .onChange(of: store.historyRevision, initial: true) { refresh() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { refresh() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in refresh() }
+    }
+
+    private var duration: some View {
+        let minutes = today.duration.map { ($0 / 60).rounded(.down).formatted(.number.grouping(.never)) }
+            ?? (today.hasRecords ? "—" : "0")
+        let goal = Double(reminder.goalMinutes * 60)
+        let seconds = today.duration ?? 0
+        var value = AttributedString(localized: "\(minutes)/\(reminder.goalMinutes) 分钟")
+        value.font = Studio.Fonts.section
+        if let slash = value.characters.firstIndex(of: "/") {
+            value[value.startIndex..<slash].font = .largeTitle.bold()
+        }
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(value).monospacedDigit()
+            StudioProgressBar(value: seconds, total: goal, tint: seconds >= goal ? Studio.success : Studio.accent)
+                .background(Studio.ink.opacity(0.12), in: Capsule())
+                .animation(RecordMotion.press(reduced: reduced), value: seconds)
+            Text("动作时长").font(Studio.Fonts.caption).foregroundStyle(Studio.ink.opacity(0.8))
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("动作时长"))
+        .accessibilityValue(Text(value))
+        .accessibilityIdentifier("free-training-duration")
     }
 
     private var message: String {
@@ -215,11 +245,13 @@ private struct TrainingWelcome: View {
     }
 
     private func refresh() {
-        let calendar = Calendar.current
-        let today = calendar.startOfDay(for: Date())
+        let calendar = TrainingPlanCalendar.local
+        let now = Date()
+        let today = calendar.startOfDay(for: now)
         dayIndex = calendar.ordinality(of: .day, in: .era, for: today) ?? 0
-        guard let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) else { return }
-        daysSinceTraining = store.trainingDates.lazy.filter { $0 < tomorrow }.max().flatMap {
+        let records = store.history.filter { $0.startTime >= today && $0.startTime <= now }
+        self.today = TrainingPlanActivity(records: records, now: now, calendar: calendar).day(on: now, in: calendar)
+        daysSinceTraining = store.trainingDates.lazy.filter { $0 <= now }.max().flatMap {
             calendar.dateComponents([.day], from: calendar.startOfDay(for: $0), to: today).day
         }
     }
@@ -237,6 +269,8 @@ struct PhoneLiveTrainingView: View {
     @State private var startTask: Task<Void, Never>?
     @State private var startError: String?
     @State private var freeTraining = false
+    @State private var choosingExercise = false
+    @State private var exerciseTags = ExerciseTagFilter()
     let end: (UUID) async throws -> Void
     @State private var confirmingEnd: UUID?
     @State private var ending = false
@@ -244,7 +278,6 @@ struct PhoneLiveTrainingView: View {
     let openRecord: (UUID) -> Void
     let logSet: (ExerciseType, Date) -> Void
     let showRecords: (Date) -> Void
-    @Environment(\.colorScheme) private var appearance
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -252,10 +285,6 @@ struct PhoneLiveTrainingView: View {
     @ScaledMetric(relativeTo: .title2) private var totalSize: CGFloat = 38
 
     private var dataMotion: Animation? { RecordMotion.press(reduced: reduceMotion) }
-
-    private var showsConnectionOnWatchFace: Bool {
-        live.connection == .connected || live.connection == .checking
-    }
 
     private var previewWorkoutID: UUID? {
         guard isSelected, scenePhase == .active, let workout = live.workout else { return nil }
@@ -357,11 +386,12 @@ struct PhoneLiveTrainingView: View {
             if live.workout == nil {
                 HStack(spacing: 12) {
                     Button { freeTraining = false; startError = nil } label: {
-                        Image(systemName: "chevron.backward")
-                            .frame(width: Studio.controlHeight, height: Studio.controlHeight)
+                        Label(String(localized: "今日训练"), systemImage: "chevron.backward")
+                            .font(Studio.Fonts.section).foregroundStyle(Studio.accent)
+                            .frame(minHeight: Studio.controlHeight)
+                            .contentShape(Rectangle())
                     }.accessibilityLabel(String(localized: "今日训练")).accessibilityIdentifier("free-training-back")
-                    TrainingWelcome()
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Spacer(minLength: 0)
                     voiceButton
                 }
                 .padding(.horizontal, Studio.inset)
@@ -382,12 +412,14 @@ struct PhoneLiveTrainingView: View {
                 }
                 .padding(.horizontal, Studio.inset)
             }
-            Divider().overlay(Studio.line)
+            if live.workout != nil { Divider().overlay(Studio.line) }
             if let workout = live.workout, workout.phase == .finished {
                 FinishedTrainingSummary(workout: workout, motion: live.motion, openRecord: openRecord,
                                         returnToTraining: live.dismissFinishedWorkout)
+            } else if let workout = live.workout {
+                liveContent(workout)
             } else {
-                liveContent
+                waiting
             }
         }
         .recordCanvasSpacing()
@@ -407,109 +439,154 @@ struct PhoneLiveTrainingView: View {
         .accessibilityIdentifier("live-training-voice")
     }
 
-    private var liveContent: some View {
+    private func liveContent(_ workout: LiveWorkoutState) -> some View {
         GeometryReader { viewport in
             let compact = viewport.size.height < 600 && !typeSize.isAccessibilitySize
             ScrollView {
-                Group {
-                    if let workout = live.workout {
-                        VStack(spacing: compact ? 10 : 12) {
-                            active(workout)
-                            LiveHeartRate(samples: live.heartRateSamples, connected: live.connection == .connected,
-                                          height: compact ? 72 : 84)
-                            TrainingCompanion(workout: workout, connected: live.connection == .connected, motion: live.motion)
-                                .id(workout.id)
-                            Button { confirmingEnd = workout.id } label: {
-                                Text("结束训练").frame(maxWidth: .infinity)
-                            }.accessibilityIdentifier("end-workout").buttonStyle(StudioSecondaryButton()).disabled(ending || workout.phase == .saving)
-                            if let endError { Text(endError).font(Studio.Fonts.caption) }
-                        }
-                    } else {
-                        waiting.transition(.opacity)
-                    }
+                VStack(spacing: compact ? 10 : 12) {
+                    active(workout)
+                    LiveHeartRate(samples: live.heartRateSamples, connected: live.connection == .connected,
+                                  height: compact ? 72 : 84)
+                    TrainingCompanion(workout: workout, connected: live.connection == .connected, motion: live.motion)
+                        .id(workout.id)
+                    Button { confirmingEnd = workout.id } label: {
+                        Text("结束训练").frame(maxWidth: .infinity)
+                    }.accessibilityIdentifier("end-workout").buttonStyle(StudioSecondaryButton()).disabled(ending || workout.phase == .saving)
+                    if let endError { Text(endError).font(Studio.Fonts.caption) }
                 }
                 .frame(maxWidth: 540)
                 .padding(.horizontal, Studio.inset)
-                .padding(.vertical, compact && live.workout != nil ? 12 : Studio.inset)
-                .frame(maxWidth: .infinity, minHeight: live.workout == nil ? viewport.size.height : nil)
-                .animation(dataMotion, value: live.workout == nil)
+                .padding(.vertical, compact ? 12 : Studio.inset)
+                .frame(maxWidth: .infinity)
             }
         }
-        .background {
-            if appearance == .dark && live.workout == nil {
-                LinearGradient(
-                    stops: [
-                        .init(color: .clear, location: 0),
-                        .init(color: .black.opacity(0.17), location: 0.13),
-                        .init(color: .black.opacity(0.17), location: 0.8),
-                        .init(color: .clear, location: 1)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-                .transition(.opacity)
-            }
-        }
-        .animation(dataMotion, value: live.workout == nil)
     }
 
     private var waiting: some View {
-        VStack(spacing: Studio.spacing) {
-            TrainingReadyArtwork(connected: live.connection == .connected)
-                .overlay {
-                    GeometryReader { geometry in
-                        let height = min(geometry.size.height, geometry.size.width / 0.78)
-                        if showsConnectionOnWatchFace {
-                            connectionStatus
-                                .frame(width: height * 0.39, alignment: .trailing)
-                                .position(x: geometry.size.width / 2 - height * 0.01,
-                                          y: geometry.size.height / 2 - height * 0.18)
-                        }
+        GeometryReader { viewport in
+            let compact = viewport.size.height < 540
+            let pinActions = !typeSize.isAccessibilitySize && viewport.size.height >= 400
+            let icon: CGFloat = compact ? 64 : 88
+            ScrollView {
+                VStack(spacing: 0) {
+                    TrainingWelcome(active: isSelected && !choosingExercise && !starting)
+                    exercisePicker(icon: icon)
+                    Rectangle().fill(Studio.line).frame(height: Studio.hairline)
+                    connectionStatus(icon: icon)
+                    if !pinActions { freeTrainingActions.padding(.vertical, 8) }
+                }
+                .padding(.horizontal, Studio.inset)
+                .frame(maxWidth: 640)
+                .frame(maxWidth: .infinity)
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if pinActions {
+                    freeTrainingActions
+                        .padding(.horizontal, Studio.inset)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: 640)
+                        .frame(maxWidth: .infinity)
+                        .background(Studio.surface)
+                }
+            }
+            .background(Studio.surface)
+        }
+        .sheet(isPresented: $choosingExercise) {
+            ExerciseSelectionSheet(purpose: .training, selected: selectedExercise, tags: exerciseTags) { exercise, tags in
+                exerciseTags = tags
+                if let exercise { selectedExercise = exercise }
+            }
+        }
+    }
+
+    private func exercisePicker(icon: CGFloat) -> some View {
+        let exercise = selectedExercise
+        let details = ([exercise.equipment.title] + exercise.muscles.map(\.title)).joined(separator: " · ")
+        let layout = typeSize >= .xxLarge
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(spacing: 12))
+        return Button { choosingExercise = true } label: {
+            layout {
+                RecordExerciseIcon(exercise: exercise, size: icon)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(exercise.recordName).font(Studio.Fonts.modalTitle).foregroundStyle(Studio.ink)
+                    Text(details).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: 4) {
+                    Text("选择动作")
+                    Image(systemName: "chevron.forward")
+                }.font(Studio.Fonts.control).foregroundStyle(Studio.accent)
+            }
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, icon > 64 ? 16 : 8)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(StudioRowPressStyle())
+        .disabled(starting)
+        .accessibilityLabel(Text("选择动作"))
+        .accessibilityValue(exercise.recordName)
+        .accessibilityIdentifier("live-training-exercise-picker")
+    }
+
+    private func connectionStatus(icon: CGFloat) -> some View {
+        let connected = live.connection == .connected
+        return HStack(spacing: 12) {
+            if !typeSize.isAccessibilitySize {
+                TrainingReadyArtwork(connected: connected)
+                    .frame(width: icon, height: icon * 0.9)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Text(live.connection.title).font(Studio.Fonts.section)
+                        .accessibilityIdentifier("live-training-status")
+                    if live.connection == .checking {
+                        ProgressView().controlSize(.small).accessibilityHidden(true)
+                    } else if connected {
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(Studio.success).accessibilityHidden(true)
                     }
                 }
-                .containerRelativeFrame(.vertical) { height, _ in
-                    if typeSize.isAccessibilitySize { return min(230, max(140, height * 0.37)) }
-                    let fraction = showsConnectionOnWatchFace ? 0.526 : 0.44
-                    return min(320, max(176, height * fraction))
+                if let detail = startError ?? waitingDetail {
+                    Text(detail)
+                        .font(Studio.Fonts.body)
+                        .foregroundStyle(startError == nil ? Studio.muted : Studio.warning)
+                        .accessibilityIdentifier("live-training-guidance")
                 }
-            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
-            layout {
-                ExerciseSelectionButton(selected: selectedExercise) { exercise in
-                    if let exercise { selectedExercise = exercise }
-                }
-                .padding(.leading, 8)
-                .accessibilityIdentifier("live-training-exercise-picker")
-                .disabled(starting)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .foregroundStyle(Studio.ink)
+        .padding(.vertical, icon > 64 ? 16 : 8)
+    }
 
-                Button(action: startSelectedExercise) {
+    private var freeTrainingActions: some View {
+        let layout = typeSize >= .xxLarge
+            ? AnyLayout(VStackLayout(spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 10))
+        return layout {
+            Button(action: startSelectedExercise) {
+                HStack(spacing: 8) {
                     if starting { ProgressView().tint(Studio.onAccent) }
                     else { Label(String(localized: "开始训练"), systemImage: "play.fill") }
                 }
-                .buttonStyle(StudioPrimaryButton())
-                .fixedSize(horizontal: true, vertical: false)
-                .disabled(starting || !selectedExercise.canStartWorkout
-                          || [.unpaired, .notInstalled, .updateRequired].contains(live.connection))
-                .accessibilityLabel(String(localized: "开始训练"))
-                .accessibilityIdentifier("live-training-start")
+                .frame(maxWidth: .infinity)
             }
-            .padding(8)
-            .frame(maxWidth: 390)
-            .background(Studio.surface, in: RoundedRectangle(cornerRadius: Studio.mediaRadius))
-            .overlay(RoundedRectangle(cornerRadius: Studio.mediaRadius).strokeBorder(Studio.line, lineWidth: Studio.hairline))
-            if let detail = startError ?? waitingDetail {
-                Text(detail)
-                    .font(Studio.Fonts.body)
-                    .foregroundStyle(startError == nil ? Studio.muted : Studio.ink)
-                    .multilineTextAlignment(.center)
-                    .accessibilityIdentifier("live-training-guidance")
+            .buttonStyle(StudioPrimaryButton())
+            .disabled(starting || !selectedExercise.canStartWorkout
+                      || [.unpaired, .notInstalled, .updateRequired].contains(live.connection))
+            .accessibilityLabel(String(localized: "开始训练"))
+            .accessibilityIdentifier("live-training-start")
+
+            Button { logSet(selectedExercise, .now) } label: {
+                Label(String(localized: "手动补记"), systemImage: "square.and.pencil")
+                    .frame(maxWidth: .infinity)
             }
-            Button(String(localized: "手动补记")) { logSet(selectedExercise, .now) }
-                .buttonStyle(RecordPressStyle()).foregroundStyle(Studio.accent)
-                .frame(minHeight: Studio.controlHeight)
+            .buttonStyle(StudioSecondaryButton())
+            .overlay(Studio.accent.opacity(0.08).clipShape(RoundedRectangle(cornerRadius: Studio.controlRadius)).allowsHitTesting(false))
+            .accessibilityIdentifier("free-training-manual")
         }
-        .frame(maxWidth: .infinity)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     @MainActor
@@ -545,28 +622,7 @@ struct PhoneLiveTrainingView: View {
         }
     }
 
-    private var connectionStatus: some View {
-        HStack(spacing: 4) {
-            if live.connection == .checking {
-                ProgressView().controlSize(.mini).accessibilityHidden(true)
 
-            } else {
-                Circle()
-                    .fill(live.connection == .connected ? Studio.accent : Studio.muted)
-                    .frame(width: 4, height: 4)
-                    .accessibilityHidden(true)
-            }
-            Text(live.connection.title).font(Studio.Fonts.caption)
-                .lineLimit(2)
-                .minimumScaleFactor(0.7)
-        }
-        .environment(\.colorScheme, .dark)
-        .dynamicTypeSize(...DynamicTypeSize.large)
-        .foregroundStyle(.white.opacity(0.9))
-        .multilineTextAlignment(.center)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("live-training-status")
-    }
 
     private var waitingDetail: String? {
         switch live.connection {

@@ -34,7 +34,10 @@ final class TrainingReminderTests: XCTestCase {
         let field = app.textFields["daily-training-goal"]
         let title = app.staticTexts["每日训练目标"]
         XCTAssertTrue(title.waitForExistence(timeout: 5))
-        XCTAssertLessThanOrEqual(title.frame.maxX, field.frame.minX)
+        XCTAssertLessThanOrEqual(title.frame.maxY, field.frame.minY)
+        XCTAssertTrue(field.isHittable)
+        XCTAssertTrue(app.buttons["daily-goal-decrease"].isHittable)
+        XCTAssertTrue(app.buttons["daily-goal-increase"].isHittable)
         XCTAssertEqual(field.value as? String, "5")
         app.buttons["daily-goal-increase"].tap()
         XCTAssertEqual(field.value as? String, "6")

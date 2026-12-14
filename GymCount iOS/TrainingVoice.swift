@@ -16,7 +16,18 @@ enum MandarinCoachingVoice: String, CaseIterable {
         }
     }
 
-    var resource: String { self == .original ? "TrainingAudio-zh" : "TrainingAudio-zh-xiaoy" }
+    private var suffix: String { self == .original ? "zh" : "zh-xiaoy" }
+    var resource: String { "TrainingAudio-" + suffix }
+    var coachingResource: String { "TrainingCoach-" + suffix }
+
+    // Use one voice for counts, form cues and rest reminders in training and preview.
+    func recordings() throws -> [String: Data] {
+        var bank = try TrainingVoice.loadRecordings(named: resource)
+        if let coaching = try? TrainingVoice.loadRecordings(named: coachingResource) {
+            bank.merge(coaching) { original, _ in original }
+        }
+        return bank
+    }
 
     static let available = allCases.filter { Bundle.main.url(forResource: $0.resource, withExtension: "json") != nil }
 
@@ -100,7 +111,7 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
     }
 
     private struct Prompt {
-        enum Kind { case message, count, encouragement, completion }
+        enum Kind { case message, count, encouragement, completion, advice }
         let clip: String
         let fallback: String
         let kind: Kind
@@ -130,6 +141,9 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
     private let defaults: UserDefaults
     private(set) var loadedResource: String?
     private var clips: [String: Data] = [:]
+    private var coach = TrainingCoach()
+    private var currentExercise: ExerciseType?
+    private var guidanceForCount: ExerciseType?
     @Published private(set) var previewingClip: String?
 
     nonisolated static func loadRecordings(named resource: String) throws -> [String: Data] {
@@ -140,12 +154,19 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
     }
 
     private func loadVoiceIfNeeded() {
-        let resource = language.hasPrefix("zh")
-            ? MandarinCoachingVoice.resolve(defaults.string(forKey: MandarinCoachingVoice.preferenceKey)).resource
-            : (language == "ko" ? "TrainingAudio-ko" : "TrainingAudio-en")
+        let mandarin = language.hasPrefix("zh")
+            ? MandarinCoachingVoice.resolve(defaults.string(forKey: MandarinCoachingVoice.preferenceKey)) : nil
+        let resource = mandarin?.resource ?? (language == "ko" ? "TrainingAudio-ko" : "TrainingAudio-en")
         guard resource != loadedResource else { return }
         loadedResource = resource
+        if let mandarin {
+            clips = (try? mandarin.recordings()) ?? [:]
+            return
+        }
         clips = (try? Self.loadRecordings(named: resource)) ?? [:]
+        if let bank = try? Self.loadRecordings(named: language == "ko" ? "TrainingCoach-ko" : "TrainingCoach-en") {
+            clips.merge(bank) { original, _ in original }
+        }
     }
     private lazy var fallbackVoice: AVSpeechSynthesisVoice? = {
         let locale = switch language {
@@ -190,6 +211,13 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
 
     func updateWorkout(from previous: LiveWorkoutState?, to current: LiveWorkoutState, freshRep: Bool = true) {
         let sameSet = previous?.id == current.id && previous?.exercise == current.exercise && previous?.group == current.group
+        currentExercise = current.exercise
+        if !sameSet || current.phase != .training { guidanceForCount = nil }
+        if !sameSet || (previous?.phase != current.phase && current.phase != .resting) ||
+            (current.phase == .training && previous?.activityAt != current.activityAt) {
+            queuedPrompts.removeAll { $0.kind == .advice }
+            if playing == .advice { stop() }
+        }
         if previous?.id != current.id {
             stop()
             repsUntilEncouragement = Int.random(in: 3...4)
@@ -211,6 +239,7 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
             return
         }
         contextualLine = nil
+        guidanceForCount = nil
         guard freshRep else {
             lastRepTime = nil
             intervals.removeAll()
@@ -248,6 +277,10 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
             } else { intervals.removeAll() }
         } else { intervals.removeAll() }
         lastRepTime = current.activityAt
+        // Share the encouragement slots instead of adding another voice between fast reps.
+        if current.exercise.canStartWorkout, (3...9).contains(current.repetitions) {
+            guidanceForCount = current.exercise
+        }
         if current.group > 1, current.repetitions >= 3, current.repetitions == current.previousSetReps {
             contextualLine = .matchedSet
         } else if current.group > 1, let prior = current.previousSetReps, prior >= 3, current.repetitions == prior + 1 {
@@ -259,8 +292,20 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
         }
     }
 
+    private func enabled(_ category: String) -> Bool {
+        defaults.object(forKey: "training.voice." + category) as? Bool ?? true
+    }
+
     private func takeEncouragement() -> Prompt? {
         guard encouragementDue else { return nil }
+        encouragementDue = false
+        repsUntilEncouragement = Int.random(in: 5...8)
+        if enabled("form"), let exercise = guidanceForCount,
+           !enabled("encouragement") || ![.matchedSet, .surpassedSet, .slower, .backAgain].contains(contextualLine),
+           let hint = formPrompt(for: exercise) {
+            return hint
+        }
+        guard enabled("encouragement") else { return nil }
         if encouragementDeck.isEmpty {
             encouragementDeck = Encouragement.neutral.shuffled()
             if encouragementDeck.last == lastEncouragement {
@@ -277,36 +322,58 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
             default: line = encouragementDeck.removeLast()
             }
         }
-        encouragementDue = false
-        repsUntilEncouragement = Int.random(in: 5...8)
         lastEncouragement = line
         return Prompt("encourage-\(line.rawValue)", line.text, kind: .encouragement)
     }
 
     func speak(_ cue: LiveWorkoutCue, audible: Bool, duringTraining: Bool, milestone: LiveWorkoutCue? = nil) {
+        switch cue {
+        case .rest, .rest60, .rest90, .rest120, .continueAfterRest:
+            guard enabled("rest"), playing != .count, playing != .completion else { return }
+        case .dailyGoal, .plannedExercise, .plannedSet:
+            guard enabled("encouragement") else { return }
+        default: break
+        }
         if !audible, case .finish(let exercises?, _) = cue {
             showCaption(exercises.map(\.completionText).joined(separator: " "))
             return
         }
         if audible { loadVoiceIfNeeded() }
         var prompts = prompts(for: cue)
-        if let milestone {
+        if let milestone, enabled("encouragement") {
             prompts.append(prompt(for: milestone))
+        } else if duringTraining, enabled("form"), let exercise = currentExercise, exercise.usesManualCounting {
+            // Manual corrections never generate a live count. Coach at the start instead.
+            switch cue {
+            case .begin, .exercise, .group(_, nil):
+                if let hint = formPrompt(for: exercise) { prompts.append(hint) }
+            default: break
+            }
         }
-        guard let next = prompts.first else { return }
-        if next.kind == .count && duringTraining {
+        guard let first = prompts.first else { return }
+        if first.kind == .count && duringTraining {
             repsUntilEncouragement = max(0, repsUntilEncouragement - 1)
             encouragementDue = repsUntilEncouragement == 0 || contextualLine == .matchedSet || contextualLine == .tenReps || contextualLine == .twentyReps
         } else {
             encouragementDue = false
         }
+        if first.kind == .count && !enabled("count") {
+            prompts.removeFirst()
+            if prompts.isEmpty, let guidance = takeEncouragement() { prompts.append(guidance) }
+            if prompts.isEmpty { showCaption(first.caption); return }
+        }
+        guard let next = prompts.first else { return }
         guard audible else {
             if let milestone = prompts.last, milestone.kind == .completion { showCaption(milestone.caption) }
+            else if prompts.count > 1, let hint = prompts.last, hint.kind == .advice {
+                showCaption(next.caption + " · " + hint.caption)
+            }
             else if let line = takeEncouragement() { showCaption(next.caption + " · " + line.caption) }
             else { showCaption(next.caption) }
             return
         }
-        if next.kind == .count || [.dailyGoal, .plannedSet, .plannedExercise].contains(cue), let playing, playing != .encouragement {
+        if next.kind == .count || [.dailyGoal, .plannedSet, .plannedExercise].contains(cue),
+           let playing, playing != .encouragement, playing != .advice {
             // Watch updates can arrive in a burst. Speak every accepted count in order.
             queuedPrompts.append(contentsOf: prompts)
             return
@@ -543,6 +610,15 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
     }
 
     private var nextVariant: [String: Int] = [:]
+
+    private func coachingPrompt(_ key: String) -> Prompt? {
+        guard let text = TrainingCoach.Catalog.bundled.text(key, language: language) else { return nil }
+        return Prompt("coach-" + key, text, kind: .advice)
+    }
+
+    private func formPrompt(for exercise: ExerciseType) -> Prompt? {
+        coach.draw(for: exercise).flatMap { coachingPrompt($0) }
+    }
 
     private func variation(_ options: [Prompt]) -> Prompt {
         let key = options[0].clip

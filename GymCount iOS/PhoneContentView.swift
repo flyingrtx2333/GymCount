@@ -66,12 +66,11 @@ private struct RecordsWorkspace: View {
         let days: [HistoryDay]
         let hasHistory: Bool
         let currentStreak: Int
-        let recentReps: Int
+        let week: RecordWeek
         let filteredReps: Int
     }
     @State private var presentation: HistoryPresentation?
     private var filtered: [PhoneTrainingSession] { presentation?.records ?? [] }
-    private var currentStreak: Int { presentation?.currentStreak ?? 0 }
     private struct HistoryDay: Identifiable {
         let id: Date
         let records: [PhoneTrainingSession]
@@ -206,11 +205,9 @@ private struct RecordsWorkspace: View {
             let days = groups.map { HistoryDay(id: $0.key, records: $0.value) }.sorted { $0.id > $1.id }
             guard !Task.isCancelled else { return nil }
             let dates = history.compactMap { $0.totalReps > 0 ? $0.startTime : nil }
-            let now = Date()
-            let start = calendar.date(byAdding: .day, value: -6, to: calendar.startOfDay(for: now)) ?? now
-            let recentReps = history.reduce(0) { $0 + ((start...now).contains($1.startTime) ? $1.totalReps : 0) }
+            let week = RecordWeek(history: history, now: Date(), calendar: calendar)
             return HistoryPresentation(filter: filter, records: filtered, days: days, hasHistory: !dates.isEmpty,
-                                       currentStreak: TrainingStreak(dates: dates, calendar: calendar).current, recentReps: recentReps,
+                                       currentStreak: TrainingStreak(dates: dates, calendar: calendar).current, week: week,
                                        filteredReps: filtered.reduce(0) { $0 + filter.reps($1) })
         }
         let result = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
@@ -248,145 +245,156 @@ private struct RecordsWorkspace: View {
         }
         .navigationSplitViewStyle(.balanced)
     }
-    private var historyContent: some View {
-            VStack(spacing: 0) {
-                historyHeader
-                if !typeSize.isAccessibilitySize { filters }
-                ScrollViewReader { proxy in
-                    List(selection: editMode.isEditing ? $selected : nil) {
-                        if typeSize.isAccessibilitySize {
-                            filters
-                                .listRowInsets(EdgeInsets())
-                                .listRowSeparator(.hidden).listRowBackground(Color.clear)
-                                .id("record-filters")
-                        }
-                        Group {
-                            if let presentation, presentation.filter.hasExerciseSelection || presentation.filter.period != .all {
-                                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                    Text(String(localized: "\(presentation.records.count) 条记录")).foregroundStyle(Studio.muted)
-                                    Text(verbatim: "·").accessibilityHidden(true)
-                                    RecordNumberText(value: String(localized: "\(presentation.filteredReps) 次"), numberFont: .title3.weight(.semibold), unitFont: Studio.Fonts.caption)
-                                }.font(Studio.Fonts.caption).accessibilityElement(children: .combine)
-                            } else {
-                                (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))) {
-                                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                        Text(String(localized: "近7天")).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
-                                        RecordNumberText(value: String(localized: "\(presentation?.recentReps ?? 0) 次"), numberFont: .title3.weight(.semibold), unitFont: Studio.Fonts.caption)
-                                    }
-                                    if !typeSize.isAccessibilitySize { Spacer() }
-                                    trainingStreak.font(Studio.Fonts.caption)
-                                }
-                            }
-                        }.padding(.vertical, 5)
-                            .listRowSeparator(.hidden).listRowBackground(Color.clear)
-                            .listRowInsets(EdgeInsets(top: 6, leading: Studio.inset, bottom: 2, trailing: Studio.inset))
-                            .id("record-overview")
-                        if let id = newRecordOutsideFilter, store.history.contains(where: { $0.id == id }) {
-                            Button(String(localized: "查看刚补记的记录")) {
-                                newRecordOutsideFilter = nil
-                                selectedRecordID = id
-                                preferredHistoryColumn = .detail
-                            }.buttonStyle(RecordPressStyle()).listRowSeparator(.hidden)
-                                .listRowBackground(Color.clear).accessibilityIdentifier("record-open-new")
-                        }
-                        if let error = store.storageError {
-                            Text(error).font(Studio.Fonts.caption).foregroundStyle(.red).listRowBackground(Color.clear)
-                            if store.requiresRecovery {
-                                Button(String(localized: "恢复备份")) { tab = 2 }
-                                    .listRowBackground(Color.clear).accessibilityIdentifier("records-recover-storage")
-                            }
-                        }
-                        #if GYMCOUNT_SYNC
-                        if presentation?.hasHistory == true, !watchSetupDismissed,
-                           watchSetupState == .unpaired || watchSetupState == .notInstalled {
-                            HStack(alignment: .top, spacing: 8) {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(String(localized: "自动计数需要 Apple Watch")).font(Studio.Fonts.section)
-                                    Button(String(localized: "设置手表")) { showingSync = true }
-                                        .frame(minHeight: Studio.controlHeight).accessibilityIdentifier("watch-setup-open")
-                                }
-                                Spacer(minLength: 0)
-                                Button { watchSetupDismissed = true } label: {
-                                    Image(systemName: "xmark").frame(width: Studio.controlHeight, height: Studio.controlHeight)
-                                }.accessibilityLabel(String(localized: "关闭")).accessibilityIdentifier("watch-setup-dismiss")
-                            }.listRowBackground(Color.clear).listRowSeparator(.hidden)
-                        }
-                        #endif
-                        if !store.editorDrafts.isEmpty {
-                            Section(String(localized: "草稿")) {
-                                ForEach(store.editorDrafts) { draft in
-                                    Button { editor = draft } label: {
-                                        HStack {
-                                            Image(systemName: "square.and.pencil")
-                                            Text(draft.recordID == nil ? String(localized: "补记训练") : String(localized: "编辑记录"))
-                                            Spacer()
-                                            Text(draft.date, format: .dateTime.month().day()).foregroundStyle(Studio.muted)
-                                        }.frame(minHeight: Studio.controlHeight).contentShape(Rectangle())
-                                    }.accessibilityIdentifier("resume-record-draft")
-                                }
-                            }.listRowBackground(Color.clear)
-                        }
-                        if let presentation, filtered.isEmpty && !store.requiresRecovery {
-                            VStack(spacing: 12) {
-                                Image(systemName: presentation.hasHistory ? "line.3.horizontal.decrease" : "list.bullet.rectangle")
-                                    .font(.title).foregroundStyle(Studio.muted)
-                                    .accessibilityHidden(true)
-                                if !presentation.hasHistory {
-                                #if GYMCOUNT_SYNC
-                                    if watchSetupState == .ready {
-                                        Text(String(localized: "暂无记录，在 Apple Watch 上开始训练"))
-                                            .font(Studio.Fonts.section).foregroundStyle(Studio.ink)
-                                    } else {
-                                        Button(String(localized: "暂无记录，设置 Apple Watch 后开始记录")) { showingSync = true }
-                                            .buttonStyle(.plain).font(Studio.Fonts.section).foregroundStyle(Studio.ink)
-                                            .frame(minHeight: Studio.controlHeight)
-                                            .accessibilityIdentifier("watch-setup-open")
-                                    }
-                                #else
-                                    Text(String(localized: "暂无记录"))
-                                        .font(Studio.Fonts.section).foregroundStyle(Studio.ink)
-                                #endif
-                                    Button(String(localized: "补记训练")) { openEditor() }
-                                        .buttonStyle(StudioSecondaryButton())
-                                        .accessibilityIdentifier("records-empty-add")
-                                } else {
-                                    Text(String(localized: "暂无记录"))
-                                        .font(Studio.Fonts.section).foregroundStyle(Studio.ink)
-                                    Button(String(localized: "清除筛选")) { filter = RecordFilter() }
-                                        .buttonStyle(StudioSecondaryButton())
-                                }
-                            }.font(Studio.Fonts.body).foregroundStyle(Studio.muted)
-                                .multilineTextAlignment(.center)
-                                .padding(.vertical, 32)
-                                .frame(maxWidth: .infinity, minHeight: 160)
-                                .listRowBackground(Color.clear).listRowSeparator(.hidden)
-                        }
-                        ForEach(presentation?.days ?? []) { day in
-                            Section {
-                                Text(recordDate(day.id)).font(Studio.Fonts.section).foregroundStyle(Studio.muted)
-                                    .padding(.top, 14).padding(.bottom, 6).frame(minHeight: 36)
-                                    .listRowInsets(EdgeInsets(top: 0, leading: Studio.inset, bottom: 0, trailing: Studio.inset))
-                                    .listRowSeparator(.hidden).listRowBackground(Color.clear)
-                                ForEach(day.records) { item in
-                                    historyRow(item, filter: presentation?.filter ?? filter)
-                                }
-                            }
-                        }
-                    }.listStyle(.plain).environment(\.editMode, $editMode)
-                        .environment(\.defaultMinListRowHeight, 0)
-                        .scrollContentBackground(.hidden).background(Studio.background)
-                        .listRowSeparatorTint(Studio.line)
-                        .contentMargins(.top, 0, for: .scrollContent)
-                        .onChange(of: filter) { _, _ in
-                            proxy.scrollTo(typeSize.isAccessibilitySize ? "record-filters" : "record-overview", anchor: .top)
-                        }
-                        #if GYMCOUNT_SYNC
-                        .refreshable { capture.requestWorkoutHistory(force: true) }
-                        #endif
+    @ViewBuilder private var historyNotices: some View {
+        if let id = newRecordOutsideFilter, store.history.contains(where: { $0.id == id }) {
+            Button(String(localized: "查看刚补记的记录")) {
+                newRecordOutsideFilter = nil
+                selectedRecordID = id
+                preferredHistoryColumn = .detail
+            }.buttonStyle(RecordPressStyle()).listRowSeparator(.hidden)
+                .listRowBackground(Color.clear).accessibilityIdentifier("record-open-new")
+        }
+        if let error = store.storageError {
+            Text(error).font(Studio.Fonts.caption).foregroundStyle(.red).listRowBackground(Color.clear)
+            if store.requiresRecovery {
+                Button(String(localized: "恢复备份")) { tab = 2 }
+                    .listRowBackground(Color.clear).accessibilityIdentifier("records-recover-storage")
+            }
+        }
+        #if GYMCOUNT_SYNC
+        if presentation?.hasHistory == true, !watchSetupDismissed,
+           watchSetupState == .unpaired || watchSetupState == .notInstalled {
+            HStack(alignment: .top, spacing: 8) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(String(localized: "自动计数需要 Apple Watch")).font(Studio.Fonts.section)
+                    Button(String(localized: "设置手表")) { showingSync = true }
+                        .frame(minHeight: Studio.controlHeight).accessibilityIdentifier("watch-setup-open")
                 }
-            }.recordCanvasSpacing(sidebar: true, wide: widthClass == .regular).background(Studio.background)
-            .navigationTitle(String(localized: "记录"))
-            .toolbar(.hidden, for: .navigationBar)
+                Spacer(minLength: 0)
+                Button { watchSetupDismissed = true } label: {
+                    Image(systemName: "xmark").frame(width: Studio.controlHeight, height: Studio.controlHeight)
+                }.accessibilityLabel(String(localized: "关闭")).accessibilityIdentifier("watch-setup-dismiss")
+            }.listRowBackground(Color.clear).listRowSeparator(.hidden)
+        }
+        #endif
+        if !store.editorDrafts.isEmpty {
+            Group {
+                Text(String(localized: "草稿")).font(Studio.Fonts.section).accessibilityAddTraits(.isHeader)
+                ForEach(store.editorDrafts) { draft in
+                    Button { editor = draft } label: {
+                        HStack {
+                            Image(systemName: "square.and.pencil")
+                            Text(draft.recordID == nil ? String(localized: "补记训练") : String(localized: "编辑记录"))
+                            Spacer()
+                            Text(draft.date, format: .dateTime.month().day()).foregroundStyle(Studio.muted)
+                        }.frame(minHeight: Studio.controlHeight).contentShape(Rectangle())
+                    }.accessibilityIdentifier("resume-record-draft")
+                }
+            }.listRowBackground(Color.clear)
+        }
+        if let presentation, filtered.isEmpty && !store.requiresRecovery {
+            VStack(spacing: 12) {
+                Image(systemName: presentation.hasHistory ? "line.3.horizontal.decrease" : "list.bullet.rectangle")
+                    .font(.title).foregroundStyle(Studio.muted)
+                    .accessibilityHidden(true)
+                if !presentation.hasHistory {
+                #if GYMCOUNT_SYNC
+                    if watchSetupState == .ready {
+                        Text(String(localized: "暂无记录，在 Apple Watch 上开始训练"))
+                            .font(Studio.Fonts.section).foregroundStyle(Studio.ink)
+                    } else {
+                        Button(String(localized: "暂无记录，设置 Apple Watch 后开始记录")) { showingSync = true }
+                            .buttonStyle(.plain).font(Studio.Fonts.section).foregroundStyle(Studio.ink)
+                            .frame(minHeight: Studio.controlHeight)
+                            .accessibilityIdentifier("watch-setup-open")
+                    }
+                #else
+                    Text(String(localized: "暂无记录"))
+                        .font(Studio.Fonts.section).foregroundStyle(Studio.ink)
+                #endif
+                    Button(String(localized: "补记训练")) { openEditor() }
+                        .buttonStyle(StudioSecondaryButton())
+                        .accessibilityIdentifier("records-empty-add")
+                } else {
+                    Text(String(localized: "暂无记录"))
+                        .font(Studio.Fonts.section).foregroundStyle(Studio.ink)
+                    Button(String(localized: "清除筛选")) { filter = RecordFilter() }
+                        .buttonStyle(StudioSecondaryButton())
+                }
+            }.font(Studio.Fonts.body).foregroundStyle(Studio.muted)
+                .multilineTextAlignment(.center)
+                .padding(.vertical, 32)
+                .frame(maxWidth: .infinity, minHeight: 160)
+                .listRowBackground(Color.clear).listRowSeparator(.hidden)
+        }
+    }
+
+    @ViewBuilder private var historyOverview: some View {
+        if let presentation, !editMode.isEditing {
+            if presentation.filter.hasExerciseSelection || presentation.filter.period != .all {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(String(localized: "\(presentation.records.count) 条记录")).foregroundStyle(Studio.muted)
+                    Text(verbatim: "·").accessibilityHidden(true)
+                    RecordNumberText(value: String(localized: "\(presentation.filteredReps) 次"), numberFont: .title3.weight(.semibold), unitFont: Studio.Fonts.caption)
+                }.font(Studio.Fonts.caption).accessibilityElement(children: .combine)
+                    .padding(.horizontal, Studio.inset).padding(.vertical, 8)
+            } else {
+                RecordWeekOverview(week: presentation.week, streak: presentation.currentStreak,
+                                   active: tab == 1 && editor == nil && dateRequest == nil) { date in
+                    guard let interval = Calendar.current.dateInterval(of: .day, for: date) else { return }
+                    openRange(interval, source: filter)
+                }
+            }
+        }
+    }
+
+    private var historyContent: some View {
+        VStack(spacing: 0) {
+            historyHeader
+            ScrollViewReader { proxy in
+                List(selection: editMode.isEditing ? $selected : nil) {
+                    if typeSize.isAccessibilitySize {
+                        filters
+                            .listRowInsets(EdgeInsets())
+                            .listRowSeparator(.hidden).listRowBackground(Color.clear)
+                            .id("record-filters")
+                    }
+                    historyOverview
+                        .listRowInsets(EdgeInsets())
+                        .listRowSeparator(.hidden).listRowBackground(Color.clear)
+                        .id("record-overview")
+                    Section {
+                        historyNotices
+                        ForEach(presentation?.days ?? []) { day in
+                            Text(recordDate(day.id)).font(.body.weight(.semibold)).foregroundStyle(Studio.ink)
+                                .frame(minHeight: 42).accessibilityAddTraits(.isHeader)
+                                .listRowInsets(EdgeInsets(top: 0, leading: Studio.inset, bottom: 0, trailing: Studio.inset))
+                                .listRowSeparator(.hidden).listRowBackground(Studio.background)
+                            ForEach(day.records) { item in
+                                historyRow(item, filter: presentation?.filter ?? filter)
+                            }
+                        }
+                    } header: {
+                        if !typeSize.isAccessibilitySize {
+                            filters.textCase(nil).listRowInsets(EdgeInsets())
+                        }
+                    }
+                }.listStyle(.plain).environment(\.editMode, $editMode)
+                    .listSectionSpacing(0)
+                    .environment(\.defaultMinListRowHeight, 0)
+                    .scrollContentBackground(.hidden).background(Studio.background)
+                    .listRowSeparatorTint(Studio.line)
+                    .contentMargins(.top, 0, for: .scrollContent)
+                    .onChange(of: filter) { _, _ in
+                        proxy.scrollTo(typeSize.isAccessibilitySize ? "record-filters" : "record-overview", anchor: .top)
+                    }
+                    #if GYMCOUNT_SYNC
+                    .refreshable { capture.requestWorkoutHistory(force: true) }
+                    #endif
+            }
+        }.recordCanvasSpacing(sidebar: true, wide: widthClass == .regular).background(Studio.background)
+        .navigationTitle(String(localized: "记录"))
+        .toolbar(.hidden, for: .navigationBar)
     }
     private func historyRow(_ item: PhoneTrainingSession, filter: RecordFilter) -> some View {
         VStack(spacing: 0) {
@@ -406,20 +414,13 @@ private struct RecordsWorkspace: View {
         }
         .tag(item.id)
         .listRowInsets(EdgeInsets(top: 0, leading: Studio.inset, bottom: 0, trailing: Studio.inset))
-        .listRowBackground(widthClass == .regular && selectedRecordID == item.id && !editMode.isEditing ? Studio.accent.opacity(0.10) : Color.clear)
+        .listRowBackground(widthClass == .regular && selectedRecordID == item.id && !editMode.isEditing ? Studio.accent.opacity(0.10) : Studio.surface)
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button(String(localized: "删除"), role: .destructive) { askDelete([item.id]) }
             Button(String(localized: "编辑")) { openEditor(item) }.tint(Studio.accent)
         }
     }
 
-    private var trainingStreak: some View {
-        Label(String(localized: "连续 \(currentStreak) 天"), systemImage: "flame")
-            .foregroundStyle(currentStreak > 0 ? Studio.accent : Studio.muted)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(String(localized: "连续 \(currentStreak) 天"))
-            .accessibilityIdentifier("records-streak")
-    }
     private var historyHeader: some View {
         RecordPageHeader(title: String(localized: "训练记录"), identifier: "records-heading") {
             HStack(spacing: 8) {
@@ -438,7 +439,8 @@ private struct RecordsWorkspace: View {
                     }.accessibilityLabel("更多").accessibilityIdentifier("record-more-menu")
                     .accessibilityValue(String(localized: "\(filtered.count) 条记录"))
                     Button { openEditor() } label: {
-                        Label(String(localized: "补记"), systemImage: "plus").font(Studio.Fonts.control.weight(.semibold))
+                        Label(String(localized: "补记"), systemImage: "plus.circle.fill").font(Studio.Fonts.body.weight(.semibold))
+                            .foregroundStyle(Studio.accent)
                             .frame(minWidth: Studio.controlHeight, minHeight: Studio.controlHeight)
                     }.accessibilityLabel(String(localized: "补记训练")).accessibilityIdentifier("add-record")
                         .disabled(store.requiresRecovery)
@@ -470,7 +472,8 @@ private struct RecordsWorkspace: View {
                             Label(String(localized: "返回原范围"), systemImage: "arrow.uturn.backward")
                                 .fixedSize(horizontal: false, vertical: true).frame(minHeight: Studio.controlHeight)
                         }.accessibilityIdentifier("record-return-range")
-                        Text(filter.rangeTitle).foregroundStyle(Studio.muted).fixedSize(horizontal: false, vertical: true)
+                        Text(Calendar.current.isDate(filter.start, inSameDayAs: filter.end) ? recordDate(filter.start) : filter.rangeTitle)
+                            .foregroundStyle(Studio.muted).fixedSize(horizontal: false, vertical: true)
                     }.font(Studio.Fonts.caption).padding(.horizontal, Studio.inset)
                 } else {
                     Text(filter.rangeTitle).font(Studio.Fonts.caption).foregroundStyle(Studio.muted).padding(.horizontal, Studio.inset).padding(.top, 6)
@@ -490,15 +493,16 @@ private struct RecordsWorkspace: View {
                 layout {
                     RecordExerciseFilterButton(filter: $filter, showRange: true)
                         .accessibilityIdentifier("record-exercise-filter")
+                    if typeSize < .xxLarge { Spacer(minLength: 0) }
                     RecordDateFilterMenu(filter: $filter) {
                         dateRequest = RecordDateRequest(singleDay: false, start: filter.start, end: filter.end)
                     }
                     .accessibilityIdentifier("record-period-filter")
-                    if typeSize < .xxLarge { Spacer(minLength: 0) }
+                    if typeSize < .xxLarge { Rectangle().fill(Studio.line).frame(width: Studio.hairline, height: 20) }
                     Button {
                         dateRequest = RecordDateRequest(singleDay: true, start: filter.start, end: filter.end)
                     } label: {
-                        Image(systemName: "calendar").font(.body).foregroundStyle(Studio.muted)
+                        Image(systemName: "calendar").font(.body).foregroundStyle(Studio.ink)
                             .frame(width: Studio.controlHeight, height: Studio.controlHeight)
                     }.accessibilityLabel(String(localized: "选择日期"))
                 }.padding(.horizontal, Studio.inset)
@@ -552,13 +556,23 @@ private struct RecordRowValues {
 
     init(item: PhoneTrainingSession, filter: RecordFilter) {
         exercises = item.exercises.filter(filter.matchesExercise)
-        count = String(localized: "\(filter.reps(item)) 次")
+        let reps = filter.reps(item)
+        let repetitions = String(localized: "\(reps) 次")
         let time = item.startTime.formatted(date: .omitted, time: .shortened)
-        let weight = item.hasKnownWeight && exercises.contains { $0.equipment != .bodyweight } ? String(localized: "\(filter.weight(item).formatted()) 公斤") : nil
+        let load = item.hasKnownWeight && exercises.contains { $0.equipment != .bodyweight } ? filter.weight(item) : nil
+        let weight = load.map { String(localized: "\($0.formatted()) 公斤") }
         let duration = filter.activeDuration(item).map(RecordTrendMetric.clock)
         hasNote = !(item.note ?? "").isEmpty
-        metadata = [time, weight, duration].compactMap { $0 }
-        let spoken = exercises.map(\.recordName) + [count, time, weight,
+        // A session maximum is not necessarily the load of every repetition.
+        let sets = weight != nil && exercises.count == 1 ? item.measuredSets.filter { filter.matchesExercise($0.exercise) } : []
+        if let weight, sets.count == 1, let set = sets.first, set.reps == reps, set.weight == load {
+            count = weight + " × " + repetitions
+            metadata = [time, duration].compactMap { $0 }
+        } else {
+            count = repetitions
+            metadata = [time, weight, duration].compactMap { $0 }
+        }
+        let spoken = exercises.map(\.recordName) + [repetitions, time, weight,
             duration.map { String(localized: "训练时长") + " " + $0 },
             hasNote ? String(localized: "有备注") : nil].compactMap { $0 }
         spokenLabel = spoken.joined(separator: ", ")
@@ -572,17 +586,18 @@ private struct RecordRow: View {
 
     var body: some View {
         let values = RecordRowValues(item: item, filter: filter)
-        let layout = typeSize.isAccessibilitySize
+        let stacked = typeSize >= .xxLarge
+        let layout = stacked
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
             : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
         layout {
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(values.exercises, id: \.self) { exercise in
                     HStack(alignment: .center, spacing: 8) {
-                        RecordExerciseIcon(exercise: exercise, size: 44)
+                        RecordExerciseIcon(exercise: exercise, size: typeSize.isAccessibilitySize ? 44 : 68)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(exercise.recordName)
-                                .font(Studio.Fonts.body.weight(.medium))
+                                .font(.subheadline.weight(.semibold))
                                 .fixedSize(horizontal: false, vertical: true)
                             if exercise == values.exercises.last { metadata(values) }
                         }
@@ -590,9 +605,11 @@ private struct RecordRow: View {
                 }
                 if values.exercises.isEmpty { metadata(values) }
             }
-            if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
-            RecordNumberText(value: values.count, numberFont: Studio.Fonts.rowMetric, unitFont: Studio.Fonts.caption)
-        }.frame(minHeight: Studio.rowHeight).foregroundStyle(Studio.ink)
+            if !stacked { Spacer(minLength: 0) }
+            RecordNumberText(value: values.count, numberFont: .body.weight(.semibold), unitFont: .subheadline)
+                .fixedSize(horizontal: false, vertical: true)
+                .layoutPriority(1)
+        }.padding(.vertical, 5).frame(minHeight: 78).foregroundStyle(Studio.ink)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(values.spokenLabel)
     }

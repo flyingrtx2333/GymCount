@@ -55,6 +55,35 @@ final class TrainingPlanTests: XCTestCase {
         XCTAssertTrue(greeting.waitForExistence(timeout: 5))
     }
 
+    func testFreeTrainingGreetingAndManualEntry() {
+        let app = launch(chinese: true)
+        app.buttons["plan-free"].tap()
+        let greeting = app.buttons["free-training-companion"]
+        let picker = app.buttons["live-training-exercise-picker"]
+        let start = app.buttons["live-training-start"]
+        let manual = app.buttons["free-training-manual"]
+        XCTAssertTrue(greeting.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["live-training-status"].exists)
+        for button in [picker, start, manual] {
+            XCTAssertTrue(button.isHittable)
+            XCTAssertLessThanOrEqual(button.frame.maxY, app.tabBars.firstMatch.frame.minY)
+        }
+        let initial = greeting.value as? String
+        greeting.tap()
+        XCTAssertEqual(greeting.value as? String, "我陪你一下一下练。")
+        XCTAssertFalse(app.staticTexts["live-training-count"].exists)
+        greeting.tap()
+        XCTAssertEqual(greeting.value as? String, initial)
+        picker.tap()
+        app.buttons["深蹲"].tap()
+        app.buttons["live-training-exercise-apply"].tap()
+        XCTAssertEqual(picker.value as? String, "深蹲")
+        manual.tap()
+        let exercise = app.buttons["record-set-exercise-0"]
+        XCTAssertTrue(exercise.waitForExistence(timeout: 5))
+        XCTAssertEqual(exercise.value as? String, "深蹲")
+    }
+
     func testAdoptRecommendationAndPersist() {
         let app = launch()
         let weekday = Calendar.current.component(.weekday, from: .now)

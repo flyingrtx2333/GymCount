@@ -44,6 +44,14 @@
     "text": "完成，哑铃锤式弯举。"
   },
   {
+    "id": "completed-crunch",
+    "text": "完成，卷腹。"
+  },
+  {
+    "id": "completed-russian_twist",
+    "text": "完成，俄罗斯转体。"
+  },
+  {
     "id": "reps-0",
     "text": "零次。"
   },
@@ -734,6 +742,22 @@
   {
     "id": "exercise-hammer_curl",
     "text": "锤式弯举。"
+  },
+  {
+    "id": "begin-crunch",
+    "text": "卷腹，开始。"
+  },
+  {
+    "id": "exercise-crunch",
+    "text": "卷腹。"
+  },
+  {
+    "id": "begin-russian_twist",
+    "text": "俄罗斯转体，开始。"
+  },
+  {
+    "id": "exercise-russian_twist",
+    "text": "俄罗斯转体。"
   },
   {
     "id": "count-1",

@@ -114,12 +114,13 @@ private enum CompanionAssets {
     }
 }
 
-/// The home screen has its own short animation. It never starts a workout
-/// clock or listens to the watch for movement.
+/// The training, records and settings pages have short animations independent of the
+/// workout clock and Watch motion.
 struct CompanionGreetingModel: View {
     let resting: Bool
     let request: Int
     let active: Bool
+    var activity: CompanionPose.Portrait = .standard
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var visible = true
@@ -143,9 +144,14 @@ struct CompanionGreetingModel: View {
     @ViewBuilder private var portrait: some View {
         if let renderer {
             CompanionViewport(renderer: renderer, playing: canPlay,
-                              content: .greeting(resting: resting, request: request))
+                              content: .greeting(resting: resting, request: request, portrait: activity))
         } else {
-            Image(resting ? "TrainingCompanion-rest" : "TrainingCompanion-idle").resizable().scaledToFit()
+            let poster = switch activity {
+            case .goal: "TrainingCompanion-goal"
+            case .writing: "TrainingCompanion-writing"
+            case .standard: resting ? "TrainingCompanion-rest" : "TrainingCompanion-idle"
+            }
+            Image(poster).resizable().scaledToFit()
         }
     }
 }
@@ -232,7 +238,7 @@ private struct WorkoutFrame {
 
 private struct CompanionViewport: UIViewRepresentable {
     enum Content {
-        case greeting(resting: Bool, request: Int)
+        case greeting(resting: Bool, request: Int, portrait: CompanionPose.Portrait)
         #if GYMCOUNT_SYNC
         case workout(CompanionPlayback, WorkoutFrame)
         #endif
@@ -258,7 +264,7 @@ private struct CompanionViewport: UIViewRepresentable {
 
     func updateUIView(_ view: Surface, context: Context) {
         switch content {
-        case .greeting(_, let request):
+        case .greeting(_, let request, _):
             view.greeting.update(playing: playing, request: request)
         #if GYMCOUNT_SYNC
         case .workout(let playback, let frame):
@@ -302,8 +308,8 @@ private struct CompanionViewport: UIViewRepresentable {
             buffer.addCompletedHandler { [slots] _ in slots.signal() }
             let pose: CompanionPose
             switch input.content {
-            case .greeting(let resting, _):
-                pose = greeting.sample(resting: resting, at: input.playing ? CACurrentMediaTime() : nil)
+            case .greeting(let resting, _, let activity):
+                pose = greeting.sample(resting: resting, at: input.playing ? CACurrentMediaTime() : nil, portrait: activity)
             #if GYMCOUNT_SYNC
             case .workout(let playback, let frame):
                 pose = playback.sample(frame)

@@ -14,6 +14,16 @@ final class PhoneTrainingReminder: NSObject, ObservableObject, UNUserNotificatio
     private var refreshCount = 0
     @Published private(set) var goalMinutes: Int
     private var durations: [Date: TimeInterval] = [:]
+    @Published private(set) var minuteOfDay: Int
+    var reminderTime: Date {
+        Calendar.current.date(bySettingHour: minuteOfDay / 60, minute: minuteOfDay % 60, second: 0, of: .now) ?? .now
+    }
+    func setTime(_ date: Date) {
+        let c = Calendar.current
+        minuteOfDay = c.component(.hour, from: date) * 60 + c.component(.minute, from: date)
+        defaults.set(minuteOfDay, forKey: "records.training-reminder.time")
+        reschedule()
+    }
     private var completedDays: [Date] {
         DailyTrainingGoal.completedDays(durations: durations, minutes: goalMinutes)
     }
@@ -21,6 +31,7 @@ final class PhoneTrainingReminder: NSObject, ObservableObject, UNUserNotificatio
     init(defaults: UserDefaults, prefix: String) {
         self.defaults = defaults
         self.prefix = prefix
+        minuteOfDay = min(1439, max(0, defaults.object(forKey: "records.training-reminder.time") as? Int ?? 1200))
         enabled = defaults.object(forKey: "records.training-reminder.enabled") as? Bool ?? true
         goalMinutes = defaults.object(forKey: "records.training-goal.minutes") as? Int ?? 5
         super.init()
@@ -64,7 +75,8 @@ final class PhoneTrainingReminder: NSObject, ObservableObject, UNUserNotificatio
         }
         authorized = [.authorized, .provisional].contains(settings.authorizationStatus)
         do {
-            try await scheduler.replace(dates: completedDays, enabled: enabled, prefix: prefix, goalMinutes: goalMinutes)
+            try await scheduler.replace(dates: completedDays, enabled: enabled, hour: minuteOfDay / 60, minute: minuteOfDay % 60,
+                                        prefix: prefix, goalMinutes: goalMinutes)
             error = nil
         } catch { self.error = error as? TrainingReminderError ?? .scheduling }
         #if GYMCOUNT_SYNC

@@ -40,11 +40,11 @@ private struct SettingsRowLabel: View {
         HStack(spacing: 12) {
             if !typeSize.isAccessibilitySize {
                 Image(systemName: symbol)
-                    .font(Studio.Fonts.body).imageScale(.large).foregroundStyle(tint ?? Studio.muted)
+                    .font(Studio.Fonts.body).imageScale(.large).foregroundStyle(tint ?? Studio.accent)
                     .frame(width: 28).accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(Studio.Fonts.body).foregroundStyle(isEnabled ? (tint ?? Studio.ink) : Studio.muted)
+                Text(title).font(Studio.Fonts.body.weight(.medium)).foregroundStyle(isEnabled ? (tint ?? Studio.ink) : Studio.muted)
                 if let detail {
                     Text(detail).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
                         .accessibilityIdentifier(detailID)
@@ -55,8 +55,8 @@ private struct SettingsRowLabel: View {
             }.fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             if !typeSize.isAccessibilitySize, let value {
-                Text(value).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
-                    .multilineTextAlignment(.trailing)
+                Text(value).font(.footnote).foregroundStyle(Studio.muted)
+                    .fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.trailing)
             }
             if let accessory {
                 Image(systemName: accessory).font(Studio.Fonts.control).foregroundStyle(Studio.muted)
@@ -73,9 +73,10 @@ private struct SettingsRowLabel: View {
 private struct DailyGoalRow: View {
     @ObservedObject var reminder: PhoneTrainingReminder
     @Environment(\.dynamicTypeSize) private var typeSize
-    @ScaledMetric(relativeTo: .title2) private var valueWidth: CGFloat = 70
     @State private var draft = ""
-    @FocusState private var editing: Bool
+    @FocusState.Binding var editing: Bool
+    @State private var visible = false
+    @ScaledMetric(relativeTo: .title2) private var numberSize: CGFloat = 42
 
     private var enteredMinutes: Int {
         guard !draft.isEmpty, draft.allSatisfy({ $0.wholeNumberValue != nil }) else { return reminder.goalMinutes }
@@ -88,37 +89,50 @@ private struct DailyGoalRow: View {
     }
 
     var body: some View {
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-            : AnyLayout(HStackLayout(spacing: 8))
-        layout {
-            HStack(spacing: 12) {
-                if !typeSize.isAccessibilitySize {
-                    Image(systemName: "timer").font(Studio.Fonts.body).imageScale(.large).foregroundStyle(Studio.accent)
-                        .frame(width: 28, height: Studio.controlHeight)
-                        .background { Circle().fill(Studio.accent.opacity(0.12)).frame(width: 32, height: 32) }
-                        .accessibilityHidden(true)
-                }
-                Text("每日训练目标").font(Studio.Fonts.section).foregroundStyle(Studio.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-            }.frame(maxWidth: .infinity, alignment: .leading)
+        VStack(alignment: .leading, spacing: 8) {
+            Text("每日训练目标").font(.subheadline.weight(.semibold)).foregroundStyle(Studio.ink)
+                .fixedSize(horizontal: false, vertical: true)
             controls
+        }
+        .padding(.vertical, 12)
+        .padding(.leading, Studio.inset)
+        .frame(maxWidth: .infinity, minHeight: typeSize.isAccessibilitySize ? 0 : 158, alignment: .leading)
+        .background {
+            if !typeSize.isAccessibilitySize {
+                GeometryReader { geometry in
+                    let width = geometry.size.width, height = geometry.size.height
+                    let size = min(height, max(0, width - 204))
+                    ZStack(alignment: .bottomTrailing) {
+                        Image(decorative: "TrainingRoom").resizable().scaledToFill()
+                            .frame(width: width * 0.82, height: height, alignment: .bottom)
+                            .clipped()
+                            .mask(LinearGradient(stops: [
+                                .init(color: .clear, location: 0.04), .init(color: .black, location: 0.55)
+                            ], startPoint: .leading, endPoint: .trailing))
+                            .overlay(LinearGradient(colors: [Studio.background, .clear, .clear, .clear],
+                                                    startPoint: .top, endPoint: .bottom))
+                        if size > 100 {
+                            CompanionGreetingModel(resting: false, request: reminder.goalMinutes, active: visible, activity: .goal)
+                                .frame(width: size, height: size)
+                        }
+                    }.frame(width: width, height: height, alignment: .bottomTrailing)
+                }
+                .allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
+        .onAppear {
+            draft = String(reminder.goalMinutes)
+            visible = true
         }
         .onChange(of: editing) { _, focused in
             if !focused { save(enteredMinutes) }
         }
-        .onAppear { draft = String(reminder.goalMinutes) }
         .onChange(of: reminder.goalMinutes) { _, value in
             if !editing { draft = String(value) }
         }
-        .onDisappear { if editing { save(enteredMinutes) } }
-        .toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                if editing {
-                    Spacer()
-                    Button("完成") { editing = false }
-                }
-            }
+        .onDisappear {
+            visible = false
+            if editing { save(enteredMinutes) }
         }
     }
 
@@ -139,17 +153,22 @@ private struct DailyGoalRow: View {
                             }
                             .accessibilityIdentifier("daily-training-goal")
                     }
-                    .font(Studio.Fonts.metric).monospacedDigit().foregroundStyle(Studio.ink)
-                Text("分钟").font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                    .font(.system(size: min(numberSize, 44), weight: .bold, design: .rounded))
+                    .monospacedDigit().foregroundStyle(Studio.ink)
+                Text("分钟").font(.subheadline.weight(.medium)).foregroundStyle(Studio.ink)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             }
-            .frame(minWidth: valueWidth, minHeight: Studio.controlHeight)
+            .frame(minWidth: 74, minHeight: Studio.controlHeight)
+            .padding(.horizontal, 3)
+            .overlay(alignment: .bottom) {
+                if editing { Rectangle().fill(Studio.accent).frame(height: 1) }
+            }
             .contentShape(Rectangle())
             .onTapGesture { editing = true }
             step(1)
         }
         .fixedSize(horizontal: true, vertical: false)
-        .background(Studio.background, in: Capsule())
-        .overlay { Capsule().strokeBorder(editing ? Studio.accent : Studio.line, lineWidth: editing ? 1 : Studio.hairline).allowsHitTesting(false) }
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
     private func step(_ delta: Int) -> some View {
@@ -159,8 +178,13 @@ private struct DailyGoalRow: View {
             editing = false
         } label: {
             Image(systemName: delta < 0 ? "minus" : "plus")
-                .font(Studio.Fonts.body)
-                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(delta < 0 ? Studio.accent : Studio.onAccent)
+                .frame(width: 32, height: 32)
+                .background {
+                    if delta < 0 { Circle().strokeBorder(Studio.accent, lineWidth: 1.5) }
+                    else { Circle().fill(Studio.accent) }
+                }
                 .frame(width: Studio.controlHeight, height: Studio.controlHeight)
                 .contentShape(Rectangle())
         }
@@ -191,10 +215,10 @@ struct RecordSettingsView: View {
     @State private var preview: RecordRestorePreview?
     @State private var message: String?
     @State private var busy = false
+    @FocusState private var editingGoal: Bool
     #if GYMCOUNT_SYNC
     @State private var showingSync = false
     @EnvironmentObject private var capture: PhoneCaptureStore
-    @AppStorage(MandarinCoachingVoice.preferenceKey) private var mandarinVoice = MandarinCoachingVoice.original.rawValue
     #endif
     private var hasExportableSets: Bool {
         records.contains { record in
@@ -207,11 +231,20 @@ struct RecordSettingsView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                RecordPageHeader(title: String(localized: "设置"), identifier: "settings-heading") { EmptyView() }
+                RecordPageHeader(title: String(localized: "设置"), identifier: "settings-heading") {
+                    if editingGoal {
+                        Button("完成") { editingGoal = false }
+                            .font(Studio.Fonts.body.weight(.semibold)).foregroundStyle(Studio.accent)
+                            .frame(minHeight: Studio.controlHeight)
+                    }
+                }
                 ScrollView {
-                    VStack(alignment: .leading, spacing: Studio.spacing) {
+                    VStack(alignment: .leading, spacing: 0) {
                         trainingPreferences
-                        VStack(alignment: .leading, spacing: Studio.spacing) {
+                        #if GYMCOUNT_SYNC
+                        SettingsTrainingVoice(live: capture.liveTraining)
+                        #endif
+                        VStack(alignment: .leading, spacing: 0) {
                             generalSettings
                             dataSettings
                             if let draft = store.session {
@@ -232,7 +265,6 @@ struct RecordSettingsView: View {
                                 .padding(.vertical, 8)
                         }
                         .buttonStyle(RecordPressStyle())
-                        .padding(.horizontal, Studio.inset)
                         .padding(.bottom, Studio.spacing)
                     }
                 }
@@ -314,66 +346,66 @@ struct RecordSettingsView: View {
             Task { await trainingReminder.setEnabled(value) }
         })
         return VStack(alignment: .leading, spacing: 0) {
-            DailyGoalRow(reminder: trainingReminder)
-                .padding(.vertical, 6)
-            Rectangle().fill(Studio.line).frame(height: Studio.hairline)
-                .padding(.vertical, 6)
-            HStack(alignment: typeSize.isAccessibilitySize ? .top : .center, spacing: 12) {
-                if !typeSize.isAccessibilitySize {
-                    Image(systemName: "bell").font(Studio.Fonts.body).imageScale(.large)
-                        .foregroundStyle(Studio.muted).frame(width: 28).accessibilityHidden(true)
-                }
-                let layout = typeSize.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
-                    : AnyLayout(HStackLayout(spacing: 8))
-                layout {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("未达标提醒").font(Studio.Fonts.body).foregroundStyle(Studio.ink)
-                        if trainingReminder.enabled {
-                            Text("每天 20:00").font(Studio.Fonts.caption).monospacedDigit()
-                                .foregroundStyle(Studio.muted)
-                            if let error = trainingReminder.error, error == .scheduling {
-                                Text(error.localizedDescription).font(Studio.Fonts.caption).foregroundStyle(Studio.ink)
-                            }
-                        }
+            DailyGoalRow(reminder: trainingReminder, editing: $editingGoal)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 12) {
+                    if !typeSize.isAccessibilitySize {
+                        Image(systemName: "bell").font(.body).imageScale(.large)
+                            .foregroundStyle(Studio.accent).frame(width: 28).accessibilityHidden(true)
                     }
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, minHeight: Studio.controlHeight, alignment: .leading)
-                    .contentShape(Rectangle())
-                    .onTapGesture { enabled.wrappedValue.toggle() }
-                    .accessibilityHidden(true)
-                    if trainingReminder.enabled, let error = trainingReminder.error {
+                    Text("未达标提醒").font(Studio.Fonts.body.weight(.medium)).foregroundStyle(Studio.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, minHeight: Studio.controlHeight, alignment: .leading)
+                        .contentShape(Rectangle()).onTapGesture { enabled.wrappedValue.toggle() }
+                        .accessibilityHidden(true)
+                    if trainingReminder.enabled && typeSize < .xxLarge {
+                        reminderTime.labelsHidden()
+                    }
+                    Toggle("未达标提醒", isOn: enabled)
+                        .labelsHidden().toggleStyle(.switch).fixedSize()
+                        .frame(minHeight: Studio.controlHeight)
+                        .accessibilityHint(trainingReminder.enabled ? trainingReminder.reminderTime.formatted(date: .omitted, time: .shortened) : "")
+                        .accessibilityIdentifier("training-reminder-toggle")
+                }
+                if trainingReminder.enabled {
+                    if typeSize.isAccessibilitySize {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("提醒时间").font(Studio.Fonts.body).foregroundStyle(Studio.ink)
+                                .accessibilityHidden(true)
+                            reminderTime.labelsHidden()
+                        }.padding(.vertical, 6)
+                    } else if typeSize >= .xxLarge {
+                        reminderTime
+                    }
+                    if let error = trainingReminder.error {
                         Button { Task { await resolveReminderError() } } label: {
-                            HStack(spacing: 3) {
-                                Text(error == .permission ? String(localized: "允许通知") : String(localized: "重试"))
+                            HStack(spacing: 5) {
+                                Text(error == .permission ? String(localized: "通知未授权 · 去开启") :
+                                     error.localizedDescription + " · " + String(localized: "重试"))
                                     .fixedSize(horizontal: false, vertical: true)
-                                Image(systemName: "chevron.forward").imageScale(.small)
-                                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                                    .accessibilityHidden(true)
+                                Image(systemName: "chevron.forward").font(.caption).accessibilityHidden(true)
                             }
+                            .font(.footnote.weight(.medium)).foregroundStyle(Studio.accent)
+                            .frame(minHeight: Studio.controlHeight, alignment: .leading)
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(RecordPressStyle())
-                        .accessibilityHint(error.localizedDescription)
+                        .padding(.leading, typeSize.isAccessibilitySize ? 0 : 40)
                         .accessibilityIdentifier("training-reminder-status")
                     }
                 }
-                Toggle("未达标提醒", isOn: enabled)
-                    .labelsHidden().toggleStyle(.switch).fixedSize()
-                    .frame(minHeight: Studio.controlHeight)
-                    .accessibilityHint(trainingReminder.enabled ? String(localized: "每天 20:00") : "")
-                    .accessibilityIdentifier("training-reminder-toggle")
             }
             .disabled(trainingReminder.updating)
+            .padding(.horizontal, Studio.inset)
+            .padding(.vertical, 4)
+            .background(Studio.surface)
         }
-        .padding(.horizontal, Studio.inset)
-        .padding(.vertical, 10)
-        .background(Studio.surface, in: RoundedRectangle(cornerRadius: Studio.mediaRadius))
-        .overlay {
-            RoundedRectangle(cornerRadius: Studio.mediaRadius)
-                .strokeBorder(Studio.line, lineWidth: Studio.hairline)
-        }
-        .padding(.horizontal, Studio.inset)
-        .padding(.top, 8)
+    }
+
+    private var reminderTime: some View {
+        DatePicker("提醒时间", selection: Binding(get: { trainingReminder.reminderTime }, set: trainingReminder.setTime),
+                   displayedComponents: .hourAndMinute)
+            .accessibilityIdentifier("training-reminder-time")
     }
 
     private func resolveReminderError() async {
@@ -391,41 +423,26 @@ struct RecordSettingsView: View {
 
     private func settingsSection<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            RecordSectionTitle(title)
+            RecordSectionTitle(title).padding(.horizontal, Studio.inset).padding(.top, 12).padding(.bottom, 4)
             VStack(alignment: .leading, spacing: 0, content: content)
+                .padding(.horizontal, Studio.inset).background(Studio.surface)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var generalSettings: some View {
-        settingsSection(String(localized: "通用")) {
-            NavigationLink {
-                RecordAppearanceView().toolbar(.visible, for: .navigationBar)
-            } label: {
-                SettingsRowLabel(title: String(localized: "外观"), symbol: "circle.lefthalf.filled",
-                                 value: (RecordAppearance(rawValue: appearance) ?? .system).title + " · " + (RecordPalette(rawValue: palette) ?? .platinum).title)
-            }.accessibilityIdentifier("records-appearance")
-            #if GYMCOUNT_SYNC
-            if Bundle.main.preferredLocalizations.first?.hasPrefix("zh") == true,
-               !MandarinCoachingVoice.available.isEmpty {
-                NavigationLink {
-                    MandarinVoiceLibraryView(live: capture.liveTraining, savedVoice: $mandarinVoice)
-                } label: {
-                    SettingsRowLabel(title: String(localized: "中文播报声线"), symbol: "waveform",
-                                     value: MandarinCoachingVoice.resolve(mandarinVoice).title)
-                }
-                .accessibilityLabel(String(localized: "中文播报声线"))
-                .accessibilityValue(MandarinCoachingVoice.resolve(mandarinVoice).title)
-                .accessibilityIdentifier("settings-mandarin-voice")
-            }
+    @ViewBuilder private var generalSettings: some View {
+        #if GYMCOUNT_SYNC
+        settingsSection(String(localized: "手表")) {
             Button { showingSync = true } label: {
-                SettingsRowLabel(title: String(localized: "手表同步"), symbol: "applewatch")
+                SettingsRowLabel(title: String(localized: "手表同步"), symbol: "applewatch", value: capture.recordSyncStatus)
             }.accessibilityIdentifier("settings-watch-sync")
+            Rectangle().fill(Studio.line).frame(height: Studio.hairline).padding(.leading, typeSize.isAccessibilitySize ? 0 : 40)
             NavigationLink {
                 List { Section {
                     Text(String(localized: "在手表本机操作")).font(Studio.Fonts.section)
                     Text(String(localized: "设置 → 健康 → 数据来源、App 和服务 → 健身计数器"))
                     Text(String(localized: "开启「允许写入」中的「体能训练」。"))
+                    Text(String(localized: "查看实时心率需允许读取「心率」。"))
                 }.recordSectionStyle() }
                     .listStyle(.plain).recordListStyle().font(Studio.Fonts.body).recordCanvasSpacing()
                     .navigationTitle(String(localized: "手表健康权限")).navigationBarTitleDisplayMode(.inline)
@@ -433,7 +450,15 @@ struct RecordSettingsView: View {
             } label: {
                 SettingsRowLabel(title: String(localized: "手表健康权限"), symbol: "heart")
             }
-            #endif
+        }
+        #endif
+        settingsSection(String(localized: "通用")) {
+            NavigationLink {
+                RecordAppearanceView().toolbar(.visible, for: .navigationBar)
+            } label: {
+                SettingsRowLabel(title: String(localized: "外观"), symbol: "circle.lefthalf.filled",
+                                 value: (RecordAppearance(rawValue: appearance) ?? .system).title + " · " + (RecordPalette(rawValue: palette) ?? .platinum).title)
+            }.accessibilityIdentifier("records-appearance")
         }
     }
 
@@ -565,36 +590,42 @@ extension View {
     }
 }
 
+private extension PhoneCaptureStore {
+    var recordSyncState: WorkoutSyncState {
+        switch watchSetupState {
+        case .unpaired: .unpaired
+        case .notInstalled: .notInstalled
+        case .waiting:
+            switch workoutSyncState {
+            case .receiving, .succeeded, .failed: workoutSyncState
+            default: .waiting
+            }
+        case .ready:
+            switch workoutSyncState {
+            case .unpaired, .notInstalled: .idle
+            default: workoutSyncState
+            }
+        case .checking: workoutSyncState
+        }
+    }
+    var recordSyncStatus: String {
+        let state = recordSyncState
+        if state == .idle {
+            return watchSetupState == .checking
+                ? String(localized: "检查手表连接") : String(localized: "可同步训练记录")
+        }
+        if state == .failed, !workoutSyncMessage.isEmpty { return workoutSyncMessage }
+        return state.title
+    }
+}
+
 private struct RecordSyncDialog: View {
     @EnvironmentObject private var capture: PhoneCaptureStore
     @EnvironmentObject private var store: PhoneWorkoutStore
 
-    private var state: WorkoutSyncState {
-        switch capture.watchSetupState {
-        case .unpaired: .unpaired
-        case .notInstalled: .notInstalled
-        case .waiting:
-            switch capture.workoutSyncState {
-            case .receiving, .succeeded, .failed: capture.workoutSyncState
-            default: .waiting
-            }
-        case .ready:
-            switch capture.workoutSyncState {
-            case .unpaired, .notInstalled: .idle
-            default: capture.workoutSyncState
-            }
-        case .checking: capture.workoutSyncState
-        }
-    }
+    private var state: WorkoutSyncState { capture.recordSyncState }
     private var syncing: Bool { state == .connecting || state == .receiving }
-    private var status: String {
-        if state == .idle {
-            return capture.watchSetupState == .checking
-                ? String(localized: "检查手表连接") : String(localized: "可同步训练记录")
-        }
-        if state == .failed, !capture.workoutSyncMessage.isEmpty { return capture.workoutSyncMessage }
-        return state.title
-    }
+    private var status: String { capture.recordSyncStatus }
 
     var body: some View {
         RecordCompactDialog(title: String(localized: "手表同步"), symbol: "applewatch",

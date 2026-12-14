@@ -2,6 +2,60 @@ import XCTest
 
 final class PhoneNavigationTests: XCTestCase {
     @MainActor
+    func testWorkoutVoiceTogglesPersistIndependently() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--isolated-ui-test", "--ui-test-storage-id=" + UUID().uuidString,
+                               "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        for pass in 0...1 {
+            app.launch()
+            XCTAssertTrue(app.recordTab(2).waitForExistence(timeout: 12))
+            app.recordTab(2).tap()
+            XCTAssertTrue(app.switches["voice-count"].firstMatch.waitForExistence(timeout: 6))
+            for id in ["voice-count", "voice-form", "voice-encouragement", "voice-rest"] {
+                let toggle = app.switches[id].firstMatch
+                XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+                XCTAssertEqual(toggle.value as? String, pass == 1 && id == "voice-form" ? "0" : "1")
+                if pass == 0 && id == "voice-form" {
+                    toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+                    XCTAssertEqual(toggle.value as? String, "0")
+                }
+            }
+            app.terminate()
+        }
+    }
+
+    @MainActor
+    func testSettingsRestoresMutedTrainingVoiceWithoutChangingOptions() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--isolated-ui-test", "--ui-test-storage-id=" + UUID().uuidString,
+                               "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        app.launch()
+        app.buttons["plan-free"].tap()
+        let master = app.buttons["live-training-voice"]
+        XCTAssertTrue(master.waitForExistence(timeout: 6))
+        XCTAssertEqual(master.label, "关闭训练语音")
+        master.tap()
+        app.recordTab(2).tap()
+        let enable = app.buttons["settings-enable-training-voice"]
+        XCTAssertTrue(enable.waitForExistence(timeout: 6))
+        let form = app.switches["voice-form"].firstMatch
+        form.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        XCTAssertEqual(form.value as? String, "0")
+        enable.tap()
+        XCTAssertTrue(enable.waitForNonExistence(timeout: 4))
+        XCTAssertEqual(form.value as? String, "0")
+        XCTAssertEqual(app.switches["voice-count"].firstMatch.value as? String, "1")
+        app.terminate()
+
+        app.launch()
+        app.buttons["plan-free"].tap()
+        XCTAssertTrue(master.waitForExistence(timeout: 6))
+        XCTAssertEqual(master.label, "关闭训练语音")
+    }
+
+    @MainActor
     func testChineseCoachingVoicePersists() {
         for (language, locale, original, title) in [
             ("zh-Hans", "zh_CN", "默认女声", "声线试听"),
@@ -13,20 +67,24 @@ final class PhoneNavigationTests: XCTestCase {
             app.launch()
             app.recordTab(2).tap()
             let entry = app.buttons["settings-mandarin-voice"]
+            let sample = app.buttons["settings-voice-preview"]
             XCTAssertTrue(entry.waitForExistence(timeout: 8))
             XCTAssertEqual(entry.value as? String, original)
+            XCTAssertEqual(sample.value as? String, original)
+            XCTAssertFalse(entry.frame.intersects(sample.frame))
             entry.tap()
             XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 5))
             let total = app.staticTexts["voice-recording-total"]
             XCTAssertTrue(total.waitForExistence(timeout: 5))
-            XCTAssertTrue(total.label.contains("297"))
+            XCTAssertTrue(total.label.contains("442"))
             let xiaoY = app.buttons["小Y"]
             xiaoY.tap()
             XCTAssertTrue(xiaoY.isSelected)
-            let updated = NSPredicate(format: "label CONTAINS '297'")
+            let updated = NSPredicate(format: "label CONTAINS '442'")
             expectation(for: updated, evaluatedWith: total)
             waitForExpectations(timeout: 5)
-            let encouragement = app.buttons["voice-clip-encourage-rhythm"]
+            let encouragement = app.buttons["voice-clip-encourage-tenReps"]
+            XCTAssertTrue(encouragement.waitForExistence(timeout: 5))
             XCTAssertTrue(encouragement.isHittable)
             snapshot(app, "voice-library-" + language)
             encouragement.tap()
@@ -49,11 +107,18 @@ final class PhoneNavigationTests: XCTestCase {
             XCTAssertTrue(completion.waitForExistence(timeout: 5))
             XCTAssertTrue(completion.label.contains("六十次"))
             completion.tap()
+            field.tap()
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 2) + "一分半")
+            let advice = app.buttons["voice-clip-coach-rest90"]
+            XCTAssertTrue(advice.waitForExistence(timeout: 5))
+            XCTAssertTrue(advice.isHittable)
+            advice.tap()
             app.terminate()
             app.launch()
             app.recordTab(2).tap()
             XCTAssertTrue(entry.waitForExistence(timeout: 8))
             XCTAssertEqual(entry.value as? String, "小Y")
+            XCTAssertEqual(sample.value as? String, "小Y")
             entry.tap()
             app.buttons[original].tap()
             app.navigationBars[title].buttons.element(boundBy: 0).tap()

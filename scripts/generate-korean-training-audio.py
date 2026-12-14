@@ -82,6 +82,8 @@ def main():
             "finish-prefix": "운동 종료.",
         }
     )
+    catalog = json.loads((folder / "TrainingCoach.json").read_text())
+    phrases.update({"coach-" + k: line["ko"] for k, line in catalog["lines"].items()})
     args.cache.mkdir(parents=True, exist_ok=True)
 
     def render(batch):
@@ -166,10 +168,11 @@ def main():
         k: base64.b64encode((args.cache / (k + ".m4a")).read_bytes()).decode()
         for k in phrases
     }
-    output = folder / "TrainingAudio-ko.json"
-    staging = args.cache / "packed.json"
-    staging.write_text(json.dumps(bank, sort_keys=True, indent=2) + "\n")
-    output.write_bytes(staging.read_bytes())
+    for is_coach, filename in [(False, "TrainingAudio-ko.json"), (True, "TrainingCoach-ko.json")]:
+        clips = {k: v for k, v in bank.items() if k.startswith("coach-") == is_coach}
+        staging = args.cache / "packed.json"
+        staging.write_text(json.dumps(clips, sort_keys=True, indent=2) + "\n")
+        (folder / filename).write_bytes(staging.read_bytes())
     print(len(bank), "Korean clips")
 
 

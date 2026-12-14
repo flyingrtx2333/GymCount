@@ -1,8 +1,9 @@
 import SwiftUI
 
 struct TrainingPlanGreeting<Summary: View>: View {
-    enum Moment {
+    enum Moment: Equatable {
         case unplanned, rest, ready, resume, complete
+        case freeTraining(String)
 
         var greeting: String {
             switch self {
@@ -10,7 +11,13 @@ struct TrainingPlanGreeting<Summary: View>: View {
             case .rest: String(localized: "今天一起放松吧。")
             case .resume: String(localized: "回来啦，下一组我陪你！")
             case .complete: String(localized: "练完啦，击个掌！")
+            case .freeTraining(let message): message
             }
+        }
+
+        var companionID: String {
+            if case .freeTraining = self { return "free-training-companion" }
+            return "plan-companion"
         }
 
         var reply: String {
@@ -139,7 +146,7 @@ struct TrainingPlanGreeting<Summary: View>: View {
         .accessibilityLabel(Text("栗栗"))
         .accessibilityValue(Text(message))
         .accessibilityHint(Text("和栗栗打个招呼"))
-        .accessibilityIdentifier("plan-companion")
+        .accessibilityIdentifier(moment.companionID)
     }
 
     private func respond() {
