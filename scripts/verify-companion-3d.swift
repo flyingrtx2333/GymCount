@@ -1,5 +1,4 @@
-// From the repo root:
-// xcrun swiftc -O -D GYMCOUNT_SYNC -parse-as-library "GymCount iOS/Companion3D/"{CompanionMesh,CompanionPose}.swift scripts/verify-companion-3d.swift -o /tmp/gymcount-pose-check && /tmp/gymcount-pose-check
+// Run ./scripts/check.sh companion from the repo root.
 import Foundation
 import simd
 
@@ -163,7 +162,7 @@ import simd
             previous = pose
             let local = joints[watch].inverse
             let finger = joints[index.end.rawValue] * SIMD4(index.pad,1)
-            let contact = local * finger - SIMD4(CompanionMesh.dial,1)
+            let contact = local * finger - SIMD4(CompanionBone.dial,1)
             precondition(abs(contact.y) < 0.002 && abs(contact.z) < 0.002, "Missed watch centre")
             let gap = -contact.x - index.padRadius
             if gap < 0.001 && !touching { taps += 1 }
@@ -176,7 +175,7 @@ import simd
             for i in [0,1,2,4] {
                 let digit = CompanionDigit(1,i)
                 let tip = joints[digit.end.rawValue] * SIMD4(digit.pad,1)
-                let p = local * tip - SIMD4(CompanionMesh.dial,1)
+                let p = local * tip - SIMD4(CompanionBone.dial,1)
                 // Check the pad against the full watch case, including its rim.
                 let outside = SIMD3(abs(p.x-1.19),abs(p.y),abs(p.z)) - SIMD3(1.19,3.25,2.91)
                 precondition(simd_length(simd_max(outside,.zero)) >= digit.padRadius, "Finger \(i) clips watch")

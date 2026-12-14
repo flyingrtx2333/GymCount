@@ -5,7 +5,7 @@ import FoundationModels
 #endif
 
 /// The companion follows the same Watch snapshot as the counter.
-struct TrainingCompanion: View {
+struct FitnessCompanionView: View {
     var companion = CompanionPreferences()
     let workout: LiveWorkoutState
     let connected: Bool

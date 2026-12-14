@@ -1,0 +1,45 @@
+import simd
+import Foundation
+
+extension CompanionMeshBuilder {
+    mutating func equipment() {
+        joint = .clipboard
+        // A bevelled wooden back, paper on the side facing the writer.
+        let bevel: [SIMD2<Float>] = [[0.01,-1],[0.965,-1],[1,-0.6],[1,0.6],[0.965,1],[0.01,1]]
+        for paper in [false,true] {
+            surface(48,bevel.count-1,paper ? 0xfff7df : 0xb87643) { a, t in
+                let edge = bevel[Int((t * Float(bevel.count-1)).rounded())]
+                func corner(_ x: Float) -> Float { copysign(pow(abs(x),0.14),x) }
+                let size = edge.x * (paper ? 13 : 14)
+                return V(size*corner(cos(a)),size*corner(sin(a)),paper ? -0.77+edge.y*0.15 : edge.y*0.62)
+            }
+        }
+        rod([-4,13.8,0],[4,13.8,0],1.1,0xd7af76,4)
+        for s: Float in [-1,1] { rod([s*4,13.8,0],[s*4,12.2,0.76],0.54,0xc39156,4) }
+        joint = .pen
+        loft([[0,0.07,0.07,0],[2,0.8,0.8,0],[2.6,0.8,0.8,0]],0xe3b668,4)
+        rod([0,2.5,0],[0,19,0],0.8,0x332937,4)
+        rod([0,17.6,0],[0,18.35,0],0.86,0xedca8b,4)
+        for part in [CompanionBone.leftBell, .rightBell, .bar] {
+            joint = part
+            let bar = part == .bar
+            let half: Float = bar ? 52 : 12.55
+            let r: Float = bar ? 14.5 : 6.79
+            rod([-half,0,0],[half,0,0],1.52,0x6b6866,4)
+            for s: Float in [-1,1] {
+                let x = s*(half-3.45)
+                sweep([[x-3.96,0,0,0.32],[x-3.53,0,0,r*0.8],[x-2.58,0,0,r],
+                       [x+2.58,0,0,r],[x+3.53,0,0,r*0.8],[x+3.96,0,0,0.32]],
+                      0x4a4141,sides:26,steps:3)
+                oval([x+s*3.73,0,0],[0.86,r*0.665,r*0.665],0xa4c799,sides:24)
+            }
+        }
+        joint = .bench
+        loft([[-4,11.7,51,0],[-3.9,13.3,52,0],[-1,13.8,52,0],[0,12.8,51,0],[0.2,0.1,0.1,0]],0x39374c,sides:22)
+        for z: Float in [-34,34] {
+            rod([0,-4,z],[0,-35,z],2.3,0x41405a,4)
+            rod([-16,-34,z],[16,-34,z],2.3,0x41405a,4)
+            oval([0,-6,z],[2.52,2.2,2.52],mint)
+        }
+    }
+}

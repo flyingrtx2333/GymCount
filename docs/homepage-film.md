@@ -6,7 +6,7 @@
 
 2026-12-15 星澜 3D 版的本地预览在 `evidence/companion-20261215-star/Film/GymCount-Xinglan.mp4`。手机卡片和记录页使用新版星澜，栗栗仍为默认选项。沿用下方的隔离工程流程，包名后缀为 `StarGallery15`。在 iPhone 17 模拟器用 `seed-curl.py` 提供弯举进度、次数和心率，24 fps 录屏取第 193–205 和 215–232 帧。用 `seed.py`、`Capture.swift` 和 `extract.py` 重录记录和趋势，切换区间为 586..<611。执行 `counted-opening.py` 和 `compose.sh` 输出 411 帧本地预览。旁边的 `Xinglan-Metal.mp4` 是独立渲染的十项跟练与表情检查。
 
-2026-12-14 可选伙伴「星澜」预览保存在 `evidence/companion-20261214-star/Film/GymCount-Xinglan.mp4`。在独立模拟器工程用启动参数 `-training.companion.character xinglan` 选择星澜。沿用下方的 `seed.py`、`Capture.swift` 和 `extract.py` 流程刷新记录和趋势，用 `seed-curl.py` 提供模拟弯举和心率。此次 24 fps 录屏分别取第 189–201 和 209–226 帧，依次运行 `counted-opening.py` 和 `compose.sh`。栗栗仍是默认伙伴，两个预览使用同一版音轨。
+2026-12-14 可选健身伴侣「星澜」预览保存在 `evidence/companion-20261214-star/Film/GymCount-Xinglan.mp4`。在独立模拟器工程用启动参数 `-training.companion.character xinglan` 选择星澜。沿用下方的 `seed.py`、`Capture.swift` 和 `extract.py` 流程刷新记录和趋势，用 `seed-curl.py` 提供模拟弯举和心率。此次 24 fps 录屏分别取第 189–201 和 209–226 帧，依次运行 `counted-opening.py` 和 `compose.sh`。栗栗仍是默认伙伴，两个预览使用同一版音轨。
 
 2026-12-14 栗栗表情和手势的本地预览在 `evidence/companion-20261214-face-hand/Film/GymCount-Lili.mp4`。使用 140 版与新版角色的独立模拟器工程，通过 `seed.py`、`Capture.swift` 和 `extract.py` 重新录制记录、趋势和切换过程。记录段从书写开始，保留第一次抬眼。仅在临时工程运行 `seed-curl.py`，用 `--lili-film` 启动模拟弯举、次数和心率，按 `capture-frame.txt` 从 `curl.mov` 提取 31 帧。运行 `counted-opening.py` 和 `compose.sh`，保留晨光周历版音轨。画面为 24 fps、411 帧，手机次数与字幕在第 129 帧（从 0 起算）切换至 6。
 

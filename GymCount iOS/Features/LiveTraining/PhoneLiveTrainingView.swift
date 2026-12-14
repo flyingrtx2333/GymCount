@@ -275,7 +275,7 @@ struct PhoneLiveTrainingView: View {
                     LiveHeartRate(samples: live.heartRateSamples, connected: live.connection == .connected,
                                   height: compact ? 72 : 84)
                     if companion.isShown {
-                        TrainingCompanion(workout: workout, connected: live.connection == .connected, motion: live.motion)
+                        FitnessCompanionView(workout: workout, connected: live.connection == .connected, motion: live.motion)
                             .id(workout.id)
                     }
                     Button { confirmingEnd = workout.id } label: {

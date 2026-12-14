@@ -17,7 +17,9 @@ final class CompanionLibraryTests: XCTestCase {
         settings.tap()
         let library = app.buttons["settings-companion-library"]
         XCTAssertTrue(library.waitForExistence(timeout: 5))
+        XCTAssertTrue(library.label.contains("健身伴侣"))
         library.tap()
+        XCTAssertTrue(app.navigationBars["健身伴侣"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["companion-option-lili"].waitForExistence(timeout: 5))
     }
 
