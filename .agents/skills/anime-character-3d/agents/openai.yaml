@@ -1,0 +1,4 @@
+interface:
+  display_name: "二次元 3D 角色制作"
+  short_description: "为原创赛璐璐角色绘制全角度设定，制作模型、绑定表情并逐机位验收"
+  default_prompt: "请用 $anime-character-3d 按全角度设定制作原创二次元 3D 角色，用相同机位对照面部、全身和动作。"
