@@ -1116,3 +1116,22 @@
 "跟练" = "Workout";
 "重播动作" = "Replay animation";
 "拖动旋转" = "Drag to rotate";
+
+/* Storage management */
+"存储空间管理" = "Manage Storage";
+"训练数据占用" = "Workout Data";
+"记录与恢复快照" = "Records and Snapshots";
+"传感器曲线" = "Sensor Data";
+"采集录像" = "Capture Videos";
+"采集采样" = "Capture Samples";
+"无需压缩" = "No compression needed";
+"无损压缩传感器数据" = "Compress Sensor Data Losslessly";
+"可清理空间" = "Reclaimable Space";
+"清理已完整上传的录像和采样" = "Remove Fully Uploaded Videos and Samples";
+"清理本机采集文件？" = "Remove Local Capture Files?";
+"清理" = "Remove";
+"将移除 %lld 条采集的本机录像和采样（%@），本机将无法回放。保留云端文件、训练记录和曲线。" = "Remove videos and samples from %lld captures (%@). Local playback will be unavailable. Cloud files, workout records and sensor charts will be kept.";
+"刷新" = "Refresh";
+"已节省 %@" = "Saved %@";
+"，%lld 项未处理" = " · %lld skipped";
+"备份超过安全大小限制" = "Backup exceeds the safe size limit";

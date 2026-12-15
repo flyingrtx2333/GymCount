@@ -2,6 +2,30 @@ import XCTest
 
 final class PhoneNavigationTests: XCTestCase {
     @MainActor
+    func testStorageManagement() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--isolated-ui-test", "--ui-test-storage-id=" + UUID().uuidString,
+                               "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        app.launch()
+        XCTAssertTrue(app.recordTab(2).waitForExistence(timeout: 12))
+        app.recordTab(2).tap()
+        let storage = app.descendants(matching: .any)["settings.storage"].firstMatch
+        for _ in 0..<6 {
+            if storage.exists && storage.isHittable { break }
+            app.swipeUp()
+        }
+        XCTAssertTrue(storage.isHittable)
+        storage.tap()
+        XCTAssertTrue(app.navigationBars["存储空间管理"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.descendants(matching: .any)["storage.total"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["storage.compress"].exists)
+        if app.buttons["storage.clean"].exists { XCTAssertFalse(app.buttons["storage.clean"].isEnabled) }
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(storage.waitForExistence(timeout: 5))
+    }
+
+    @MainActor
     func testWorkoutVoiceTogglesPersistIndependently() {
         continueAfterFailure = false
         let app = XCUIApplication()

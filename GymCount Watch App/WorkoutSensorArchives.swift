@@ -1,4 +1,51 @@
 import Foundation
+#if !os(watchOS)
+import Compression
+import CryptoKit
+
+// Keep the original path and replace a single file atomically. Watch wire files remain JSON.
+enum SensorStorage {
+    static let signature = Data("GC-LZFSE1".utf8)
+    static func pack(_ data: Data) throws -> Data {
+        guard !data.isEmpty, data.count <= WorkoutTimeline.maximumFileBytes else { throw WorkoutTimeline.Failure.invalid }
+        var bytes = Data(count: data.count)
+        let capacity = bytes.count
+        let size = bytes.withUnsafeMutableBytes { dst in
+            data.withUnsafeBytes { src in
+                compression_encode_buffer(dst.bindMemory(to: UInt8.self).baseAddress!, capacity,
+                                          src.bindMemory(to: UInt8.self).baseAddress!, data.count, nil, COMPRESSION_LZFSE)
+            }
+        }
+        guard size > 0, size + signature.count + 36 < data.count else { return data }
+        var count = UInt32(data.count).bigEndian
+        var result = signature
+        withUnsafeBytes(of: &count) { result.append(contentsOf: $0) }
+        result.append(contentsOf: SHA256.hash(data: data))
+        result.append(bytes.prefix(size))
+        guard try unpack(result) == data else { throw WorkoutTimeline.Failure.invalid }
+        return result
+    }
+
+    static func unpack(_ bytes: Data) throws -> Data {
+        guard bytes.starts(with: signature) else { return bytes }
+        let header = signature.count + 36
+        guard bytes.count > header else { throw WorkoutTimeline.Failure.invalid }
+        let count = bytes.dropFirst(signature.count).prefix(4).reduce(0) { ($0 << 8) | Int($1) }
+        guard count > 0, count <= WorkoutTimeline.maximumFileBytes else { throw WorkoutTimeline.Failure.invalid }
+        var data = Data(count: count + 1)
+        let size = data.withUnsafeMutableBytes { dst in
+            bytes.withUnsafeBytes { src in
+                compression_decode_buffer(dst.bindMemory(to: UInt8.self).baseAddress!, count + 1,
+                                          src.bindMemory(to: UInt8.self).baseAddress! + header, bytes.count - header, nil, COMPRESSION_LZFSE)
+            }
+        }
+        guard size == count else { throw WorkoutTimeline.Failure.invalid }
+        data.removeLast()
+        guard bytes.prefix(header).suffix(32).elementsEqual(SHA256.hash(data: data)) else { throw WorkoutTimeline.Failure.invalid }
+        return data
+    }
+}
+#endif
 
 // Independent from the bounded feedback outbox: unacknowledged workout traces
 // survive feedback cleanup, process restarts and a replacement phone receiver.
@@ -15,7 +62,12 @@ final class WorkoutTimelineArchive {
               let size = attributes.fileSize, size <= WorkoutTimeline.maximumFileBytes else { throw WorkoutTimeline.Failure.invalid }
         let data = try Data(contentsOf: url)
         guard data.count <= WorkoutTimeline.maximumFileBytes else { throw WorkoutTimeline.Failure.invalid }
-        let timeline = try JSONDecoder().decode(WorkoutTimeline.self, from: data)
+        #if os(watchOS)
+        let raw = data
+        #else
+        let raw = try SensorStorage.unpack(data)
+        #endif
+        let timeline = try JSONDecoder().decode(WorkoutTimeline.self, from: raw)
         try timeline.validate()
         guard timeline.id == id else { throw WorkoutTimeline.Failure.invalid }
         return timeline
@@ -39,7 +91,12 @@ final class WorkoutTimelineArchive {
         let data = try JSONEncoder().encode(next)
         guard data.count <= WorkoutTimeline.maximumFileBytes else { throw WorkoutTimeline.Failure.invalid }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try data.write(to: fileURL(timeline.id), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        #if os(watchOS)
+        let payload = data
+        #else
+        let payload = try SensorStorage.pack(data)
+        #endif
+        try payload.write(to: fileURL(timeline.id), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 
     func remove(_ id: UUID) throws {
@@ -102,8 +159,12 @@ final class WorkoutReportSensorArchive {
         return sorted
     }
     func retain(_ timeline: WorkoutTimeline, for source: WorkoutSync.Record) throws {
+        try retain(timeline, for: source, existing: index(for: source))
+    }
+
+    // Import uses its own index on the serial file queue so each existing segment is read once.
+    func retain(_ timeline: WorkoutTimeline, for source: WorkoutSync.Record, existing: [WorkoutReportSensorSummary]) throws {
         try Self.validate(timeline, for: source)
-        let existing = try index(for: source)
         guard existing.contains(where: { $0.id == timeline.id }) || existing.count < WorkoutReportSensors.maximumSegments else { throw WorkoutTimeline.Failure.invalid }
         let start = timeline.source.date, end = start.addingTimeInterval(timeline.source.duration)
         guard existing.filter({ $0.id != timeline.id }).allSatisfy({ item in

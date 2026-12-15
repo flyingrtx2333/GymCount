@@ -46,12 +46,8 @@ extension PhoneWorkoutStore {
         return bytes
     }
     func previewRestore(_ data: Data) throws -> RecordRestorePreview {
-        guard data.count <= Self.maximumBackupBytes else { throw RecordFileError.tooLarge }
-        let backup: RecordBackup
-        do { backup = try JSONDecoder().decode(RecordBackup.self, from: data) }
-        catch { throw RecordFileError.invalid }
-        try Self.validateBackup(backup)
-        return preview(backup)
+        let (backup, packed) = try PackedRecordBackup.read(data)
+        return preview(backup, packed: packed)
     }
     func restore(_ preview: RecordRestorePreview, includeDeleted: Bool = false) throws {
         guard !storageBusy else { throw RecordFileError.unavailable }
@@ -178,21 +174,19 @@ extension PhoneWorkoutStore {
     }
 
     func readBackup(_ url: URL) async throws -> RecordRestorePreview {
-        let backup = try await WorkoutFileIO.shared.perform { try Self.decodeBackup(at: url) }
-        return preview(backup)
+        let (backup, packed) = try await WorkoutFileIO.shared.perform { try Self.decodeBackup(at: url) }
+        return preview(backup, packed: packed)
     }
-    nonisolated private static func decodeBackup(at url: URL) throws -> RecordBackup {
-        let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? Int.max
-        guard size <= maximumBackupBytes else { throw RecordFileError.tooLarge }
-        let data = try Data(contentsOf: url)
-        guard data.count <= maximumBackupBytes else { throw RecordFileError.tooLarge }
-        let backup: RecordBackup
-        do { backup = try JSONDecoder().decode(RecordBackup.self, from: data) }
-        catch { throw RecordFileError.invalid }
-        try validateBackup(backup)
-        return backup
+    nonisolated private static func decodeBackup(at url: URL) throws -> (RecordBackup, PackedRecordBackup?) {
+        let values = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey])
+        guard values.isRegularFile == true, values.isSymbolicLink != true else { throw RecordFileError.invalid }
+        guard let size = values.fileSize, size <= PackedRecordBackup.maxFile else { throw RecordFileError.tooLarge }
+        let copy = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.copyItem(at: url, to: copy)
+        defer { try? FileManager.default.removeItem(at: copy) }
+        return try PackedRecordBackup.read(Data(contentsOf: copy, options: .alwaysMapped))
     }
-    private func preview(_ backup: RecordBackup) -> RecordRestorePreview {
+    private func preview(_ backup: RecordBackup, packed: PackedRecordBackup?) -> RecordRestorePreview {
         let existing = Set(history.map(\.id))
         let missing = Set(backup.snapshot.history.map(\.id)).subtracting(existing)
         let recoverable = missing.intersection(state.deletedIDs)
@@ -202,7 +196,7 @@ extension PhoneWorkoutStore {
             files.mergedDrafts(backup.snapshot.editorDrafts, restoring: ids).count - state.editorDrafts.count
         }
         let drafts = draftCount(restoring: [])
-        return RecordRestorePreview(backup: backup, added: added, skipped: backup.snapshot.history.count - added,
+        return RecordRestorePreview(backup: backup, packed: packed, added: added, skipped: backup.snapshot.history.count - added,
                                     drafts: drafts, recoverable: recoverable.count,
                                     draftsIncludingDeleted: recoverable.isEmpty ? drafts : draftCount(restoring: recoverable))
     }
@@ -283,6 +277,39 @@ struct RecordFileWorkspace {
         let url = destination.deletingLastPathComponent().appendingPathComponent(".backup-" + UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: url) }
         let header = try JSONEncoder().encode(RecordBackup(snapshot: snapshot, trainingPlan: trainingPlan))
+        guard header.count <= PhoneWorkoutStore.maximumBackupBytes else { throw RecordFileError.tooLarge }
+        do {
+            try writeLegacy(header, to: url)
+        } catch RecordFileError.tooLarge {
+            try PackedRecordBackup.write(header: header, to: url) { append in
+                try enumerateTraces(append)
+            }
+        }
+        if FileManager.default.fileExists(atPath: destination.path) {
+            _ = try FileManager.default.replaceItemAt(destination, withItemAt: url)
+        } else { try FileManager.default.moveItem(at: url, to: destination) }
+    }
+    private func enumerateTraces(_ append: (PackedRecordBackup.Block) throws -> Void) throws {
+        for record in history {
+            try autoreleasepool {
+                if let trace = try timeline(for: record.id) { try append(.timeline(trace)) }
+            }
+        }
+        for record in history where record.sourceWorkoutReport != nil {
+            let source = try PhoneWorkoutStore.reportSource(record)
+            for segment in try reportSensorArchive.index(for: source) {
+                try autoreleasepool {
+                    guard let trace = try reportSensorArchive.load(workoutID: record.id, segmentID: segment.id) else {
+                        throw RecordFileError.invalid
+                    }
+                    try WorkoutReportSensorArchive.validate(trace, for: source)
+                    try append(.sensor(.init(workoutID: record.id, timeline: trace)))
+                }
+            }
+        }
+    }
+
+    private func writeLegacy(_ header: Data, to url: URL) throws {
         guard header.last == 125 else { throw RecordFileError.invalid }
         try header.dropLast().write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         let handle = try FileHandle(forWritingTo: url)
@@ -291,38 +318,31 @@ struct RecordFileWorkspace {
         var count = header.count - 1
         func append(_ data: Data) throws {
             count += data.count
-            guard count <= PhoneWorkoutStore.maximumBackupBytes else { throw RecordFileError.tooLarge }
+            guard count <= 32 * 1024 * 1024 else { throw RecordFileError.tooLarge }
             try handle.write(contentsOf: data)
         }
         try append(Data(",\"timelines\":[".utf8))
-        var first = true
-        for record in history {
-            try autoreleasepool {
-                guard let trace = try timeline(for: record.id) else { return }
-                if !first { try append(Data([44])) }; first = false
-                try append(JSONEncoder().encode(trace))
+        var first = true, sensors = false
+        func beginSensors() throws {
+            try append(Data("],\"reportSensors\":[".utf8))
+            first = true
+            sensors = true
+        }
+        try enumerateTraces { block in
+            if case .sensor = block, !sensors { try beginSensors() }
+            if !first { try append(Data([44])) }
+            first = false
+            switch block {
+            case .timeline(let trace): try append(JSONEncoder().encode(trace))
+            case .sensor(let sensor): try append(JSONEncoder().encode(sensor))
             }
         }
-        try append(Data("],\"reportSensors\":[".utf8))
-        first = true
-        for record in history where record.sourceWorkoutReport != nil {
-            let source = try PhoneWorkoutStore.reportSource(record)
-            for segment in try reportSensorArchive.index(for: source) {
-                try autoreleasepool {
-                    guard let trace = try reportSensorArchive.load(workoutID: record.id, segmentID: segment.id) else { throw RecordFileError.invalid }
-                    try WorkoutReportSensorArchive.validate(trace, for: source)
-                    if !first { try append(Data([44])) }; first = false
-                    try append(JSONEncoder().encode(RecordReportSensorBackup(workoutID: record.id, timeline: trace)))
-                }
-            }
-        }
+        if !sensors { try beginSensors() }
         try append(Data("]}".utf8))
         try handle.synchronize()
         try handle.close()
-        if FileManager.default.fileExists(atPath: destination.path) {
-            _ = try FileManager.default.replaceItemAt(destination, withItemAt: url)
-        } else { try FileManager.default.moveItem(at: url, to: destination) }
     }
+
     func mergedDrafts(_ incoming: [RecordEditorDraft], restoring: Set<UUID>) -> [RecordEditorDraft] {
         var result = snapshot.editorDrafts
         for draft in incoming {
@@ -413,7 +433,8 @@ struct RecordFileWorkspace {
         var newFiles: [UUID] = []
         var newSensorFiles: [URL] = []
         do {
-            for timeline in preview.backup.timelines ?? [] where addedIDs.contains(timeline.id) {
+            func addTrace(_ timeline: WorkoutTimeline) throws {
+                guard addedIDs.contains(timeline.id) else { return }
                 if let current = try timelineArchive.load(timeline.id) {
                     // A file received before its summary remains authoritative.
                     guard PhoneWorkoutStore.compatible(current.source, timeline.source) else { throw WorkoutSync.Failure.conflictingRecord }
@@ -423,7 +444,9 @@ struct RecordFileWorkspace {
                 }
             }
             let parents = Dictionary(uniqueKeysWithValues: added.map { ($0.id, $0) })
-            for sensor in preview.backup.reportSensors ?? [] where addedIDs.contains(sensor.workoutID) {
+            var indexes = [UUID: [WorkoutReportSensorSummary]]()
+            func addSensor(_ sensor: RecordReportSensorBackup) throws {
+                guard addedIDs.contains(sensor.workoutID) else { return }
                 guard let record = parents[sensor.workoutID] else { throw RecordFileError.invalid }
                 let source = try PhoneWorkoutStore.reportSource(record)
                 if let current = try reportSensorArchive.load(workoutID: sensor.workoutID, segmentID: sensor.timeline.id) {
@@ -431,8 +454,20 @@ struct RecordFileWorkspace {
                     try WorkoutReportSensorArchive.validate(current, for: source)
                     guard PhoneWorkoutStore.compatible(current.source, sensor.timeline.source) else { throw WorkoutSync.Failure.conflictingRecord }
                 } else {
-                    try reportSensorArchive.retain(sensor.timeline, for: source)
+                    if indexes[sensor.workoutID] == nil {
+                        indexes[sensor.workoutID] = try reportSensorArchive.index(for: source)
+                    }
+                    try reportSensorArchive.retain(sensor.timeline, for: source, existing: indexes[sensor.workoutID] ?? [])
+                    indexes[sensor.workoutID]?.append(.init(source: sensor.timeline.source, origin: sensor.timeline.origin))
                     newSensorFiles.append(reportSensorArchive.fileURL(workoutID: sensor.workoutID, segmentID: sensor.timeline.id))
+                }
+            }
+            try preview.backup.timelines?.forEach(addTrace)
+            try preview.backup.reportSensors?.forEach(addSensor)
+            try preview.packed?.enumerate(preview.backup) { block in
+                switch block {
+                case .timeline(let trace): try addTrace(trace)
+                case .sensor(let segment): try addSensor(segment)
                 }
             }
             try PhoneWorkoutStore.write(next, to: snapshotURL)

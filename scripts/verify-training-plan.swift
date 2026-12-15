@@ -3,7 +3,7 @@ import Foundation
 // From the repository root, run via: ./scripts/check.sh fast
 // Or directly with the macOS SDK:
 // xcrun swiftc -D GYMCOUNT_SYNC -parse-as-library "GymCount Watch App"/{Models,WorkoutSession,WatchWorkoutDraft,AppSettings,WorkoutReport,WorkoutSync,WorkoutTimeline,WorkoutSensorArchives,LiveWorkoutState,LiveMotionPacket,TrainingActivity,ActionTiming}.swift \
-//   "GymCount Watch App/Detectors"/{SquatAnalysis,BenchPressAnalysis}.swift "GymCount iOS/Features/Records"/{PhoneWorkoutModels,RecordFilter,RecordTrendMetrics,RecordEditorDraft,RecordBackup,PhoneWorkoutStore,PhoneWorkoutStore+BackupExport}.swift \
+//   "GymCount Watch App/Detectors"/{SquatAnalysis,BenchPressAnalysis}.swift "GymCount iOS/Features/Records"/{PhoneWorkoutModels,RecordFilter,RecordTrendMetrics,RecordEditorDraft,RecordBackup,PackedRecordBackup,PhoneWorkoutStore,PhoneWorkoutStore+BackupExport}.swift \
 //   "GymCount iOS/Features/TrainingPlan/TrainingPlan.swift" scripts/verify-training-plan.swift -o /tmp/verify-training-plan && /tmp/verify-training-plan
 @main
 enum VerifyTrainingPlan {

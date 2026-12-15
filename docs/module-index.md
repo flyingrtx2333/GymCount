@@ -24,7 +24,8 @@
 | 记录模型、分组、存储 | PhoneWorkoutModels PhoneWorkoutStore RecordWholeWorkoutReport | records |
 | 记录筛选、时间范围、趋势统计 | RecordFilter RecordTrendMetrics PhoneHistoryPresentation | trends |
 | 编辑草稿、手动训练 | RecordEditorDraft RecordEditorView | records |
-| 快照、备份、恢复、导出 | RecordBackup PhoneWorkoutStore+BackupExport | records |
+| 快照、备份、恢复、导出 | RecordBackup PackedRecordBackup PhoneWorkoutStore+BackupExport | storage |
+| 存储空间管理、无损压缩、清理录像 | StorageManagementView TrainingStorage WorkoutSensorArchives UploadedCaptureCleanup | storage |
 | 录像采集、相机、历史 | PhoneCaptureView CaptureCamera VideoCaptureHistoryView | build internal |
 | 采集详情、标注、上传进度 | VideoCaptureDetailView CaptureUploadProgressView CaptureSampleUpload | build internal |
 | 手机设置、语音选项 | RecordSettingsView SettingsTrainingVoice | build sync |
