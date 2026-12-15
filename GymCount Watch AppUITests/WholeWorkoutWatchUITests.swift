@@ -15,7 +15,20 @@ final class WholeWorkoutWatchUITests: XCTestCase {
 
         let lateralRaise = app.buttons["workout.start.lateral_raise"]
         let confirm = app.buttons["weight-input-save"]
-        reveal(lateralRaise, in: app); lateralRaise.tap()
+        // A full swipe can skip pages on the 41 mm Watch.
+        func openExercise(_ button: XCUIElement) {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.68))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.33))
+            for _ in 0..<10 {
+                if button.exists && button.isHittable && abs(button.frame.midY - app.frame.midY) < 32 {
+                    button.tap()
+                    return
+                }
+                start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.15)
+            }
+            XCTFail("Exercise page not reached: \(button)")
+        }
+        openExercise(lateralRaise)
         XCTAssertTrue(confirm.waitForExistence(timeout: 8))
         XCTAssertEqual(confirm.label, "开始训练")
         XCTAssertFalse(confirm.isEnabled)
@@ -33,7 +46,7 @@ final class WholeWorkoutWatchUITests: XCTestCase {
             try tapSystemAction("放弃训练", in: app)
         }
 
-        reveal(lateralRaise, in: app); lateralRaise.tap()
+        openExercise(lateralRaise)
         let plus = app.buttons["weight-step-plus"]
         reveal(plus, in: app); plus.tap()
         XCTAssertTrue(confirm.isEnabled); confirm.tap()
@@ -42,7 +55,7 @@ final class WholeWorkoutWatchUITests: XCTestCase {
         XCTAssertEqual(weight.value as? String, "0.5 公斤")
         try discard()
         let curl = app.buttons["workout.start.bicep_curl"]
-        reveal(curl, in: app); curl.tap()
+        openExercise(curl)
         XCTAssertTrue(weight.waitForExistence(timeout: 8))
         XCTAssertEqual(weight.value as? String, "0.5 公斤")
         try discard()
@@ -167,7 +180,7 @@ final class WholeWorkoutWatchUITests: XCTestCase {
 
         let exercise = app.staticTexts["whole.exercise"]
         app.buttons["whole.actions"].tap()
-        app.buttons["whole.choose-exercise"].tap()
+        try tapSystemAction("切换动作", in: app)
         let bench = app.buttons["whole.switch.bench_press"]
         XCTAssertTrue(bench.waitForExistence(timeout: 5))
         reveal(bench, in: app)
@@ -198,7 +211,12 @@ final class WholeWorkoutWatchUITests: XCTestCase {
         capture(app, "whole-watch-discard-home")
     }
 
-    @MainActor private func tapSystemAction(_ label: String, in app: XCUIApplication) throws {
+    @MainActor private func tapSystemAction(_ label: String, in app: XCUIApplication, canScroll: Bool = true) throws {
+        let button = app.buttons[label].firstMatch
+        if button.waitForExistence(timeout: 2), button.isHittable {
+            button.tap()
+            return
+        }
         // On the fixed watchOS review device, the full AX snapshot contains the
         // system action cells but both identifier and typed-cell queries omit
         // them. Use the current labeled cell's measured bounds, never a guessed
@@ -214,7 +232,12 @@ final class WholeWorkoutWatchUITests: XCTestCase {
         }
         let action = CGRect(x: values[0], y: values[1], width: values[2], height: values[3])
         let bounds = app.frame
-        XCTAssertTrue(bounds.contains(action))
+        if canScroll && action.maxY > bounds.maxY {
+            app.swipeUp()
+            return try tapSystemAction(label, in: app, canScroll: false)
+        }
+        let visible = action.intersection(bounds)
+        XCTAssertTrue(visible.contains(CGPoint(x: action.midX, y: action.midY)))
         XCTAssertGreaterThan(action.height, 20)
         app.coordinate(withNormalizedOffset: CGVector(
             dx: (action.midX - bounds.minX) / bounds.width,

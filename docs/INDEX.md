@@ -3,6 +3,7 @@
 按需查阅；日常开发先看根目录 [AGENTS.md](../AGENTS.md) 与 [模块架构与行为不变量](architecture-invariants.md)。
 
 ## 1. 核心架构、同步与存储
+- [module-index.md](module-index.md) — 用中文任务或 Swift 文件名定位源码和验证命令
 - [training-data-flow.md](training-data-flow.md) — 双端计数、播报、采集、同步与回归入口
 - [architecture-invariants.md](architecture-invariants.md) — 各功能模块的行为不变量与不可破坏边界（原 `AGENTS.md` 专题规则）
 - [ios-records.md](ios-records.md) — iOS 训练记录快照、备份恢复与 CSV 导出

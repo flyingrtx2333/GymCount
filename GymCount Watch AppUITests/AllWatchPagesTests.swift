@@ -385,11 +385,8 @@ final class AllWatchPagesTests: XCTestCase {
 
 extension XCUIApplication {
     @MainActor func openWorkoutSettings() {
-        let filter = buttons["workout.filter"].firstMatch
-        XCTAssertTrue(filter.waitForExistence(timeout: 10))
-        filter.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        let settings = buttons["workout.filter.settings"]
-        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        let settings = buttons["workout.home.settings"].firstMatch
+        XCTAssertTrue(settings.waitForExistence(timeout: 10))
         settings.tap()
     }
 }

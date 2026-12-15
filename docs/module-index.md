@@ -1,0 +1,35 @@
+# 模块定位索引
+
+用 `./scripts/check.sh locate 播报` 或 `./scripts/check.sh locate RecordFilter` 查找入口。文件名省略 .swift，命令会输出完整相对路径。验证列是 `./scripts/check.sh` 的参数。跨端传输、健康权限和传感器仍需真机验收。
+
+| 任务 | 入口与关联文件 | 验证 |
+|---|---|---|
+| 动作、器械、筛选标签 | Models | counting |
+| 训练会话、单次记录、历史 | WorkoutSession DataManager+History | history |
+| 草稿恢复、检查点 | WatchWorkoutDraft DataManager+Checkpoint WorkoutRecoveryView | watch-tests |
+| 重量、偏好、设置兼容 | AppSettings WeightRow SettingsView | records |
+| Watch 计数、震动 | MotionDetector DataManager+Counting UpperBodyDetector | counting |
+| Watch 首页、历史统计 | MainMenuView HistoryView WatchHistorySummary | history |
+| Watch 整场训练、暂停、切换动作、总结 | WholeWorkoutView WholeWorkoutExercisePicker WholeWorkoutSummaryView DataManager+WholeWorkout | watch-tests |
+| Watch 权限、隐私、高级设置 | SettingsView WatchPermissionStatus WatchSettingsDestinations | build internal |
+| Watch 连接、激活、回调 | WatchCaptureLink WatchCaptureLink+Session | watch-tests |
+| 实时同步、重试、播报延迟 | WatchCaptureLink+LiveWorkout LiveWorkoutState PhoneCaptureStore+LiveWorkout | watch-tests |
+| 健康训练镜像、消息 | WatchCaptureLink+Mirroring WorkoutSessionDelegate | watch-tests |
+| 运动预览、波形、订阅 | WatchCaptureLink+MotionPreview LiveMotionPacket PhoneLiveMotion | watch-tests |
+| 历史同步、收件箱、回执 | WatchCaptureLink+WorkoutSync WorkoutMessageInbox WatchCaptureLink+WorkoutReceipts | sync |
+| 整场传感器归档、分片 | WorkoutSensorArchives WatchCaptureLink+ReportSensors | sync |
+| 训练入口、连接 | PhoneContentView PhoneLiveTrainingView PhoneLiveTraining | build sync |
+| 手机语音播报、鼓励 | TrainingVoice TrainingPromptFactory TrainingEncouragement | voice |
+| 训练计划、提醒 | TrainingPlan TrainingPlanHome PhoneTrainingReminder | fast |
+| 记录模型、分组、存储 | PhoneWorkoutModels PhoneWorkoutStore RecordWholeWorkoutReport | records |
+| 记录筛选、时间范围、趋势统计 | RecordFilter RecordTrendMetrics PhoneHistoryPresentation | trends |
+| 编辑草稿、手动训练 | RecordEditorDraft RecordEditorView | records |
+| 快照、备份、恢复、导出 | RecordBackup PhoneWorkoutStore+BackupExport | records |
+| 录像采集、相机、历史 | PhoneCaptureView CaptureCamera VideoCaptureHistoryView | build internal |
+| 采集详情、标注、上传进度 | VideoCaptureDetailView CaptureUploadProgressView CaptureSampleUpload | build internal |
+| 手机设置、语音选项 | RecordSettingsView SettingsTrainingVoice | build sync |
+| 趋势、热力图、肌肉选择、3D | RecordTrendsView RecordMuscleHeatmap MuscleAnatomyView MuscleProjection | charts |
+| 健身伴侣、骨骼、渲染 | CompanionSkeleton CompanionRenderer | companion |
+| Siri 快捷指令 | ShortCutsManager | watch-tests |
+
+新增入口时在表中补一行，优先列最先需要读的文件。运行 `./scripts/check.sh architecture` 校验索引、共享模型编译归属和内部采集界面的条件编译。超过 500 行仅提示。详细行为见[训练数据流](training-data-flow.md)和[架构约束](architecture-invariants.md)。

@@ -4,6 +4,7 @@
 
 ## 文档导航（按需读取，避免全量扫描）
 
+- [模块定位索引](docs/module-index.md) — 先运行 `./scripts/check.sh locate 关键词`，只读相关文件。新增或移动入口后同步更新索引，运行 `./scripts/check.sh architecture`。
 - [按问题定位代码与测试](docs/training-data-flow.md)
 - **文档总索引**：[docs/INDEX.md](docs/INDEX.md)
 - **各模块行为不变量**（同步、算法、反馈、整场报告、Duo/Watch 布局、Siri、提醒）：[docs/architecture-invariants.md](docs/architecture-invariants.md)
@@ -27,8 +28,8 @@
 - 根目录资源（保持原路径）：`*.lproj/`, `*.xcassets/`, `ExerciseAnimations/`, `MandarinClipTitles.json`, `TrainingAudio-*.json`, `TrainingCoach*.json`（`GymCount.xcodeproj` 例外清单与音频脚本直接引用）
 
 ### Watch 端（`GymCount Watch App/`）
-- 跨端共享文件（被三个 `.xcodeproj` 的 `PBXFileReference` 显式引用，**保持原路径**）：
-  `Models.swift`, `WorkoutReport.swift`, `WorkoutSync.swift`, `WorkoutTimeline.swift`, `WorkoutSensorArchives.swift`, `LiveWorkoutState.swift`, `LiveMotionPacket.swift`, `TrainingActivity.swift`, `ActionTiming.swift`, `Detectors/BenchPressAnalysis.swift`, `Detectors/SquatAnalysis.swift`, `Managers/ShortCutsManager.swift`
+- 跨端共享文件（手机目标显式引用，Watch 目标按目录同步，**保持原路径**）：
+  `Models.swift`, `WorkoutSession.swift`, `WatchWorkoutDraft.swift`, `AppSettings.swift`, `WorkoutReport.swift`, `WorkoutSync.swift`, `WorkoutTimeline.swift`, `WorkoutSensorArchives.swift`, `LiveWorkoutState.swift`, `LiveMotionPacket.swift`, `TrainingActivity.swift`, `ActionTiming.swift`, `Detectors/BenchPressAnalysis.swift`, `Detectors/SquatAnalysis.swift`, `Managers/ShortCutsManager.swift`
 - `Detectors/` — 各动作计数检测器（`BenchPress.swift`, `BenchPressAnalysis.swift`, `Squat.swift`, `SquatAnalysis.swift`, `Deadlift.swift`, `UpperBodyDetector.swift`）
 - `Managers/` — 数据与会话管理，拆分入口见[训练与同步](docs/training-data-flow.md)（`DataManager.swift`, `DataManager+HealthKit.swift`, `DataManager+WholeWorkout.swift`, `WorkoutSessionDelegate.swift`, `WatchCaptureLink.swift`, `WatchCaptureLink+WorkoutSync.swift`, `WatchCaptureLink+Capture.swift`, `HealthKitManager.swift`, `LiveWorkoutMetrics.swift`, `NotificationManager.swift`, `WorkoutFeedback.swift`）
 - `Capture/` — 传感器、记录格式、草稿与上传队列，界面在 `Views/CollectionView.swift` 和 `CollectionPanel.swift`
@@ -42,7 +43,7 @@
 
 ```bash
 ./scripts/check.sh counting              # 可选 counting、voice、companion、charts、history、sync、records、trends
-./scripts/check.sh fast                  # macOS 独立逻辑校验，无模拟器
+./scripts/check.sh fast                  # 架构和 macOS 独立逻辑校验，无模拟器
 ./scripts/check.sh build sync            # GymCountSync Release 无签名编译（仅输出错误与摘要，完整日志落 build/logs/）
 ./scripts/check.sh build internal        # GymCount Internal TestFlight 无签名编译
 ./scripts/check.sh build standalone      # 独立 iPhone 工程 GymCount.xcodeproj Release 无签名编译

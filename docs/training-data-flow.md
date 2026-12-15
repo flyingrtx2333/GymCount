@@ -1,6 +1,6 @@
 # 训练数据流与回归入口
 
-手机文件位于 `GymCount iOS/Features/`，手表文件位于 `GymCount Watch App/`。从仓库根目录运行 `./scripts/check.sh` 加下表中的命令。
+先用 `./scripts/check.sh locate 关键词` 查[模块定位索引](module-index.md)。手机文件位于 `GymCount iOS/Features/`，手表文件位于 `GymCount Watch App/`。从仓库根目录运行 `./scripts/check.sh` 加下表中的命令。
 
 | 问题 | 调用路径 | 首选检查 |
 |---|---|---|
@@ -9,7 +9,7 @@
 | 录像与采样 | `PhoneCaptureStore+Capture` 协调 `CaptureCamera` 和 `WatchCommandClient`。上传时 `CaptureSampleUpload` 先确认样本，`CaptureCloudUpload.uploadVideo` 后传录像 | `sync` 测校时、清单和同步状态，内部构建验证超时取消 |
 | 健身伴侣动作不同步 | `LiveMotionPacket` → `PhoneLiveMotion` → `CompanionMotion` → `CompanionPlayback`，见[健身伴侣](fitness-companion.md) | `companion` |
 | 手表记录未到达 | `WatchCaptureLink+WorkoutSync` → `PhoneCaptureStore+WCSession` → `PhoneCaptureStore+WorkoutSync` → `Records/PhoneWorkoutStore` → 回执 | `records`，私有备份回放见 [同步验证](watch-workout-sync.md) |
-| 统计或筛选异常 | `PhoneWorkoutModels` → `Trends/RecordTrainingInsights` | `trends` 和 records 共用记录与统计用例 |
+| 统计或筛选异常 | `RecordFilter` → `RecordTrendMetrics` → `Trends/RecordTrainingInsights` | `trends` 和 records 共用记录与统计用例 |
 
 ## 训练与同步
 

@@ -18,6 +18,9 @@ E91A00000000000000000301 = {isa = PBXBuildFile; fileRef = E91A000000000000000003
 E91A00000000000000000401 = {isa = PBXBuildFile; fileRef = E91A00000000000000000402; };
 B30000000000000000000001 = {isa = PBXBuildFile; fileRef = B30000000000000000000002; };
 		A10000000000000000000001 = {isa = PBXBuildFile; fileRef = A10000000000000000000002; };
+		E92A00000000000000000101 = {isa = PBXBuildFile; fileRef = E92A00000000000000000102; };
+		E92A00000000000000000201 = {isa = PBXBuildFile; fileRef = E92A00000000000000000202; };
+		E92A00000000000000000301 = {isa = PBXBuildFile; fileRef = E92A00000000000000000302; };
 		8BB41D052E9D0E9C00EF6076 /* GymCount Watch App.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 8BB41D042E9D0E9C00EF6076 /* GymCount Watch App.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
@@ -71,6 +74,9 @@ E91A00000000000000000302 = {isa = PBXFileReference; lastKnownFileType = sourceco
 E91A00000000000000000402 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GymCount Watch App/LiveMotionPacket.swift"; sourceTree = SOURCE_ROOT; };
 B30000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GymCount Watch App/Detectors/BenchPressAnalysis.swift"; sourceTree = SOURCE_ROOT; };
 		A10000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GymCount Watch App/Models.swift"; sourceTree = SOURCE_ROOT; };
+		E92A00000000000000000102 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GymCount Watch App/WorkoutSession.swift"; sourceTree = SOURCE_ROOT; };
+		E92A00000000000000000202 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GymCount Watch App/WatchWorkoutDraft.swift"; sourceTree = SOURCE_ROOT; };
+		E92A00000000000000000302 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GymCount Watch App/AppSettings.swift"; sourceTree = SOURCE_ROOT; };
 		8BB41CFE2E9D0E9C00EF6076 /* GymCount.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = GymCount.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		8BB41D042E9D0E9C00EF6076 /* GymCount Watch App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "GymCount Watch App.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		8BB41D162E9D0E9D00EF6076 /* GymCount Watch AppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "GymCount Watch AppTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -144,6 +150,9 @@ B30000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourceco
 			children = (B30000000000000000000002,B40000000000000000000002,E91A00000000000000000102,E91A00000000000000000202,E91A00000000000000000302,E91A00000000000000000402,B70000000000000000000002,C80000000000000000000002,
 				A10000000000000000000003,
 				A10000000000000000000002,
+				E92A00000000000000000102,
+				E92A00000000000000000202,
+				E92A00000000000000000302,
 				8BB41D082E9D0E9C00EF6076 /* GymCount Watch App */,
 				8BB41D192E9D0E9D00EF6076 /* GymCount Watch AppTests */,
 				8BB41D232E9D0E9D00EF6076 /* GymCount Watch AppUITests */,
@@ -335,7 +344,7 @@ B30000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourceco
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-		A10000000000000000000004 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (C80000000000000000000001,B70000000000000000000001,B50000000000000000000001,B60000000000000000000001,B30000000000000000000001,B40000000000000000000001,E91A00000000000000000101,E91A00000000000000000201,E91A00000000000000000301,E91A00000000000000000401,A10000000000000000000001, ); runOnlyForDeploymentPostprocessing = 0; };
+		A10000000000000000000004 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (C80000000000000000000001,B70000000000000000000001,B50000000000000000000001,B60000000000000000000001,B30000000000000000000001,B40000000000000000000001,E91A00000000000000000101,E91A00000000000000000201,E91A00000000000000000301,E91A00000000000000000401,E92A00000000000000000101,E92A00000000000000000201,E92A00000000000000000301,A10000000000000000000001, ); runOnlyForDeploymentPostprocessing = 0; };
 		8BB41D002E9D0E9C00EF6076 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;

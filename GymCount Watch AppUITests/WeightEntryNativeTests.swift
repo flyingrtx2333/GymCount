@@ -15,7 +15,12 @@ final class WeightEntryNativeTests: XCTestCase {
   let system=XCUIApplication(bundleIdentifier: "com.apple.Carousel");let t=XCTAttachment(string: system.debugDescription);t.name=name+"-system-AX";t.lifetime = .keepAlways;add(t)
  }
  @MainActor private func enter(_ text: String,_ app: XCUIApplication,english: Bool) {
-  field(app).tap();shot(app,"native-keyboard-open")
+  XCTAssertTrue(field(app).waitForExistence(timeout: 5))
+  field(app).coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.5)).tap()
+  if !app.buttons.matching(NSPredicate(format:"label IN %@", ["Done", "完成"])).firstMatch.waitForExistence(timeout: 3) {
+   field(app).tap()
+  }
+  shot(app,"native-keyboard-open")
   app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue,count: 12)+text)
   shot(app,"native-keyboard-entered")
   let done=app.buttons.matching(NSPredicate(format: "label IN %@", ["Done", "完成"])).firstMatch
