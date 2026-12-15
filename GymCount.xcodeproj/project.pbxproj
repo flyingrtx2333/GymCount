@@ -12,6 +12,10 @@ C80000000000000000000001 = {isa = PBXBuildFile; fileRef = C800000000000000000000
 B50000000000000000000001 = {isa = PBXBuildFile; fileRef = B50000000000000000000002; };
 B60000000000000000000001 = {isa = PBXBuildFile; fileRef = B60000000000000000000002; };
 B40000000000000000000001 = {isa = PBXBuildFile; fileRef = B40000000000000000000002; };
+E91A00000000000000000101 = {isa = PBXBuildFile; fileRef = E91A00000000000000000102; };
+E91A00000000000000000201 = {isa = PBXBuildFile; fileRef = E91A00000000000000000202; };
+E91A00000000000000000301 = {isa = PBXBuildFile; fileRef = E91A00000000000000000302; };
+E91A00000000000000000401 = {isa = PBXBuildFile; fileRef = E91A00000000000000000402; };
 B30000000000000000000001 = {isa = PBXBuildFile; fileRef = B30000000000000000000002; };
 		A10000000000000000000001 = {isa = PBXBuildFile; fileRef = A10000000000000000000002; };
 		8BB41D052E9D0E9C00EF6076 /* GymCount Watch App.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 8BB41D042E9D0E9C00EF6076 /* GymCount Watch App.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -61,6 +65,10 @@ C80000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourceco
 B50000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GymCount Watch App/ActionTiming.swift"; sourceTree = SOURCE_ROOT; };
 B60000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GymCount Watch App/Detectors/SquatAnalysis.swift"; sourceTree = SOURCE_ROOT; };
 B40000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GymCount Watch App/WorkoutSync.swift"; sourceTree = SOURCE_ROOT; };
+E91A00000000000000000102 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GymCount Watch App/WorkoutTimeline.swift"; sourceTree = SOURCE_ROOT; };
+E91A00000000000000000202 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GymCount Watch App/WorkoutSensorArchives.swift"; sourceTree = SOURCE_ROOT; };
+E91A00000000000000000302 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GymCount Watch App/LiveWorkoutState.swift"; sourceTree = SOURCE_ROOT; };
+E91A00000000000000000402 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GymCount Watch App/LiveMotionPacket.swift"; sourceTree = SOURCE_ROOT; };
 B30000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GymCount Watch App/Detectors/BenchPressAnalysis.swift"; sourceTree = SOURCE_ROOT; };
 		A10000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GymCount Watch App/Models.swift"; sourceTree = SOURCE_ROOT; };
 		8BB41CFE2E9D0E9C00EF6076 /* GymCount.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = GymCount.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -133,7 +141,7 @@ B30000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourceco
 /* Begin PBXGroup section */
 		8BB41CF72E9D0E9C00EF6076 = {
 			isa = PBXGroup;
-			children = (B30000000000000000000002,B40000000000000000000002,B70000000000000000000002,C80000000000000000000002,
+			children = (B30000000000000000000002,B40000000000000000000002,E91A00000000000000000102,E91A00000000000000000202,E91A00000000000000000302,E91A00000000000000000402,B70000000000000000000002,C80000000000000000000002,
 				A10000000000000000000003,
 				A10000000000000000000002,
 				8BB41D082E9D0E9C00EF6076 /* GymCount Watch App */,
@@ -327,7 +335,7 @@ B30000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourceco
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-		A10000000000000000000004 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (C80000000000000000000001,B70000000000000000000001,B50000000000000000000001,B60000000000000000000001,B30000000000000000000001,B40000000000000000000001,A10000000000000000000001, ); runOnlyForDeploymentPostprocessing = 0; };
+		A10000000000000000000004 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (C80000000000000000000001,B70000000000000000000001,B50000000000000000000001,B60000000000000000000001,B30000000000000000000001,B40000000000000000000001,E91A00000000000000000101,E91A00000000000000000201,E91A00000000000000000301,E91A00000000000000000401,A10000000000000000000001, ); runOnlyForDeploymentPostprocessing = 0; };
 		8BB41D002E9D0E9C00EF6076 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;

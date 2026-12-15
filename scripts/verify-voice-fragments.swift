@@ -2,7 +2,17 @@ import Foundation
 
 @main
 enum VerifyVoiceFragments {
-    static func main() {
+    @MainActor static func main() {
+        let prompts = TrainingPromptFactory(language: "zh-Hans")
+        precondition(prompts.prompt(for: .group(3, 1)).clip == "count-1")
+        precondition(prompts.prompt(for: .group(3, nil)).clip == "group-3")
+        let finish = LiveWorkoutCue.finish([.init(exercise: .squat, reps: 8)], 8)
+        let recorded = prompts.prompts(for: finish, clips: ["completed-squat": Data()])
+        precondition(recorded.map(\.clip) == ["completed-squat", "reps-8"])
+        let fallback = prompts.prompts(for: finish, clips: [:])
+        precondition(fallback.count == 1 && fallback[0].clip.isEmpty && !fallback[0].fallback.isEmpty)
+        let pause = (0..<3).map { _ in prompts.prompt(for: .pause).clip }
+        precondition(Set(pause).count == 3)
         typealias Clips = TrainingSpeechFragments
         precondition(Clips.mandarinFragments(for: "finish-25", in: ["reps-25": Data()]) == ["finish-prefix", "reps-25"])
         precondition(Clips.mandarinFragments(for: "count-12", in: [:]) == ["count-10", "count-2"])

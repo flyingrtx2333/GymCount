@@ -4,12 +4,24 @@
 
 | 问题 | 调用路径 | 首选检查 |
 |---|---|---|
-| 计数、震动 | Watch 的 `MotionDetector` → `Detectors/` → `DataManager` → `RepCompletionFeedback` | `counting`，再用 `watch-tests` 检查实时反馈 |
+| 计数、震动 | Watch 的 `MotionDetector` → `Detectors/` → `DataManager+Counting` → `RepCompletionFeedback` | `counting`，再用 `watch-tests` 检查实时反馈 |
 | 手表震动、手机漏报 | `WatchCaptureLink` → `CaptureSync/PhoneCaptureStore+WCSession` 的消息与 HealthKit 镜像 → `PhoneCaptureStore+LiveWorkout` → `LiveTraining/PhoneLiveTraining.receive` → `TrainingVoice.speak` | `voice` 测数字拼接与教练提示，锁屏、真机连接和实际出声需配对设备 |
 | 录像与采样 | `PhoneCaptureStore+Capture` 协调 `CaptureCamera` 和 `WatchCommandClient`。上传时 `CaptureSampleUpload` 先确认样本，`CaptureCloudUpload.uploadVideo` 后传录像 | `sync` 测校时、清单和同步状态，内部构建验证超时取消 |
 | 健身伴侣动作不同步 | `LiveMotionPacket` → `PhoneLiveMotion` → `CompanionMotion` → `CompanionPlayback`，见[健身伴侣](fitness-companion.md) | `companion` |
 | 手表记录未到达 | `WatchCaptureLink+WorkoutSync` → `PhoneCaptureStore+WCSession` → `PhoneCaptureStore+WorkoutSync` → `Records/PhoneWorkoutStore` → 回执 | `records`，私有备份回放见 [同步验证](watch-workout-sync.md) |
 | 统计或筛选异常 | `PhoneWorkoutModels` → `Trends/RecordTrainingInsights` | `trends` 和 records 共用记录与统计用例 |
+
+## 训练与同步
+
+| 任务 | 先读 | 验证 |
+|---|---|---|
+| Watch 启动与恢复 | `Views/ContentView` 路由到 `MainMenuView` 或 `WorkoutRecoveryView`，`Managers/DataManager` 持有状态，`DataManager+Checkpoint` 比对并写草稿 | `watch-tests` |
+| 结束与保存 | 单动作看 `DataManager+History`，整场看 `DataManager+WholeWorkout`。历史落盘后才清草稿，保留原有失败路径 | `watch-tests`、[历史导入](watch-workout-sync.md) |
+| Watch 重发与回执 | `WatchCaptureLink+Session` 收发回调，`+WorkoutSync` 发批次和时间线，`+ReportSensors` 发送整场采样，`+WorkoutReceipts` 处理回执 | `sync`、`watch-tests`，断线重连另验真机 |
+| 双端共享格式 | `WorkoutSync` 管历史批次和本机日志，`WorkoutTimeline` 管样本校验，`WorkoutSensorArchives` 管文件。实时播报与预览分别在 `LiveWorkoutState`、`LiveMotionPacket` | `sync`、`voice`、`companion`，改字段时还需验证旧版本读取 |
+| Watch 历史 | `WatchHistorySummary` 汇总时间区间，`Views/HistoryView` 显示结果，`HistoryTrendChart` 绘图 | `history`、`CommercialRepairWatchTests/testHistoryDensityAndDisclosure` |
+| 手机记录与整场报告 | `Records/PhoneHistoryPresentation` 分组，`RecordRow` 展示。整场对比、心率、拆组分别看 `WholeWorkoutComparison`、`ReportHeartRateSeries`、`ReportSplitSheet` | `records`、`WholeWorkoutReportPhoneTests` |
+| 实时训练 | `LiveTraining/PhoneLiveTrainingView` 协调启动与连接，`TrainingWelcome`、`LiveHeartRate` 独立展示；`TrainingPromptFactory` 组装语句，`TrainingVoice` 控制抢占和播放 | `voice`、`PhoneNavigationTests` |
 
 ## 修改边界
 

@@ -13,6 +13,10 @@ WATCH_CORE=(
   "GymCount Watch App/Models.swift"
   "GymCount Watch App/WorkoutReport.swift"
   "GymCount Watch App/WorkoutSync.swift"
+  "GymCount Watch App/WorkoutTimeline.swift"
+  "GymCount Watch App/WorkoutSensorArchives.swift"
+  "GymCount Watch App/LiveWorkoutState.swift"
+  "GymCount Watch App/LiveMotionPacket.swift"
   "GymCount Watch App/TrainingActivity.swift"
   "GymCount Watch App/ActionTiming.swift"
   "GymCount Watch App/Detectors/SquatAnalysis.swift"
@@ -70,9 +74,15 @@ run_charts() {
     scripts/verify-record-charts.swift
 }
 
+run_history() {
+  run_swift_check watch-history "${WATCH_CORE[@]}" \
+    "GymCount Watch App/WatchHistorySummary.swift" scripts/verify-watch-history.swift
+}
+
 run_records() {
   local failed=0
   run_charts || failed=1
+  run_history || failed=1
   run_swift_check equipment-weights \
     "${WATCH_CORE[@]}" \
     "${PHONE_RECORDS[@]}" \
@@ -94,6 +104,8 @@ run_counting() {
 
 run_voice() {
   run_swift_check voice "${WATCH_CORE[@]}" \
+    "GymCount iOS/Features/Records/PhoneWorkoutModels.swift" \
+    "GymCount iOS/Features/LiveTraining/TrainingPromptFactory.swift" \
     "GymCount iOS/Features/LiveTraining/TrainingCoach.swift" \
     "GymCount iOS/Features/LiveTraining/TrainingSpeechFragments.swift" \
     scripts/verify-voice-fragments.swift
@@ -233,6 +245,7 @@ case "${1:-help}" in
   companion)   run_companion ;;
   sync)        run_sync ;;
   charts)      run_charts ;;
+  history)     run_history ;;
   records|trends) run_records ;;
   build)       run_build "${2:-sync}" ;;
   watch-tests) run_watch_tests "${2:-unit}" ;;
@@ -241,7 +254,7 @@ case "${1:-help}" in
     cat <<'USAGE'
 Usage: ./scripts/check.sh <command> [args]
   fast                  Run standalone macOS Swift verification suites (no simulator)
-  counting | voice | companion | sync | charts | records | trends    Focused checks (records and trends share fixtures)
+  counting | voice | companion | sync | charts | history | records | trends    Focused checks (records and trends share fixtures)
   build [target]        Unsigned xcodebuild with concise output (sync | internal | standalone | capture | all)
   watch-tests [scope]   Run Watch tests on reusable simulator (unit [default, skips external-draft WholeWorkoutPersistenceTests] | unit-all | ui | all)
   all                   Run fast + build all + watch-tests unit

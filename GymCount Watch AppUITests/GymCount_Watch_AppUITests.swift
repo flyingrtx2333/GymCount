@@ -57,7 +57,9 @@ final class CommercialRepairWatchTests: XCTestCase {
     }
     @MainActor func testHistoryDensityAndDisclosure() {
         let app = launch()
-        XCTAssertTrue(app.buttons["历史"].waitForExistence(timeout: 10)); app.buttons["历史"].tap()
+        let history = app.buttons["历史"].firstMatch
+        XCTAssertTrue(history.waitForExistence(timeout: 10))
+        history.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let picker = app.buttons["history.exercise-filter"]
         XCTAssertTrue(picker.waitForExistence(timeout: 5))
         XCTAssertGreaterThanOrEqual(picker.frame.height, 44)
@@ -69,8 +71,18 @@ final class CommercialRepairWatchTests: XCTestCase {
         let trendChart = app.descendants(matching: .any).matching(identifier: "history.trend.chart").firstMatch
         XCTAssertTrue(trendChart.waitForExistence(timeout: 5))
         let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "feedback.history.")).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 5), "Requires the real Oct 19 historical records")
+        for _ in 0..<4 {
+            if row.exists && row.isHittable { break }
+            app.swipeUp()
+        }
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "Requires historical records in the selected half year")
+        XCTAssertTrue(row.isHittable)
         shot(app, "refined-watch-history-first-record")
+        let rangeFilter = app.buttons["history.week-filter"]
+        for _ in 0..<4 {
+            if rangeFilter.exists && rangeFilter.isHittable { break }
+            app.swipeDown()
+        }
         app.buttons["history.week-filter"].tap()
         shot(app, "refined-watch-history-expanded")
         app.buttons["history.range.halfYear"].tap()

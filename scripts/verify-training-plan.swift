@@ -2,7 +2,7 @@ import Foundation
 
 // From the repository root, run via: ./scripts/check.sh fast
 // Or directly with the macOS SDK:
-// xcrun swiftc -D GYMCOUNT_SYNC -parse-as-library "GymCount Watch App"/{Models,WorkoutReport,WorkoutSync,TrainingActivity,ActionTiming}.swift \
+// xcrun swiftc -D GYMCOUNT_SYNC -parse-as-library "GymCount Watch App"/{Models,WorkoutReport,WorkoutSync,WorkoutTimeline,WorkoutSensorArchives,LiveWorkoutState,LiveMotionPacket,TrainingActivity,ActionTiming}.swift \
 //   "GymCount Watch App/Detectors"/{SquatAnalysis,BenchPressAnalysis}.swift "GymCount iOS/Features/Records"/{PhoneWorkoutModels,PhoneWorkoutStore,PhoneWorkoutStore+BackupExport}.swift \
 //   "GymCount iOS/Features/TrainingPlan/TrainingPlan.swift" scripts/verify-training-plan.swift -o /tmp/verify-training-plan && /tmp/verify-training-plan
 @main
