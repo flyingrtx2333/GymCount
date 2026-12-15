@@ -16,6 +16,14 @@ extension CompanionRenderer {
     void animate(thread Input &v, constant Deformation &d) {
         #if NAVIGATOR
         if (v.normal.w == 12 && v.tint.w*255. < 64.5 && any(d.turn.yzw > 0.)) comb(v,d.turn,d.viewAxis.z);
+        // Let just the front lock tips clear the far eye on a downward turn.
+        if (v.normal.w == 12 && abs(v.tint.w*255.-36.5) < 1. && v.tint.b*255. < 17.5) {
+            float tip = smoothstep(.34,1.,v.tint.g)*(1.-smoothstep(5.2,9.,abs(v.position.x)));
+            float lift = tip*downward(d.viewAxis.xyz);
+            float centre = 1.-smoothstep(1.5,4.,v.tint.b*255.);
+            v.position.x += 2.42*centre*d.viewAxis.x*lift;
+            v.position.y += (1.4+1.83*d.turn.w)*lift;
+        }
         float3 p = v.position.xyz;
         bool left = p.x < 0;
         float k = v.normal.w;
@@ -49,7 +57,13 @@ extension CompanionRenderer {
                 float longLock = smoothstep(0.,14.,14.-p.y);
                 float gain = u*(.24+.76*longLock);
                 // The two short cheek locks on either side skim the skin.
-                if (painted && v.tint.b*255. >= 17.5) gain *= .35;
+                if (painted && v.tint.b*255. >= 17.5) {
+                    gain *= .35;
+                    // Let the tips ride over the fuller near cheek.
+                    if (p.x*d.viewAxis.x > 0.) {
+                        v.position.xz += float2(.88*sign(p.x),1.10)*cheekTurn(d.viewAxis.xyz)*u;
+                    }
+                }
                 offset = sway * gain;
                 offset.z = max(-.35*gain,offset.z)+.22*abs(offset.x);
                 slope = offset/15.;
@@ -89,6 +103,7 @@ extension CompanionRenderer {
         float3 local, normal, tint, light;
         #if NAVIGATOR
         float3 projected;
+        float pitch [[flat]];
         #endif
         float2 uv;
         float strand;
@@ -119,7 +134,16 @@ extension CompanionRenderer {
             // on the lashes, fading it completely as the lids meet.
             float lift = smoothstep(.49,1.,feeling.x)*(1.-blink);
             float top = v.tint.w;
-            p.y += (.251*top+.074)*arch*lift;
+            p.y += ((.251-.094*d.turn.y*smoothstep(0.,1.,p.x*d.turn.x))*top+.074)*arch*lift;
+            // Rotate the lid chord back toward level and restore its lower
+            // arc. Measure from the closed rail in face_sculpt.eyelid
+            // after blinking so the lid, cornea and lash stay together.
+            float down = downward(d.viewAxis.xyz);
+            float inner = 1.-smoothstep(2.03,6.94,abs(p.x));
+            float rim = 11.64+.763*along;
+            float lower = smoothstep(.0,1.02,rim-p.y);
+            p.y += down*(.64*inner-.44-.17*lower*arch);
+            p.z += down*(.18+.15*lower);
             return p;
         }
         if (v.normal.w == 11 && v.tint.w < .1) {
@@ -152,7 +176,22 @@ extension CompanionRenderer {
             float opening = gap * mix(arc,sqrt(arc),.63*feeling.y);
             float bow = (.191+.207*params.w-.046*gap-.23*feeling.w-.15*feeling.y)*x*x - .074*x*feeling.z;
             bow += (.086-.062*gap)*arc*(1.-smoothstep(.0,.41,abs(x)));
-            p.x += lip*p.x*(.102*params.w+.073*gap-.24*feeling.y);
+            // Looking down projects both corners up and hides the far one.
+            // Ease the wrap from the seam into the cheek. Both rims and
+            // the lining share the same field, which fades as the jaw opens.
+            float tilt = glance(d.viewAxis.xyz)*(1.-gap);
+            float width = abs(v.position.x);
+            if (tilt > 0. && width < 4.62 && abs(v.position.y-lipSeamY) < 1.96) {
+                float t = min(width/1.97,1.);
+                float corner = smoothstep(.5,1.81,width);
+                float surround = (1.-smoothstep(2.,4.62,width))
+                               * (1.-smoothstep(.33,1.96,abs(v.position.y-lipSeamY)));
+                float wrap = mix(lip,surround,corner);
+                p.z += wrap*tilt*(2.27*t*t/(1.25+t*t)-.12);
+                bow -= tilt*(.35+.046*arc*(1.-smoothstep(.0,.41,abs(x)))-.26*d.viewAxis.x*x);
+                p.x += .82*d.viewAxis.x*wrap*tilt;
+            }
+            p.x += lip*p.x*(.102*params.w+.073*gap-.24*feeling.y-.073*tilt);
             p.y += .33*brow*face.z + .35*cheek*feeling.x;
             // Open about the jaw hinge. Keep the nasal base fixed and draw
             // the lip rolls back slightly as the corners lift into a smile.
@@ -233,7 +272,7 @@ extension CompanionRenderer {
                                constant float &support [[buffer(5)]], constant Deformation &d [[buffer(7)]]) {
         Input v = mesh[id];
         animate(v,d);
-        float3 point = float4(portraitForm(v,sculpt(v,params,performance,d),d.turn),1) * skin(v,bones);
+        float3 point = float4(portraitForm(v,sculpt(v,params,performance,d),d),1) * skin(v,bones);
         float4 p = view * float4(drape(point,v,support,bones),1);
         return v.position.w == 0 ? float4(2,2,2,1) : float4(fromLight(p.xyz,params.x),1);
     }
@@ -256,7 +295,7 @@ extension CompanionRenderer {
         animate(v,d);
         float3x4 model = skin(v,bones);
         float3 local = sculpt(v,params,performance,d);
-        float3 form = portraitForm(v,local,d.turn);
+        float3 form = portraitForm(v,local,d);
         float3 point = float4(form,1) * model;
         float4 p = view * float4(drape(point,v,support,bones),1);
         Output o;
@@ -264,6 +303,7 @@ extension CompanionRenderer {
         o.local = v.normal.w == 13 ? local : v.position.xyz;
         #if NAVIGATOR
         o.projected = p.xyz;
+        o.pitch = glance(d.viewAxis.xyz);
         // Resolve neck vertices in the moving head frame. The cast shadow
         // follows the jaw even when the clavicles and head rotate apart.
         if (v.normal.w == 11 && v.tint.w < .1) {
@@ -278,6 +318,8 @@ extension CompanionRenderer {
         o.uv = v.uv;
         o.strand = v.tint.w;
         #if NAVIGATOR
+        // The cornea uses the strand channel for the same pitch as the lids.
+        if (v.normal.w == 13) o.strand = downward(d.viewAxis.xyz);
         // The skin has no strand index. Reuse it for the opposite
         // diagonal of the posed jaw, leaving the atlas on other materials.
         if (v.normal.w == 10) {
@@ -354,7 +396,7 @@ extension CompanionRenderer {
         if (k == 5 || k == 13 || k == 14 || (k == 20 && d.turn.z < .01)) return {float4(2,2,2,1), half4(0)};
         animate(v,d);
         float3x4 model = skin(v,bones);
-        float3 point = float4(portraitForm(v,sculpt(v,params,performance,d),d.turn),1) * model;
+        float3 point = float4(portraitForm(v,sculpt(v,params,performance,d),d),1) * model;
         float3 p = (view * float4(drape(point,v,support,bones),1)).xyz;
         float3 n = (view * float4(float4(v.normal.xyz,0) * model,0)).xyz;
         n *= rsqrt(max(.01,dot(n,n)));
@@ -648,6 +690,8 @@ extension CompanionRenderer {
                 float bridge = (1.-smoothstep(.08,.59,abs(abs(p.x)-.613)))
                              *smoothstep(7.65,8.51,p.y)*(1.-smoothstep(9.37,10.21,p.y));
                 color += float3(.023,.066,.057)*bridge*sideSkin;
+                float cheekbone = smoothstep(8.24,10.44,p.y)*smoothstep(1.23,3.61,abs(p.x));
+                color -= float3(.004,.049,.041)*sideSkin*cheekbone;
                 band = mix(band,1.,.58*sideSkin);
                 float fringe = (1.-vis)*smoothstep(10.9,14.46,p.y+.14*abs(p.x));
                 color *= 1.-float3(.04,.078,.07)*fringe;
@@ -658,7 +702,7 @@ extension CompanionRenderer {
                 float glide = smoothstep(.52,.75,abs(headLight.w));
                 float direct = 1.-smoothstep(.07,.402,abs(headLight.w));
                 float bounce = (1.-.91*glide-.878*direct)*smoothstep(.51,.997,rim)*(1.-smoothstep(6.,10.,p.y));
-                color += float3(.082,.176,.155)*bounce*smoothstep(3.,6.1,abs(p.x));
+                color += float3(.082,.176,.155)*bounce*(1.-.79*f.pitch)*smoothstep(3.,6.1,abs(p.x));
                 float lightEdge = smoothstep(.162,.48,abs(headLight.w))*(1.-smoothstep(.52,.721,abs(headLight.w)));
                 float line = (1.-smoothstep(.018,.166,abs(n.z)))*smoothstep(1.52,3.37,p.y);
                 line *= smoothstep(3.44,5.2,abs(p.x))*smoothstep(2.65,4.81,p.z);
@@ -673,7 +717,7 @@ extension CompanionRenderer {
                 float3 section = cross(dfdx(f.projected),dfdy(f.projected));
                 float facing = abs(section.z)*rsqrt(max(1e-16,dot(section,section)));
                 float border = 1.-smoothstep(.17,.357,facing);
-                float rimMask = (1.-smoothstep(2.21,3.49,p.y-.784*abs(p.x)))
+                float rimMask = (1.-.73*f.pitch)*(1.-smoothstep(2.21,3.49,p.y-.784*abs(p.x)))
                               * smoothstep(1.17,4.1,p.z)*(1.-lateral);
                 rimMask *= 1.-.994*glide-0.54*direct;
                 rimMask *= 1.-.94*warmth*smoothstep(-.64,.81,p.x*headLight.w);
@@ -683,7 +727,7 @@ extension CompanionRenderer {
                 // The far lip roll also grazes the eye ray on a turn.
                 // Keep its reflected light below the labiomental fold.
                 float fold = smoothstep(2.72,3.96,p.y)*(1.-smoothstep(2.28,3.55,abs(p.x)));
-                rimMask *= 1.-fold*smoothstep(.423,.579,abs(headLight.w));
+                rimMask *= 1.-fold*max(f.pitch,smoothstep(.423,.579,abs(headLight.w)));
                 float softJaw = 1.-smoothstep(1.41,2.46,p.y-.63*abs(p.x));
                 float outline = (1.-smoothstep(.073,.224+.088*near,facing))*rimMask*(1.-.76*near*warmth);
                 color += float3(.154,.311,.366)*border*rimMask*cheek;
@@ -693,7 +737,7 @@ extension CompanionRenderer {
                 float sweep = smoothstep(.16,.438,abs(headLight.w))*(1.-smoothstep(.56,.81,abs(headLight.w)));
                 float cheekLight = smoothstep(.009,.36,f.uv.y)*(1.-smoothstep(.54,1.79,f.uv.y));
                 color += float3(.022,.034,.009)*sweep*cheekLight*(1.-smoothstep(5.69,7.32,p.y))*smoothstep(-1.,3.3,f.uv.x);
-                color = jawHighlight(color,f.uv,abs(headLight.w));
+                color = mix(jawHighlight(color,f.uv,abs(headLight.w),p),color,f.pitch);
                 // Blend reflected light across the front of the chin.
                 float chinMask = (1.-smoothstep(2.43,4.46,p.y-.42*abs(p.x)))*smoothstep(4.,7.,p.z);
                 float3 diffuseChin = float3(.974,.816,.776);
@@ -704,7 +748,7 @@ extension CompanionRenderer {
                 float threeQuarter = smoothstep(.25,.420,abs(headLight.w))*(1.-smoothstep(.46,.59,abs(headLight.w)));
                 float far = smoothstep(3.81,5.54,f.strand)*(1.-smoothstep(10.87,13.02,f.strand));
                 float roll = (1.-smoothstep(.063,.186,edgeDist))*threeQuarter*far;
-                color += float3(.096,.166,.219)*roll;
+                color += float3(.096,.166,.219)*roll*(1.-f.pitch);
                 float join = smoothstep(.479,.712,abs(headLight.w))*(1.-smoothstep(2.19,4.87,p.z))
                            * (1.-smoothstep(4.63,7.51,p.y));
                 color = mix(color,sideThroat(p),join);
@@ -713,25 +757,38 @@ extension CompanionRenderer {
                 float rear = 1.-smoothstep(4.52,7.8,p.z);
                 float underJaw = (1.-smoothstep(.14,.31,facing))*smoothstep(3.2,5.14,p.z);
                 float lower = (1.-smoothstep(2.38,4.93,p.y))*lateral;
-                color += lower*(float3(.005,.023,.033)*smoothstep(3.19,5.57,p.z)
+                color += lower*(float3(.008,.042,.048)*smoothstep(3.19,5.57,p.z)*(1.-smoothstep(6.71,8.19,p.z))
                              - float3(.063,.082,.078)*underJaw*(1.+rear));
                 float u = 2.*f.tint.r-1.;
+                color = cheekPigment(color,p,headLight.w,expression,f.pitch,face,uniformArt);
                 float closed = direct*(1.-smoothstep(.1,.48,performance.w));
                 float opened = sweep*smoothstep(.37,.84,performance.w)*(1.-expression.y);
                 float zone = smoothstep(.16,.81,f.tint.g)*(1.-smoothstep(2.17,2.73,abs(p.x)));
                 zone *= 1.-smoothstep(.42,.96,abs(p.y-lipSeamY));
                 if (zone > 0.) {
-                    float3 shut = face.sample(art,closedLip(p,u),bias(-.44)).rgb;
+                    // At grazing angles a lip pixel can span the adjacent atlas swatch.
+                    // Cap the mip footprint so the cheek stays free of coloured flecks.
+                    constexpr sampler lipInk(filter::linear, mip_filter::linear, address::clamp_to_edge, lod_clamp(0.,3.));
+                    float2 closedUV = closedLip(p,u);
+                    float3 shut = f.pitch > 0. ? face.sample(lipInk,closedUV,bias(-.44)).rgb
+                                               : face.sample(art,closedUV,bias(-.44)).rgb;
                     float3 smile = uniformArt.sample(art,smileLip(p,u,f.tint.b,-sign(headLight.w)),bias(-.44)).rgb;
                     color = mix(color,shut,closed*zone);
                     color = mix(color,smile,opened*zone);
                     float profile = lateral*(1.-smoothstep(.13,.42,performance.w));
                     color = profilePaint(color,p,u,f.tint.b,profile*zone,panelArt);
+                    // Use the soft closed stroke on both sides of a lowered face.
+                    float blush = .22*(1.-smoothstep(.38,.80,abs(p.y-lipSeamY)));
+                    float3 relaxed = mix(shut,float3(1.,.80,.767),blush);
+                    color = mix(color,relaxed,f.pitch*(1.-smoothstep(.14,.47,performance.w))*zone);
                 }
                 band = mix(band,1.,join);
                 edge = 0.;
             } else if (kind == 13) {
-                float3 eye = cornea(p,f.uv,performance.xy,headLight.w,face);
+                // Keep a downward glance without losing the pupil under the lid.
+                float2 gaze = performance.xy;
+                gaze.y -= .66*f.strand*min(gaze.y,0.);
+                float3 eye = cornea(p,f.uv,gaze,headLight.w,f.strand,face,uniformArt);
                 return float4(eye*mix(float3(.943,.86,.935),float3(1),faceLight(p,headLight.xyz)),1);
             } else if (kind == 14) {
                 float u = f.uv.x, v = f.uv.y;

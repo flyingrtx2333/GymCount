@@ -69,6 +69,23 @@ import MetalKit
                 try autoreleasepool { try render(pose, with: renderer, to: url, reference: reference) }
             }
         }
+        guard !reference else { return }
+        // Keep the actual wrist glance, including the downward gaze. A level
+        // orbit around a frozen head misses the foreshortened lower lid.
+        for side: Float in [-1, 1] {
+            var motion = CompanionDynamics()
+            for frame in 0...669 {
+                let t = Float(frame)/60
+                let u = max(0, min(1, (t-9.72)/2.2))
+                let orbit = side * 1.59 * (1-u*u*(3-2*u))
+                var pose = CompanionPose.Preview.closeup.sample(character: .xinglan, time: t, orbit: orbit)
+                motion.apply(to: &pose, at: Double(frame)/60)
+                if [648, 659, 669].contains(frame) {
+                    let name = "glance_\(Int(side))_\(frame).png"
+                    try autoreleasepool { try render(pose, with: renderer, to: directory.appendingPathComponent(name)) }
+                }
+            }
+        }
     }
 
     static func render(_ pose: CompanionPose, with renderer: CompanionRenderer, to url: URL, reference: Bool = false) throws {

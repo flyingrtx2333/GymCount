@@ -11,7 +11,7 @@ extension CompanionCharacter {
     var shinLength: Float { self == .xinglan ? 44.5 : 36 }
     var hipOffset: Float { self == .xinglan ? 7.62 : 9.35 }
     var spineExtension: Float { self == .xinglan ? 2.7 : 0 }
-    var headScale: Float { self == .xinglan ? 0.767 : 1 }
+    var headScale: Float { self == .xinglan ? 0.86 : 1 }
 }
 
 enum CompanionBone: Int, CaseIterable {
