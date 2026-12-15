@@ -65,23 +65,38 @@ struct DumbbellTrainingStage<VoiceButton: View>: View {
                 .font(Studio.Fonts.title)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("live-training-exercise")
-            let layout = typeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
-                : AnyLayout(HStackLayout(spacing: 10))
-            layout {
-                HStack(spacing: 5) {
-                    Circle().fill(connected && workout.phase == .training ? Studio.success : Studio.accent)
-                        .frame(width: 7, height: 7)
-                    Text(connected ? workout.phase.title : live.connection.title)
-                        .accessibilityIdentifier("live-training-status")
-                }
-                Label(workout.weight.formatted(.number.precision(.fractionLength(0...2))) + " " + String(localized: "公斤"),
-                      systemImage: "dumbbell.fill")
-                    .monospacedDigit()
-            }
-            .font(Studio.Fonts.control)
+            details.font(Studio.Fonts.control)
         }
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder private var details: some View {
+        let status = HStack(spacing: 5) {
+            Circle().fill(connected && workout.phase == .training ? Studio.success : Studio.accent)
+                .frame(width: 7, height: 7)
+            Text(connected ? workout.phase.title : live.connection.title)
+                .accessibilityIdentifier("live-training-status")
+        }
+        let weight = Label(workout.weight.formatted(.number.precision(.fractionLength(0...2))) + " " + String(localized: "公斤"),
+                           systemImage: "dumbbell.fill")
+            .monospacedDigit()
+            .accessibilityIdentifier("live-training-weight")
+        let stacked = VStack(alignment: .leading, spacing: 6) {
+            status
+            weight
+        }
+        if typeSize.isAccessibilitySize {
+            stacked
+        } else {
+            // Measure the full value and unit before the header makes room for a spoken count.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    status.fixedSize()
+                    weight.fixedSize()
+                }
+                stacked
+            }
+        }
     }
 }
 
