@@ -12,6 +12,7 @@ struct CompanionPortrait: View {
     @Binding var request: Int
     let animating: Bool
     let strings: Bundle
+    let side: CGFloat
 
     @State private var renderer: CompanionRenderer?
     @State private var playback = CompanionPlayback()
@@ -35,7 +36,7 @@ struct CompanionPortrait: View {
             expanded = true
         } label: {
             model(playing: animating && !expanded, angle: .zero)
-                .frame(width: 120, height: 120)
+                .frame(width: side, height: side)
                 .contentShape(Rectangle())
         }
         .accessibilityLabel(Text(character.previewTitle(in: strings)))
