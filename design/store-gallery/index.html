@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>健身计数器 · App Store</title>
+<link rel="icon" href="icon.png">
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--ink:#222320;--paper:#f7f6f3;--rule:#d9d7cf;--accent:#292e53}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.4 system-ui,"PingFang SC",sans-serif}
+h1,button,a{color:inherit;font:inherit;margin:0}
+a{text-decoration:none}
+button{cursor:pointer;padding:0;border:none;background:none}
+button:focus-visible,a:focus-visible{outline:3px solid #a2772f;outline-offset:4px}
+main{max-width:1544px;padding:0 clamp(16px,3.2vw,52px) 34px;margin:auto}
+header,.brand,.actions,nav,a,#play,.tools{display:flex;align-items:center}
+header,.tools{justify-content:space-between}
+header{gap:18px;padding:24px 0}
+.brand,.actions{gap:14px}
+.brand img{border:1px solid #1111;border-radius:23%}
+h1{font-size:21px;line-height:1.25;letter-spacing:-.03em;font-weight:720}
+small{display:block;color:#706e67;letter-spacing:.018em;font-size:12px;font-weight:500;margin-top:3px}
+nav{padding:4px;border-radius:13px;background:#e9e7e1;gap:3px}
+nav button{color:#686762;font-size:14px;padding:7px 14px;font-weight:600;white-space:nowrap;border-radius:10px}
+nav button[aria-pressed=true]{color:var(--ink);background:white;box-shadow:0 1px 4px #20160715}
+#play,a,.tools button{height:42px;padding:0 16px;border-radius:13px;gap:9px;border:1px solid var(--rule);font-weight:600;white-space:nowrap}
+#play{background:var(--accent);border-color:transparent;color:white}
+#play:hover{background:#45496b}
+a:hover,nav button:hover{color:#855c0f}
+svg{width:18px;height:18px;flex-shrink:0;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round}
+#grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(10px,1.25vw,20px)}
+#grid button{position:relative;isolation:isolate;background:#eeece5;border-radius:clamp(14px,1.6vw,24px);overflow:hidden}
+#grid button:after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px #2c231712;pointer-events:none}
+#grid img{display:block;width:100%;height:auto;aspect-ratio:1320/2868}
+#grid button:hover{cursor:zoom-in;box-shadow:0 5px 14px #2b211317}
+footer{display:flex;justify-content:flex-end;margin-top:22px}
+footer a{border:none;padding:0 4px;font-size:14px}
+dialog{padding:0;margin:auto;background:none;color:white;border:none;max-width:none;max-height:none;width:100%;height:100%;overflow:hidden}
+body:has(dialog[open]){overflow:hidden}
+dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr);padding:12px clamp(8px,2.8vw,40px) 24px}
+dialog::backdrop{background:rgba(18,18,20,.95)}
+.tools{gap:10px;margin:0 auto 12px;width:min(100%,1060px)}
+.tools button,.tools a{color:white;background:#ffffff14;border:0;display:flex;align-items:center;justify-content:center}
+.tools button{width:42px;font-size:23px;border-radius:50%}
+.tools button:hover,.tools a:hover{background:#ffffff2b}
+#label{font-size:14px;margin-right:auto;text-align:center;font-variant-numeric:tabular-nums}
+#stage{display:flex;align-items:center;justify-content:center;min-height:0;gap:clamp(8px,3vw,35px)}
+#stage button{width:44px;height:62px;border-radius:12px;flex-shrink:0}
+#stage button:hover{background:#fff1}
+#stage svg{width:24px;height:24px}
+#stage img,#stage video{max-height:100%;width:auto;max-width:calc(100% - 120px);border-radius:16px;touch-action:pan-y pinch-zoom}
+#stage video{max-width:100%;background:#000}
+[hidden]{display:none!important}
+@media(max-width:1000px){header{flex-wrap:wrap}nav{order:3;flex-basis:100%}nav button{flex:1}}
+@media(max-width:780px){#grid{grid-template-columns:repeat(2,minmax(0,1fr))}header{padding:18px 0;gap:14px}h1{font-size:18px}.brand{gap:10px}.brand img{width:42px;height:42px}.actions{gap:8px}nav button{padding:6px 3px;font-size:13px}}
+@media(max-width:580px){.actions a span,.tools a span{display:none}.actions a,.tools a{padding:0 11px}#play{padding:0 12px;font-size:14px;gap:6px}#stage{gap:2px}#stage button{width:30px}#stage img{max-width:calc(100% - 64px)}#label{font-size:13px}}
+@media(max-width:420px){header{gap:12px 5px}.brand img{width:36px;height:36px}.brand{gap:7px}small{font-size:10px}h1{font-size:16px}.actions{gap:6px}#play{padding:0 9px;font-size:13px}}
+@media(max-width:350px){#play svg{display:none}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="brand">
+      <img src="icon.png" alt="" width="52" height="52">
+      <div><h1 id="name">健身计数器</h1><small>App Store · iPhone</small></div>
+    </div>
+    <nav aria-label="Language">
+      <button lang="zh-Hans">简体中文</button>
+      <button lang="zh-Hant">繁體中文</button>
+      <button lang="en-US">English</button>
+      <button lang="ko">한국어</button>
+    </nav>
+    <div class="actions">
+      <button id="play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4 20 12 6 20Z" fill="currentColor"/></svg><span></span></button>
+      <a id="collect" download><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg><span></span></a>
+    </div>
+  </header>
+  <div id="grid"></div>
+  <footer><a id="all" href="GymCount-144-iPhone.zip" download><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg><span></span></a></footer>
+</main>
+<dialog aria-labelledby="label">
+  <div class="tools">
+    <span id="label"></span>
+    <a id="save" download><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg><span></span></a>
+    <button id="exit" type="button">×</button>
+  </div>
+  <div id="stage">
+    <button id="prev"><svg viewBox="0 0 24 24"><path d="m16 4-8 8 8 8"/></svg></button>
+    <img id="poster" alt="">
+    <video hidden playsinline controls preload="none" muted></video>
+    <button id="next"><svg viewBox="0 0 24 24"><path d="m8 4 8 8-8 8"/></svg></button>
+  </div>
+</dialog>
+<script>
+const translations = {
+ 'zh-Hans': ['健身计数器','播放跟练','下载 8 张','下载全部四语海报','3D 同步跟练 · 模拟器演示','上一张','下一张','关闭',
+   ['3D 健身伴侣','手表计数，手机实时报数','6 个哑铃动作','选择健身搭档','每次弯举的时间轴','肌群热力图','训练日历','训练记录']],
+ 'zh-Hant': ['健身計數器','播放跟練','下載 8 張','下載全部四語海報','3D 同步跟練 · 模擬器示範','上一張','下一張','關閉',
+   ['3D 健身伴侶','手錶計次，手機即時報數','6 個啞鈴動作','選擇健身搭檔','每次彎舉的時間軸','肌群熱力圖','訓練日曆','訓練記錄']],
+ 'en-US': ['PowerReps','Play demo','Download 8','Download all 4 languages','3D workout · Simulator demo','Previous','Next','Close',
+   ['3D fitness companion','Count on Watch and hear each rep','Six dumbbell moves','Choose a partner','Rep timeline','Muscle heatmap','Training calendar','Workout log']],
+ 'ko': ['운동 카운터','시연 보기','8장 받기','4개 언어 모두 받기','3D 동작 연동 · 시뮬레이터 시연','이전','다음','닫기',
+   ['3D 운동 파트너','워치 횟수 측정과 음성 안내','덤벨 운동 6종','파트너 선택','동작 타임라인','근육 히트맵','운동 달력','운동 기록']]
+};
+const el = id => document.getElementById(id);
+const dialog = document.querySelector('dialog'), video = document.querySelector('video');
+let lang, text, page;
+function setLabel(id, value) {
+  el(id).setAttribute('aria-label',value);
+  const span = el(id).querySelector('span');
+  if (span) span.textContent = value;
+}
+function select(locale) {
+  lang = locale;
+  text = translations[lang];
+  document.documentElement.lang = lang;
+  document.title = text[0] + ' · App Store';
+  el('name').textContent = text[0];
+  ['play','collect','all','prev','next','exit'].forEach((id,i) => setLabel(id,text[[1,2,3,5,6,7][i]]));
+  el('collect').href = 'GymCount-144-' + lang + '.zip';
+  for (const b of document.querySelectorAll('nav button')) b.setAttribute('aria-pressed',b.lang === lang);
+  el('grid').replaceChildren(...text[8].map((label,i) => {
+    const btn = document.createElement('button');
+    const img = document.createElement('img');
+    img.src = 'previews/' + lang + '/0' + (i+1) + '.jpg';
+    img.alt = label;
+    btn.append(img);
+    btn.onclick = () => display(i);
+    return btn;
+  }));
+}
+function display(index) {
+  page = index;
+  const motion = page < 0;
+  el('poster').hidden = el('prev').hidden = el('next').hidden = motion;
+  video.hidden = !motion;
+  const path = motion ? 'demo/' + lang + '.mp4' : 'posters/' + lang + '/0' + (index+1) + '.png';
+  const label = motion ? text[4] : text[8][page] + '　' + (page+1) + ' / 8';
+  el('label').textContent = label;
+  el('save').href = path;
+  el('save').download = 'GymCount-' + lang + (motion ? '.mp4' : '-0'+(page+1)+'.png');
+  setLabel('save',motion ? 'MP4' : 'PNG');
+  if (!dialog.open) dialog.showModal();
+  if (motion) {
+    video.src = path;
+    video.play().catch(() => {});
+  } else {
+    el('poster').src = path;
+    el('poster').alt = label;
+  }
+}
+for (const b of document.querySelectorAll('nav button')) b.onclick = () => select(b.lang);
+el('play').onclick = () => display(-1);
+el('prev').onclick = () => display((page+7)%8);
+el('next').onclick = () => display((page+1)%8);
+el('exit').onclick = () => dialog.close();
+dialog.onclose = () => { video.pause(); video.removeAttribute('src'); video.load(); };
+dialog.onclick = e => { if ([dialog,el('stage')].includes(e.target)) dialog.close(); };
+dialog.onkeydown = e => {
+  if (page < 0) return;
+  if (e.key === 'ArrowLeft') el('prev').click();
+  if (e.key === 'ArrowRight') el('next').click();
+};
+let start;
+el('poster').ontouchstart = e => { start=e.touches.length===1 ? e.touches[0] : null; };
+el('poster').ontouchend = e => {
+  if (!start || e.touches.length || visualViewport?.scale>1) return;
+  const dx = e.changedTouches[0].clientX-start.clientX;
+  if (Math.abs(dx)>Math.max(45,Math.abs(e.changedTouches[0].clientY))) el(dx>0?'prev':'next').click();
+};
+select(Object.hasOwn(translations,location.hash.slice(1)) ? location.hash.slice(1) : 'zh-Hans');
+</script>
+</body>
+</html>
