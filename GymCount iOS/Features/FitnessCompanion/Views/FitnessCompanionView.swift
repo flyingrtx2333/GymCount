@@ -6,11 +6,17 @@ import FoundationModels
 
 /// The companion follows the same Watch snapshot as the counter.
 struct FitnessCompanionView: View {
+    struct Stage {
+        let side: CGFloat
+        let active: Bool
+    }
+
     var companion = CompanionPreferences()
     let workout: LiveWorkoutState
     let connected: Bool
     var strings: Bundle = .main
     var motion: PhoneLiveMotion? = nil
+    var stage: Stage? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
     @Environment(\.scenePhase) private var scenePhase
@@ -20,7 +26,9 @@ struct FitnessCompanionView: View {
     @State private var portraitVisible = true
 
     private var resting: Bool { workout.phase == .resting || workout.phase == .idle }
-    private var motionEnabled: Bool { portraitVisible && !reduceMotion && scenePhase == .active }
+    private var motionEnabled: Bool {
+        (stage?.active ?? true) && portraitVisible && !reduceMotion && scenePhase == .active
+    }
     private var message: String {
         guard connected else { return String(localized: "我陪你等手表连接。", bundle: strings, locale: locale) }
         if resting { return String(localized: "歇口气，我在这儿。", bundle: strings, locale: locale) }
@@ -28,10 +36,15 @@ struct FitnessCompanionView: View {
         return String(localized: "我在，按你的节奏来。", bundle: strings, locale: locale)
     }
 
-    private var portrait: some View {
-        CompanionPortrait(character: companion.character, exercise: workout.exercise, training: connected && workout.phase == .training,
-                          resting: connected && resting, motion: motion, repetition: workout.liveRepetition,
-                          request: $request, animating: motionEnabled, strings: strings)
+    @ViewBuilder private var portrait: some View {
+        let model = CompanionPortrait(character: companion.character, exercise: workout.exercise, training: connected && workout.phase == .training,
+                                      resting: connected && resting, motion: motion, repetition: workout.liveRepetition,
+                                      request: $request, animating: motionEnabled, strings: strings, side: stage?.side ?? 120)
+        if #available(iOS 18, *) {
+            model.onScrollVisibilityChange(threshold: 0.01) { portraitVisible = $0 }
+        } else {
+            model
+        }
     }
 
     private struct Moment: Equatable {
@@ -45,36 +58,30 @@ struct FitnessCompanionView: View {
     var body: some View {
         let moment = Moment(phase: workout.phase, connected: connected, exercise: workout.exercise,
                             group: workout.group, request: request)
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
-            : AnyLayout(HStackLayout(spacing: 12))
-        layout {
-            if #available(iOS 18, *) {
-                portrait.onScrollVisibilityChange(threshold: 0.01) { portraitVisible = $0 }
-            } else {
-                portrait
-            }
-            Button {
-                request += 1
-            } label: {
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(companion.character.name(in: strings)).font(Studio.Fonts.control)
-                        Text(reply ?? message).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer(minLength: 0)
-                    Image(systemName: "bubble.left").foregroundStyle(Studio.muted)
+        Group {
+            if let stage {
+                VStack(spacing: 0) {
+                    portrait
+                        .frame(minWidth: 0, maxWidth: .infinity)
+                        .frame(height: stage.side)
+                        .contentShape(Rectangle())
+                        .clipped()
+                        .background { DumbbellTrainingRoom() }
+                    encouragement.padding(.horizontal, Studio.inset)
                 }
-                .frame(minHeight: typeSize.isAccessibilitySize ? 44 : 120)
-                .contentShape(Rectangle())
+            } else {
+                let layout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                    : AnyLayout(HStackLayout(spacing: 12))
+                layout {
+                    portrait
+                    encouragement
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 16))
             }
-            .accessibilityHint(Text(companion.character == .lili ? "点一下，让栗栗给你打气" : "点一下，让星澜给你打气", bundle: strings))
-            .accessibilityIdentifier("companion-encourage")
         }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 16))
         .buttonStyle(.plain)
         .task(id: moment) {
             reply = nil
@@ -101,5 +108,37 @@ struct FitnessCompanionView: View {
         }
     }
 
+    private var encouragement: some View {
+        Button { request += 1 } label: {
+            let name = Text(companion.character.name(in: strings)).font(Studio.Fonts.control)
+            let text = Text(reply ?? message).fixedSize(horizontal: false, vertical: true)
+            if stage != nil {
+                HStack(spacing: 8) {
+                    Image(systemName: "bubble.left.and.text.bubble.right.fill")
+                        .font(Studio.Fonts.body).foregroundStyle(Studio.accent)
+                    name.foregroundStyle(Studio.accent)
+                    text.font(Studio.Fonts.body).foregroundStyle(Studio.ink)
+                }
+                .padding(.horizontal, Studio.inset)
+                .padding(.vertical, 10)
+                .background(Studio.surface.opacity(0.92), in: RoundedRectangle(cornerRadius: 22))
+                .frame(minHeight: Studio.controlHeight)
+                .contentShape(Rectangle())
+            } else {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        name
+                        text.font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "bubble.left").foregroundStyle(Studio.muted)
+                }
+                .frame(minHeight: typeSize.isAccessibilitySize ? Studio.controlHeight : 120)
+                .contentShape(Rectangle())
+            }
+        }
+        .accessibilityHint(Text(companion.character == .lili ? "点一下，让栗栗给你打气" : "点一下，让星澜给你打气", bundle: strings))
+        .accessibilityIdentifier("companion-encourage")
+    }
 }
 #endif
