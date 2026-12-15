@@ -54,6 +54,9 @@
 		8BB41D162E9D0E9D00EF6076 /* GymCount Watch AppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "GymCount Watch AppTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		8BB41D202E9D0E9D00EF6076 /* GymCount Watch AppUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "GymCount Watch AppUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000002 /* GymCount Watch App/Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GymCount Watch App/Models.swift"; sourceTree = SOURCE_ROOT; };
+		E92A00000000000000000102 /* GymCount Watch App/WorkoutSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GymCount Watch App/WorkoutSession.swift"; sourceTree = SOURCE_ROOT; };
+		E92A00000000000000000202 /* GymCount Watch App/WatchWorkoutDraft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GymCount Watch App/WatchWorkoutDraft.swift"; sourceTree = SOURCE_ROOT; };
+		E92A00000000000000000302 /* GymCount Watch App/AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GymCount Watch App/AppSettings.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -109,6 +112,9 @@
 			children = (
 				A10000000000000000000003 /* GymCount iOS */,
 				A10000000000000000000002 /* GymCount Watch App/Models.swift */,
+				E92A00000000000000000102 /* GymCount Watch App/WorkoutSession.swift */,
+				E92A00000000000000000202 /* GymCount Watch App/WatchWorkoutDraft.swift */,
+				E92A00000000000000000302 /* GymCount Watch App/AppSettings.swift */,
 				8BB41D082E9D0E9C00EF6076 /* GymCount Watch App */,
 				8BB41D192E9D0E9D00EF6076 /* GymCount Watch AppTests */,
 				8BB41D232E9D0E9D00EF6076 /* GymCount Watch AppUITests */,

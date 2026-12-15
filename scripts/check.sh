@@ -11,6 +11,9 @@ mkdir -p "$LOG_DIR" "$BIN_DIR"
 
 WATCH_CORE=(
   "GymCount Watch App/Models.swift"
+  "GymCount Watch App/WorkoutSession.swift"
+  "GymCount Watch App/WatchWorkoutDraft.swift"
+  "GymCount Watch App/AppSettings.swift"
   "GymCount Watch App/WorkoutReport.swift"
   "GymCount Watch App/WorkoutSync.swift"
   "GymCount Watch App/WorkoutTimeline.swift"
@@ -23,8 +26,16 @@ WATCH_CORE=(
   "GymCount Watch App/Detectors/BenchPressAnalysis.swift"
 )
 
-PHONE_RECORDS=(
+PHONE_MODELS=(
   "GymCount iOS/Features/Records/PhoneWorkoutModels.swift"
+  "GymCount iOS/Features/Records/RecordFilter.swift"
+  "GymCount iOS/Features/Records/RecordTrendMetrics.swift"
+  "GymCount iOS/Features/Records/RecordEditorDraft.swift"
+  "GymCount iOS/Features/Records/RecordBackup.swift"
+)
+
+PHONE_RECORDS=(
+  "${PHONE_MODELS[@]}"
   "GymCount iOS/Features/Records/PhoneWorkoutStore.swift"
   "GymCount iOS/Features/Records/PhoneWorkoutStore+BackupExport.swift"
 )
@@ -51,7 +62,7 @@ run_sync() {
   local failed=0
   run_swift_check capture-sync \
     "${WATCH_CORE[@]}" \
-    "GymCount iOS/Features/Records/PhoneWorkoutModels.swift" \
+    "${PHONE_MODELS[@]}" \
     "GymCount iOS/Features/CaptureSync/VideoCaptureManifest.swift" \
     "scripts/verify-capture-sync.swift" || failed=1
 
@@ -104,7 +115,7 @@ run_counting() {
 
 run_voice() {
   run_swift_check voice "${WATCH_CORE[@]}" \
-    "GymCount iOS/Features/Records/PhoneWorkoutModels.swift" \
+    "${PHONE_MODELS[@]}" \
     "GymCount iOS/Features/LiveTraining/TrainingPromptFactory.swift" \
     "GymCount iOS/Features/LiveTraining/TrainingCoach.swift" \
     "GymCount iOS/Features/LiveTraining/TrainingSpeechFragments.swift" \
@@ -121,8 +132,13 @@ run_companion() {
   return "$failed"
 }
 
+run_architecture() {
+  python3 -B scripts/architecture.py architecture "${WATCH_CORE[@]}"
+}
+
 run_fast() {
   local failed=0
+  run_architecture || failed=1
   run_sync || failed=1
   run_records || failed=1
   run_counting || failed=1
@@ -239,6 +255,8 @@ run_watch_tests() {
 }
 
 case "${1:-help}" in
+  architecture) run_architecture ;;
+  locate)      shift; python3 -B scripts/architecture.py locate "$@" ;;
   fast)        run_fast ;;
   counting)    run_counting ;;
   voice)       run_voice ;;
@@ -253,7 +271,9 @@ case "${1:-help}" in
   *)
     cat <<'USAGE'
 Usage: ./scripts/check.sh <command> [args]
-  fast                  Run standalone macOS Swift verification suites (no simulator)
+  architecture          Check task index, shared targets, capture guards and file sizes
+  locate [keyword]      Find module sources and verification commands
+  fast                  Run architecture and standalone macOS Swift verification suites (no simulator)
   counting | voice | companion | sync | charts | history | records | trends    Focused checks (records and trends share fixtures)
   build [target]        Unsigned xcodebuild with concise output (sync | internal | standalone | capture | all)
   watch-tests [scope]   Run Watch tests on reusable simulator (unit [default, skips external-draft WholeWorkoutPersistenceTests] | unit-all | ui | all)

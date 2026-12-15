@@ -9,6 +9,9 @@
 /* Begin PBXBuildFile section */
 		8BB41D052E9D0E9C00EF6076 /* GymCount Watch App.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 8BB41D042E9D0E9C00EF6076 /* GymCount Watch App.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		A10000000000000000000001 /* GymCount Watch App/Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000002 /* GymCount Watch App/Models.swift */; };
+		E92A00000000000000000101 /* GymCount Watch App/WorkoutSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = E92A00000000000000000102 /* GymCount Watch App/WorkoutSession.swift */; };
+		E92A00000000000000000201 /* GymCount Watch App/WatchWorkoutDraft.swift in Sources */ = {isa = PBXBuildFile; fileRef = E92A00000000000000000202 /* GymCount Watch App/WatchWorkoutDraft.swift */; };
+		E92A00000000000000000301 /* GymCount Watch App/AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = E92A00000000000000000302 /* GymCount Watch App/AppSettings.swift */; };
 		A9F100000000000000000001 /* GymCount Watch App/Managers/ShortCutsManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9F100000000000000000002 /* GymCount Watch App/Managers/ShortCutsManager.swift */; };
 		B30000000000000000000001 /* GymCount Watch App/Detectors/BenchPressAnalysis.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000002 /* GymCount Watch App/Detectors/BenchPressAnalysis.swift */; };
 		B40000000000000000000001 /* GymCount Watch App/WorkoutSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = B40000000000000000000002 /* GymCount Watch App/WorkoutSync.swift */; };
@@ -97,6 +100,9 @@
 		8BB41D162E9D0E9D00EF6076 /* GymCount Watch AppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "GymCount Watch AppTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		8BB41D202E9D0E9D00EF6076 /* GymCount Watch AppUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "GymCount Watch AppUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000002 /* GymCount Watch App/Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GymCount Watch App/Models.swift"; sourceTree = SOURCE_ROOT; };
+		E92A00000000000000000102 /* GymCount Watch App/WorkoutSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GymCount Watch App/WorkoutSession.swift"; sourceTree = SOURCE_ROOT; };
+		E92A00000000000000000202 /* GymCount Watch App/WatchWorkoutDraft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GymCount Watch App/WatchWorkoutDraft.swift"; sourceTree = SOURCE_ROOT; };
+		E92A00000000000000000302 /* GymCount Watch App/AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GymCount Watch App/AppSettings.swift"; sourceTree = SOURCE_ROOT; };
 		A9F100000000000000000002 /* GymCount Watch App/Managers/ShortCutsManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GymCount Watch App/Managers/ShortCutsManager.swift"; sourceTree = SOURCE_ROOT; };
 		B30000000000000000000002 /* GymCount Watch App/Detectors/BenchPressAnalysis.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GymCount Watch App/Detectors/BenchPressAnalysis.swift"; sourceTree = SOURCE_ROOT; };
 		B40000000000000000000002 /* GymCount Watch App/WorkoutSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GymCount Watch App/WorkoutSync.swift"; sourceTree = SOURCE_ROOT; };
@@ -207,6 +213,9 @@
 				A10000000000000000000003 /* GymCount iOS */,
 				A9F100000000000000000003 /* GymCount Phone Shortcuts */,
 				A10000000000000000000002 /* GymCount Watch App/Models.swift */,
+				E92A00000000000000000102 /* GymCount Watch App/WorkoutSession.swift */,
+				E92A00000000000000000202 /* GymCount Watch App/WatchWorkoutDraft.swift */,
+				E92A00000000000000000302 /* GymCount Watch App/AppSettings.swift */,
 				A9F100000000000000000002 /* GymCount Watch App/Managers/ShortCutsManager.swift */,
 				B30000000000000000000002 /* GymCount Watch App/Detectors/BenchPressAnalysis.swift */,
 				B40000000000000000000002 /* GymCount Watch App/WorkoutSync.swift */,
@@ -519,6 +528,9 @@
 				C80000000000000000000001 /* GymCount Watch App/WorkoutReport.swift in Sources */,
 				D7A100000000000000000006 /* WorkoutActivityAttributes.swift in Sources */,
 				A10000000000000000000001 /* GymCount Watch App/Models.swift in Sources */,
+				E92A00000000000000000101 /* GymCount Watch App/WorkoutSession.swift in Sources */,
+				E92A00000000000000000201 /* GymCount Watch App/WatchWorkoutDraft.swift in Sources */,
+				E92A00000000000000000301 /* GymCount Watch App/AppSettings.swift in Sources */,
 				A9F100000000000000000001 /* GymCount Watch App/Managers/ShortCutsManager.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

@@ -8,13 +8,6 @@
 import SwiftUI
 import HealthKit
 
-enum WatchHealthPermissionGuide {
-    static let path = String(localized: "设置 → 健康 → 数据来源、App 和服务 → 健身计数器")
-    static let instruction = String(localized: "开启「允许写入」中的「体能训练」。")
-    static let alternateName = String(localized: "应用也可能显示为 PowerReps。")
-    static let message = String(localized: "在手表本机打开：\n") + path + "\n" + instruction + "\n" + alternateName
-}
-
 struct SettingsView: View {
     @EnvironmentObject var dataManager: DataManager
     @EnvironmentObject var notificationManager: NotificationManager
@@ -47,6 +40,10 @@ struct SettingsView: View {
         tempSettings != dataManager.settings || reminderEnabled != notificationManager.dailyReminderEnabled ||
         Calendar.current.dateComponents([.hour, .minute], from: reminderTime) !=
         Calendar.current.dateComponents([.hour, .minute], from: notificationManager.dailyReminderTime)
+    }
+
+    private var permissions: WatchPermissionStatus {
+        WatchPermissionStatus(healthKitStatus: healthKitStatus, notificationStatus: notificationManager.authorizationStatus)
     }
 
     var body: some View {
@@ -98,10 +95,10 @@ struct SettingsView: View {
 
                         // 权限状态
                         StatusRow(
-                            icon: healthKitStatusIcon,
-                            iconColor: healthKitStatusColor,
+                            icon: permissions.healthKitStatusIcon,
+                            iconColor: permissions.healthKitStatusColor,
                             label: NSLocalizedString("permission_status", comment: "权限状态"),
-                            value: healthKitStatusText
+                            value: permissions.healthKitStatusText
                         )
 
                         // 立即同步
@@ -155,10 +152,10 @@ struct SettingsView: View {
                 // MARK: 通知
                 Section(header: sectionTitle(NSLocalizedString("notification_section", comment: "通知设置"))) {
                     StatusRow(
-                        icon: notificationStatusIcon,
-                        iconColor: notificationStatusColor,
+                        icon: permissions.notificationStatusIcon,
+                        iconColor: permissions.notificationStatusColor,
                         label: NSLocalizedString("notification_permission", comment: "通知权限"),
-                        value: notificationStatusText
+                        value: permissions.notificationStatusText
                     )
 
                     Toggle(String(localized: "每日提醒"), isOn: $reminderEnabled)
@@ -301,132 +298,6 @@ struct SettingsView: View {
         Text(title).font(GymStyle.caption).foregroundStyle(GymStyle.muted)
             .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
     }
-
-    // MARK: - HealthKit 状态
-
-    private var healthKitStatusIcon: String {
-        switch healthKitStatus.rawValue {
-        case 2: return "checkmark.circle.fill"
-        case 1: return "xmark.circle.fill"
-        default: return "questionmark.circle.fill"
-        }
-    }
-    private var healthKitStatusColor: Color {
-        switch healthKitStatus.rawValue {
-        case 2: return .green
-        case 1: return .red
-        default: return .orange
-        }
-    }
-    private var healthKitStatusText: String {
-        switch healthKitStatus.rawValue {
-        case 2: return NSLocalizedString("authorized", comment: "已授权")
-        case 1: return NSLocalizedString("denied", comment: "已拒绝")
-        default: return NSLocalizedString("not_determined", comment: "未确定")
-        }
-    }
-
-    // MARK: - 通知状态
-
-    private var notificationStatusIcon: String {
-        switch notificationManager.authorizationStatus {
-        case .authorized: return "checkmark.circle.fill"
-        case .denied: return "xmark.circle.fill"
-        default: return "questionmark.circle.fill"
-        }
-    }
-    private var notificationStatusColor: Color {
-        switch notificationManager.authorizationStatus {
-        case .authorized: return .green
-        case .denied: return .red
-        default: return .orange
-        }
-    }
-    private var notificationStatusText: String {
-        switch notificationManager.authorizationStatus {
-        case .authorized: return NSLocalizedString("authorized", comment: "已授权")
-        case .denied: return NSLocalizedString("denied", comment: "已拒绝")
-        case .provisional: return NSLocalizedString("provisional", comment: "临时授权")
-        default: return NSLocalizedString("not_determined", comment: "未确定")
-        }
-    }
-}
-
-// MARK: - 重量调节行（合并式）
-
-struct WeightRow: View {
-    let label: String
-    let value: Double?
-    let step: Double
-    var minValue: Double = 0
-    var maxValue: Double = WorkoutWeight.range.upperBound
-    let onSave: (Double) -> Void
-
-    @State private var editing = false
-
-    var body: some View {
-        Button { editing = true } label: {
-            HStack(spacing: 4) {
-                Text(label).font(GymStyle.body)
-                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 2)
-                Text(value.map { formatValue($0) + String(localized: " 公斤") } ?? String(localized: "未设置"))
-                    .font(GymStyle.caption).foregroundStyle(GymStyle.ink)
-                    .lineLimit(1).minimumScaleFactor(0.8)
-                    .monospacedDigit().fixedSize(horizontal: true, vertical: false)
-                Image(systemName: "chevron.right")
-                    .font(GymStyle.detail).foregroundStyle(GymStyle.muted)
-            }
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-            .overlay(alignment: .bottom) {
-                Rectangle().fill(GymStyle.line).frame(height: 0.5).accessibilityHidden(true)
-            }
-        }
-        .buttonStyle(.plain)
-        .sheet(isPresented: $editing) {
-            WeightInputView(title: label, value: value, minimum: minValue, maximum: maxValue, step: step, onSave: onSave)
-        }
-    }
-
-    private func formatValue(_ v: Double) -> String {
-        v.formatted(.number.grouping(.never).precision(.significantDigits(1...15)))
-    }
-}
-
-private struct WatchPrivacyView: View {
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: GymStyle.spacing) {
-                Text(String(localized: "训练保存在手表和配对的 iPhone 上。你可以授权同步至 Apple 健康。"))
-                Text(String(localized: "计数反馈")).font(GymStyle.caption).foregroundStyle(GymStyle.muted)
-                Text(String(localized: "提交后，开发者会保存本组动作、负重、次数、手腕采样、设备版本和随机安装编号，用于改进计数。"))
-                Link(String(localized: "完整隐私政策"), destination: .gymCountPrivacyPolicy)
-                    .foregroundStyle(GymStyle.accent)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .accessibilityIdentifier("settings.privacy.policy")
-            }.gymPageContent()
-        }
-        .gymPage().gymNavigationTitle(String(localized: "隐私政策"), back: { dismiss() }, fullHeightScroll: true)
-    }
-}
-
-// MARK: - 状态显示行
-
-struct StatusRow: View {
-    let icon: String
-    let iconColor: Color
-    let label: String
-    let value: String
-
-    var body: some View {
-        Label(value, systemImage: icon)
-            .font(GymStyle.caption).foregroundStyle(iconColor)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(label).accessibilityValue(value)
-    }
 }
 
 #Preview {
@@ -434,18 +305,3 @@ struct StatusRow: View {
         .environmentObject(DataManager.shared)
         .environmentObject(NotificationManager.shared)
 }
-
-#if DEBUG || GYMCOUNT_INTERNAL_CAPTURE
-private struct WatchAdvancedSettingsView: View {
-    @Environment(\.dismiss) private var dismiss
-    var body: some View {
-        List {
-            NavigationLink { CollectionView() } label: {
-                Label(String(localized: "采集测试"), systemImage: "waveform.path")
-            }.accessibilityIdentifier("settings.capture")
-        }
-        .gymPage()
-        .gymNavigationTitle(String(localized: "高级"), back: { dismiss() }, fullHeightScroll: true)
-    }
-}
-#endif
