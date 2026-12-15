@@ -36,6 +36,7 @@ PHONE_MODELS=(
 
 PHONE_RECORDS=(
   "${PHONE_MODELS[@]}"
+  "GymCount iOS/Features/Records/PackedRecordBackup.swift"
   "GymCount iOS/Features/Records/PhoneWorkoutStore.swift"
   "GymCount iOS/Features/Records/PhoneWorkoutStore+BackupExport.swift"
 )
@@ -90,6 +91,13 @@ run_history() {
     "GymCount Watch App/WatchHistorySummary.swift" scripts/verify-watch-history.swift
 }
 
+run_storage() {
+  run_swift_check storage -D GYMCOUNT_INTERNAL_CAPTURE "${WATCH_CORE[@]}" "${PHONE_RECORDS[@]}" \
+    "GymCount iOS/Features/Records/TrainingStorage.swift" \
+    "GymCount iOS/Features/CaptureSync/VideoCaptureManifest.swift" \
+    "GymCount iOS/Features/CaptureSync/UploadedCaptureCleanup.swift" scripts/verify-storage.swift
+}
+
 run_records() {
   local failed=0
   run_charts || failed=1
@@ -141,6 +149,7 @@ run_fast() {
   run_architecture || failed=1
   run_sync || failed=1
   run_records || failed=1
+  run_storage || failed=1
   run_counting || failed=1
   run_voice || failed=1
   run_swift_check training-plan \
@@ -265,6 +274,7 @@ case "${1:-help}" in
   charts)      run_charts ;;
   history)     run_history ;;
   records|trends) run_records ;;
+  storage)     run_storage ;;
   build)       run_build "${2:-sync}" ;;
   watch-tests) run_watch_tests "${2:-unit}" ;;
   all)         run_fast && run_build all && run_watch_tests unit ;;
@@ -274,7 +284,7 @@ Usage: ./scripts/check.sh <command> [args]
   architecture          Check task index, shared targets, capture guards and file sizes
   locate [keyword]      Find module sources and verification commands
   fast                  Run architecture and standalone macOS Swift verification suites (no simulator)
-  counting | voice | companion | sync | charts | history | records | trends    Focused checks (records and trends share fixtures)
+  counting | voice | companion | sync | charts | history | storage | records | trends    Focused checks (records and trends share fixtures)
   build [target]        Unsigned xcodebuild with concise output (sync | internal | standalone | capture | all)
   watch-tests [scope]   Run Watch tests on reusable simulator (unit [default, skips external-draft WholeWorkoutPersistenceTests] | unit-all | ui | all)
   all                   Run fast + build all + watch-tests unit

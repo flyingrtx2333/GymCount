@@ -221,6 +221,9 @@ struct RecordSettingsView: View {
 
     private var dataSettings: some View {
         settingsSection(String(localized: "数据")) {
+            NavigationLink { StorageManagementView().toolbar(.visible, for: .navigationBar) } label: {
+                SettingsRowLabel(title: String(localized: "存储空间管理"), symbol: "internaldrive")
+            }.accessibilityIdentifier("settings.storage")
             let layout = typeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
                 : AnyLayout(HStackLayout(spacing: 0))

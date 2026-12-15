@@ -26,16 +26,6 @@ struct RecordBackup: Codable {
     var trainingPlan: Data? = nil
 }
 
-struct RecordRestorePreview: Identifiable {
-    let id = UUID()
-    let backup: RecordBackup
-    let added: Int
-    let skipped: Int
-    let drafts: Int
-    let recoverable: Int
-    let draftsIncludingDeleted: Int
-}
-
 enum RecordFileError: LocalizedError {
     case invalid, unsupported, unavailable, tooLarge
     var errorDescription: String? {
@@ -43,7 +33,7 @@ enum RecordFileError: LocalizedError {
         case .invalid: return String(localized: "备份文件损坏或内容无效")
         case .unsupported: return String(localized: "不支持此备份版本")
         case .unavailable: return String(localized: "记录未能保存，请重试")
-        case .tooLarge: return String(localized: "训练记录备份不能超过 256 MB")
+        case .tooLarge: return String(localized: "备份超过安全大小限制")
         }
     }
 }
