@@ -292,7 +292,7 @@ import simd
             let w = blend(right)
             precondition(w.min() >= 0 && w.max() <= 1)
             precondition(simd_length(w-blend(left)) < 0.0001)
-            precondition(simd_length(w-blend(weights(angle,0.767))) < 0.0001)
+            precondition(simd_length(w-blend(weights(angle,CompanionCharacter.xinglan.headScale))) < 0.0001)
             precondition(simd_length(w-previous) < 0.044, "Discontinuous portrait blend")
             if w.max() > 0.0001 {
                 precondition(left.x == -1 && right.x == 1)
@@ -415,6 +415,13 @@ import simd
         }, "Neck base and skull must follow their respective bones")
         let collar = mesh.vertices.filter { $0.normal.w == 11 && $0.tint.w == 1 && $0.position.y > 44 }
         precondition(!collar.isEmpty && collar.allSatisfy { $0.secondary.y == 0 }, "Moving collar")
+        // Check the exposed ring just above the collar, in jacket-space cm.
+        let throat = neck.filter { abs($0.position.y - 49.2) < 0.02 }
+        precondition(throat.count == sides, "Missing upper neck ring")
+        let width = throat.map { $0.position.x }.max()! - throat.map { $0.position.x }.min()!
+        let rim = collar.map { $0.position.y }.max()!
+        precondition((6.03...6.23).contains(width) && (48.9...49.1).contains(rim),
+                     "Unexpected neck width or collar height")
         // The upper ring must stay inside the head even when the chin tips down.
         let pose = CompanionPose(.idle,character:.xinglan,progress:0)
         let toHead = pose.joints[CompanionBone.head.rawValue].inverse * pose.joints[CompanionBone.neck.rawValue]
@@ -459,7 +466,7 @@ import simd
             .map { $0.position.y }.max()!
         let headHeight = crown * simd_length(head.columns.1)
         let heads = (head.columns.3.y + headHeight) / headHeight
-        precondition((6.75...7.1).contains(heads), "Unexpected standing proportions")
+        precondition((6.25...6.4).contains(heads), "Unexpected standing proportions")
         // Include the sleeves and shorts in the silhouette, leaving out
         // the loose cape and held weights. Larger cuffs can undo the taper.
         func width(_ bones: Set<CompanionBone>) -> Float {

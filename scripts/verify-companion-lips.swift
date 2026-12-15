@@ -60,31 +60,18 @@ import simd
             float4 motion = float4(.025,.06,smile,mix(.09,.88,smile));
             animate(v,d);
             float3 p = sculpt(v,params,motion,d);
-            out[id] = float4(portraitForm(v,p,d.turn),1);
+            out[id] = float4(portraitForm(v,p,d),1);
         }
         """
         let library = try device.makeLibrary(source: source, options: options)
         let pipeline = try device.makeComputePipelineState(function: library.makeFunction(name: "lipPositions")!)
-        let vertices = device.makeBuffer(bytes: pairs, length: pairs.count * MemoryLayout<Vertex>.stride)!
         let queue = device.makeCommandQueue()!
-        var peak: Float = 0, corner: Float = 0, smallest = Float.infinity
-        var depth = Float.infinity, profiles = 0
-        var width = UInt32(pairs.count)
-        // Batch a few degrees at once to bound the size of the constant buffer.
-        let batch = 16
-        for start in stride(from: -180, through: 180, by: batch) {
-            var poses = [CompanionDynamics.Deformation]()
-            for degree in start..<min(start + batch,181) {
-                for step in 0...10 {
-                    var state = CompanionDynamics.Deformation()
-                    state.expression.x = 0.1496 + 0.8504 * Float(step)/10
-                    state.orient(CompanionPose.y(Float(degree) * .pi / 180))
-                    poses.append(state)
-                }
-            }
+        func deform(_ samples: [Vertex], _ poses: [CompanionDynamics.Deformation]) -> [Point] {
+            let vertices = device.makeBuffer(bytes: samples, length: samples.count * MemoryLayout<Vertex>.stride)!
+            var width = UInt32(samples.count)
             let length = MemoryLayout<CompanionDynamics.Deformation>.stride * poses.count
             let input = device.makeBuffer(bytes: poses, length: length)!
-            let count = poses.count * pairs.count
+            let count = poses.count * samples.count
             let result = device.makeBuffer(length: count * MemoryLayout<Point>.stride, options: .storageModeShared)!
             let command = queue.makeCommandBuffer()!
             let encoder = command.makeComputeCommandEncoder()!
@@ -100,6 +87,34 @@ import simd
             command.waitUntilCompleted()
             precondition(command.status == .completed, "Metal failed to evaluate the posed lip vertices")
             let points = result.contents().bindMemory(to: Point.self, capacity: count)
+            return Array(UnsafeBufferPointer(start: points, count: count))
+        }
+
+        var peak: Float = 0, corner: Float = 0, smallest = Float.infinity
+        var depth = Float.infinity, profiles = 0
+        var glances = [(simd_float4x4, CompanionDynamics.Deformation, SIMD2<Float>)]()
+        var shortestHalf: Float = 1, deepestBow: Float = 0
+        // Batch a few degrees at once to bound the size of the constant buffer.
+        let batch = 16
+        var views = (-180...180).map { CompanionPose.y(Float($0) * .pi / 180) }
+        // Follow the wrist glance from both sides. The tilted jaw must leave
+        // the lip seam welded even when the expression opens the mouth.
+        for pitch: Float in [15, 20, 27] {
+            for yaw: Float in [-45, -35, -25, 0, 25, 35, 45] {
+                views.append(CompanionPose.x(pitch * .pi / 180) * CompanionPose.y(yaw * .pi / 180))
+            }
+        }
+        for batchStart in stride(from: 0, to: views.count, by: batch) {
+            var poses = [CompanionDynamics.Deformation]()
+            for view in views[batchStart..<min(batchStart + batch, views.count)] {
+                for step in 0...10 {
+                    var state = CompanionDynamics.Deformation()
+                    state.expression.x = 0.1496 + 0.8504 * Float(step)/10
+                    state.orient(view)
+                    poses.append(state)
+                }
+            }
+            let points = deform(pairs, poses)
             for (index, pose) in poses.enumerated() {
                 let start = index * pairs.count
                 for col in stride(from: 0, to: rimCount, by: 4) {
@@ -112,6 +127,27 @@ import simd
                         smallest = min(smallest, points[i].y - points[i + 2].y)
                     }
                 }
+                // A welded seam can still look crooked in a downward glance.
+                // Measure the projected centre relative to the corner chord, so
+                // head roll and zoom do not count against a soft smile.
+                if index.isMultiple(of: 11), pose.viewAxis.y > 0.3, (0.32...0.57).contains(abs(pose.viewAxis.x)) {
+                    let view = views[batchStart + index / 11]
+                    func project(_ offset: Int) -> SIMD2<Float> {
+                        let i = start + offset
+                        let p = view * ((points[i] + points[i + 2]) * 0.5)
+                        return SIMD2(p.x, p.y)
+                    }
+                    let left = project(0)
+                    let chord = project(rimCount - 4) - left
+                    let centre = project((rimCount - 4) / 2) - left
+                    let widthSquared = simd_length_squared(chord)
+                    precondition(widthSquared > 0)
+                    let fraction = simd_dot(centre, chord) / widthSquared
+                    let lift = simd_dot(centre, SIMD2(chord.y, -chord.x)) / widthSquared
+                    shortestHalf = min(shortestHalf, fraction, 1 - fraction)
+                    deepestBow = max(deepestBow, lift)
+                    glances.append((view, pose, left + centre))
+                }
                 // At ±90 degrees the screen's horizontal axis is head depth.
                 guard abs(pose.viewAxis.x) > 0.99999 else { continue }
                 let cheek = cheeks[pose.viewAxis.x < 0 ? 0 : 1]
@@ -123,9 +159,85 @@ import simd
                 profiles += 1
             }
         }
+        print(glances.count, "glances. Shortest projected half", shortestHalf, "deepest bow", deepestBow, "of lip width.")
+        precondition(glances.count == 8 && shortestHalf > 0.39 && deepestBow < 0.18,
+                     "Far corner collapsed or smile hooked during a downward glance")
+        // Keep the 16k skin vertices out of the large expression sweep.
+        // Each isolated dispatch uses step zero, the same soft smile as above.
+        let ids = mesh.vertices.indices.filter { mesh.vertices[$0].normal.w == 10 }
+        let skin = ids.map { mesh.vertices[$0] }
+        let index = Dictionary(uniqueKeysWithValues: ids.enumerated().map { (UInt32($0.element), $0.offset) })
+        let triangles = mesh.indices.compactMap { index[$0] }
+        precondition(triangles.count.isMultiple(of: 3))
+        var inset: Float = 0
+        for (view, pose, mouth) in glances {
+            let projected = deform(skin, [pose]).map { view * $0 }
+            let halves = mouthSection(projected, triangles, mouth)
+            // Head-local cm at the four pitch/yaw pairs above, with
+            // no camera roll. Check both halves, including mirrored turns.
+            let near = pose.viewAxis.x > 0 ? halves.y : halves.x
+            let far = pose.viewAxis.x > 0 ? halves.x : halves.y
+            let strongTurn = abs(pose.viewAxis.x) > 0.46  // 35° versus 25°
+            let nearRange: ClosedRange<Float> = strongTurn ? 7.8...9.0 : 6.0...7.2
+            let farRange: ClosedRange<Float> = strongTurn ? 1.7...2.9 : 2.8...4.1
+            precondition(nearRange.contains(near) && farRange.contains(far),
+                         "Cheek volume at smile height changed at \(pose.viewAxis), near \(near), far \(far)")
+            for side: Float in [-1, 1] {
+                inset = max(inset, jawInset(projected, triangles, side))
+            }
+        }
+        print("Largest inward deviation along the projected jaw", inset, "cm.")
+        precondition(inset < 0.045, "Kink in the cheek-to-chin arc during a downward glance")
         print(profiles, "side views. Smallest depth step from lip to cheek", depth, "cm.")
         precondition(profiles == 22 && depth > 0, "Cheek folds back across the mouth corner")
-        print("3971 poses. Maximum rim offset", peak, "cm. Corner gap", corner, "cm. Minimum opening", smallest, "cm.")
+        print(views.count * 11, "poses. Maximum rim offset", peak, "cm. Corner gap", corner, "cm. Minimum opening", smallest, "cm.")
         precondition(peak < 0.001 && corner < 0.001 && smallest > 0, "Mouth rim detached or inverted")
+    }
+
+    // Sample the actual silhouette through the soft smile. A smooth
+    // jaw can still be too narrow or drift to one side of the mouth.
+    static func mouthSection(_ face: [Point], _ triangles: [Int], _ mouth: SIMD2<Float>) -> SIMD2<Float> {
+        var left = Float.infinity, right = -Float.infinity
+        for i in triangles.indices {
+            let a = face[triangles[i]], b = face[triangles[i % 3 == 2 ? i - 2 : i + 1]]
+            guard (a.y < mouth.y) != (b.y < mouth.y) else { continue }
+            let x = a.x + (b.x - a.x) * ((mouth.y - a.y) / (b.y - a.y))
+            left = min(left, x)
+            right = max(right, x)
+        }
+        return SIMD2(mouth.x - left, right - mouth.x)
+    }
+
+    // Slice the actual triangles along each diagonal from chin to cheek.
+    // A convex outline stays outside the chord joining two neighbours.
+    static func jawInset(_ face: [Point], _ triangles: [Int], _ side: Float) -> Float {
+        let chin = face.min { $0.y < $1.y }!
+        let step: Float = 0.15 // cm
+        let diagonal: Float = 1 / sqrt(2)
+        let section = face.map { point -> SIMD2<Float> in
+            let x = side * (point.x - chin.x), y = point.y - chin.y
+            return SIMD2((y + x) * diagonal / step, (y - x) * diagonal)
+        }
+        var edge = [Float](repeating: .infinity, count: 65)
+        for i in triangles.indices {
+            let next = i % 3 == 2 ? i - 2 : i + 1
+            let a = section[triangles[i]], b = section[triangles[next]]
+            if a.x == b.x { continue }
+            let lo = max(0, Int(ceil(min(a.x, b.x))))
+            let hi = min(edge.count - 1, Int(floor(max(a.x, b.x))))
+            if lo > hi { continue }
+            for j in lo...hi {
+                let t = (Float(j) - a.x) / (b.x - a.x)
+                edge[j] = min(edge[j], a.y + (b.y - a.y) * t)
+            }
+        }
+        precondition(edge.allSatisfy(\.isFinite), "Incomplete jaw silhouette")
+        let radius = 7 // A 2.1 cm chord spans several edge loops.
+        var inset: Float = 0
+        for i in radius..<(edge.count - radius) {
+            let chord = (edge[i - radius] + edge[i + radius]) * 0.5
+            inset = max(inset, edge[i] - chord)
+        }
+        return inset
     }
 }

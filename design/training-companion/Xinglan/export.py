@@ -43,10 +43,10 @@ def collar(mesh):
         front = face_sculpt.ease((-p.y*560*.215-.4)/3.5)
         taper = abs(p.x*560*.26)
         drop = (-1.49+2.66*front*exp(-taper*.566))*top
-        p.z -= (drop-.78*top)/(560*.198)
-        p.x *= 1-.108*top
-        p.z += .628*top/(560*.198)
-        p.y *= 1-.067*top
+        # Leave the jaw visible above the piping as the head turns.
+        p.z -= (drop-.168*top)/(560*.198)
+        p.x *= 1-.072*top
+        p.y *= 1-.043*top
     # Keep the painted skin outside the new neckline.
     for loop, texel in zip(mesh.loops, mesh.uv_layers.active.data):
         p = mesh.vertices[loop.vertex_index].co
@@ -386,6 +386,12 @@ def neck():
     sides = 48
     points = []
     for y, radius, front, back in rings:
+        # Blend into the wider upper neck above the collar. Keep the root
+        # seated on the original shoulders through turns and flexion.
+        upper = face_sculpt.ease((y-45.5)/3.)
+        radius *= 1+0.13*upper
+        front *= 1+0.105*upper
+        back *= 1+0.105*upper
         points.append([Vector((radius*.949*sin(tau*j/sides), y,
                                (front+back+(front-back)*cos(tau*j/sides))*.5))
                        for j in range(sides)])

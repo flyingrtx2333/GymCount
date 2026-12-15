@@ -6,7 +6,7 @@ extension CompanionRenderer {
         float under = smoothstep(-.93,4.81,p.y+.036*p.z);
         float3 tone = mix(float3(.99,.831,.79),float3(.963,.754,.705),under);
         float contact = smoothstep(.16,3.96,p.y)*smoothstep(1.24,4.73,p.z);
-        tone -= float3(.171,.214,.195)*contact;
+        tone -= float3(.14,.179,.167)*contact;
         float nape = 1.-smoothstep(-2.,.17,p.z);
         float cast = smoothstep(2.18,6.41,p.y)*(1.-smoothstep(.43,3.41,p.z));
         tone += float3(.003,.025,.018)*nape - float3(.048,.065,.059)*cast;
@@ -33,16 +33,29 @@ extension CompanionRenderer {
         return color;
     }
 
-    float3 jawHighlight(float3 color, float2 jaw, float view) {
+    float3 jawHighlight(float3 color, float2 jaw, float view, float3 p) {
+        // Measure the rim along the diagonal of the cheek to the chin.
+        float x = abs(p.x), a = clamp(.707107*(p.y+x)-6.,-2.,2.72);
+        float d = .707107*(p.y-x)-(.057+a*(-.079+a*(.053+.0176*a)));
+        float frontal = (1.-smoothstep(.04,.329,view))*smoothstep(4.48,6.11,p.z);
+        float arc = smoothstep(2.84,4.19,x)*(1.-smoothstep(5.21,6.03,x))*(1.-smoothstep(5.96,6.62,p.y));
+        float rim = (1.-smoothstep(.013,.113,abs(d-.044)))*smoothstep(-.086,.019,d);
+        color += float3(.096,.149,.203)*frontal*arc*rim;
+        // The edge turns under the chin just past the soft reflected spot.
+        float roll = smoothstep(.79,.99,view)*smoothstep(8.21,8.63,p.z);
+        float glint = length(float2((x-.84)*1.4,(p.y-1.99)*2.21));
+        float underside = (1.-smoothstep(.32,.76,x))*(1.-smoothstep(1.66,2.36,p.y));
+        color += roll*(float3(.018,.047,.051)*(1.-smoothstep(.14,.54,glint))
+                       - float3(.166,.209,.182)*underside);
         float axis = jaw.x;
-        float dist = jaw.y;
+        float dist = jaw.y+.129*smoothstep(2.34,5.78,axis);
         float bandEdge = smoothstep(.73,2.57,axis)*(1.-smoothstep(8.,9.24,axis));
-        float shine = (1.-smoothstep(.011,.108,abs(dist-.189)))*bandEdge;
+        float shine = (1.-smoothstep(.012,.089,abs(dist-.144)))*bandEdge;
         float turnEdge = smoothstep(.239,.389,view)*(1.-smoothstep(.451,.579,view));
-        color += float3(.072,.173,.196)*shine*turnEdge*smoothstep(2.42,5.86,axis);
+        color += float3(.111,.246,.276)*shine*turnEdge*smoothstep(2.42,5.86,axis);
         // A narrow contact edge under the cheek, fading before the chin.
-        float ink = (1.-smoothstep(.036,.148,dist))*smoothstep(-.9,1.3,axis)*(1.-smoothstep(4.3,7.,axis));
-        color *= 1.-float3(.215,.406,.369)*turnEdge*ink;
+        float ink = (1.-smoothstep(.051,.119,dist))*smoothstep(-.9,1.3,axis)*(1.-smoothstep(5.86,7.74,axis));
+        color *= 1.-float3(.387,.55,.541)*turnEdge*ink;
         return color;
     }
 
@@ -94,7 +107,8 @@ extension CompanionRenderer {
     }
 
     // The iris is fixed in head space. Only the lids close over it.
-    float3 cornea(float3 p, float2 uv, float2 gaze, float sideView, texture2d<float> portrait) {
+    float3 cornea(float3 p, float2 uv, float2 gaze, float sideView, float down, texture2d<float> portrait,
+                   texture2d<float> artwork) {
         float side = sign(p.x);
         float profile = smoothstep(.22,1.,sideView*side);
         float lateral = smoothstep(.789,.998,sideView*side);
@@ -104,8 +118,8 @@ extension CompanionRenderer {
         // Keep the gaze centred as the visible area of the two corneas changes.
         float2 q = float2(abs(p.x)-4.315+.222*profile+.017*lateral-.585*perspective,p.y-12.038+.029*profile);
         float recede = smoothstep(.0,.36,-sideView*side)*perspective;
-        q.x += 1.041*recede+.25*lateral*(q.y+.248);
-        q.y += .042*recede+.186*lateral+.118*perspective*(1.-recede);
+        q.x += 1.041*recede+.265*lateral*(q.y+.521);
+        q.y += .042*recede+.146*lateral+.118*perspective*(1.-recede);
         q -= float2(side*gaze.x*.84,gaze.y*.8);
         q += float2(.136,-.127)*(perspective-recede)+float2(-.027,.029)*recede;
         q *= float2(.711+.49*profile-.106*lateral-.022*perspective+.129*recede,.689-.005*perspective);
@@ -117,6 +131,10 @@ extension CompanionRenderer {
         float2 island = float2(658.5,1053.42)+float2(32.667,-32.667)*rest;
         float2 front = (island-at)/float2(side*43.3,-44.6);
         q = mix(q,front,straight);
+        // The curved socket shears the far iris more than the near one.
+        q.y += down*((.13+.185*recede)*q.x+.033);
+        q.x -= down*recede*(.125-.105*q.y);
+        q.x *= 1.+down*(.026-.096*recede);
         float r = length(q), aa = clamp(.5*fwidth(r),.008,.21);
         float lid = smoothstep(.199*perspective+.047,.678-.386*lateral-.064*perspective,uv.y+.208*straight+.09*perspective);
         float corners = smoothstep(.57,.99,uv.x)+1.-smoothstep(.0,.14,uv.x);
@@ -134,12 +152,32 @@ extension CompanionRenderer {
         float gleam = length(q-float2(-.048,.424));
         iris += float3(.287,.315,.372)*(1.-.94*straight-.138*perspective)*(1.-smoothstep(.084,.156+aa,gleam));
         iris *= mix(float3(.713,.655,.743),float3(1.),smoothstep(.0,.367,uv.y+.31*straight+.134*perspective));
-        float3 color = mix(iris,white,smoothstep(.973-aa,.979+aa,r));
+        // Foreshortening and the cast shadow across the upper sclera.
+        float view = smoothstep(.079,.421,abs(sideView))*(1.-smoothstep(.51,.818,abs(sideView)));
+        float rise = uv.y-.266-.208*uv.x+.081*(1.-straight);
+        float3 sclera = mix(float3(.749,.64,.656),float3(.991,.95,.96),smoothstep(-.056,.038,rise));
+        sclera *= 1.-float3(.058,.067,.059)*smoothstep(.43,.96,uv.x);
+        white = mix(white,sclera,.825*(1.-smoothstep(.61,.909,abs(sideView))));
+        if (view > 0.) {
+            // Keep the glint on the moving iris while the lid closes.
+            float a = clamp(q.x,-1.1,1.1), b = clamp(q.y,-.68+.198*a*a,.58-.316*a*a);
+            float2 nearUV = float2(512.59-25.1*a-4.8*b-2.29*a*a-5.16*b*b-1.86*a*b,
+                                   329.92+2.55*a-23.58*b-1.69*a*a-1.99*b*b+.32*a*b);
+            float2 farUV = float2(654.57+20.2*a-3.47*b+1.27*a*a-.51*b*b-.59*a*b,
+                                  313.25-3.6*a-23.49*b-1.77*a*a-2.09*b*b-.20*a*b);
+            float2 tile = sideView*side > 0. ? nearUV : farUV;
+            float3 brush = artwork.sample(detail,tile/float2(1536.,1024.),bias(-.35)).rgb;
+            iris = mix(iris,brush,view*(1.-smoothstep(.91,1.085,r)));
+        }
+        float radius = mix(.976,1.023-.015*side,straight)-.047*view+.039*recede*view;
+        float curve = q.x+view*(.057-.115*recede-.043*q.y);
+        float dist = mix(r,length(float2(curve,q.y*1.036)),view);
+        float3 color = mix(iris,white,smoothstep(radius-aa,radius+aa,dist));
         float warmth = 1.-smoothstep(.0,.436,uv.x);
         color = mix(color,float3(.99,.869,.851),warmth*(.61+.289*lateral-.41*perspective)*(1.-.259*smoothstep(.38,.86,sideView*side)));
         color = mix(color,float3(.995,.87,.825),lateral*(1.-smoothstep(.13,.326,uv.x))*(1.-smoothstep(.39,.576,uv.y)*.214));
         color *= 1.-float3(.213,.33,.266)*farEye;
-        color *= 1.-float3(.092,.17,.16)*straight*smoothstep(.652,.99,uv.x);
+        color *= 1.-float3(.076,.143,.128)*straight*smoothstep(.771,1.09,uv.x);
         color *= 1.-float3(.057,.089,.097)*perspective*smoothstep(.76,1.,r);
         float outer = smoothstep(.66,.946,uv.x);
         float line = smoothstep(.926-.112*outer,.998-.099*outer,uv.y);
@@ -227,12 +265,59 @@ extension CompanionRenderer {
         return (float2(339.,85.)+.5535714*float2(along,height))/float2(1536.,1024.);
     }
 
+    // Anchor both nose and cheek UV charts in head space, before the jaw moves.
+    float3 cheekPigment(float3 color, float3 p, float lateral, float4 feeling, float pitch,
+                         texture2d<float> face, texture2d<float> art) {
+        float angle = abs(lateral), x = abs(p.x), h = p.y-noseTipY;
+        float turn = smoothstep(.034,.428,angle), side = -sign(lateral);
+        float cheek = smoothstep(.63,3.28,x);
+        float weight = (1.-smoothstep(4.84,6.24,x))*smoothstep(4.92,6.59,p.z);
+        weight *= smoothstep(6.19-.99*cheek,7.09-.46*cheek,p.y)*(1.-smoothstep(10.81-.47*cheek,12.69-1.49*cheek,p.y));
+        weight *= 1.-smoothstep(.47,.853,angle);
+        if (weight <= 0.) return color;
+        constexpr sampler detail(filter::linear, mip_filter::linear, address::clamp_to_edge);
+        float2 area = float2(p.x+.162*side*turn,h-.034*turn);
+        float2 uv = float2(658.5,776.11)+area*float2(32.651,-32.65);
+        // Taper the swatch before reaching hair, lashes or lipstick.
+        uv.y += .68*max(0.,720.-uv.y)-.82*max(0.,uv.y-811.);
+        uv = clamp(uv,float2(506.,708.),float2(809.,823.));
+        float3 front = face.sample(detail,uv/1254.,bias(-.45)).rgb;
+        // Keep the highlight registered with the brush stroke under the nose.
+        float3 plane = float3(side*p.x-.156*(1.-turn),h+.034*(1.-turn),p.z-11.58);
+        float2 slope = float2(dot(plane,float3(15.576,-2.01,4.907)),
+                              dot(plane,float3(-1.77,-16.19,-.495)));
+        float2 nearUV = float2(dot(plane,float3(13.08,-2.33,7.42))+616.44,
+                               dot(plane,float3(-1.02,-16.1,-1.71))+376.58);
+        float2 farUV = float2(dot(plane,float3(20.23,-2.31,7.37))+613.47,
+                              dot(plane,float3(-5.37,-15.84,-2.59))+382.38);
+        float2 swatch = mix(float2(617.82,378.75)+slope,plane.x < 0. ? nearUV : farUV,cheek);
+        swatch.y += .62*max(0.,360.-swatch.y)-.77*max(0.,swatch.y-405.);
+        swatch = clamp(swatch,float2(510.,354.),float2(669.,412.));
+        float3 angled = art.sample(detail,swatch/float2(1536.,1024.),bias(-.44)).rgb;
+        // The smile swatch already includes the warm colour in the cheek.
+        float flush = max(0.,feeling.x-.15-turn*.85)+.55*feeling.w;
+        float3 paint = mix(front,angled,turn)*(1.-float3(.009,.046,.034)*cheek*flush);
+        color = mix(color,paint,.974*weight);
+        // Let the soft shadow at the base follow the actual nasal tip.
+        // The painted three-quarter highlight alone reads as a white wedge.
+        if (pitch > 0. && x < 1.4 && abs(h) < 1.49) {
+            float soft = (1.-smoothstep(.1,1.4,x))*(1.-smoothstep(.43,1.49,abs(h)));
+            float shade = 1.-smoothstep(.01,.46,abs(h+.68-.20*x));
+            float nostril = length(float2((x-.79)*.49,h+.55-.16*(x-.79)));
+            float amount = pitch*smoothstep(8.7,9.45,p.z);
+            color = mix(color,float3(1.,.864,.821),.125*amount*soft);
+            color -= amount*(soft*shade*float3(.022,.149,.115)
+                           + float3(.081,.138,.124)*(1.-smoothstep(.014,.109,nostril)));
+        }
+        return color;
+    }
+
     float3 portraitColor(float3 p, float4 motion,
                          float4 feeling, float4 light, float blink, float lip, texture2d<float> portrait) {
         float x = abs(p.x);
         float3 skin = float3(1.,.886,.846);
         float azimuth = abs(light.w);
-        float oblique = smoothstep(.15,.96,azimuth);
+        float side = smoothstep(.47,.853,azimuth);
         float warmSide = smoothstep(1.,8.9,-p.x*light.x);
         skin *= 1.-float3(.012,.041,.023)*warmSide;
         float contour = smoothstep(4.9,8.65,x)+.36*(1.-smoothstep(.6,4.8,p.y));
@@ -254,7 +339,7 @@ extension CompanionRenderer {
                     * smoothstep(5.93,8.86,p.y)*(1.-smoothstep(9.21,11.14,p.y));
         float2 patch = clamp(pixel,float2(486.,711.),float2(829.,779.));
         float3 pigment = portrait.sample(detail,patch/1254.,bias(-.46)).rgb;
-        skin = mix(skin,pigment,blush*.929);
+        skin = mix(skin,pigment,blush*(.66+.269*side));
         skin *= 1.-float3(.009,.046,.034)*blush*(feeling.x+.55*feeling.w);
         // Taper each brow along its own arc. The head mesh already lifts
         // with motion.z. An asymmetric expression adds a tilt to the arc.
@@ -290,26 +375,7 @@ extension CompanionRenderer {
         skin *= 1.-float3(.087,.151,.138)*(1.-smoothstep(.14,1.03,tail))*(1.-blink);
         float canthus = length(float2((x-6.69)*.807,p.y-12.26));
         skin *= 1.-float3(.087,.204,.177)*(1.-smoothstep(.33,1.53,canthus))*(1.-blink)*(1.-smoothstep(.16,.664,azimuth));
-        // Let the silhouette describe the tip when it clears the cheek.
-        float visible = 1.-smoothstep(.38,.84,azimuth);
-        float noseHeight = p.y-noseTipY;
-        float2 nose = float2(p.x+.109*light.x,noseHeight+.586);
-        float stroke = length(float2(nose.x+.035*light.x*nose.y,.122*nose.y));
-        float aa = clamp(.52*fwidth(stroke),.009,.15);
-        float mark = 1.-smoothstep(.019-aa,.043+aa,stroke);
-        skin *= 1.-float3(.217,.564,.527)*mark*visible;
-        float sy = noseHeight-.359;
-        sy += .187*oblique;
-        float ridge = p.x-.024*light.x-.031*sy-.089*light.w;
-        float tip = length(float2(ridge*(.977+.545*sy),sy*.673));
-        skin += float3(.103,.189,.209)*(1.-smoothstep(.199,.5,tip))*visible;
-        float shard = 1.-smoothstep(.009,.05+aa,abs(ridge+.01*sy+.063*light.w));
-        skin -= float3(.203,.255,.249)*shard*(1.-smoothstep(.046,.418,tip))*visible;
-        float wing = length(float2((x-.791)*.49,noseHeight+.75-.091*x));
-        skin *= 1.-float3(.054,.142,.153)*oblique*(1.-smoothstep(.018,.077,wing));
-        float base = length(float2((p.x+.082*light.x)*.986,(noseHeight+.54-.214*x)*1.84));
-        skin *= 1.-float3(.063,.142,.121)*(.319+.245*oblique)*(1.-smoothstep(.11,1.,base));
-        // The seam is rigged to the two lip rims. Its painted border
+                // The seam is rigged to the two lip rims. Its painted border
         // separates with the mouth without moving the teeth or the tongue.
         float h = p.y-lipSeamY;
         float2 vermilion = float2(659.7+30.96*p.x,869.6-32.3*h-1.55*x*x);
@@ -385,6 +451,7 @@ extension CompanionRenderer {
         float close = (1.-smoothstep(.1,.48,opening))*(1.-smoothstep(.07,.402,abs(view)));
         paint = mix(paint,face.sample(art,closedLip(p,u),bias(-.44)).rgb,close);
         paint = profilePaint(paint,p,u,f.tint.b,profile*seam,panel);
+        paint = mix(paint,float3(.778,.403,.399),.92*seam*f.pitch);
         return float4(paint,1);
     }
 

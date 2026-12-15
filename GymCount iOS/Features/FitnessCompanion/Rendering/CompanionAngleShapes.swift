@@ -249,10 +249,113 @@ extension CompanionRenderer {
     }
     #endif
 
+    // Angle above the face in head space. Fade out as we approach
+    // the profile, where the side silhouette already controls the lids.
+    float downward(float3 axis) {
+        return smoothstep(.075,.44,axis.y)*smoothstep(.09,.56,axis.z);
+    }
+
+    // Blend back to the profile as the far lip disappears behind the cheek.
+    float glance(float3 axis) {
+        return downward(axis)*(1.-smoothstep(.686,.914,abs(axis.x)));
+    }
+
+    // A tilted face needs volume along the entire jaw, including the
+    // receding cheek. Work around the chin after the three-quarter sweep.
+    float3 tiltedJaw(float3 p, float3 rest, float side, float sweep, float pitch) {
+        float x = p.x-side*.18*sweep;
+        float radius = length(float2(x,.73*(p.z-8.4)));
+        float rim = 1.-smoothstep(2.9,8.3,radius);
+        // Exclude the mouth in rest space so the correction cannot follow
+        // a moving lip or pull the skin away from its lining.
+        float mouth = smoothstep(3.26,5.56,rest.y)*smoothstep(7.06,8.74,rest.z);
+        float lower = pitch*(.66+.34*sweep)*(1.-smoothstep(3.56,8.47,p.y));
+        float weight = lower*rim*(1.-mouth);
+        float nearJaw = smoothstep(0.,1.34,-side*x);
+        float farJaw = smoothstep(1.31,4.35,side*x);
+        float center = 1.-smoothstep(0.,2.14,radius);
+        p.y += weight*sweep*.168*nearJaw*(1.-smoothstep(.07,2.02,abs(radius-3.24)));
+        // Leave enough room under the lip as the chin turns toward the neck.
+        p.y += weight*(.28*center-.51);
+        p.x += weight*x*(.86*rsqrt(1.+.70*x*x)+.036+.042*sweep*farJaw);
+        return p;
+    }
+
+    // Work in an oblique frame fixed to the jaw. The first axis runs
+    // along the mandible, the second follows its outer normal and the
+    // third rounds the section from the cheek into the underside.
+    // The two sections have different radii and centres in head-local cm.
+    // Fit their shared border outside the mobile lip loops only.
+    float3 cheekArc(float3 p, float3 rest, float side, float sweep, float3 axis) {
+        float blend = glance(axis)*smoothstep(.035,.325,abs(axis.x));
+        blend *= (1.-smoothstep(8.14,9.53,rest.y))*smoothstep(1.5,2.59,rest.y);
+        if (blend <= 0.) return p;
+        float3 q = float3(side*p.x,p.yz);
+        // Near jaw, from the chin towards the ear.
+        if (q.x < 0.) {
+            float along = dot(q,float3(-.534,.662,-.526));
+            float around = dot(q,float3(-.400,.350,.847));
+            float u = along-1.74;
+            float border = .013+.41*(1.-sweep)-.025*u*u;
+            float arc = around-(7.45-.32*u);
+            float3 normal = float3(-.745,-.662,-.0785);
+            float delta = border-.034*arc*arc-dot(q,normal);
+            float weight = smoothstep(-1.36,1.35,along)*(1.-smoothstep(6.29,9.18,along));
+            weight *= 1.-smoothstep(.35,1.21,abs(delta));
+            weight *= smoothstep(1.,3.2,-q.x)*smoothstep(-1.4,1.2,rest.z)*(1.-smoothstep(8.61,10.1,around));
+            q += normal*(.93*delta*weight*blend);
+            return float3(side*q.x,q.yz);
+        }
+        // Far cheek, from the underside up to the cheekbone.
+        float3 normal = float3(.425,-.635,.646);
+        float along = dot(q,float3(.763,.635,.122));
+        float around = dot(q,float3(-.488,.44,.755));
+        float u = along-3.5;
+        float turn = (1.-sweep)*smoothstep(3.65,10.4,along);
+        float border = 4.88-.064*u-.034*u*u-.72*turn;
+        border -= .178*min(0.,u)*min(0.,u);
+        float arc = around-(4.76+.12*(along-7.25)*(along-7.25));
+        float delta = border-.143*arc*arc-dot(q,normal);
+        float weight = smoothstep(1.85,3.49,along)*(1.-smoothstep(9.82,12.45,along));
+        weight *= 1.-smoothstep(.34,1.65,abs(delta));
+        weight *= smoothstep(1.7,3.88,around)*(1.-smoothstep(7.17,8.5,around));
+        weight *= smoothstep(.03,.97,q.x);
+        q += normal*(.96*delta*weight*blend);
+        return float3(side*q.x,q.yz);
+    }
+
+    // Shared by the jaw and short locks that rest on its surface.
+    float cheekTurn(float3 axis) {
+        return glance(axis)*smoothstep(.16,.52,abs(axis.x))*smoothstep(.46,.73,axis.z);
+    }
+
+    // Carry the near cheek over the jaw as the head turns downward.
+    // Follow the chin-to-ear diagonal in head space (cm). Keep the seam
+    // and the region behind the ear fixed in rest space.
+    float3 cheekVolume(float3 p, float3 rest, float side, float3 axis) {
+        float weight = cheekTurn(axis)*(1.-smoothstep(6.6,9.53,rest.y));
+        weight *= smoothstep(-3.9,2.1,rest.z);
+        if (weight <= 0.) return p;
+        float yaw = smoothstep(.38,.54,abs(axis.x));
+        float lateral = -side*p.x;
+        float along = dot(float3(lateral,p.yz),float3(.534,.662,-.526));
+        float nearCheek = smoothstep(-1.24-.62*yaw,3.49-.74*yaw,along)*smoothstep(-.25,2.88,lateral);
+        float chin = (1.-smoothstep(1.52,5.71,rest.y))*(1.-smoothstep(1.66,5.82,abs(lateral)));
+        // Keep the chin centred under the smile on a shallow turn,
+        // then let it follow the cheek on a deeper one.
+        float tip = 1.-smoothstep(0.,2.42,abs(lateral));
+        p.y -= weight*chin*(.062+.15*(1.-yaw)*tip);
+        p.x += side*weight*chin*tip*(.30-.23*yaw);
+        float farCheek = smoothstep(1.64,4.76,-lateral)*smoothstep(2.74,5.65,rest.y);
+        p.x -= side*weight*((1.84+.1*yaw)*nearCheek+(.85*yaw-.19)*chin-(.54-.31*yaw)*farCheek);
+        return p;
+    }
+
     // The drawing keeps a wider far socket than a literal turn of the
     // neutral mesh. Move the skin, lids and lashes in one head-space field.
-    float3 portraitForm(Input v, float3 p, float4 turn) {
+    float3 portraitForm(Input v, float3 p, constant Deformation &d) {
         #if NAVIGATOR
+        float4 turn = d.turn;
         float s = turn.x, a = turn.y, k = v.normal.w;
         float x = s*p.x, y = p.y, z = p.z;
         if (k == 10 || k == 20 || k == 13 || k == 14) {
@@ -288,7 +391,7 @@ extension CompanionRenderer {
                 float innerLid = 1.-smoothstep(2.05,3.62,-x);
                 float tail = smoothstep(4.79,6.55,-x);
                 p.x -= s*a*(1.-far)*(.057+.199*innerLid+.354*tail*(1.-smoothstep(6.76,8.2,-x)));
-                p.y += a*(1.-far)*(.137*innerLid+.194*tail*(1.-smoothstep(6.48,7.66,-x)));
+                p.y += a*(1.-far)*(.124*innerLid+.191*tail*(1.-smoothstep(6.48,7.66,-x)));
             }
             // Carry both lips and the lining toward the three-quarter smile.
             float perioral = (1.-smoothstep(2.24,5.12,abs(x)))*(1.-smoothstep(.74,2.46,abs(y-5.58)))*front;
@@ -332,6 +435,14 @@ extension CompanionRenderer {
                 float malar = (1.-smoothstep(.11,.92,abs(y-5.19)))*smoothstep(3.8,4.88,x);
                 p.x += s*.084*a*front*malar;
             }
+            if (k == 10 && p.y < 8.47 && d.viewAxis.y > .075) {
+                p = tiltedJaw(p,v.position.xyz,s,a,downward(d.viewAxis.xyz));
+            }
+            if (k == 10 && v.position.y < 9.53 && d.viewAxis.y > .075 && v.tint.g < 1.) {
+                float3 rounded = cheekArc(p,v.position.xyz,s,a,d.viewAxis.xyz);
+                rounded = cheekVolume(rounded,v.position.xyz,s,d.viewAxis.xyz);
+                p = mix(rounded,p,smoothstep(.08,.87,v.tint.g));
+            }
             // Preserve the eyelid opening and a visible outer corner in profile.
             float high = turn.z*smoothstep(8.42,10.46,y)*(1.-smoothstep(13.52,17.11,y))
                        *smoothstep(.45,2.01,-x)*smoothstep(.83,5.49,z);
@@ -356,11 +467,12 @@ extension CompanionRenderer {
                 // chin flows into a tapered jaw instead of a round shelf.
                 float underChin = turn.z*(1.-smoothstep(1.93,3.54,y));
                 float lift = smoothstep(3.28,6.48,z)*(1.-smoothstep(6.34,8.92,z));
-                p.y += underChin*(.481*lift+.157*smoothstep(6.37,8.39,z)
-                                  +.102*smoothstep(2.21,4.37,z)*(1.-smoothstep(4.46,5.91,z)));
+                p.y += underChin*(.453*lift+.137*smoothstep(6.48,8.38,z)
+                                  +.152*smoothstep(2.21,4.37,z)*(1.-smoothstep(4.54,5.83,z)));
                 // Work from the lip's rest elevation, so the lower roll
                 // follows the mandible when the mouth opens.
                 float h = v.position.y-5.28;
+                p.z += underChin*.034*smoothstep(8.26,8.97,z)*(1.-smoothstep(1.87,2.68,y));
                 float width = h < 0. ? .308 : .378;
                 float lowerRoll = exp(-h*h/(width*width));
                 p.z -= midline*(.387*lowerRoll-.117*(1.-smoothstep(.044,.231,abs(h-.466))));
@@ -375,7 +487,7 @@ extension CompanionRenderer {
                 float arc = 12.246-.48*dy-sqrt(1.234*dy*dy+.07);
                 p.y += midline*(local-y);
                 p.z += midline*tip*(arc-p.z-.118*x*x);
-                p.z += midline*(.093*base-.068*(1.-smoothstep(.023,.36,abs(h-.798)))+.061*plane);
+                p.z += midline*(.093*base-.068*(1.-smoothstep(.023,.36,abs(h-.798)))+.082*plane);
                 float roll = smoothstep(.31,1.14,abs(x))*(1.-smoothstep(.91,2.09,abs(x)));
                 p.y += turn.z*v.tint.g*(.082*roll-.042);
                 float opened = smoothstep(.08,.49,v.position.y-y);
