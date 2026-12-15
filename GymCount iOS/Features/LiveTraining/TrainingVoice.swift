@@ -3,93 +3,10 @@ import Foundation
 import Combine
 @preconcurrency import AVFoundation
 
-extension LiveWorkoutState.ExerciseTotal {
-    var completionText: String {
-        let name = exercise.recordName
-        return reps == 1 ? String(localized: "完成，\(name) 1 次。") : String(localized: "完成，\(name) \(reps) 次。")
-    }
-}
-
 @MainActor
 final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDelegate {
-    enum Encouragement: String, CaseIterable {
-        case tenReps, twentyReps, surpassedSet, firstSetBack
-        case rhythm, nice, steady, going
-        case lovely, justRight, pace, strongSet, yourPace
-        case easy, greatRep, breathe, steadyNow, focus
-        case inGroove, eachRep, goodSet, withYou, bravo
-        case oneByOne, ownRhythm, cheer, keepItUp, energy
-
-        case benchBeat, squatBeat, deadliftBeat, barPressBeat, shoulderBeat, rowBeat, curlBeat, hammerBeat, frontBeat, lateralBeat, splitBeat
-        case pressSteady, curlSteady, squatSteady, raiseSteady, slower, backAgain, matchedSet
-
-        static let neutral: [Self] = [.nice, .steady, .going, .lovely, .yourPace, .greatRep, .breathe, .focus, .eachRep, .goodSet, .withYou, .bravo, .oneByOne, .cheer, .keepItUp, .energy, .justRight, .pace, .strongSet, .easy, .steadyNow, .inGroove, .ownRhythm, .rhythm]
-        var text: String {
-            switch self {
-            case .tenReps: String(localized: "这一组十次了！")
-            case .twentyReps: String(localized: "这一组已经二十次了。")
-            case .surpassedSet: String(localized: "比上一组多一次了！")
-            case .firstSetBack: String(localized: "新的一组，开了个好头。")
-            case .benchBeat: String(localized: "卧推节奏正好，保持住。")
-            case .squatBeat: String(localized: "深蹲一下一下，节奏真稳。")
-            case .deadliftBeat: String(localized: "这组硬拉，节奏很稳。")
-            case .barPressBeat: String(localized: "杠铃推举，保持这个节奏。")
-            case .shoulderBeat: String(localized: "哑铃推举，一下一下跟上了。")
-            case .rowBeat: String(localized: "这几下划船节奏很好。")
-            case .curlBeat: String(localized: "哑铃弯举，就照这个节奏来。")
-            case .hammerBeat: String(localized: "锤式弯举，这几下很有节奏。")
-            case .frontBeat: String(localized: "前平举，保持这几下的节奏。")
-            case .lateralBeat: String(localized: "侧平举，这组节奏真稳。")
-            case .splitBeat: String(localized: "分腿蹲，这几下节奏正好。")
-            case .pressSteady: String(localized: "这几下推得很稳。")
-            case .curlSteady: String(localized: "弯举节奏很好。")
-            case .squatSteady: String(localized: "这几下深蹲节奏很好。")
-            case .raiseSteady: String(localized: "平举节奏很稳。")
-            case .slower: String(localized: "慢一点也好，按自己的节奏。")
-            case .backAgain: String(localized: "好，接上了。")
-            case .matchedSet: String(localized: "追平上一组了！")
-            case .rhythm: String(localized: "加油，保持节奏！")
-            case .nice: String(localized: "做得好！")
-            case .steady: String(localized: "稳稳来！")
-            case .going: String(localized: "继续加油！")
-            case .lovely: String(localized: "漂亮！")
-            case .justRight: String(localized: "对，就这样！")
-            case .pace: String(localized: "节奏不错！")
-            case .strongSet: String(localized: "这组有劲儿！")
-            case .yourPace: String(localized: "按你的节奏来。")
-            case .easy: String(localized: "慢慢来，不着急。")
-            case .greatRep: String(localized: "这一下很棒！")
-            case .breathe: String(localized: "呼吸放轻松。")
-            case .steadyNow: String(localized: "稳住，漂亮！")
-            case .focus: String(localized: "专注眼前这一下。")
-            case .inGroove: String(localized: "找到感觉了！")
-            case .eachRep: String(localized: "每一下都算数。")
-            case .goodSet: String(localized: "练得不错！")
-            case .withYou: String(localized: "我陪你练。")
-            case .bravo: String(localized: "好样的！")
-            case .oneByOne: String(localized: "一个一个来。")
-            case .ownRhythm: String(localized: "对，保持这个速度。")
-            case .cheer: String(localized: "给自己点个赞！")
-            case .keepItUp: String(localized: "真棒，继续！")
-            case .energy: String(localized: "好，有力量！")
-            }
-        }
-    }
-
-    private struct Prompt {
-        enum Kind { case message, count, encouragement, completion, advice }
-        let clip: String
-        let fallback: String
-        let kind: Kind
-        let caption: String
-
-        init(_ clip: String, _ fallback: String, kind: Kind = .message, caption: String? = nil) {
-            self.caption = caption ?? fallback
-            self.clip = clip
-            self.fallback = fallback
-            self.kind = kind
-        }
-    }
+    private typealias Prompt = TrainingPromptFactory.Prompt
+    private lazy var promptFactory = TrainingPromptFactory(language: language)
 
     var onCaption: ((String?) -> Void)?
     private var captionExpiry: Task<Void, Never>?
@@ -107,7 +24,6 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
     private let defaults: UserDefaults
     private(set) var loadedResource: String?
     private var clips: [String: Data] = [:]
-    private var coach = TrainingCoach()
     private var currentExercise: ExerciseType?
     private var guidanceForCount: ExerciseType?
     @Published private(set) var previewingClip: String?
@@ -261,7 +177,7 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
         repsUntilEncouragement = Int.random(in: 5...8)
         if enabled("form"), let exercise = guidanceForCount,
            !enabled("encouragement") || ![.matchedSet, .surpassedSet, .slower, .backAgain].contains(contextualLine),
-           let hint = formPrompt(for: exercise) {
+           let hint = promptFactory.formPrompt(for: exercise) {
             return hint
         }
         guard enabled("encouragement") else { return nil }
@@ -298,14 +214,14 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
             return
         }
         if audible { loadVoiceIfNeeded() }
-        var prompts = prompts(for: cue)
+        var prompts = promptFactory.prompts(for: cue, clips: clips)
         if let milestone, enabled("encouragement") {
-            prompts.append(prompt(for: milestone))
+            prompts.append(promptFactory.prompt(for: milestone))
         } else if duringTraining, enabled("form"), let exercise = currentExercise, exercise.usesManualCounting {
             // Manual corrections never generate a live count. Coach at the start instead.
             switch cue {
             case .begin, .exercise, .group(_, nil):
-                if let hint = formPrompt(for: exercise) { prompts.append(hint) }
+                if let hint = promptFactory.formPrompt(for: exercise) { prompts.append(hint) }
             default: break
             }
         }
@@ -479,99 +395,6 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
             guard currentSpeech == id else { return }
             currentSpeech = nil
             playPendingOrRelease(completed: completed)
-        }
-    }
-
-    private func count(_ reps: Int) -> Prompt {
-        Prompt("count-\(reps)", reps.formatted(.number.grouping(.never)), kind: .count, caption: String(localized: "\(reps) 次"))
-    }
-
-    private func prompts(for cue: LiveWorkoutCue) -> [Prompt] {
-        if case .finish(let exercises?, _) = cue {
-            return exercises.flatMap { item -> [Prompt] in
-                let intro = "completed-\(item.exercise.rawValue)"
-                let quantity = "reps-\(item.reps)"
-                guard clips[intro] != nil else {
-                    return [Prompt("", item.completionText, kind: .completion)]
-                }
-                return [Prompt(intro, item.exercise.recordName, kind: .completion),
-                        Prompt(quantity, String(localized: "\(item.reps) 次"), kind: .completion)]
-            }
-        }
-        return [prompt(for: cue)]
-    }
-
-    private var nextVariant: [String: Int] = [:]
-
-    private func coachingPrompt(_ key: String) -> Prompt? {
-        guard let text = TrainingCoach.Catalog.bundled.text(key, language: language) else { return nil }
-        return Prompt("coach-" + key, text, kind: .advice)
-    }
-
-    private func formPrompt(for exercise: ExerciseType) -> Prompt? {
-        coach.draw(for: exercise).flatMap { coachingPrompt($0) }
-    }
-
-    private func restPrompt(_ stage: RestAdvice, seconds: Int) -> Prompt {
-        let key = switch stage {
-        case .suggest: "rest\(seconds)"
-        case .prepare: "soon"
-        case .ready: "ready"
-        }
-        return coachingPrompt(key) ?? prompt(for: .rest)
-    }
-
-    private func variation(_ options: [Prompt]) -> Prompt {
-        let key = options[0].clip
-        let index = nextVariant[key] ?? Int.random(in: options.indices)
-        nextVariant[key] = (index + 1) % options.count
-        return options[index]
-    }
-
-    private func prompt(for cue: LiveWorkoutCue) -> Prompt {
-        switch cue {
-        case .restAdvice(let stage, let seconds): restPrompt(stage, seconds: seconds)
-        case .begin(let exercise): .init("begin-\(exercise.rawValue)", String(localized: "开始。\(exercise.recordName)。"))
-        case .exercise(let exercise): .init("exercise-\(exercise.rawValue)", exercise.recordName)
-        case .count(let reps): count(reps)
-        case .group(let group, let firstRep):
-            firstRep.map(count) ?? .init("group-\(group)", String(localized: "第 \(group) 组。"))
-        case .plannedSet: .init("plan-set", String(localized: "计划中的一组完成了。"), kind: .completion)
-        case .plannedExercise: .init("plan-exercise", String(localized: "这个动作的计划组数全部完成了。"), kind: .completion)
-        case .dailyGoal: variation([.init("daily-goal", String(localized: "今天的训练目标完成了！"), kind: .completion),
-            Prompt("daily-goal-alt1", String(localized: "达标了！今天的目标完成。"), kind: .completion),
-            Prompt("daily-goal-alt2", String(localized: "今天练到目标了，做得好！"), kind: .completion),
-            Prompt("daily-goal-alt3", String(localized: "今天的训练目标，拿下了！"), kind: .completion)])
-        case .rest60: variation([.init("rest-60-1", String(localized: "休息一分钟了，准备好就开始下一组。")),
-            Prompt("rest-60-2", String(localized: "一分钟到了，调整呼吸，再接着练。")),
-            Prompt("rest-60-3", String(localized: "已经歇了一分钟，下一组准备好了吗？"))])
-        case .rest90: variation([.init("rest-90-1", String(localized: "九十秒了，按自己的节奏继续。")),
-            Prompt("rest-90-2", String(localized: "休息一分半了，准备好了就接着练。")),
-            Prompt("rest-90-3", String(localized: "歇了九十秒，下一组可以开始了吗？"))])
-        case .rest120: variation([.init("rest-120-1", String(localized: "休息两分钟了，准备好就继续训练。")),
-            Prompt("rest-120-2", String(localized: "两分钟到了，下一组准备好了吗？")),
-            Prompt("rest-120-3", String(localized: "已经歇了两分钟，感觉怎么样？"))])
-        case .continueAfterRest: variation([.init("rest-thirty", String(localized: "已休息三十秒，可以继续训练了。")),
-            Prompt("rest-thirty-alt1", String(localized: "休息半分钟了，准备好就开始下一组。")),
-            Prompt("rest-thirty-alt2", String(localized: "三十秒到了，按自己的节奏接着练。")),
-            Prompt("rest-thirty-alt3", String(localized: "已经歇了三十秒，下一组准备好了吗？"))])
-        case .rest: variation([.init("rest", String(localized: "这组不错，休息一下。")),
-            Prompt("rest-alt1", String(localized: "这组先歇一下。")),
-            Prompt("rest-alt2", String(localized: "休息一下，下一组再接上。")),
-            Prompt("rest-alt3", String(localized: "这几下记好了，歇会儿。"))])
-        case .idle: variation([.init("idle", String(localized: "准备好了，再继续。")),
-            Prompt("idle-alt1", String(localized: "休息得怎么样？准备好了就接着练。")),
-            Prompt("idle-alt2", String(localized: "下一组，等你准备好。"))])
-        case .pause: variation([.init("pause", String(localized: "已暂停。")),
-            Prompt("pause-alt1", String(localized: "训练暂停了，按继续就能接上。")),
-            Prompt("pause-alt2", String(localized: "已暂停，先歇会儿。"))])
-        case .resume: variation([.init("resume", String(localized: "继续。")),
-            Prompt("resume-alt1", String(localized: "回来了，继续这一组。")),
-            Prompt("resume-alt2", String(localized: "训练恢复，按自己的节奏来。"))])
-        case .review: variation([.init("review", String(localized: "看一下手表上的次数。")),
-            Prompt("review-alt1", String(localized: "看一眼手表，核对这组次数。")),
-            Prompt("review-alt2", String(localized: "这组做了几次？请在手表上确认。"))])
-        case .finish(_, let total): .init("finish-\(total)", String(localized: "训练结束，共 \(total) 次。"), kind: .completion)
         }
     }
 }

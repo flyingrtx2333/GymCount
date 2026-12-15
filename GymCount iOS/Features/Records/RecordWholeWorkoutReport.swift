@@ -1,7 +1,7 @@
 import SwiftUI
 import Charts
 
-private func reportText(_ key: String) -> String {
+func reportText(_ key: String) -> String {
     NSLocalizedString(key, tableName: "WholeWorkout", comment: "")
 }
 
@@ -320,7 +320,7 @@ struct RecordWholeWorkoutReport: View {
     }
 
     private var heartRate: some View {
-        let points = heartRatePoints
+        let points = ReportHeartRateSeries.points(report)
         let upper = max(report.endedAt, report.startedAt.addingTimeInterval(1))
         let axisDates = timeAxisDates(from: report.startedAt, to: upper)
         return VStack(alignment: .leading, spacing: 10) {
@@ -423,109 +423,5 @@ struct RecordWholeWorkoutReport: View {
         let start = report.sets[index - 1].endedAt, end = report.sets[index].startedAt
         let paused = report.pauses.reduce(0.0) { $0 + max(0, min(end, $1.endedAt).timeIntervalSince(max(start, $1.startedAt))) }
         return max(0, end.timeIntervalSince(start) - paused)
-    }
-    private var heartRatePoints: [(index: Int, point: WorkoutReport.HeartRatePoint, segment: Int)] {
-        var segment = 0
-        let all = report.heartRates.sorted { $0.date < $1.date }
-        let segmented = all.enumerated().map { index, point in
-            if index > 0, point.date.timeIntervalSince(all[index - 1].date) > 30 { segment += 1 }
-            return (index: index, point: point, segment: segment)
-        }
-        guard segmented.count > 360 else { return segmented }
-        let size = Int(ceil(Double(segmented.count) / 120))
-        var kept = Set([0, segmented.count - 1])
-        for start in stride(from: 0, to: segmented.count, by: size) {
-            let bucket = segmented[start..<min(start + size, segmented.count)]
-            if let min = bucket.min(by: { $0.point.bpm < $1.point.bpm }) { kept.insert(min.index) }
-            if let max = bucket.max(by: { $0.point.bpm < $1.point.bpm }) { kept.insert(max.index) }
-        }
-        return kept.sorted().map { segmented[$0] }
-    }
-
-}
-
-private struct WholeWorkoutComparison {
-    let exercise: ExerciseType
-    let previousDate: Date
-    let previousReps: Int
-    let currentReps: Int
-    let sameLoadsAndSets: Bool
-    let previousWeight: Double?
-    let currentWeight: Double?
-    let intervalChange: TimeInterval?
-
-    init?(exercise: ExerciseType, current: WorkoutReport, history: [PhoneTrainingSession]) {
-        guard let prior = history.filter({ $0.startTime < current.startedAt && $0.reportMatchesCorrection && $0.exercises.contains(exercise) })
-            .sorted(by: { $0.startTime > $1.startTime }).first(where: { $0.workoutReport != nil }),
-              let previous = prior.workoutReport else { return nil }
-        let currentSets = current.sets.filter { $0.exercise == exercise }
-        let previousSets = previous.sets.filter { $0.exercise == exercise }
-        guard !currentSets.isEmpty, !previousSets.isEmpty else { return nil }
-        self.exercise = exercise; previousDate = prior.startTime
-        currentReps = currentSets.reduce(0) { $0 + $1.totalReps }
-        previousReps = previousSets.reduce(0) { $0 + $1.totalReps }
-        previousWeight = previous.hasKnownWeights ? previousSets.map(\.maxWeight).max() : nil
-        currentWeight = current.hasKnownWeights ? currentSets.map(\.maxWeight).max() : nil
-        sameLoadsAndSets = current.hasKnownWeights && previous.hasKnownWeights && currentSets.count == previousSets.count && zip(currentSets, previousSets).allSatisfy { a, b in
-            Set(a.repetitions.map(\.weight)) == Set(b.repetitions.map(\.weight))
-        }
-        func averageGap(_ report: WorkoutReport, _ sets: [WorkoutReport.SetRecord]) -> TimeInterval? {
-            guard sets.count > 1 else { return nil }
-            var values: [TimeInterval] = []
-            for index in 1..<sets.count {
-                let a = sets[index - 1], b = sets[index]
-                guard b.repetitions.first?.startedAt != nil,
-                      let fullIndex = report.sets.firstIndex(where: { $0.id == b.id }), fullIndex > 0,
-                      report.sets[fullIndex - 1].id == a.id else { return nil }
-                let paused = report.pauses.reduce(0.0) { $0 + max(0, min(b.startedAt, $1.endedAt).timeIntervalSince(max(a.endedAt, $1.startedAt))) }
-                values.append(max(0, b.startedAt.timeIntervalSince(a.endedAt) - paused))
-            }
-            return values.reduce(0, +) / Double(values.count)
-        }
-        if let a = averageGap(current, currentSets), let b = averageGap(previous, previousSets) { intervalChange = a - b }
-        else { intervalChange = nil }
-    }
-}
-
-private struct ReportSplitSheet: View {
-    let set: WorkoutReport.SetRecord
-    var save: (Int) -> Bool
-    @Environment(\.dismiss) private var dismiss
-    @State private var position = 1
-    @State private var failed = false
-
-    var body: some View {
-        RecordCompactDialog(title: reportText("Split set"), symbol: "rectangle.split.2x1",
-                            identifier: "report-split-dialog") {
-            ViewThatFits(in: .horizontal) {
-                preview.fixedSize(horizontal: true, vertical: false)
-                preview
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("report-split-preview")
-            Stepper(String(localized: "拆分位置"), value: $position, in: 1...(set.totalReps - 1))
-                .font(Studio.Fonts.body)
-                .accessibilityValue(position.formatted())
-                .accessibilityIdentifier("report-split-position")
-            if failed {
-                Text(reportText("Could not save grouping")).font(Studio.Fonts.caption).foregroundStyle(.red)
-            }
-            HStack {
-                Spacer(minLength: 0)
-                Button(String(localized: "保存")) {
-                    if save(position) { dismiss() } else { failed = true }
-                }
-                .buttonStyle(StudioPrimaryButton())
-                .accessibilityIdentifier("report-split-save")
-            }
-        }
-    }
-
-    private var preview: some View {
-        Text("\(String(localized: "\(set.totalReps) 次")) → \(position) + \(set.totalReps - position)")
-            .font(Studio.Fonts.metric)
-            .monospacedDigit()
-            .foregroundStyle(Studio.accent)
-            .fixedSize(horizontal: false, vertical: true)
     }
 }

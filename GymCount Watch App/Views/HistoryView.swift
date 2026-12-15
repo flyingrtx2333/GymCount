@@ -6,32 +6,7 @@
 //
 
 import SwiftUI
-import Charts
 import WatchKit
-
-private enum HistoryRange: String, CaseIterable {
-    case week, month, halfYear, year, all
-
-    var title: String {
-        switch self {
-        case .week: String(localized: "近一周")
-        case .month: String(localized: "近一个月")
-        case .halfYear: String(localized: "近半年")
-        case .year: String(localized: "近一年")
-        case .all: String(localized: "全部时间")
-        }
-    }
-
-    var offset: (Calendar.Component, Int)? {
-        switch self {
-        case .week: (.day, -7)
-        case .month: (.month, -1)
-        case .halfYear: (.month, -6)
-        case .year: (.year, -1)
-        case .all: nil
-        }
-    }
-}
 
 struct HistoryView: View {
     @EnvironmentObject var dataManager: DataManager
@@ -39,10 +14,7 @@ struct HistoryView: View {
     @State private var selectedExercise: ExerciseType?
     @State private var range: HistoryRange = .week
     @State private var feedbackWorkout: WorkoutHistory?
-    @State private var workouts: [WorkoutHistory] = []
-    @State private var trend: [HistoryTrendPoint] = []
-    @State private var volume: Double?
-    @State private var previousReps: Int?
+    @State private var summary = WatchHistorySummary()
     @State private var showingExercisePicker = false
     @State private var showingRangePicker = false
 
@@ -208,7 +180,7 @@ struct HistoryView: View {
     // MARK: - 紧凑趋势概览卡片
 
     private var trendOverviewCard: some View {
-        let total = trend.reduce(0) { $0 + $1.reps }
+        let total = summary.trend.reduce(0) { $0 + $1.reps }
         return VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .center, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 2) {
@@ -226,18 +198,18 @@ struct HistoryView: View {
                 streakBadge
             }
 
-            if let previousReps {
+            if let previousReps = summary.previousReps {
                 trendDeltaBadge(delta: total - previousReps, total: total)
             }
 
-            HistoryTrendChart(points: trend)
+            HistoryTrendChart(points: summary.trend)
             .frame(height: 62)
             .accessibilityIdentifier("history.trend.chart")
 
-            if (volume ?? 0) > 0 || !workouts.isEmpty {
+            if (summary.volume ?? 0) > 0 || !summary.workouts.isEmpty {
                 Rectangle().fill(GymStyle.line).frame(height: 0.5).accessibilityHidden(true)
                 HStack(spacing: 6) {
-                    if let weight = volume, weight > 0 {
+                    if let weight = summary.volume, weight > 0 {
                         HStack(alignment: .firstTextBaseline, spacing: 2) {
                             Text(weight.formatted(.number.precision(.fractionLength(0...1))))
                                 .font(GymStyle.detail.weight(.semibold).monospacedDigit())
@@ -249,7 +221,7 @@ struct HistoryView: View {
                         .lineLimit(1)
                     }
                     Spacer(minLength: 0)
-                    Text(String(localized: "\(workouts.count) 次训练"))
+                    Text(String(localized: "\(summary.workouts.count) 次训练"))
                         .font(.system(size: 10).monospacedDigit())
                         .foregroundStyle(GymStyle.muted)
                 }
@@ -315,7 +287,7 @@ struct HistoryView: View {
             .padding(.horizontal, 4)
             .padding(.top, 2)
 
-            if workouts.isEmpty {
+            if summary.workouts.isEmpty {
                 HStack(spacing: 6) {
                     Image(systemName: "figure.strengthtraining.traditional")
                         .font(.system(size: 14))
@@ -328,7 +300,7 @@ struct HistoryView: View {
                 .padding(.vertical, 12)
                 .background(GymStyle.surface, in: RoundedRectangle(cornerRadius: 10))
             } else {
-                ForEach(workouts) { workout in
+                ForEach(summary.workouts) { workout in
                     workoutRowCard(workout)
                 }
             }
@@ -336,7 +308,7 @@ struct HistoryView: View {
     }
 
     private func workoutRowCard(_ workout: WorkoutHistory) -> some View {
-        let reps = repetitions(in: workout)
+        let reps = WatchHistorySummary.repetitions(in: workout, selectedExercise: selectedExercise)
         let meta = rowMetadata(for: workout)
         return Button { feedbackWorkout = workout } label: {
             HStack(spacing: 6) {
@@ -402,109 +374,11 @@ struct HistoryView: View {
     // MARK: - 数据聚合
 
     private func refresh(_ history: [WorkoutHistory]) {
-        let calendar = Calendar.current
-        let now = Date()
-        let today = calendar.startOfDay(for: now)
-        guard let end = calendar.date(byAdding: .day, value: 1, to: today) else { return }
-        let matching = history.compactMap { item -> (WorkoutHistory, Int)? in
-            guard item.date <= now else { return nil }
-            if item.workoutReport == nil, let selectedExercise, item.exerciseType != selectedExercise { return nil }
-            let reps = repetitions(in: item)
-            return reps > 0 ? (item, reps) : nil
-        }
-
-        let earliest = matching.map { $0.0.date }.min() ?? today
-        let start: Date
-        if let (component, amount) = range.offset {
-            guard let date = calendar.date(byAdding: component, value: amount, to: end) else { return }
-            start = date
-        } else {
-            start = calendar.startOfDay(for: earliest)
-        }
-        let included = matching.filter { $0.0.date >= start }
-        workouts = included.map(\.0).sorted { $0.date > $1.date }
-        volume = workouts.reduce(Optional(0.0)) { total, item in
-            total.flatMap { sum in trainingWeight(in: item).map { sum + $0 } }
-        }
-        previousReps = range.offset.flatMap { component, amount in
-            calendar.date(byAdding: component, value: amount, to: start).map { previousStart in
-                matching.reduce(0) { sum, item in
-                    sum + ((previousStart..<start).contains(item.0.date) ? item.1 : 0)
-                }
-            }
-        }
-
-        let days = max(1, calendar.dateComponents([.day], from: start, to: end).day ?? 1)
-        let step = max(1, (days + 6) / 7)
-        let formatter = DateFormatter()
-        formatter.setLocalizedDateFormatFromTemplate(range == .all ? "yMd" : "Md")
-        trend = stride(from: 0, to: days, by: step).compactMap { offset in
-            guard let from = calendar.date(byAdding: .day, value: offset, to: start),
-                  let to = calendar.date(byAdding: .day, value: min(days, offset + step), to: start) else { return nil }
-            return HistoryTrendPoint(index: offset, label: formatter.string(from: from),
-                                     reps: included.reduce(0) { $0 + ((from..<to).contains($1.0.date) ? $1.1 : 0) },
-                                     isSelected: to == end)
-        }
-    }
-
-    private func repetitions(in workout: WorkoutHistory) -> Int {
-        guard let report = workout.workoutReport else { return workout.totalReps }
-        return report.sets.filter { selectedExercise == nil || $0.exercise == selectedExercise }.reduce(0) { $0 + $1.totalReps }
-    }
-
-    private func trainingWeight(in workout: WorkoutHistory) -> Double? {
-        guard let report = workout.workoutReport else { return workout.totalWeight }
-        guard report.hasKnownWeights else { return nil }
-        return report.sets.filter { selectedExercise == nil || $0.exercise == selectedExercise }.reduce(0) { $0 + $1.totalWeight }
-    }
-
-}
-
-private struct HistoryTrendChart: View {
-    let points: [HistoryTrendPoint]
-
-    var body: some View {
-        if points.allSatisfy({ $0.reps == 0 }) {
-            HStack(spacing: 4) {
-                Image(systemName: "chart.xyaxis.line")
-                    .font(.system(size: 13))
-                    .foregroundStyle(GymStyle.muted.opacity(0.45))
-                Text(NSLocalizedString("noData", comment: "暂无数据"))
-                    .font(.system(size: 10))
-                    .foregroundStyle(GymStyle.muted.opacity(0.7))
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else {
-            Chart(points) { point in
-                BarMark(x: .value("Period", point.label), y: .value("Reps", point.reps), width: .ratio(0.65))
-                    .foregroundStyle(point.isSelected ? GymStyle.accent : GymStyle.accent.opacity(0.55))
-                    .cornerRadius(3)
-            }
-            .chartYAxis(.hidden)
-            .chartXAxis {
-                AxisMarks(values: points.enumerated().compactMap { index, point in
-                    index == 0 || index == points.count - 1 || index == points.count / 2 ? point.label : nil
-                }) { value in
-                    if let label = value.as(String.self) {
-                        AxisValueLabel { Text(label).font(.system(size: 9)).foregroundStyle(GymStyle.muted) }
-                    }
-                }
-            }
-            .padding(.top, 2)
+        if let result = WatchHistorySummary.make(history, exercise: selectedExercise, range: range) {
+            summary = result
         }
     }
 }
-
-// MARK: - 数据模型
-
-private struct HistoryTrendPoint: Identifiable {
-    var id: Int { index }
-    let index: Int
-    let label: String
-    let reps: Int
-    let isSelected: Bool
-}
-
 
 private struct HistoryGlass: ViewModifier {
     let cornerRadius: CGFloat

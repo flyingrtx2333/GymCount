@@ -28,11 +28,11 @@
 
 ### Watch 端（`GymCount Watch App/`）
 - 跨端共享文件（被三个 `.xcodeproj` 的 `PBXFileReference` 显式引用，**保持原路径**）：
-  `Models.swift`, `WorkoutReport.swift`, `WorkoutSync.swift`, `TrainingActivity.swift`, `ActionTiming.swift`, `Detectors/BenchPressAnalysis.swift`, `Detectors/SquatAnalysis.swift`, `Managers/ShortCutsManager.swift`
+  `Models.swift`, `WorkoutReport.swift`, `WorkoutSync.swift`, `WorkoutTimeline.swift`, `WorkoutSensorArchives.swift`, `LiveWorkoutState.swift`, `LiveMotionPacket.swift`, `TrainingActivity.swift`, `ActionTiming.swift`, `Detectors/BenchPressAnalysis.swift`, `Detectors/SquatAnalysis.swift`, `Managers/ShortCutsManager.swift`
 - `Detectors/` — 各动作计数检测器（`BenchPress.swift`, `BenchPressAnalysis.swift`, `Squat.swift`, `SquatAnalysis.swift`, `Deadlift.swift`, `UpperBodyDetector.swift`）
-- `Managers/` — 数据与会话管理（`DataManager.swift`, `DataManager+HealthKit.swift`, `DataManager+WholeWorkout.swift`, `WorkoutSessionDelegate.swift`, `WatchCaptureLink.swift`, `WatchCaptureLink+WorkoutSync.swift`, `WatchCaptureLink+Capture.swift`, `HealthKitManager.swift`, `LiveWorkoutMetrics.swift`, `NotificationManager.swift`, `WorkoutFeedback.swift`）
+- `Managers/` — 数据与会话管理，拆分入口见[训练与同步](docs/training-data-flow.md)（`DataManager.swift`, `DataManager+HealthKit.swift`, `DataManager+WholeWorkout.swift`, `WorkoutSessionDelegate.swift`, `WatchCaptureLink.swift`, `WatchCaptureLink+WorkoutSync.swift`, `WatchCaptureLink+Capture.swift`, `HealthKitManager.swift`, `LiveWorkoutMetrics.swift`, `NotificationManager.swift`, `WorkoutFeedback.swift`）
 - `Capture/` — 传感器、记录格式、草稿与上传队列，界面在 `Views/CollectionView.swift` 和 `CollectionPanel.swift`
-- `Views/` — watchOS SwiftUI 视图
+- `Views/` — watchOS SwiftUI 视图，首页在 `MainMenuView`，历史统计在 `WatchHistorySummary.swift`
 
 ### 架构维护原则
 - 新增功能优先放入对应 `Features/<Domain>/` 切片；单个 Swift 文件尽量控制在 **500 行以内**，避免重新堆成千行巨石类。
@@ -41,7 +41,7 @@
 ## 快速验证与精简构建（优先使用，节省日志 Token）
 
 ```bash
-./scripts/check.sh counting              # 可选 counting、voice、companion、charts、sync、records、trends
+./scripts/check.sh counting              # 可选 counting、voice、companion、charts、history、sync、records、trends
 ./scripts/check.sh fast                  # macOS 独立逻辑校验，无模拟器
 ./scripts/check.sh build sync            # GymCountSync Release 无签名编译（仅输出错误与摘要，完整日志落 build/logs/）
 ./scripts/check.sh build internal        # GymCount Internal TestFlight 无签名编译
