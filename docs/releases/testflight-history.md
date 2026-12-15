@@ -8,7 +8,8 @@
 - 1.1.11（145）归档自 `52616ea4da230615bc0bd8a74b0ffabe57141adb`。哑铃跟练页报数时完整显示训练状态、重量与单位。iPhone SE 和 16 Pro Max 模拟器共检查 14 个画面，覆盖四语、小数重量与辅助功能字号，未做真机佩戴验收。
 - 使用 `GymCount Capture` 的 Release 配置在 Aqua 归档，618 个源文件与 Git 一致。架构和 13 项快速检查通过。已验证手机、手表和实时活动的签名、版本、UUID 与权限，正式包未启用开发者录像。归档与验证记录在 `build/TestFlight-1.1.11-145/`。
 - Delivery UUID 为 `36f2582d-e7db-478e-8ace-817ada2c08a1`。Apple 返回 `BUILD-STATUS: VALID`、`APP_STORE_ELIGIBLE`，上传文件与本地 IPA 匹配。已确认 `IN_BETA_TESTING`、内部组 `flyingrtx` 及简中、繁中、英文和韩文测试说明。
-- 1.1.11 草稿已关联 145，核验了四语共 32 张 iPhone 竖版海报、四语更新说明与审核备注。首次添加审核项目时，Apple 返回 `ICP_NUMBER_MIIT_PROVIDER_NAME_MISMATCH`。当时审核单 `a6ed4bd0-1ffe-4c02-a85c-98a546b3c4d4` 尚无项目，版本仍是 `PREPARE_FOR_SUBMISSION`。
+- 1.1.11 已关联 145，核验了四语共 32 张 iPhone 竖版海报、四语更新说明与审核备注。首次遇到 `ICP_NUMBER_MIIT_PROVIDER_NAME_MISMATCH`，在 App 合规页面按所有者授权确认原备案号后通过校验。未调整销售地区。
+- 北京时间 2026-12-16 01:34 提交 App Review。审核单 `a6ed4bd0-1ffe-4c02-a85c-98a546b3c4d4` 仅含 iOS 1.1.11（145），审核单与版本均回读为 `WAITING_FOR_REVIEW`，沿用 `AFTER_APPROVAL` 自动发布。提交回执在上述目录的 `review-confirmation.json`。
 
 ## 内部 TestFlight 2026-12-16（144）
 
