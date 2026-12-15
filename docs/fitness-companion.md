@@ -2,6 +2,8 @@
 
 根目录为 [Features/FitnessCompanion](../GymCount%20iOS/Features/FitnessCompanion)。下表省略 `.swift`。
 
+[二次元角色制作技能](../.agents/skills/anime-character-3d/SKILL.md) 随仓库提供。调整星澜的脸型时，先看[同角度校准和回归案例](../.agents/skills/anime-character-3d/references/gymcount.md)。
+
 | 要改的行为 | 先看这里 |
 |---|---|
 | 角色名、开关、恢复上次选择 | `Views/CompanionPreferences`，设置入口在 `../Settings/RecordSettingsView` |
