@@ -66,5 +66,6 @@
 ## 6. 本地化、官网短片与发布记录
 - [localization.md](localization.md) — 手机与手表名称、多语言界面规范
 - [homepage-film.md](homepage-film.md) — 官网短片维护与重录步骤
+- [商店海报](../design/store-gallery/README.md) — 四语 iPhone 海报、同步跟练演示与离线重建
 - [releases/testflight-history.md](releases/testflight-history.md) — 全部历史 TestFlight（27–140）与 App Store 发布归档
 - 历史单版文档：`appstore-1.1.5-45.md`、`appstore-1.1.6-52.md`、`appstore-1.1.7-53.md`、`testflight-1.1.5-46.md` ~ `testflight-1.1.8-64.md`
