@@ -11,6 +11,8 @@ struct CompanionPose {
         case bench = "bench_press", crunch, twist = "russian_twist"
     }
 
+    let character: CompanionCharacter
+    let move: Move
     var joints = [M](repeating: M(diagonal: [0,0,0,1]), count: CompanionBone.allCases.count)
     var view = matrix_identity_float4x4
     var span: Float = 195
@@ -18,6 +20,7 @@ struct CompanionPose {
     var smile: Float = 0
     var clothSupport: Float = 0.6
     var features = SIMD4<Float>.zero  // gaze X/Y, brow lift, jaw opening
+    var dynamics = CompanionDynamics.Deformation()
 
     // Ground-plane contact points. Raised shoes cast a wider, lighter shadow.
     var contacts: [SIMD4<Float>] {
@@ -39,9 +42,14 @@ struct CompanionPose {
         let glance: Float
     }
 
-    init(_ move: Move, progress: Float, time t: Float = 0, tap: Float = 12,
+    init(_ move: Move, character: CompanionCharacter, progress: Float, time t: Float = 0, tap: Float = 12,
          rep: Float = 12, sway: Float = 0, orbit: Float = 0, tilt: Float = 0,
          portrait: Portrait = .standard, faceTime: Float? = nil, editAge: Float = 12) {
+        self.character = character
+        self.move = move
+        let star = character == .xinglan
+        let extraLeg = character.thighLength + character.shinLength - 72
+        let extraHeight = extraLeg + character.spineExtension
         let tr = Self.translation, rx = Self.x, ry = Self.y, rz = Self.z
         let pulse = Self.pulse
         let p = min(1,max(0,progress))
@@ -66,9 +74,10 @@ struct CompanionPose {
         }
         let air = sin(2.14*t - 0.71)
         let reach = greeting.arm
-        var pelvis: V = [0.69*sin(1.37*t),77.95-0.43*breath,-0.36]
-        var focus: V = [0,87,0]
-        span = 199
+        let standingHeight: Float = star ? 78.8 + extraLeg - 0.21*breath : 77.95 - 0.43*breath
+        var pelvis: V = [0.69*sin(1.37*t),standingHeight,-0.36]
+        var focus: V = [0,star ? 90.8 : 87,0]
+        span = star ? 196 : 199
         var lean: Float = 0.035, turn: Float = 0.018*sin(t*1.8), pitch: Float = 0
         var flex: Float = -0.044 - 0.021*air
         var bank: Float = 0, hipRoll: Float = 0, hipTurn: Float = 0, hipPitch: Float = 0
@@ -81,8 +90,8 @@ struct CompanionPose {
         let lookUp = (1-checking) * max(pulse(seconds,1.16,1.9,3.31,3.96),pulse(seconds,6.75,7.38,8.72,9.45))
         switch move {
         case .idle where portrait == .goal:
-            focus = [0,135.5,0]
-            span = 89
+            focus = [0,star ? 131.5 + extraHeight : 135.5,0]
+            span = star ? 81 : 89
             yaw = 0.20
             elevation = 0.04
             turn = 0.10
@@ -91,8 +100,8 @@ struct CompanionPose {
             pitch = 0.445 - 0.414*lookUp
             headRoll = 0.052*lookUp
         case .idle where portrait == .writing:
-            focus = [0,136,0]
-            span = 89
+            focus = [0,star ? 132 + extraHeight : 136,0]
+            span = star ? 81 : 89
             yaw = -0.17
             elevation = 0.045
             turn = -0.12
@@ -101,7 +110,7 @@ struct CompanionPose {
             pitch = 0.43 - 0.37*lookUp
             headRoll = -0.055*lookUp
             // The pen tip follows the page, then lifts as the writer looks up.
-            let board = tr([0,105+0.55*breath,30]) * ry(-0.13) * rx(0.79) * rz(0.07)
+            let board = tr([0,105+extraHeight+0.55*breath,30]) * ry(-0.13) * rx(0.79) * rz(0.07)
             let x = -5.5 + 2.1*sin(2.92*t) + 0.41*sin(15*t)
             let y = 4 + 0.64*sin(13*t)
             joints[CompanionBone.clipboard.rawValue] = board
@@ -110,6 +119,9 @@ struct CompanionPose {
             let dip = greeting.prepare*2.85 + greeting.settle*1.16
             pelvis = [-3.7 + 7.8*weightShift - 1.52*reach + 0.67*sin(t*1.43),
                       76.86 + 0.47*air - dip + 0.86*reach, -0.7+1.2*weightShift]
+            if star {
+                pelvis.y = 77.85 + extraLeg + 0.23*air - dip + 0.18*reach
+            }
             hipRoll = 0.011*pelvis.x
             hipTurn = 0.085 - 0.14*weightShift
             bank = pelvis.x*0.016
@@ -155,7 +167,7 @@ struct CompanionPose {
             advance = 0.63 + 0.81*p
             lean = 0.016 - 0.042*mid
             pitch = -0.097*p + 0.042*mid
-            span = 201; yaw = 0.18; focus.y = 89
+            span = star ? 220 : 201; yaw = 0.18; focus.y = star ? 102.5 : 89
         case .bench:
             pelvis = [0,45,6]; lean = -.pi/2; pitch = -1.46
             turn = 0; headTurn = 0; chestRoll = 0
@@ -181,7 +193,7 @@ struct CompanionPose {
             pitch = -0.14 + 0.14*abs(turn)
             focus = [0,48,3]; span = 195; yaw = 0.73; elevation = 0.17
         case .squat:
-            pelvis = [0,76.95-35*p,-18.7*p-3.3*mid]
+            pelvis = star ? [0,77.3+extraLeg-43.2*p,-22.8*p-4*mid] : [0,76.95-35*p,-18.7*p-3.3*mid]
             hipPitch = 0.32*p + 0.098*mid
             lean = 0.075 + 0.49*p + 0.089*mid
             turn = 0; chestRoll = 0
@@ -191,6 +203,7 @@ struct CompanionPose {
             yaw = 0.88
         case .split:
             pelvis = [-1.42-2.42*p,72.49-30.16*p,-2-3*p+1.1*mid]
+            if star { pelvis.y += extraLeg*(1-0.2*p) }
             hipPitch = 0.178*p
             hipRoll = 0.046*p
             turn = 0.047 - 0.079*p
@@ -198,11 +211,15 @@ struct CompanionPose {
             chestRoll = -0.048*p
             pitch = 0.107*p
             yaw = 0.90
-            focus = [0,81,-12]; span = 204 + max(0,tilt)*55
+            focus = [0,star ? 85 : 81,-12]; span = (star ? 212 : 204) + max(0,tilt)*55
             joints[CompanionBone.bench.rawValue] = tr([0,35,-55]) * ry(.pi/2)
         }
         animateFace(time: life, portrait: portrait, lookingUp: lookUp, glance: glance,
                     tap: tap, rep: rep, effort: p, checking: checking)
+        if star {
+            express(time: life, portrait: portrait, tap: tap, rep: rep, effort: p,
+                    greeting: greeting, lookingUp: lookUp, glance: glance)
+        }
         if life > t {
             // Keep the main gesture settled. Only small movements accompany the eyes.
             let idle = life - t
@@ -217,15 +234,41 @@ struct CompanionPose {
         let hipRotation = ry(hipTurn) * rz(hipRoll) * rx(hipPitch)
         let hip = root * hipRotation
         let waist = root * rx(lean) * ry(turn*0.33) * rz(bank)
-        let spine = Self.apply(waist,[0,18,0])
+        // Add length along the lower spine. The shoulder, neck and props
+        // then follow the rib cage through bends and floor exercises.
+        let spine = Self.apply(waist,[0,18+character.spineExtension,0])
         let breathing = quiet ? 0.17*breath : 0.64*breath - 0.53*nod + 0.38*bounce
         let ribs = rx(lean+flex) * ry(turn) * rz(chestRoll)
         let body = tr(spine) * ribs * tr([0,-18+breathing,0])
         pitch += (0.126*nod - 0.052*bounce + 0.019*sin(2.11*t)) * (quiet ? 0.33 : 1)
-        let facing = ry(headTurn) * rx(pitch - 0.09) * rz(headRoll)
-        let neckAngle = simd_slerp(simd_quatf(ribs), simd_quatf(facing), 0.52)
-        let neck = tr(Self.apply(body,[0,42,0])) * M(neckAngle) * tr([0,-42,0])
-        let head = tr(Self.apply(neck,[0,48.9,0])) * facing * tr([0,0.9,1.55])
+        let scale = character.headScale
+        let neck: M
+        let chin: M
+        if star {
+            // Flex at the base of the neck first. Resolve the remaining
+            // rotation at the base of the skull, behind and below the ears.
+            var facing = ry(headTurn) * rx(pitch - 0.035) * rz(headRoll)
+            if move == .twist {
+                // A reclined torso turns about its own spine. A world-space
+                // yaw here forces the neck sideways as the shoulders rotate.
+                facing = ribs * ry(headTurn-turn) * rx(0.72*(pitch-lean-flex)-0.035) * rz(headRoll)
+            } else if move == .squat || move == .rest {
+                // Soften the counter-rotation against a forward lean.
+                facing = M(simd_slerp(simd_quatf(facing),simd_quatf(ribs),0.25))
+            }
+            let tilt = simd_slerp(simd_quatf(ribs), simd_quatf(facing), 0.32)
+            let base: V = [0,44.8,0]
+            let hinge: V = [0,53.6,0.04]
+            let pivot = Self.apply(body,base) + tilt.act(hinge-base)
+            neck = tr(pivot) * facing * tr(-hinge)
+            chin = neck * tr([0,49.24,0.91])
+        } else {
+            let facing = ry(headTurn) * rx(pitch - 0.09) * rz(headRoll)
+            let neckAngle = simd_slerp(simd_quatf(ribs), simd_quatf(facing), 0.52)
+            neck = tr(Self.apply(body,[0,42,0])) * M(neckAngle) * tr([0,-42,0])
+            chin = tr(Self.apply(neck,[0,48.9,0])) * facing * tr([0,0.9,1.55])
+        }
+        let head = chin * M(diagonal: [scale,scale,scale,1])
         joints[CompanionBone.hips.rawValue] = hip
         joints[CompanionBone.lumbar.rawValue] = waist
         joints[CompanionBone.jacket.rawValue] = body
@@ -233,8 +276,9 @@ struct CompanionPose {
         joints[CompanionBone.head.rawValue] = head
         let swing = sin(t*2.8)*0.038 + 0.12*bounce - 0.13*nod + sway + 0.11*greeting.settle
         let settle = sin(t*1.73-0.54) + 1.17*greeting.flick
-        joints[CompanionBone.bun.rawValue] = head * tr(CompanionBone.crown) * rz(-0.079) * rx(swing*0.72) * rz(0.056*settle)
-        joints[CompanionBone.bob.rawValue] = head * Self.around([0,23,0],rx(swing*0.31) * rz(0.032*settle))
+        let tie = head * tr(CompanionBone.crown) * rz(-0.079)
+        joints[CompanionBone.bun.rawValue] = star ? tie : tie * rx(swing*0.72) * rz(0.056*settle)
+        joints[CompanionBone.bob.rawValue] = star ? head : head * Self.around([0,23,0],rx(swing*0.31) * rz(0.032*settle))
         if elevation+tilt > 0 { joints[CompanionBone.floor.rawValue] = matrix_identity_float4x4 }
         view = rx(elevation+tilt) * ry(yaw+orbit) * tr(-focus)
         // Face the goal controls on the leading side of the settings page.

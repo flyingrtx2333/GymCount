@@ -6,6 +6,7 @@ extension CompanionPose {
                                   advance: Float, bar: V, portrait: Portrait) {
         func bone(_ left: CompanionBone, _ right: CompanionBone) -> Int { (s < 0 ? left : right).rawValue }
         let tr = Self.translation, rx = Self.x, ry = Self.y, rz = Self.z
+        let armLength = character.upperArmLength
         let move = motion.move, t = motion.time, p = motion.progress, mid = motion.mid
         let greeting = motion.greeting, reach = greeting.arm, glance = motion.glance
         let drive = motion.drive, air = motion.air
@@ -14,9 +15,10 @@ extension CompanionPose {
         let head = joints[CompanionBone.head.rawValue]
         let raise = shrug + (s > 0 ? 2.41*reach : -0.71*reach)
         let forward = advance + (s > 0 ? 1.4*reach : 0)
-        let collar = body * Self.around([0,37,0],rz(s*raise/16.7) * ry(-s*forward/16.7))
+        let radius = character.shoulderOffset
+        let collar = body * Self.around([0,37,0],rz(s*raise/radius) * ry(-s*forward/radius))
         joints[bone(.leftClavicle,.rightClavicle)] = collar
-        let shoulder = Self.apply(collar,[16.7*s,37,0])
+        let shoulder = Self.apply(collar,[radius*s,37,0])
         var wrist: V, elbow: V
         var palm: M?
         var touch: Float?
@@ -28,7 +30,7 @@ extension CompanionPose {
         case .idle where portrait == .goal:
             if s < 0 {
                 wrist = Self.apply(body,[0.3,28.4+air*0.38,31.4])
-                elbow = Self.bend(shoulder,wrist,[-0.74,-0.96,0.25],25,25)
+                elbow = Self.bend(shoulder,wrist,[-0.74,-0.96,0.25],armLength,25)
                 let reading = Self.grasp(elbow,direction:wrist-elbow,axis:[0,-1,-0.6])
                 watch = reading
                 palm = tr(wrist) * M(simd_quatf(reading)) * ry(1.52) * rx(-0.23)
@@ -49,7 +51,7 @@ extension CompanionPose {
                 let gap = index.padRadius + 3.4*(1-press)
                 let pad = Self.apply(reading,CompanionBone.dial - V(gap,0,0))
                 wrist = pad - offset
-                elbow = Self.bend(shoulder,wrist,[1,-0.12,-0.13],25,25)
+                elbow = Self.bend(shoulder,wrist,[1,-0.12,-0.13],armLength,25)
                 palm = tr(wrist) * point
                 touch = press
             }
@@ -58,28 +60,29 @@ extension CompanionPose {
             let grip = s < 0 ? Self.apply(pen,[0,7,0]) : Self.apply(board,[13,-2,0])
             let direction = simd_normalize(V(-s,0.19,0.58))
             wrist = grip - 3*direction
-            elbow = Self.bend(shoulder,wrist,[s*0.72,-1,-0.34],25,25)
+            elbow = Self.bend(shoulder,wrist,[s*0.72,-1,-0.34],armLength,25)
             gripDirection = direction
             let axis = (s < 0 ? pen : board).columns.1
             gripAxis = V(axis.x,axis.y,axis.z)
         case .bench:
             wrist = bar + V(s*29,-3,0)
-            elbow = Self.bend(shoulder,wrist,[s,-1,0.52],25,25)
+            elbow = Self.bend(shoulder,wrist,[s,-1,0.52],armLength,25)
             gripAxis = [1,0,0]
             gripDirection = [0,1,0]
         case .press:
             let width = 23.9 - 5.35*p + 2.02*mid
-            wrist = shoulder + V(s*width,8+37.6*p,6.7-4*p+1.16*mid)
-            elbow = Self.bend(shoulder,wrist,[s,-0.62,-0.57+0.28*p],25,25)
+            let extensionHeight = 37.6 + (armLength-25)
+            wrist = shoulder + V(s*width,8+extensionHeight*p,6.7-4*p+1.16*mid)
+            elbow = Self.bend(shoulder,wrist,[s,-0.62,-0.57+0.28*p],armLength,25)
             gripAxis = [1,0,s*(0.26-0.18*p)]
             gripDirection = simd_normalize(wrist-elbow) + [0,1.64,0]
         case .curl, .hammer:
             // Tuck the elbows on the way up. Only the regular curl
             // supinates the forearm as the weights clear the thighs.
             let a = 0.29 + 2.09*p
-            let tuck = 6.12 - 2.15*mid
+            let tuck: Float = (character == .xinglan ? 5.3 : 6.12) - 2.15*mid
             let forward = 0.93 + 4.76*p*p - 1.2*mid + 0.63*drive
-            elbow = shoulder + 25*simd_normalize(V(s*tuck,-24,forward))
+            elbow = shoulder + armLength*simd_normalize(V(s*tuck,-24,forward))
             let out = s*(0.126 - 0.27*p + 0.013*drive)
             wrist = elbow + 25*simd_normalize(V(out,-cos(a),sin(a)))
             let roll = move == .hammer ? 1.49-0.072*p : 0.98*(1-p)*(1-p)+0.04
@@ -89,7 +92,7 @@ extension CompanionPose {
             let a = 0.139 + (lateral ? 1.415 : 1.31)*p
             let path: V = lateral ? [s*0.988,0,0.155] : [s*0.084,0,0.996]
             let upper = path*sin(a) + V(s*(lateral ? 0 : 0.208*(1-p)), -cos(a),0)
-            elbow = shoulder + 25*simd_normalize(upper)
+            elbow = shoulder + armLength*simd_normalize(upper)
             let follow = a + (lateral ? -0.079 : 0.14) - 0.063*mid*drive
             let bend: V = lateral ? [0,-cos(follow),0.176+0.093*mid] : [s*(0.16-0.32*p),-cos(follow),0]
             wrist = elbow + 25*simd_normalize(path*sin(follow)+bend)
@@ -97,13 +100,15 @@ extension CompanionPose {
         case .squat:
             let weight = body * tr([0,27.6+1.04*p,25.3+1.43*mid]) * rx(-lean*0.76)
             wrist = Self.apply(weight,[s*5.2,1.76,-1.54])
-            elbow = Self.bend(shoulder,wrist,[s*(0.45+0.26*p),-1,-0.21],25,25)
+            elbow = Self.bend(shoulder,wrist,[s*(0.45+0.26*p),-1,-0.21],armLength,25)
             if s < 0 { joints[CompanionBone.leftBell.rawValue] = weight * rz(.pi/2) }
         case .crunch:
             wrist = Self.apply(head,[s*23.3,6,5.3])
             let pole = Self.apply(body,[s*(1.2-0.51*p),-0.36,0.77+0.4*p]) - Self.apply(body,.zero)
-            elbow = Self.bend(shoulder,wrist,pole,25,25)
-            var hand = head * rz(.pi + s*0.31) * ry(1.39*s)
+            elbow = Self.bend(shoulder,wrist,pole,armLength,25)
+            let scale = 1 / character.headScale
+            let rotation = head * M(diagonal: [scale,scale,scale,1])
+            var hand = rotation * rz(.pi + s*0.31) * ry(1.39*s)
             hand.columns.3 = SIMD4(wrist,1)
             palm = hand
             curl = 0.24
@@ -113,15 +118,16 @@ extension CompanionPose {
                 : [s*4.28,30+2.19*p,23.4+2.16*mid]
             wrist = Self.apply(body,hands)
             let pole = Self.apply(body,[s*0.56,-1,-0.32]) - Self.apply(body,.zero)
-            elbow = Self.bend(shoulder,wrist,pole,25,25)
+            elbow = Self.bend(shoulder,wrist,pole,armLength,25)
         case .idle, .rest:
             if s < 0 {
                 // Turn the watch towards the face before lowering the arm.
-                let start = move == .idle ? Self.apply(waist,[-20.74,7.68,5.49]) : V(-20.8,55.46,25.5)
+                let hip: V = character == .xinglan ? [-18.2,7.7,5.1] : [-20.74,7.68,5.49]
+                let start = move == .idle ? Self.apply(waist,hip) : V(-20.8,55.46,25.5)
                 let target = Self.apply(body,[1.7,31.2,32.1])
                 wrist = start + (target-start)*glance + V(0,0,9.58*glance*(1-glance))
                 let pole = V(-1+0.54*glance,-0.51-0.49*glance,-0.37+0.51*glance)
-                elbow = Self.bend(shoulder,wrist,pole,25,25)
+                elbow = Self.bend(shoulder,wrist,pole,armLength,25)
                 let relaxed = move == .idle ? rz(0.36+0.056*air) * ry(1.01) * rx(0.17)
                                             : rx(-1.38+0.052*air) * ry(2.5)
                 let up = Self.grasp(elbow,direction:wrist-elbow,axis:[0,-1,0.22])
@@ -146,7 +152,7 @@ extension CompanionPose {
                 let raise = sitting ? 0.32 : -0.043 + 0.073*sin(t*2.04)
                 let swing = raise + (0.317-raise)*reach - 0.12*greeting.prepare
                 let upper = V(sin(arm),-cos(arm),swing)
-                elbow = shoulder + 25*simd_normalize(upper)
+                elbow = shoulder + armLength*simd_normalize(upper)
                 let start = sitting ? 1.38 : 0.213 + 0.061*sin(2.04*t-0.39)
                 let angle = start + (2.91-start)*lift - 0.063*greeting.settle
                 let sweep = 0.041 + 0.13*lift + 0.251*greeting.sweep
@@ -162,7 +168,7 @@ extension CompanionPose {
             }
         }
 
-        let upper = Self.link(shoulder,elbow,25)
+        let upper = Self.link(shoulder,elbow,armLength)
         let lower = Self.link(elbow,wrist,25)
         joints[bone(.leftArm,.rightArm)] = upper
         hinge(s < 0 ? .leftElbowTop : .rightElbowTop,upper,lower)

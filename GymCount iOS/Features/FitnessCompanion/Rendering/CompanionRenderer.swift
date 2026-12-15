@@ -11,6 +11,7 @@ final class CompanionRenderer: @unchecked Sendable {
     private let count: Int
     private let depth: MTLDepthStencilState
     private let pipeline, caster: MTLRenderPipelineState
+    private let contour: MTLRenderPipelineState?
     private let artwork: [MTLTexture]
     private let shadow: MTLTexture
 
@@ -43,6 +44,13 @@ final class CompanionRenderer: @unchecked Sendable {
         description.depthAttachmentPixelFormat = .depth32Float
         description.rasterSampleCount = samples
         pipeline = try device.makeRenderPipelineState(descriptor: description)
+        if character == .xinglan {
+            description.vertexFunction = lib.makeFunction(name: "contourVertex")
+            description.fragmentFunction = lib.makeFunction(name: "contourFragment")
+            contour = try device.makeRenderPipelineState(descriptor: description)
+        } else {
+            contour = nil
+        }
         // Only depth is needed for self-shadowing. Both views use the same
         // serial command queue, so the texture can be reused across frames.
         let light = MTLRenderPipelineDescriptor()
@@ -79,6 +87,9 @@ final class CompanionRenderer: @unchecked Sendable {
         lightPass.depthAttachment.storeAction = .store
         var view = pose.view
         var performance = pose.features
+        var dynamics = pose.dynamics
+        let facing = view * pose.joints[CompanionBone.head.rawValue]
+        if character == .xinglan { dynamics.orient(facing) }
         var support = pose.clothSupport
         var parameters = SIMD4<Float>(pose.span, pose.blink.x, pose.blink.y, pose.smile)
         // Store the three affine rows. Both passes share the same skinning
@@ -99,6 +110,7 @@ final class CompanionRenderer: @unchecked Sendable {
             encoder.setVertexBytes(&parameters, length: MemoryLayout.size(ofValue: parameters), index: 3)
             encoder.setVertexBytes(&performance, length: MemoryLayout.size(ofValue: performance), index: 4)
             encoder.setVertexBytes(&support, length: MemoryLayout.size(ofValue: support), index: 5)
+            encoder.setVertexBytes(&dynamics, length: MemoryLayout.size(ofValue: dynamics), index: 7)
             if !lighting {
                 encoder.setFragmentBytes(&performance, length: MemoryLayout.size(ofValue: performance), index: 2)
                 pose.contacts.withUnsafeBytes { bytes in
@@ -106,10 +118,14 @@ final class CompanionRenderer: @unchecked Sendable {
                 }
                 encoder.setFragmentTexture(artwork[0], index: 0)
                 if character == .xinglan {
+                    encoder.setFragmentBytes(&dynamics.expression, length: MemoryLayout<SIMD4<Float>>.stride, index: 4)
                     encoder.setFragmentTexture(artwork[1], index: 2)
                     encoder.setFragmentTexture(artwork[2], index: 3)
-                    let facing = view * pose.joints[CompanionBone.head.rawValue]
                     var sun = simd_transpose(facing) * SIMD4<Float>(-0.48,0.64,0.60,0)
+                    let scale = simd_length(facing.columns.0)
+                    sun /= scale
+                    // The fourth slot carries the view's lateral component in head space.
+                    sun.w = facing.columns.0.z / scale
                     encoder.setFragmentBytes(&sun, length: MemoryLayout.size(ofValue: sun), index: 3)
                 }
                 encoder.setFragmentTexture(shadow, index: 1)
@@ -117,6 +133,15 @@ final class CompanionRenderer: @unchecked Sendable {
             }
             encoder.drawIndexedPrimitives(type: .triangle, indexCount: count, indexType: .uint32,
                                           indexBuffer: indices, indexBufferOffset: 0)
+            // A subpixel shell vanishes in small training cards. Keep those
+            // on the original draw budget and use their material rim shading.
+            if !lighting, let contour, let width = pass.colorAttachments[0].texture?.width, width >= 400 {
+                var stroke = min(0.25,pose.span*(0.00095 + 0.52/Float(width)))
+                encoder.setRenderPipelineState(contour)
+                encoder.setVertexBytes(&stroke, length: MemoryLayout<Float>.stride, index: 6)
+                encoder.drawIndexedPrimitives(type: .triangle, indexCount: count, indexType: .uint32,
+                                              indexBuffer: indices, indexBufferOffset: 0)
+            }
             encoder.endEncoding()
         }
     }

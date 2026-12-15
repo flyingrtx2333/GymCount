@@ -1114,6 +1114,8 @@
 "问候" = "Wave";
 "特写" = "Close-up";
 "跟练" = "Workout";
+"上一个动作" = "Previous exercise";
+"下一个动作" = "Next exercise";
 "重播动作" = "Replay animation";
 "拖动旋转" = "Drag to rotate";
 

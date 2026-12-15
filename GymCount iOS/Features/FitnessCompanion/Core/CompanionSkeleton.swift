@@ -2,9 +2,22 @@ import simd
 import Foundation
 
 // One indexed mesh, one pose palette. Dimensions are in centimetres, +Y up, +Z forward.
+extension CompanionCharacter {
+    // The sleeve and watch attach to the shoulder and wrist. Extend the upper
+    // arm between them, leaving the wrist, dial and finger scale unchanged.
+    var shoulderOffset: Float { self == .xinglan ? 13.72 : 16.7 }
+    var upperArmLength: Float { self == .xinglan ? 29 : 25 }
+    var thighLength: Float { self == .xinglan ? 45 : 36 }
+    var shinLength: Float { self == .xinglan ? 44.5 : 36 }
+    var hipOffset: Float { self == .xinglan ? 7.62 : 9.35 }
+    var spineExtension: Float { self == .xinglan ? 2.7 : 0 }
+    var headScale: Float { self == .xinglan ? 0.767 : 1 }
+}
+
 enum CompanionBone: Int, CaseIterable {
     static let dial = SIMD3<Float>(-5.38,-21.58,0.23)
     static let crown = SIMD3<Float>(0,37.61,0.69)
+    static let earLobe = SIMD3<Float>(9.88,8.003,-0.41)
     case floor, hips, jacket, head, bob, bun, bench, bar
     case leftThigh, rightThigh, leftCalf, rightCalf, leftShoe, rightShoe
     case leftArm, rightArm, leftForearm, rightForearm, leftHand, rightHand

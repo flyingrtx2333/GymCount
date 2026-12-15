@@ -25,7 +25,7 @@ struct CompanionGreetingClock {
         self.request = request
     }
 
-    mutating func sample(resting: Bool, at frame: TimeInterval?, portrait: CompanionPose.Portrait = .standard) -> CompanionPose {
+    mutating func sample(character: CompanionCharacter, resting: Bool, at frame: TimeInterval?, portrait: CompanionPose.Portrait = .standard) -> CompanionPose {
         // Begin at the first drawable. A slow launch or a missed frame must not
         // skip the wave. Stop just before the next automatic standing wave.
         if let frame, let lastFrame {
@@ -35,7 +35,7 @@ struct CompanionGreetingClock {
         }
         lastFrame = frame
         let t = min(elapsed, resting ? 5.35 : 5.2)
-        return CompanionPose(resting ? .rest : .idle, progress: 0, time: t,
+        return CompanionPose(resting ? .rest : .idle, character: character, progress: 0, time: t,
                              tap: portrait == .standard ? t - 0.18 : 12,
                              portrait: portrait, faceTime: elapsed, editAge: editAge)
     }

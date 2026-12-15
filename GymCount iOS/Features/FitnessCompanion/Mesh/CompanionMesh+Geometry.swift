@@ -96,13 +96,28 @@ extension CompanionMeshBuilder {
     // centre rings follow the bend, with normals computed before articulation.
     mutating func limb(_ rings: [Ring], length: Float, hinge: CompanionBone) {
         let start = vertices.count
-        let width: Float = star ? (length == 36 ? 1.058 : 1.006) : (length == 36 ? 1.107 : 1.087)
-        loft(rings.map { $0 * Ring(1,width,width,1) }, skin, 6, sides: 24, steps: 1)
+        let leg = length == 36
+        let width: Float = star ? (leg ? 0.85 : 0.8) : (leg ? 1.107 : 1.087)
+        let upper = leg ? character.thighLength : character.upperArmLength
+        let lower = leg ? character.shinLength : 25
+        // Keep the three rings at the joint fixed. Distribute the added
+        // length between the cuff and the bend, never through the joint.
+        let profile = rings.map { ring -> Ring in
+            let h = ring.x + length
+            // The watch and palm have a shared socket independent of sleeve size.
+            let wrist = star && !leg ? min(1,max(0,(-h-10)/11)) : 0
+            let radius = width + (0.94-width)*wrist
+            var point = ring * Ring(1,radius,radius,1)
+            point.x -= (upper-length) * min(1,max(0,(-ring.x-12)/(length-17)))
+            point.x -= (lower-length) * max(0,(-h-5)/(length-5))
+            return point
+        }
+        loft(profile, skin, 6, sides: 24, steps: 1)
         for i in start..<vertices.count {
-            let h = vertices[i].position.y + length
-            if star && length == 25 && h > 13 {
+            let h = vertices[i].position.y + upper
+            if star && !leg && vertices[i].position.y > -12 {
                 // Taper the cap inside the high sleeve, leaving the elbow untouched.
-                let taper = max(0.46,1-(h-13.0)*0.054)
+                let taper = max(0.46,1-(vertices[i].position.y+12)*0.054)
                 vertices[i].position.x *= taper
                 vertices[i].position.z *= taper
             }

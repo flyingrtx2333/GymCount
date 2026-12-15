@@ -18,7 +18,7 @@ final class CompanionLibraryTests: XCTestCase {
         let library = app.buttons["settings-companion-library"]
         XCTAssertTrue(library.waitForExistence(timeout: 5))
         XCTAssertTrue(library.label.contains("健身伴侣"))
-        library.tap()
+        tap(library)
         XCTAssertTrue(app.navigationBars["健身伴侣"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["companion-option-lili"].waitForExistence(timeout: 5))
     }
@@ -26,17 +26,65 @@ final class CompanionLibraryTests: XCTestCase {
     private func tap(_ element: XCUIElement) {
         for _ in 0..<4 {
             if element.isHittable { break }
-            app.swipeUp()
+            if element.frame.midY < app.frame.midY { app.swipeDown() } else { app.swipeUp() }
         }
         XCTAssertTrue(element.isHittable)
         element.tap()
     }
 
-    func testSelectPreviewHideAndRestore() {
+    private func launchLibraryTest() {
         continueAfterFailure = false
         app.launchArguments = ["--isolated-ui-test", "--ui-test-storage-id=library-" + UUID().uuidString,
                                "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
         app.launch()
+    }
+
+    func testBrowseExercisesAndCompareCharacters() {
+        launchLibraryTest()
+        openLibrary()
+        let workout = app.buttons["companion-mode-workout"]
+        let exercise = app.buttons["companion-exercise"]
+        tap(workout)
+        XCTAssertEqual(exercise.value as? String, "哑铃弯举")
+        tap(app.buttons["companion-previous"])
+        XCTAssertEqual(exercise.value as? String, "俄罗斯转体")
+        tap(app.buttons["companion-next"])
+        XCTAssertEqual(exercise.value as? String, "哑铃弯举")
+        tap(exercise)
+        let squat = app.buttons["深蹲"]
+        XCTAssertTrue(squat.waitForExistence(timeout: 4))
+        capture("Exercises")
+        squat.tap()
+        XCTAssertEqual(exercise.value as? String, "深蹲")
+        capture("LiliSquat")
+        let preview = app.descendants(matching: .any)["companion-showcase"].firstMatch
+        let start = preview.coordinate(withNormalizedOffset: CGVector(dx: 0.57, dy: 0.5))
+        start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 50, dy: 0)))
+        let angle = preview.value as? String
+        XCTAssertNotEqual(angle, "0°")
+        tap(app.buttons["companion-option-xinglan"])
+        XCTAssertEqual(exercise.value as? String, "深蹲")
+        XCTAssertEqual(preview.value as? String, angle)
+        // Capture the loaded model mid-rep, not its first frame.
+        Thread.sleep(forTimeInterval: 1.3)
+        capture("XinglanSquat")
+        tap(app.buttons["companion-next"])
+        XCTAssertEqual(exercise.value as? String, "哑铃保加利亚深蹲")
+        XCTAssertEqual(preview.value as? String, "0°")
+        Thread.sleep(forTimeInterval: 0.8)
+        capture("Split")
+        tap(app.buttons["companion-mode-wave"])
+        XCTAssertFalse(exercise.exists)
+        tap(workout)
+        XCTAssertEqual(exercise.value as? String, "哑铃保加利亚深蹲")
+        tap(app.buttons["companion-next"])
+        XCTAssertEqual(exercise.value as? String, "卧推")
+        Thread.sleep(forTimeInterval: 0.8)
+        capture("Bench")
+    }
+
+    func testSelectPreviewHideAndRestore() {
+        launchLibraryTest()
         let greeting = app.buttons["plan-companion"]
         XCTAssertTrue(greeting.waitForExistence(timeout: 10))
         XCTAssertEqual(greeting.label, "栗栗")
@@ -54,9 +102,9 @@ final class CompanionLibraryTests: XCTestCase {
         XCTAssertTrue(closeup.isSelected)
         XCTAssertEqual(preview.label, "星澜")
         capture("Closeup")
-        let curl = app.buttons["companion-mode-curl"]
-        tap(curl)
-        XCTAssertTrue(curl.isSelected)
+        let workout = app.buttons["companion-mode-workout"]
+        tap(workout)
+        XCTAssertTrue(workout.isSelected)
         XCTAssertFalse(closeup.isSelected)
         capture("Curl")
         let start = preview.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.5))
