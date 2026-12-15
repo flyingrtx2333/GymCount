@@ -2,13 +2,14 @@ import simd
 import Foundation
 
 extension CompanionMeshBuilder {
-    // XLS1 is exported by design/training-companion/Xinglan/export.py.
+    // XLS4 binds neck rings in rig space and keeps the collar on the chest.
+    // Older meshes use a different neck pivot or painted eyes.
     // The artwork and the skin are bundled atomically, so a partial load
     // always falls back to the matching poster before creating GPU buffers.
     mutating func importAtelier(_ data: Data) throws {
         let bones: [CompanionBone] = [.head,.bob,.bun,.jacket,.neck,.lumbar,
                                       .leftClavicle,.rightClavicle,.leftArm,.rightArm]
-        guard data.count >= 24, data.starts(with: "XLS1".utf8) else { throw ArtworkError.malformed }
+        guard data.count >= 24, data.starts(with: "XLS4".utf8) else { throw ArtworkError.malformed }
         let start = vertices.count
         try data.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
             func word(_ i: Int) -> Int { Int(bytes.loadUnaligned(fromByteOffset: i, as: UInt32.self)) }
@@ -25,9 +26,19 @@ extension CompanionMeshBuilder {
             indices.reserveCapacity(ni+240000)
             for i in stride(from: 24, to: faces, by: 28) {
                 let joint = Int(bytes[i+24]), secondary = Int(bytes[i+25]), kind = bytes[i+9]
-                guard joint < bones.count, secondary < bones.count, (10...18).contains(kind)
+                guard joint < bones.count, secondary < bones.count, (10...18).contains(kind) || kind == 20
                 else { throw ArtworkError.malformed }
-                let p = V(fixed(i),fixed(i+2),fixed(i+4)) / 512
+                var p = V(fixed(i),fixed(i+2),fixed(i+4)) / 512
+                if bones[joint] == .jacket && !(kind == 11 && bytes[i+23] == 0) {
+                    // Clothing uses the illustrated proportions. Neck rings are already in rig space.
+                    let neck = min(1,max(0,(p.y-40)/8))
+                    let chest = min(1,max(0,(p.y-19)/10))
+                    p.x *= 0.815 - chest*0.016 - neck*0.092
+                    p.z *= 0.864 - neck*0.09
+                }
+                if bones[joint] == .leftArm || bones[joint] == .rightArm {
+                    p *= V(0.735,0.875,0.78)
+                }
                 let n = V(snorm(i+6),snorm(i+7),snorm(i+8))
                 let uv = SIMD2<Float>(Float(u16(i+10)),Float(u16(i+12))) / 65535
                 let color = V(Float(bytes[i+20]),Float(bytes[i+21]),Float(bytes[i+22])) / 255

@@ -40,6 +40,7 @@ struct CompanionMeshBuilder {
     var vertices = [Vertex]()
     var indices = [UInt32]()
     var joint = CompanionBone.hips
+    let character: CompanionCharacter
     let star: Bool
     let skin, mint, teal, piping, sole: Int
     let dark = 0x3b3435, inset = 0x29263a, hair = 0x583528, lime = 0xd7f078
@@ -47,12 +48,13 @@ struct CompanionMeshBuilder {
     var textures = [Data]()
 
     init(character: CompanionCharacter, artwork: Data) throws {
+        self.character = character
         star = character == .xinglan
         skin = star ? 0xffded1 : 0xffbf95
         mint = star ? 0xeffaff : 0x9fbfae
         teal = star ? indigo : 0x3c394c
         piping = star ? 0xf3f7ff : 0xfff2dc
-        sole = star ? ocean : 0x7da38f
+        sole = star ? 0x393760 : 0x7da38f
         vertices.reserveCapacity(56000)
         indices.reserveCapacity(300000)
         // The floor fades to fully transparent beyond the contact areas.
@@ -66,6 +68,7 @@ struct CompanionMeshBuilder {
         indices += [0,1,2, 1,2,3]
         if star {
             try importAtelier(artwork)
+            navigatorAccessories()
             navigatorBelt()
         } else {
             textures = [artwork]

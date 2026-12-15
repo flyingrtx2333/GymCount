@@ -4,6 +4,40 @@
 
 ## 素材和剪辑
 
+2026-12-15 星澜侧脸和下颌更新后的本地预览见 `evidence/xinglan-surface-20261215.cu0ewv/Film/GymCount-Xinglan.mp4`。用 iPhone 17 模拟器、包名后缀 `XinglanPlane15` 和隔离演示数据录制，沿用原音轨。按 24 fps 取弯举第 213–225、239–256 帧，记录页取 465..<611 帧，记录转趋势取 742..<747 和 783..<795 帧，趋势页取 889..<945 和 967..<1017 帧。
+
+2026-12-15 星澜微笑与颌下阴影调整后的本地短片见 `evidence/xinglan-form-20261215.uu5ppC/Film/GymCount-Xinglan.mp4`。用 iPhone 17 模拟器、独立包名后缀 `XinglanFace15` 和演示数据录制，沿用原音轨。按 24 fps 取弯举第 176–188、202–219 帧，记录页取 407..<553 帧，记录转趋势取 681..<686 和 724..<736 帧，趋势页取 828..<884 和 903..<953 帧。
+
+2026-12-15 星澜脸型调整后的本地短片见 `evidence/xinglan-contours-20261215.SSE1SU/Film/GymCount-Xinglan.mp4`。在 iPhone 17 模拟器上用独立包名后缀 `XinglanRim15` 和演示数据录制，保留原音轨。按 24 fps 取弯举第 233–245、259–276 帧，记录页取 515..<661 帧，记录转趋势取 794..<799 和 841..<853 帧，趋势页取 944..<1000 和 1018..<1068 帧。短片中的记录页使用正面视角，后续修正远侧鬓发遮挡的转头角度见上一级目录的 `Overlap.png`。
+
+2026-12-15 星澜下颌和唇形调整后的本地预览在 `evidence/xinglan-mandible-20261215.bAi1d9/Film/GymCount-Xinglan.mp4`。用 iPhone 17 模拟器、独立包名后缀 `XinglanChin15` 和演示数据重录，沿用原音轨。按 24 fps 取弯举第 221–233、246–263 帧，记录页取 368..<514 帧，记录转趋势取 652..<657 和 672..<684 帧，趋势页取 790..<846 和 864..<914 帧。上一级目录的 `Shape.png` 和 `Compare.mp4` 分别展示轮廓对照和转头过程。
+
+2026-12-15 星澜眼睑、睫毛、斜侧笑容和下颌光影调整后的本地预览在 `evidence/xinglan-eyeline-20261215.l76fWe/Film/GymCount-Xinglan.mp4`。用 iPhone 17 模拟器、包名后缀 `XinglanEye15` 和隔离演示数据重新录制，保留原音轨。按 24 fps 取弯举第 204–216、230–247 帧，记录页取 502..<648 帧，记录转趋势取 776..<781 和 810..<822 帧，趋势页取 923..<979 和 999..<1049 帧。上一级目录的 `Face.png` 对照原画和两次渲染，`Blink.png` 展示笑着眨眼时的眼尾变化。
+
+2026-12-15 星澜侧面发束、耳廓和眼睛更新后的本地预览在 `evidence/xinglan-sidelocks-20261215.iZEEGO/Film/GymCount-Xinglan.mp4`。用 iPhone 17 模拟器、独立包名后缀 `XinglanLock15` 和演示记录重新录制，沿用原音轨。按 24 fps 取弯举第 216–228、242–259 帧，记录页取 325..<471 帧，记录转趋势取 599..<604 和 612..<624 帧，趋势页取 729..<785 和 802..<852 帧。上一级目录的 `ProfileStudy.png` 对照正侧面，`Xinglan.png` 同时展示正面和斜侧面。
+
+2026-12-15 星澜嘴角、下颌、眼尾和耳边发束调整后的本地预览在 `evidence/xinglan-jawline-20261215.WBNIg0/Film/GymCount-Xinglan.mp4`。用 iPhone 17 模拟器、独立包名后缀 `XinglanShape15` 和演示数据重录，保留原音轨。按 24 fps 取弯举第 211–223、234–251 帧，记录页取 593..<739 帧，记录转趋势取 867..<872 和 903..<915 帧，趋势滚动与点按取 1006..<1062 和 1079..<1129 帧。上一级目录的 `Xinglan.png` 对照三张设定图，`Library.mp4` 展示近景动作，`Compare.mp4` 和 `Xinglan.html` 可对比前后版本。
+
+2026-12-15 星澜斜侧面、眼睑和发束调整后的本地预览在 `evidence/xinglan-sweep-20261215/Film/GymCount-Xinglan.mp4`。用 iPhone 17 模拟器、独立包名后缀 `XinglanSweep15` 和演示数据重新录制，保留原音轨。按 24 fps 取弯举第 219–231、245–262 帧，记录页取 553..<699 帧，记录转趋势取 758..<763 和 805..<817 帧，趋势滚动与点按取 914..<970 和 986..<1036 帧。上一级目录的 `Xinglan.png` 对照三张原画，`Library.mp4` 展示近景动作，`Compare.mp4` 为转头对比，`Xinglan.html` 支持拖动查看。
+
+2026-12-15 星澜侧脸、笑容和鬓发调整后的本地预览在 `evidence/xinglan-contours-20261215/Film/GymCount-Xinglan.mp4`。用 iPhone 17 模拟器、独立包名后缀 `XinglanContour15` 和演示数据重录，保留原音轨。按 24 fps 取弯举第 226–238、249–266 帧，记录转趋势取 548..<553 和 582..<594 帧，趋势滚动与点按取 694..<750 和 765..<815 帧。上一级目录内的 `Xinglan.png` 和 `Profile.png` 分别对照原画和侧脸轮廓，`Compare.mp4` 为转头对比，`Xinglan.html` 支持旋转和滑动对照。
+
+2026-12-15 星澜对照概念图调整五官、发束和衣领后的本地短片在 `evidence/xinglan-reference-20261215/Film/GymCount-Xinglan.mp4`。用 iPhone 17 模拟器和独立包名后缀 `XinglanPortrait15` 录制演示训练与记录页，保留原音轨。按 24 fps 取弯举第 206–218、232–249 帧，记录页取 460..<606 帧，记录转趋势取 735..<740 和 781..<793 帧，趋势页取 889..<945 和 961..<1011 帧。上一级目录的 `Xinglan.png` 对照原画和前后两版模型，`Compare.mp4` 和 `Xinglan.html` 分别展示连续转头和逐角度预览。
+
+2026-12-15 星澜斜侧脸和描边调整后的本地预览在 `evidence/xinglan-oblique-20261215/Film/GymCount-Xinglan.mp4`。用 iPhone 17 模拟器、独立包名后缀 `XinglanAngles15` 和演示数据重新录制，保留原音轨。按 24 fps 取弯举第 213–225、238–255 帧，记录转趋势取 868..<873 和 920..<932 帧，趋势页滚动和点按取 1028..<1084 和 1102..<1152 帧。上一级目录的 `Matched.png` 和 `NightCompare.png` 展示浅色及深色背景的侧脸变化，`Compare.mp4` 和 `Xinglan.html` 提供转头对比和交互预览。
+
+2026-12-15 星澜鼻唇、下颌和耳饰调整后的本地预览在 `evidence/xinglan-arc-20261215/Film/GymCount-Xinglan.mp4`。使用 iPhone 17 模拟器、独立包名后缀 `XinglanArc15` 和演示数据重新录制。24 fps 弯举取第 193–205、219–236 帧，记录转趋势取 586..<591 和 617..<629 帧，趋势页滚动和点按取 706..<762 和 763..<813 帧，保留原音轨。上一级目录内的 `Profile.png`、`Side.png` 和 `Compare.mp4` 分别为侧脸对比、完整头颈预览和转头对比，`Xinglan.html` 支持拖动查看。
+
+2026-12-15 星澜面部曲面和光影调整后的本地预览在 `evidence/xinglan-relief-20261215/Film/GymCount-Xinglan.mp4`。在 iPhone 17 模拟器使用独立包名后缀 `XinglanRelief15` 和演示数据重新录制。24 fps 弯举取第 210–222、236–253 帧，记录转趋势取 785..<790 和 836..<848 帧，保留原音轨。上一级目录内的 `Volume.png` 和 `Compare.mp4` 分别为面部特写与转头对比，`Xinglan.html` 支持拖动查看左右两侧。
+
+2026-12-15 星澜侧脸、鬓发和耳饰调整后的本地预览在 `evidence/xinglan-jawline-20261215/Film/GymCount-Xinglan.mp4`。在 iPhone 17 模拟器使用独立包名后缀 `XinglanJaw15` 和演示数据重新录制。24 fps 弯举取第 214–226、240–257 帧，记录转趋势取 845..<850 和 894..<906 帧，保留原音轨。上一级目录内的 `Side.png` 和 `Compare.mp4` 分别为平视、低头对照图和动态对比，`Xinglan.html` 可拖动查看双侧。
+
+2026-12-15 星澜头颈、衣领和转体动作更新后的本地短片在 `evidence/xinglan-neck-20261215/Film/GymCount-Xinglan.mp4`。在 iPhone 17 模拟器用独立包名后缀 `XinglanNeck15` 和演示数据重录训练卡片与记录页。24 fps 弯举取第 203–215、229–246 帧，记录转趋势取 762..<767 和 802..<814 帧，保留原音轨。上一级目录内的 `Compare.mp4` 为新旧头颈动态对比，`Xinglan.html` 可旋转查看自然、低头和转体姿势。
+
+2026-12-15 星澜眼睑、鼻唇、头发和颈部光影更新后的本地短片在 `evidence/xinglan-lustre-20261215/Film/GymCount-Xinglan.mp4`。独立模拟器包名后缀为 `XinglanLustre15`，在 iPhone 17 模拟器以同一批演示数据录制。24 fps 弯举取第 204–216、230–247 帧，记录转趋势取 781..<786 和 822..<834 帧，保留原音轨。上一级目录内的 `Xinglan.html` 提供 360° 新旧对照，`Compare.mp4` 为转头对照，`Expressions.mp4` 为三视角表情演示。
+
+2026-12-15 星澜鼻尖、唇形和下颌更新后的本地短片在 `evidence/xinglan-silhouette-20261215/Film/GymCount-Xinglan.mp4`，已同步训练卡片和记录页。沿用下方隔离流程，包名后缀为 `XinglanSilhouette15`。在 iPhone 17 模拟器用演示数据录制弯举，按 24 fps 取第 207–219、233–250 帧。记录转趋势取 910..<915 和 959..<971 帧，剪去中间的加载等待，保留原版音轨。同目录上一级的 `Profile.mp4` 和 `Compare.mp4` 分别为侧面开合口和左右转头的 60 fps 对比，`Xinglan.html` 支持离线拖动和局部放大，默认显示 90° 侧脸。
+
 2026-12-15 星澜 3D 版的本地预览在 `evidence/companion-20261215-star/Film/GymCount-Xinglan.mp4`。手机卡片和记录页使用新版星澜，栗栗仍为默认选项。沿用下方的隔离工程流程，包名后缀为 `StarGallery15`。在 iPhone 17 模拟器用 `seed-curl.py` 提供弯举进度、次数和心率，24 fps 录屏取第 193–205 和 215–232 帧。用 `seed.py`、`Capture.swift` 和 `extract.py` 重录记录和趋势，切换区间为 586..<611。执行 `counted-opening.py` 和 `compose.sh` 输出 411 帧本地预览。旁边的 `Xinglan-Metal.mp4` 是独立渲染的十项跟练与表情检查。
 
 2026-12-14 可选健身伴侣「星澜」预览保存在 `evidence/companion-20261214-star/Film/GymCount-Xinglan.mp4`。在独立模拟器工程用启动参数 `-training.companion.character xinglan` 选择星澜。沿用下方的 `seed.py`、`Capture.swift` 和 `extract.py` 流程刷新记录和趋势，用 `seed-curl.py` 提供模拟弯举和心率。此次 24 fps 录屏分别取第 189–201 和 209–226 帧，依次运行 `counted-opening.py` 和 `compose.sh`。栗栗仍是默认伙伴，两个预览使用同一版音轨。

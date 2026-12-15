@@ -8,8 +8,12 @@ extension CompanionPose {
                                       glance: Float, tap: Float, rep: Float, effort: Float, checking: Float) {
         let cycle = time.truncatingRemainder(dividingBy: 11.6)
         let pulse = Self.pulse
-        let shut = max(pulse(cycle,1.29,1.38,1.46,1.61),pulse(cycle,4.20,4.29,4.36,4.51),
+        var shut = max(pulse(cycle,1.29,1.38,1.46,1.61),pulse(cycle,4.20,4.29,4.36,4.51),
                        pulse(cycle,6.89,6.98,7.04,7.17),pulse(cycle,9.83,9.92,9.98,10.12))
+        if character == .xinglan {
+            // Avoid blinking over the wink and the smile that acknowledges a rep.
+            shut *= 1 - max(pulse(tap,0,0.12,2.2,2.36),pulse(rep,-0.15,0,0.4,0.57))
+        }
         let wink = pulse(tap,0.14,0.25,0.49,0.63)
         let respond = max(pulse(tap,0.14,0.49,1.21,1.83),pulse(rep,0,0.17,0.38,0.77))
         let notice = max(pulse(cycle,1.04,1.19,3.17,3.43),pulse(cycle,6.61,6.77,8.59,8.79))
@@ -31,5 +35,43 @@ extension CompanionPose {
         let open = 0.09 + 0.08*sin(3.15*time) + 0.24*effort
         let beat = 0.79 + 0.13*cos(8.6*time+2.72) - 0.55*pulse(cycle,2.03,2.26,2.32,2.62)
         features = SIMD4(gazeX,gazeY,brow,min(1,open+beat*happy))
+    }
+
+    // Star's painted features need a different range from the round studio face.
+    // Lead a turn with the eyes, then release the mouth before the cheeks settle.
+    mutating func express(time: Float, portrait: Portrait, tap: Float, rep: Float, effort: Float,
+                          greeting: Greeting, lookingUp: Float, glance: Float) {
+        let pulse = Self.pulse
+        let clock = time.truncatingRemainder(dividingBy: 11.6)
+        let still = move == .idle || move == .rest
+        let hello = portrait == .standard && still
+        let wave = hello ? greeting.open : 0
+        let answer = pulse(rep,0,0.19,0.39,0.85)
+        let grin = hello ? pulse(tap,1.38,1.74,2.05,2.65) : 0
+        let wink = hello ? pulse(tap,0.13,0.26,0.47,0.69) : 0
+        let lift = portrait == .standard ? 0 : lookingUp
+        let delight = max(wave,answer,grin,lift,0.78*pulse(clock,6.94,7.37,7.84,8.92))
+        let focus = still ? 0 : effort * (1-answer)
+        let exhale = focus * (0.64+0.36*effort)
+        let cheek = min(1,max(delight,smile*0.68))
+        let asymmetry = 0.84*wink + 0.31*wave - 0.27*lift
+        let anticipate = hello ? pulse(tap,0,0.09,0.14,0.38) : 0
+        let round = max(exhale,anticipate,0.65*wave*pulse(tap,0.7,0.86,0.94,1.1))
+        dynamics.expression = SIMD4(cheek,round,asymmetry,focus)
+        smile = min(1,max(0,max(smile,delight) - 0.28*focus - 0.14*glance))
+        // The far eye stays open during the wink. The eyes smile together
+        // only once the waving hand starts to descend.
+        let laugh = hello ? pulse(tap,1.58,1.71,1.86,2.04) : 0
+        let squeeze = max(laugh,0.15*focus + 0.08*cheek)
+        blink.x = max(blink.x,squeeze,wink)
+        blink.y = max(blink.y,squeeze*(1-wink))
+        let dart = pulse(clock,3.73,3.81,4.07,4.18) - pulse(clock,8.18,8.27,8.52,8.64)
+        features.x += (0.32*dart - 0.2*anticipate + 0.12*wink) * (1-glance)
+        features.y += 0.19*anticipate + 0.14*answer - 0.08*focus
+        features.z = min(1,features.z + 0.58*anticipate + 0.16*wave - 0.3*focus - 0.34*grin)
+        let syllable = pulse(tap,0.18,0.37,0.52,0.72) + pulse(tap,0.74,0.96,1.19,1.49)
+        let spoken = max(0.08 + 0.81*syllable,0.57*grin,0.35*anticipate)
+        if hello { features.w += (spoken-features.w)*pulse(tap,0,0.1,2.32,2.64) }
+        features.w = min(1,max(features.w,0.6*exhale,0.88*answer))
     }
 }

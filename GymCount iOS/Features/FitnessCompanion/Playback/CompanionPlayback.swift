@@ -43,7 +43,7 @@ struct CompanionWorkoutFrame {
         lastRequest = input.request
     }
 
-    func sample(_ input: CompanionWorkoutFrame, at date: Date = .now) -> CompanionPose {
+    func sample(_ input: CompanionWorkoutFrame, character: CompanionCharacter, at date: Date = .now) -> CompanionPose {
         let t = input.playing ? Float(date.timeIntervalSince(started)) : 0
         let tap = input.playing ? tapped.map { Float(date.timeIntervalSince($0)) } ?? 12 : 12
         let rep = input.playing ? counted.map { Float(date.timeIntervalSince($0)) } ?? 12 : 12
@@ -72,7 +72,7 @@ struct CompanionWorkoutFrame {
             velocity = 0
         }
         previous = input.playing ? (date,p) : nil
-        return CompanionPose(input.move, progress:p, time:t, tap:tap, rep:rep, sway:angle,
+        return CompanionPose(input.move, character: character, progress:p, time:t, tap:tap, rep:rep, sway:angle,
                              orbit:input.orbit, tilt:input.tilt)
     }
 }

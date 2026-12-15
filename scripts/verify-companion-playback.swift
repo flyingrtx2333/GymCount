@@ -35,11 +35,13 @@ import simd
                   playing: playing, orbit: 0, tilt: 0)
         }
         func verify(_ frame: CompanionWorkoutFrame, at offset: Double, time: Float, progress: Float) {
-            let pose = clock.sample(frame, at: start.addingTimeInterval(offset))
-            let expected = CompanionPose(frame.move, progress: progress, time: time)
-            for (actual, target) in zip(pose.joints, expected.joints) {
-                for column in 0..<4 {
-                    precondition(simd_length(actual[column] - target[column]) < 0.001)
+            for character in CompanionCharacter.allCases {
+                let pose = clock.sample(frame, character: character, at: start.addingTimeInterval(offset))
+                let expected = CompanionPose(frame.move, character: character, progress: progress, time: time)
+                for (actual, target) in zip(pose.joints, expected.joints) {
+                    for column in 0..<4 {
+                        precondition(simd_length(actual[column] - target[column]) < 0.001)
+                    }
                 }
             }
         }

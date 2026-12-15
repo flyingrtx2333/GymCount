@@ -1,14 +1,24 @@
 import SwiftUI
 
 struct CompanionLibrary: View {
+    private enum Mode: String { case wave, closeup, workout }
+
     var preferences = CompanionPreferences()
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduced
-    @State private var mode = CompanionPose.Preview.wave
+    @State private var mode = Mode.wave
+    @State private var exercise = CompanionPose.Move.curl
     @State private var rotation = 0.0
     @State private var replay = 0
 
     private var selected: CompanionCharacter { preferences.character }
+    private var preview: CompanionPose.Preview {
+        switch mode {
+        case .wave: .wave
+        case .closeup: .closeup
+        case .workout: .workout(exercise)
+        }
+    }
     private static let navy = Color(red: 0.076, green: 0.103, blue: 0.177)
     private var gold: Color { Color(red: 1, green: 0.886, blue: 0.647) }
 
@@ -69,7 +79,7 @@ struct CompanionLibrary: View {
             }
             ZStack {
                 CompanionSky(star: selected == .xinglan)
-                CompanionShowcase(character: selected, mode: mode, orbit: Float(rotation))
+                CompanionShowcase(character: selected, mode: preview, orbit: Float(rotation), replay: replay)
                     .aspectRatio(1, contentMode: .fit)
                     .overlay(alignment: .bottom) {
                         if mode == .closeup {
@@ -78,10 +88,9 @@ struct CompanionLibrary: View {
                                 .allowsHitTesting(false)
                         }
                     }
-                    .id(replay)
                     .accessibilityHidden(true)
             }
-            .frame(height: height)
+            .frame(height: mode == .workout ? height - 48 : height)
             .contentShape(Rectangle())
             .overlay { CompanionRotation(angle: $rotation) }
             .accessibilityElement(children: .ignore)
@@ -114,10 +123,16 @@ struct CompanionLibrary: View {
                     .padding(12)
                 }
             }
+            if mode == .workout {
+                exerciseSelector
+                    .padding(.horizontal, large ? 12 : 20)
+                    .padding(.bottom, 4)
+                    .onChange(of: exercise) { _, _ in rotation = 0 }
+            }
             controls {
                 modeButton(.wave, "问候", "hand.wave.fill")
                 modeButton(.closeup, "特写", "person.crop.square")
-                modeButton(.curl, "跟练", "dumbbell.fill")
+                modeButton(.workout, "跟练", "dumbbell.fill")
             }
             .padding(4)
             .background(.black.opacity(0.26), in: RoundedRectangle(cornerRadius: 26))
@@ -128,12 +143,61 @@ struct CompanionLibrary: View {
         .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
     }
 
-    private func modeButton(_ choice: CompanionPose.Preview, _ title: LocalizedStringKey, _ symbol: String) -> some View {
+    private var exerciseSelector: some View {
+        HStack(spacing: 4) {
+            stepButton(forward: false)
+            Menu {
+                Picker("选择动作", selection: $exercise) {
+                    ForEach(CompanionPose.Preview.exercises, id: \.self) { move in
+                        Text(LocalizedStringKey(move.rawValue)).tag(move)
+                    }
+                }
+                .pickerStyle(.inline)
+            } label: {
+                HStack(spacing: 6) {
+                    Text(LocalizedStringKey(exercise.rawValue))
+                        .font(Studio.Fonts.section)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Image(systemName: "chevron.down")
+                        .font(Studio.Fonts.control).foregroundStyle(gold)
+                }
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .menuOrder(.fixed)
+            .accessibilityLabel("选择动作")
+            .accessibilityValue(Text(LocalizedStringKey(exercise.rawValue)))
+            .accessibilityIdentifier("companion-exercise")
+            stepButton(forward: true)
+        }
+        .foregroundStyle(.white)
+    }
+
+    private func stepButton(forward: Bool) -> some View {
+        Button {
+            let moves = CompanionPose.Preview.exercises
+            guard let index = moves.firstIndex(of: exercise) else { return }
+            exercise = moves[(index + (forward ? 1 : moves.count - 1)) % moves.count]
+        } label: {
+            Image(systemName: forward ? "chevron.forward" : "chevron.backward")
+                .font(Studio.Fonts.section)
+                .frame(width: 32, height: 32)
+                .background(.white.opacity(0.10), in: Circle())
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(forward ? Text("下一个动作") : Text("上一个动作"))
+        .accessibilityIdentifier(forward ? "companion-next" : "companion-previous")
+    }
+
+    private func modeButton(_ choice: Mode, _ title: LocalizedStringKey, _ symbol: String) -> some View {
         let active = choice == mode
         return Button {
+            if mode == choice { replay += 1 }
             mode = choice
             rotation = 0
-            replay += 1
         } label: {
             Group {
                 if typeSize.isAccessibilitySize {
@@ -163,7 +227,7 @@ struct CompanionLibrary: View {
         let star = character == .xinglan
         let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
         return Button {
-            if !active { rotation = 0; replay += 1 }
+            if !active && mode != .workout { rotation = 0 }
             preferences.character = character
             preferences.isShown = true
         } label: {

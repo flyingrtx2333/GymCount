@@ -52,16 +52,21 @@ struct CompanionViewport: UIViewRepresentable {
         var input: CompanionViewport?
         var greeting = CompanionGreetingClock()
         var showcaseStart: CFTimeInterval?
+        private var dynamics = CompanionDynamics()
         private let slots = DispatchSemaphore(value: 2)
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
-            if window == nil { greeting = CompanionGreetingClock() }
+            if window == nil {
+                greeting = CompanionGreetingClock()
+                dynamics = CompanionDynamics()
+            }
             refresh()
         }
 
         func refresh() {
             isPaused = window == nil || input?.playing != true
+            if isPaused { dynamics = CompanionDynamics() }
             preferredFramesPerSecond = greeting.gestureFinished ? 30 : 60
             enableSetNeedsDisplay = isPaused
             if isPaused && window != nil { setNeedsDisplay() }
@@ -76,20 +81,21 @@ struct CompanionViewport: UIViewRepresentable {
                 return
             }
             buffer.addCompletedHandler { [slots] _ in slots.signal() }
-            let pose: CompanionPose
+            var pose: CompanionPose
+            let now = CACurrentMediaTime()
             switch input.content {
             case .showcase(let orbit, let mode):
-                let now = CACurrentMediaTime()
                 if input.playing && showcaseStart == nil { showcaseStart = now }
                 let t = showcaseStart.map { Float(now - $0) } ?? 0.96
                 pose = mode.sample(character: input.renderer.character, time: t, orbit: orbit)
             case .greeting(let resting, _, let activity):
-                pose = greeting.sample(resting: resting, at: input.playing ? CACurrentMediaTime() : nil, portrait: activity)
+                pose = greeting.sample(character: input.renderer.character, resting: resting, at: input.playing ? now : nil, portrait: activity)
             #if GYMCOUNT_SYNC
             case .workout(let playback, let frame):
-                pose = playback.sample(frame)
+                pose = playback.sample(frame, character: input.renderer.character)
             #endif
             }
+            dynamics.apply(to: &pose, at: input.playing ? now : nil)
             input.renderer.encode(pose, into: buffer, pass: pass)
             buffer.present(drawable)
             buffer.commit()

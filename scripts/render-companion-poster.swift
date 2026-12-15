@@ -1,5 +1,5 @@
 // Build from the repository root on a Mac with Metal:
-// xcrun swiftc -D GYMCOUNT_SYNC -parse-as-library "GymCount iOS/Features/FitnessCompanion"/{Core,Mesh,Animation}/*.swift "GymCount iOS/Features/FitnessCompanion"/Rendering/{CompanionRenderer,CompanionShaders}.swift scripts/render-companion-poster.swift -o /tmp/gymcount-poster
+// xcrun swiftc -D GYMCOUNT_SYNC -parse-as-library "GymCount iOS/Features/FitnessCompanion"/{Core,Mesh,Animation}/*.swift "GymCount iOS/Features/FitnessCompanion"/Rendering/{CompanionRenderer,CompanionShaders,CompanionAngleShapes,CompanionPortraitMaterials}.swift scripts/render-companion-poster.swift -o /tmp/gymcount-poster
 import Foundation
 import ImageIO
 import MetalKit
@@ -7,19 +7,26 @@ import MetalKit
 /// Render the first frame with the actual app materials. Used until the
 /// real-time pipeline is ready and as a static fallback without Metal.
 @main enum CompanionPoster {
-    enum Failure: Error { case metal, export }
+    enum Failure: Error { case metal, export, arguments }
 
     static func main() throws {
         let catalog = URL(fileURLWithPath: "GymCount iOS/TrainingArtwork.xcassets")
         guard let device = MTLCreateSystemDefaultDevice() else { throw Failure.metal }
+        let args = CommandLine.arguments
+        if args.count > 1 {
+            let reference = args[1] == "--xinglan-reference"
+            guard args.count == 3, reference || args[1] == "--xinglan-angles" else { throw Failure.arguments }
+            try renderAngles(device, directory: URL(fileURLWithPath: args[2], isDirectory: true), reference: reference)
+            return
+        }
         for character in CompanionCharacter.allCases {
             let renderer = try CompanionRenderer(device: device, artwork: character.sourceArtwork(), character: character)
             let poses: [(String,CompanionPose)] = [
-                ("portrait",CompanionPose(.idle, progress: 0, time: 2.17, portrait: .goal)),
-                ("idle",CompanionPose(.idle, progress: 0)),
-                ("rest",CompanionPose(.rest, progress: 0)),
-                ("goal",CompanionPose(.idle, progress: 0, portrait: .goal)),
-                ("writing",CompanionPose(.idle, progress: 0, portrait: .writing))
+                ("portrait",CompanionPose(.idle, character: character, progress: 0, time: 2.17, portrait: .goal)),
+                ("idle",CompanionPose(.idle, character: character, progress: 0)),
+                ("rest",CompanionPose(.rest, character: character, progress: 0)),
+                ("goal",CompanionPose(.idle, character: character, progress: 0, portrait: .goal)),
+                ("writing",CompanionPose(.idle, character: character, progress: 0, portrait: .writing))
             ]
             for (name,pose) in poses {
                 let path = "\(character.assetPrefix)-\(name).imageset/sprite.png"
@@ -28,9 +35,46 @@ import MetalKit
         }
     }
 
-    static func render(_ pose: CompanionPose, with renderer: CompanionRenderer, to url: URL) throws {
+    // Freeze the same expression and secondary motion for every camera angle.
+    // Include the views where the lip outline crosses the far cheek.
+    static func renderAngles(_ device: MTLDevice, directory: URL, reference: Bool) throws {
+        let renderer = try CompanionRenderer(device: device, artwork: CompanionCharacter.xinglan.sourceArtwork(),
+                                             character: .xinglan)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let expressions = [0: "idle", 35: "wink", 104: "smile"]
+        var dynamics = CompanionDynamics()
+        for i in 0...104 {
+            let time = Float(i)/60
+            var sample = CompanionPose(.idle, character: .xinglan, progress: 0, time: time,
+                                       tap: i <= 35 ? time-0.18 : 12, rep: i > 35 ? time-1.4 : 12)
+            dynamics.apply(to: &sample, at: Double(i)/60)
+            guard let name = expressions[i] else { continue }
+            let head = sample.joints[CompanionBone.head.rawValue]
+            let focus = CompanionPose.translation([0,-9,-3]) * simd_float4x4(diagonal: [0.78,0.78,0.78,1])
+            let angles = reference ? [0: [0, -90], 104: [26]][i] ?? [] : [-90,-78,-70,-62,-45,0,45,62,70,78,90]
+            for angle in angles {
+                var pose = sample
+                var camera = CompanionPose.y(Float(angle) * .pi/180)
+                if reference {
+                    // Only frame, roll and zoom the camera to match each drawing's crop.
+                    let grin = i == 104
+                    let center = CompanionPose.translation(grin ? [-1.23,-0.13,0] : angle == 0 ? .zero : [-0.38,0.046,0])
+                    let zoom: Float = grin ? 1.061 : angle == 0 ? 1 : 1.046
+                    let scale = simd_float4x4(diagonal: [zoom,zoom,zoom,1])
+                    camera = center * scale * CompanionPose.z(grin ? 0.128 : 0) * camera
+                }
+                pose.view = camera * focus * simd_inverse(head)
+                pose.span = 25
+                let url = directory.appendingPathComponent("\(name)_\(angle).png")
+                try autoreleasepool { try render(pose, with: renderer, to: url, reference: reference) }
+            }
+        }
+    }
+
+    static func render(_ pose: CompanionPose, with renderer: CompanionRenderer, to url: URL, reference: Bool = false) throws {
         let device = renderer.device
-        let size = url.deletingLastPathComponent().lastPathComponent.hasSuffix("-portrait.imageset") ? 360 : 720
+        let portrait = url.deletingLastPathComponent().lastPathComponent.hasSuffix("-portrait.imageset")
+        let size = reference ? 896 : portrait ? 360 : 720
         func attachment(_ format: MTLPixelFormat, samples: Int, shared: Bool = false) throws -> MTLTexture {
             let desc = MTLTextureDescriptor.texture2DDescriptor(
                 pixelFormat: format, width: size, height: size, mipmapped: false
@@ -46,7 +90,7 @@ import MetalKit
         let result = try attachment(CompanionRenderer.format, samples: 1, shared: true)
         let color = pass.colorAttachments[0]!
         color.loadAction = .clear
-        color.clearColor = MTLClearColorMake(0, 0, 0, 0)
+        color.clearColor = reference ? MTLClearColorMake(0.826, 0.843, 0.937, 1) : MTLClearColorMake(0, 0, 0, 0)
         if renderer.samples > 1 {
             color.texture = try attachment(CompanionRenderer.format, samples: renderer.samples)
             color.resolveTexture = result

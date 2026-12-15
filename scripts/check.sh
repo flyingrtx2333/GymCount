@@ -135,6 +135,9 @@ run_companion() {
   local -a model=("$base"/Core/*.swift "$base"/Mesh/*.swift "$base"/Animation/*.swift)
   local failed=0
   run_swift_check companion-3d "${model[@]}" scripts/verify-companion-3d.swift || failed=1
+  run_swift_check companion-lips "${model[@]}" \
+    "$base"/Rendering/{CompanionRenderer,CompanionShaders,CompanionAngleShapes,CompanionPortraitMaterials}.swift \
+    scripts/verify-companion-lips.swift || failed=1
   run_swift_check companion-playback "${WATCH_CORE[@]}" "$base"/{Core,Animation,Playback}/*.swift \
     "GymCount iOS/Features/LiveTraining/PhoneLiveMotion.swift" scripts/verify-companion-playback.swift || failed=1
   return "$failed"

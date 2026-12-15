@@ -62,12 +62,12 @@ extension CompanionMeshBuilder {
         let shoe = vertices.count
         loft([[-7.2,0.3,2,4.1],[-7,4.6,10.3,4.35],[-6.55,5.49,11.7,4.65],[-5.25,5.58,12.1,4.5]],sole,sides:24)
         loft([[-6.31,5.43,11.81,4.6],[-5.6,5.78,12.07,4.6],[-3.77,5.76,11.98,4.6],
-              [-2.61,5.56,11.78,4.6]],0xfff9eb,sides:26)
+              [-2.61,5.56,11.78,4.6]],star ? 0xd2d4ed : 0xfff9eb,sides:26)
         loft([[-3.17,5.62,11.82,4.43],[-1.1,5.47,11.31,4.47],[0.71,5.06,9.74,3.12],
               [2.73,4.84,7.31,1.26],[4.65,4.59,5.31,-0.71],[4.9,3.56,4.27,-0.81]],piping,sides:26)
         loft([[1.1,5.09,8.16,1.77],[3.34,4.96,6.52,0.09],[5.02,4.53,5.77,-0.77],
-              [5.88,4.02,5.09,-0.62],[5.68,3.68,4.41,-0.54]],0xfff1dd,sides:24)
-        oval([0,2.56,5.94],[3.09,2.59,4.12],0xffebcd,sides:18)
+              [5.88,4.02,5.09,-0.62],[5.68,3.68,4.41,-0.54]],star ? indigo : 0xfff1dd,sides:24)
+        oval([0,2.56,5.94],[3.09,2.59,4.12],star ? 0x575986 : 0xffebcd,sides:18)
         oval([0,5.44,4.76],[2.71,1.29,1.51],sole)
         for j: Float in [-1,1] {
             sweep([[4.34*j,2.09,-3.35,0.51],[5.29*j,0.6,0.2,0.97],[5.44*j,-1.2,4.11,1.14],
@@ -93,6 +93,10 @@ extension CompanionMeshBuilder {
             compass([0,5.2,7.34],1.17)
         }
         for i in shoe..<vertices.count {
+            if star {
+                // A low-profile trainer. Keep the sole and toe hinge on the ground.
+                vertices[i].position.y = (vertices[i].position.y+7.2)*0.84-7.2
+            }
             vertices[i].bind(s < 0 ? .leftToe : .rightToe, (vertices[i].position.z-4.5)/6.5)
         }
     }
