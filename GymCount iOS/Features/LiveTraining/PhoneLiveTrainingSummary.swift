@@ -2,6 +2,7 @@
 import SwiftUI
 
 struct FinishedTrainingSummary: View {
+    private var companion = CompanionPreferences()
     let workout: LiveWorkoutState
     let motion: PhoneLiveMotion
     let openRecord: (UUID) -> Void
@@ -52,6 +53,10 @@ struct FinishedTrainingSummary: View {
                             .overlay(alignment: .leading) { Rectangle().fill(Studio.accent).frame(width: 2) }
                         }
                     }
+                }
+
+                if companion.isShown, let record, record.totalReps > 0 {
+                    CompanionRecap(record: record)
                 }
 
                 VStack(alignment: .leading, spacing: 4) {

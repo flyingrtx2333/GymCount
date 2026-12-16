@@ -21,6 +21,7 @@ struct FitnessCompanionView: View {
     @Environment(\.locale) private var locale
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize
+    @EnvironmentObject private var journey: CompanionMemoryStore
     @State private var request = 0
     @State private var reply: String?
     @State private var portraitVisible = true
@@ -31,8 +32,10 @@ struct FitnessCompanionView: View {
     }
     private var message: String {
         guard connected else { return String(localized: "我陪你等手表连接。", bundle: strings, locale: locale) }
-        if resting { return String(localized: "歇口气，我在这儿。", bundle: strings, locale: locale) }
-        if workout.phase == .training { return String(localized: "我陪你一下一下练。", bundle: strings, locale: locale) }
+        if resting || workout.phase == .training {
+            let persona = CompanionPersonality(character: companion.character, memory: journey.memory, bundle: strings)
+            return persona.line(.init(resting ? .pause : .start), turn: journey.dialogue.offset + max(0, workout.group - 1))
+        }
         return String(localized: "我在，按你的节奏来。", bundle: strings, locale: locale)
     }
 
@@ -91,19 +94,15 @@ struct FitnessCompanionView: View {
         .task(id: moment) {
             reply = nil
             guard request > 0, connected else { return }
-            let fallback = if resting {
-                String(localized: "下一组也一起。", bundle: strings, locale: locale)
-            } else if companion.character == .feiyu {
-                String(localized: "绯羽给你加油！", bundle: strings, locale: locale)
-            } else {
-                String(localized: "星澜给你加油！", bundle: strings, locale: locale)
-            }
-            reply = fallback
+            let persona = CompanionPersonality(character: companion.character, memory: journey.memory, bundle: strings)
+            reply = persona.line(.init(resting ? .pause : .reply), turn: journey.dialogue.offset + request + max(0, workout.group - 1))
+            guard journey.memory.encouragement == .personal else { return }
             #if canImport(FoundationModels)
             if #available(iOS 26, *), SystemLanguageModel.default.availability == .available,
                SystemLanguageModel.default.supportsLocale(locale) {
                 let session = LanguageModelSession(instructions: "You are a friendly workout partner. Give one short, warm sentence in the requested language. No medical advice, instructions to increase effort, invented observations, or questions.")
-                let prompt = "Language: \(locale.identifier). Exercise: \(workout.exercise.rawValue). Phase: \(workout.phase.rawValue). Set: \(workout.group). Reps: \(workout.repetitions)."
+                let tone = companion.character == .xinglan ? "gentle and observant" : "playful and upbeat"
+                let prompt = "Tone: \(tone). Language: \(locale.identifier). Exercise: \(workout.exercise.rawValue). Phase: \(workout.phase.rawValue). Set: \(workout.group). Reps: \(workout.repetitions)."
                 if let response = try? await session.respond(to: prompt), !Task.isCancelled {
                     let line = response.content.trimmingCharacters(in: .whitespacesAndNewlines)
                     if !line.isEmpty && line.count <= 120 { reply = line }
