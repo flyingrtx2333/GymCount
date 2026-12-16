@@ -39,15 +39,4 @@ struct CompanionAppointmentStore: Codable, Equatable {
         if let next { history.append(Promise(day: next, made: now)) }
         return true
     }
-
-    static func nextPlan(_ plan: TrainingPlanSchedule, from now: Date, calendar: Calendar) -> Date? {
-        guard let start = plan.startsOn, let first = TrainingPlanCalendar.date(for: start, in: calendar),
-              let tomorrow = calendar.date(byAdding: .day, value: 1, to: now) else { return nil }
-        let base = max(first, tomorrow)
-        for offset in 0..<366 {
-            if let day = calendar.date(byAdding: .day, value: offset, to: base),
-               plan.day(on: day, in: calendar)?.isRest == false { return day }
-        }
-        return nil
-    }
 }
