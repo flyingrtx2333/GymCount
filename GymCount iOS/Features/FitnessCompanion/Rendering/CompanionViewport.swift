@@ -30,6 +30,15 @@ struct CompanionViewport: UIViewRepresentable {
     var watchFace: CompanionWatchFace?
     var redrawStaticDial = false
 
+    // The Metal projection uses one span for both axes. Fit a square inside
+    // rectangular parents so the live mesh matches the aspect-fit poster.
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: Surface, context: Context) -> CGSize? {
+        guard let width = proposal.width, let height = proposal.height else { return nil }
+        let side = min(width, height)
+        guard side.isFinite else { return nil }
+        return CGSize(width: side, height: side)
+    }
+
     func makeUIView(context: Context) -> Surface {
         let view = Surface(frame: .zero, device: renderer.device)
         view.isPaused = true
