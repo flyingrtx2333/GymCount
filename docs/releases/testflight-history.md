@@ -3,6 +3,13 @@
 本文件完整归档自 `AGENTS.md`，记录历史内部 TestFlight 与 App Store 提交凭证、验证边界与构建说明。
 仅在回溯历史构建、核对历史交付 UUID 或对比旧版本行为时按需查阅。
 
+## 内部 TestFlight 2026-12-16（147）
+
+- 1.1.12（147）归档自 `88efd01c9c8ecb407580cc6d2146b2fa771002be`，包含 `b7dfd8d`。星澜和绯羽的腕表采用 watchOS 整场训练计数界面，跟练时读取 iPhone 已有训练状态。表屏按内容和分钟缓存，设置页镜像时保留数字方向。
+- 核对 1,111 个 Git 文件及签名目录中的 621 个文件，架构和 13 项快速检查通过。配套和独立 iPhone 工程的 Release 编译通过。隔离模拟器用演示数据和测试特写核对本组 5 → 6 次、累计 13 → 14 次。未做真机联动及耗电验收。
+- `GymCount Internal TestFlight` 在 Aqua 签名并导出内部专用 IPA。已验证 iPhone、Watch 和实时活动的版本、签名及二进制 UUID，并核对表屏着色器和四语资源。Apple 接收文件与本地 IPA 一致，`ARTIFACT_MATCH 63165240 C98F686714DAED228A6F844EEBF8A862`。
+- Delivery UUID `35743cf3-305d-4bdd-a1c2-492721685392`，`BUILD-STATUS: VALID`，`INTERNAL_ONLY`，内部组 `flyingrtx` 为 `IN_BETA_TESTING`。简中、繁中、英文和韩文测试说明已回读。商店版本与关联构建未变，1.1.11（145）为 `READY_FOR_SALE`。产物在 `build/TestFlight-1.1.12-147/`。
+
 ## 内部 TestFlight 2026-12-16（146）
 
 - 1.1.12（146）归档自 `67233ba3e4a8e57d6cff5c67fea22a27c6ee6252`，包含 `37dcabc`。健身伴侣提供星澜和绯羽。原先选择栗栗的用户转为星澜，保留显示开关。按两种发型和服装分别计算回弹、抬臂张力和下摆，复用纹理，分离半透明接触阴影，按电量和热状态调节帧率。
