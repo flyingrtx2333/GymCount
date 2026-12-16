@@ -340,6 +340,9 @@ extension CompanionRenderer {
         float3 normal = (view * float4(float4(v.normal.xyz,0) * model,0)).xyz;
         o.light = fromLight(p.xyz + normal*.38,params.x);
         o.uv = v.uv;
+        // The goal editor mirrors the whole character. Unmirror only
+        // the printing on the display, leaving hand contact in place.
+        if (v.normal.w == 25 && determinant(view) < 0.) o.uv.x = 1.-o.uv.x;
         o.strand = v.tint.w;
         // The cornea uses the strand channel for the same pitch as the lids.
         if (v.normal.w == 13) o.strand = downward(d.viewAxis.xyz);
@@ -364,7 +367,7 @@ extension CompanionRenderer {
                                  constant Deformation &d [[buffer(7)]]) {
         Input v = mesh[id];
         int k = int(v.normal.w);
-        if (k == 5 || k == 13 || k == 14 || (k == 20 && d.turn.z < .01)) return {float4(2,2,2,1), half4(0)};
+        if (k == 25 || k == 5 || k == 13 || k == 14 || (k == 20 && d.turn.z < .01)) return {float4(2,2,2,1), half4(0)};
         animate(v,d);
         float3x4 model = skin(v,bones);
         float3 point = float4(portraitForm(v,sculpt(v,params,performance,d),d),1) * model;
@@ -607,6 +610,7 @@ extension CompanionRenderer {
 
     fragment float4 shadeFigure(Output f [[stage_in]], texture2d<float> face [[texture(0)]],
                                  texture2d<float> uniformArt [[texture(2)]], texture2d<float> panelArt [[texture(3)]],
+                                 texture2d<float> dial [[texture(4)]],
                                  constant float4 &headLight [[buffer(3)]],
                                  constant float4 &expression [[buffer(4)]],
                                  constant float4 &params [[buffer(0)]],
@@ -615,6 +619,16 @@ extension CompanionRenderer {
         float3 n = f.normal * rsqrt(max(1e-8,dot(f.normal,f.normal)));
         float3 p = f.local;
         int kind = int(f.finish);
+        if (kind == 25) {
+            // Emissive OLED stays readable in the sleeve's shadow. Let
+            // the curved lip catch a highlight outside the active pixels.
+            float2 uv = (f.uv-.5)*1.097+.5;
+            float2 edge = abs(uv-.5);
+            float bevel = smoothstep(.48,.55,max(edge.x,edge.y));
+            float3 display = dial.sample(art,uv,bias(-.42)).rgb;
+            float shine = .016+.14*bevel*saturate(.5+.5*n.y);
+            return float4(display*(1.-bevel)+shine,1);
+        }
         float key = dot(n,sun);
         float vis = visibility(shadow,f.light,.00086+.0019*(1-saturate(key)));
         float light = mix(0.92,vis,smoothstep(-0.14,0.41,key));

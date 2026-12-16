@@ -12,7 +12,7 @@
 model=design/training-companion/Xinglan
 /Applications/Blender.app/Contents/MacOS/Blender -b "$model/Xinglan.blend" --python-exit-code 1 -P "$model/export.py"
 ./scripts/check.sh companion
-xcrun swiftc -parse-as-library "GymCount iOS/Features/FitnessCompanion"/{Core,Mesh,Animation}/*.swift "GymCount iOS/Features/FitnessCompanion"/Rendering/{CompanionRenderer,CompanionShaders,CompanionAngleShapes,CompanionPortraitMaterials,CompanionFeiyuMaterials}.swift scripts/render-companion-poster.swift -o /tmp/companion-poster
+xcrun swiftc -parse-as-library "GymCount iOS/Features/FitnessCompanion"/{Core,Mesh,Animation}/*.swift "GymCount iOS/Features/FitnessCompanion"/Rendering/{CompanionRenderer,CompanionShaders,CompanionAngleShapes,CompanionPortraitMaterials,CompanionFeiyuMaterials,CompanionWatchFace}.swift scripts/render-companion-poster.swift -o /tmp/companion-poster
 /tmp/companion-poster
 ```
 

@@ -27,6 +27,8 @@ struct CompanionViewport: UIViewRepresentable {
     let renderer: CompanionRenderer
     let playing: Bool
     let content: Content
+    var watchFace: CompanionWatchFace?
+    var redrawStaticDial = false
 
     func makeUIView(context: Context) -> Surface {
         let view = Surface(frame: .zero, device: renderer.device)
@@ -65,6 +67,7 @@ struct CompanionViewport: UIViewRepresentable {
         var greeting = CompanionGreetingClock()
         var showcaseStart: CFTimeInterval?
         private var dynamics = CompanionDynamics()
+        private var watch = CompanionWatchFace.Cache()
         private let slots = DispatchSemaphore(value: 2)
 
         private var cadence: CompanionCadence = .moving
@@ -79,6 +82,7 @@ struct CompanionViewport: UIViewRepresentable {
                 }
             }
             if window == nil {
+                watch = CompanionWatchFace.Cache()
                 greeting = CompanionGreetingClock()
                 dynamics = CompanionDynamics()
             }
@@ -107,7 +111,8 @@ struct CompanionViewport: UIViewRepresentable {
                 // Draw only a new static pose or a reduced-motion camera change.
                 dynamics = CompanionDynamics()
                 if attached || previous?.playing != false || previous?.renderer !== next.renderer ||
-                    next.content.staticPoseChanged(from: previous?.content) {
+                    next.content.staticPoseChanged(from: previous?.content) ||
+                    (next.redrawStaticDial && next.watchFace != previous?.watchFace) {
                     setNeedsDisplay()
                 }
                 return
@@ -147,7 +152,8 @@ struct CompanionViewport: UIViewRepresentable {
             #endif
             }
             dynamics.apply(to: &pose, at: input.playing ? now : nil)
-            input.renderer.encode(pose, into: buffer, pass: pass)
+            let dial = input.watchFace.flatMap { watch.display($0, at: .now, queue: input.renderer.queue) }
+            input.renderer.encode(pose, into: buffer, pass: pass, dial: dial)
             buffer.present(drawable)
             buffer.commit()
             if case .greeting = input.content, cadence != greeting.cadence {

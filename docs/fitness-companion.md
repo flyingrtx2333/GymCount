@@ -11,6 +11,7 @@
 | 问候、记笔记、看表 | `Views/CompanionGreetingModel`、`Animation/CompanionGreetingClock`、`Animation/CompanionPose` |
 | 跟练卡片、放大、鼓励 | `Views/FitnessCompanionView`、`Views/CompanionPortrait` |
 | 延迟、丢包、动作切换 | `Playback/CompanionMotion`、`Playback/CompanionPlayback` |
+| 两人腕表上的 watchOS 计数屏 | `Rendering/CompanionWatchFace`、`Mesh/CompanionMesh+Arms`、`Rendering/CompanionViewport` 和 `Rendering/CompanionShaders` 的材质 25 |
 | 表情、手指、四肢 | `Animation/CompanionPose+` 后接 `Expression`、`Hands`、`Arms` 或 `Legs` |
 | 绯羽的羽状短发、发夹、夹克与配色 | [绯羽设定与重建](../design/training-companion/Feiyu/README.md)、`Mesh/CompanionMesh+Feiyu`、`Mesh/CompanionMesh+TrackJacket`、`Rendering/CompanionFeiyuMaterials` |
 | 星澜转头时的刘海、鬓发、眼窝、眼睑、耳廓与下颌 | `Rendering/CompanionAngleShapes`、`Rendering/CompanionRenderer`、`Animation/CompanionDynamics.Deformation.orient` |
@@ -22,6 +23,7 @@
 | 缓存、帧率、GPU 绘制、材质 | `Rendering/` 下的 `CompanionAssets`、`CompanionViewport`、`CompanionRenderer`、`CompanionShaders` 和 `CompanionPortraitMaterials` |
 
 - `training.companion.character` 和 `training.companion.visible` 独立保存。默认角色为星澜。启动时 `CompanionCharacter.migrateSelection(in:)` 将旧值 `lili` 换成 `xinglan`，保留显示开关以及已选择的星澜或绯羽。
+- 腕表参考 `GymCount Watch App/Views/WholeWorkoutView.swift` 与 [41 毫米界面截图](../design/store-gallery/inputs/native/zh-Hans/watch.png)。跟练时从 `FitnessCompanionView` 传入同一份动作、组号、重量、本组次数、累计次数和暂停状态。各视图单独缓存 176 × 215 纹理，显示内容或分钟变化时才更新，不启动额外的计时器或手表请求。首页、设置和静态首帧采用示例计数。改造型时验证镜像设置页、手指点按和低动态模式。
 - `CompanionDynamics` 与 Metal 的 `Deformation` 使用同样顺序的 16 个四维向量。袖子张力由各自上臂与胸廓的夹角驱动。星澜有 13 个弹簧，泡袖固定两端，右肩带动肩披，长马尾在世界空间避开左臂。绯羽有 9 个弹簧，袖口自由，发梢和运动外套在落下时收拢回弹。两人都只为当前显示的角色计算。阴影、描边和主绘制共用同一形变。
 - `CompanionAssets` 按需建立渲染器。同一 Metal 设备上的角色使用相同模型资源时共享三张纹理和多级缩略图。设定图和验收视频留在应用外。
 - `CompanionRenderer` 将网格开头的 `floorIndices` 单独绘制为半透明接触阴影。人物和描边保持不透明，阴影贴图跳过地面。新增透明材质时需要单独处理，不要对整个角色开启混合。
