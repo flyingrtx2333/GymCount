@@ -2,13 +2,13 @@
 "feiyu.hello" = "Hey, new teammate!|Hey, let’s team up!|Day one, high five!|I’ve got the count from here!|Your partner’s ready!";
 "xinglan.daily" = "I’ve opened our journal.|I’m here with you today.|What would you like to do today?|Good to see you again.|I’m here, at your pace.";
 "feiyu.daily" = "What’s on today, teammate?|Hey, we meet again!|Counter reporting for duty!|Your pick today!|Fist bump, teammate!";
-"xinglan.plan" = "I have today’s plan open.|I’m here from set one.|I’ll log today’s sets.|Take the plan at your pace.|Today’s page is yours.";
+"xinglan.plan" = "Ready to train together?|I’m here from set one.|I’ll log today’s sets.|Take the plan at your pace.|Today’s page is yours.";
 "feiyu.plan" = "Plan ready, teammate!|Here’s today’s list!|Set one, I’ll count!|Let’s team up on the plan!|Plan open, ready when you are!";
 "xinglan.free" = "What would you like to try?|Pick a favorite move.|Train freely. I’ll log it.|It’s your call today.|Start with a familiar move?";
 "feiyu.free" = "You lead today!|Free session, your pick!|Pick an opening move!|You’re the captain today!|You choose, I count!";
 "xinglan.rest" = "Let’s relax today.|I’ll rest with you.|No need to rush today.|Rest is on the plan.|Let’s close the journal.";
 "feiyu.rest" = "Day off for both of us!|Rest day is here!|Even your counter gets a break!|Take it easy, teammate!|Rest is on the plan too!";
-"xinglan.reply" = "I’ll be here for every rep.|You set the pace.|I’m right here.|I’ll keep careful notes.|One step at a time.";
+"xinglan.reply" = "Right here with you, rep by rep.|You set the pace.|I’m right here.|I’ll keep careful notes.|One step at a time.";
 "feiyu.reply" = "Got it, partner!|I’ve got your count!|Hey, high five!|Ready when you are!|Teammate right here!";
 "xinglan.start" = "With you for every rep.|At your own pace.|I’m with you this set.|I’m keeping count.|One rep at a time.";
 "feiyu.start" = "Here we go, partner!|I’m counting this set!|You lead, I’ll follow!|Hey, I’m with you!|We’re a team!";

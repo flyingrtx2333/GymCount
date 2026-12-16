@@ -23,6 +23,7 @@ struct GymCountPhoneApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var store: PhoneWorkoutStore
     @StateObject private var trainingPlans: TrainingPlanStore
+    @StateObject private var journey: CompanionMemoryStore
     @StateObject private var trainingReminder: PhoneTrainingReminder
     #if DEBUG || GYMCOUNT_INTERNAL_LEADERBOARD
     @StateObject private var weeklyBoard: WeeklyLeaderboard
@@ -67,7 +68,27 @@ struct GymCountPhoneApp: App {
             let today = TrainingPlanActivity(records: records, now: now, calendar: calendar).day(on: now, in: calendar)
             return plans.schedule.reminderDays(today: today, now: now, calendar: calendar)
         }
-        workoutStore.onTrainingHistoryChanged = { [weak reminders] in reminders?.recordsChanged(durations: $0) }
+        let partner = CompanionMemoryStore(
+            url: workoutStore.snapshotURL.deletingLastPathComponent().appendingPathComponent("companion-v1.json"),
+            visible: defaults.object(forKey: "training.companion.visible") as? Bool ?? true)
+        _journey = StateObject(wrappedValue: partner)
+        reminders.companionReminder = { [weak partner, weak workoutStore] in
+            guard let partner, let workoutStore,
+                  defaults.object(forKey: "training.companion.visible") as? Bool ?? true else { return CompanionReminder() }
+            let role = defaults.string(forKey: CompanionCharacter.selectionKey).flatMap(CompanionCharacter.init(rawValue:))
+            return CompanionReminder(memory: partner.memory, records: workoutStore.history,
+                                     character: role ?? .defaultCharacter)
+        }
+        partner.didChange = { [weak workoutStore, weak partner, weak reminders] in
+            guard let workoutStore else { return }
+            partner?.update(records: workoutStore.history)
+            reminders?.recordsChanged(durations: workoutStore.trainingDurations)
+        }
+        workoutStore.onTrainingHistoryChanged = { [weak workoutStore, weak partner, weak reminders] durations in
+            if let workoutStore { partner?.update(records: workoutStore.history) }
+            reminders?.recordsChanged(durations: durations)
+        }
+        partner.update(records: workoutStore.history)
         reminders.recordsChanged(durations: workoutStore.trainingDurations)
         _trainingReminder = StateObject(wrappedValue: reminders)
         #if GYMCOUNT_SYNC
@@ -111,6 +132,7 @@ struct GymCountPhoneApp: App {
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in weeklyBoard.refresh() }
                 #endif
                 .environmentObject(store)
+                .environmentObject(journey)
                 .environmentObject(trainingPlans)
                 .environmentObject(trainingReminder)
                 .defaultAppStorage(trainingDefaults)
@@ -123,18 +145,23 @@ struct GymCountPhoneApp: App {
                         requestPermission: !ProcessInfo.processInfo.arguments.contains("--isolated-ui-test"))
                 }
                 .onChange(of: scenePhase) { _, phase in
-                    if phase == .active { Task { await trainingReminder.refresh() } }
+                    if phase == .active { refreshCalendar() }
                 }
                 .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
-                    Task { await trainingReminder.refresh() }
+                    refreshCalendar()
                 }
                 .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
-                    Task { await trainingReminder.refresh() }
+                    refreshCalendar()
                 }
                 #if GYMCOUNT_SYNC
                 .environmentObject(capture)
                 #endif
         }
+    }
+
+    private func refreshCalendar() {
+        journey.update(records: store.history)
+        Task { await trainingReminder.refresh() }
     }
 
     private var content: PhoneContentView {

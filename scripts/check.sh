@@ -296,7 +296,7 @@ Usage: ./scripts/check.sh <command> [args]
   architecture          Check task index, shared targets, capture guards and file sizes
   locate [keyword]      Find module sources and verification commands
   fast                  Run architecture and standalone macOS Swift verification suites (no simulator)
-  counting | voice | companion | sync | charts | history | storage | records | trends    Focused checks (records and trends share fixtures)
+  counting | voice | companion | journey | sync | charts | history | storage | records | trends    Focused checks (records and trends share fixtures)
   build [target]        Unsigned xcodebuild with concise output (sync | internal | standalone | capture | all)
   watch-tests [scope]   Run Watch tests on reusable simulator (unit [default, skips external-draft WholeWorkoutPersistenceTests] | unit-all | ui | all)
   all                   Run fast + build all + watch-tests unit

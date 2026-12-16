@@ -18,6 +18,9 @@ struct RecordSettingsView: View {
     @State private var exportIntent: ExportIntent?
     @EnvironmentObject private var plans: TrainingPlanStore
     @State private var includeDeleted = false
+    @EnvironmentObject private var journey: CompanionMemoryStore
+    private var companion = CompanionPreferences()
+    @State private var replaceJourney = false
     @State private var replacePlan = false
     @State private var backupPlan: TrainingPlanSchedule?
     @State private var preview: RecordRestorePreview?
@@ -110,6 +113,8 @@ struct RecordSettingsView: View {
                     let value = try await store.readBackup(url)
                     includeDeleted = false
                     replacePlan = false
+                    replaceJourney = false
+                    if let data = value.backup.companionMemory { _ = try CompanionMemory.decode(data) }
                     backupPlan = nil
                     if let data = value.backup.trainingPlan {
                         let saved = try JSONDecoder().decode(TrainingPlanSchedule.self, from: data)
@@ -139,6 +144,10 @@ struct RecordSettingsView: View {
                         Toggle("用备份替换当前训练计划", isOn: $replacePlan).disabled(busy)
                             .accessibilityIdentifier("restore-training-plan")
                     }
+                    if value.backup.companionMemory != nil {
+                        Toggle("用备份替换伴侣日记和约定", isOn: $replaceJourney).disabled(busy)
+                            .accessibilityIdentifier("restore-companion")
+                    }
                     if draftCount > 0 {
                         LabeledContent(String(localized: "新增草稿"), value: draftCount.formatted())
                     }
@@ -159,11 +168,18 @@ struct RecordSettingsView: View {
                             do {
                                 let previous = try? plans.backupData()
                                 if replacePlan && previous == nil { throw RecordFileError.unavailable }
-                                try await store.mergeBackup(value, includeDeleted: includeDeleted, previousPlan: previous)
+                                let oldJourney = try? journey.backupData()
+                                if replaceJourney && oldJourney == nil { throw RecordFileError.unavailable }
+                                try await store.mergeBackup(value, includeDeleted: includeDeleted,
+                                                            previousPlan: previous, previousCompanion: oldJourney)
                                 preview = nil
                                 if replacePlan, let backupPlan {
                                     do { try plans.restore(backupPlan) }
                                     catch { message = String(localized: "记录已恢复，训练计划保存失败。"); return }
+                                }
+                                if replaceJourney, let data = value.backup.companionMemory {
+                                    do { try journey.restore(data, visible: companion.isShown) }
+                                    catch { message = String(localized: "记录已恢复，伴侣日记保存失败。"); return }
                                 }
                                 message = String(localized: "恢复完成")
                             }
@@ -313,7 +329,7 @@ struct RecordSettingsView: View {
         busy = true
         Task { @MainActor in
             defer { busy = false }
-            do { present(try await store.exportBackup(trainingPlan: plans.backupData()), name: "PowerReps-Records", intent: .trainingBackup) }
+            do { present(try await store.exportBackup(trainingPlan: plans.backupData(), companionMemory: journey.backupData()), name: "PowerReps-Records", intent: .trainingBackup) }
             catch { message = error.localizedDescription }
         }
     }

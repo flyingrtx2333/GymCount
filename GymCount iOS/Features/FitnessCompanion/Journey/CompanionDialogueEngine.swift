@@ -68,6 +68,7 @@ struct CompanionDialogueEngine {
         }
         if pending == today { return Cue(.due) }
         if base == .rest { return Cue(.rest) }
+        if base == .complete || base == .partial { return Cue(base) }
         if memory.encouragement == .quiet { return Cue(base) }
         if let last = memory.appointments.history.last, last.cancelled == nil,
            last.day < today, !insights.fulfilled.contains(last.day),

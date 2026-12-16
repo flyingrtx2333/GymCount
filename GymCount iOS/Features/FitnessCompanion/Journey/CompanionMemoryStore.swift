@@ -21,7 +21,8 @@ struct CompanionMemory: Codable, Equatable {
         if visible {
             periods.append(Period(start: max(periods.last?.end ?? now, now)))
         } else {
-            periods[periods.count - 1].end = max(periods.last!.start, now)
+            let start = periods[periods.count - 1].start
+            periods[periods.count - 1].end = max(start, now)
         }
     }
 
