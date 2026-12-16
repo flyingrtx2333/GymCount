@@ -52,7 +52,7 @@ struct RecordDetailView: View {
                             if companion.isShown,
                                let entry = journey.insights.journal.first(where: { $0.id == item.id }),
                                let cue = journey.dialogue.highlight(entry) {
-                                let actor = CompanionPersonality(character: companion.character)
+                                let actor = CompanionPersonality(character: companion.character, bond: .init(days: entry.sharedDay))
                                 Text(actor.line(cue, turn: entry.day % 5))
                                     .font(Studio.Fonts.body).foregroundStyle(Studio.accent)
                                     .fixedSize(horizontal: false, vertical: true)

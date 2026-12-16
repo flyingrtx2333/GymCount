@@ -1,25 +1,10 @@
 import Foundation
 
-struct CompanionPersonality {
-    let character: CompanionCharacter
-    var bundle: Bundle = .main
-
-    func line(_ cue: CompanionDialogueEngine.Cue, turn: Int) -> String {
-        let key = character.rawValue + "." + cue.scene.rawValue
-        let table = bundle.localizedString(forKey: key, value: nil, table: "Companion")
-        let lines = table.components(separatedBy: "|")
-        let raw = lines[turn % lines.count]
-        return raw.replacingOccurrences(of: "{e}", with: cue.exercise?.recordName ?? "")
-            .replacingOccurrences(of: "{n}", with: "\(cue.number)")
-            .replacingOccurrences(of: "{a}", with: "\(cue.previous)")
-            .replacingOccurrences(of: "{b}", with: "\(cue.current)")
-    }
-}
-
 struct CompanionDialogueEngine {
     enum Scene: String, CaseIterable {
         case hello, daily, plan, free, rest, reply, start, pause, finish, partial, complete
         case first, milestone, progress, nextPlan, rhythm, logged, lastTotal, back, week, long, recall
+        case familiarExercise, origin, thenAndNow
     }
     struct Cue: Equatable {
         let scene: Scene
@@ -27,7 +12,7 @@ struct CompanionDialogueEngine {
         var number = 0
         var previous = 0
         var current = 0
-        var celebrates: Bool { [.first, .milestone, .complete, .progress].contains(scene) }
+        var celebrates: Bool { [.first, .milestone, .complete, .progress, .thenAndNow].contains(scene) }
 
         init(_ scene: Scene, exercise: ExerciseType? = nil, number: Int = 0, previous: Int = 0, current: Int = 0) {
             self.scene = scene
@@ -47,6 +32,10 @@ struct CompanionDialogueEngine {
     func highlight(_ entry: CompanionTrainingInsights.Entry) -> Cue? {
         if let count = entry.milestone { return Cue(count == 1 ? .first : .milestone, number: count) }
         if let change = entry.progress {
+            if CompanionBond(days: entry.sharedDay) >= .inSync, let start = change.firstTogether,
+               start < change.previous {
+                return Cue(.thenAndNow, exercise: change.current.exercise, previous: start, current: change.last)
+            }
             return Cue(.progress, exercise: change.current.exercise, previous: change.previous, current: change.last)
         }
         return nil
@@ -78,7 +67,29 @@ struct CompanionDialogueEngine {
             return Cue(gap >= 14 ? .long : gap >= 7 ? .week : .back, number: gap)
         }
         if insights.lastDate == nil && base == .daily { return Cue(.hello) }
+        if base == .daily, insights.bond >= .familiar {
+            if offset.isMultiple(of: 4), insights.bond >= .trusted, let origin { return origin }
+            if offset.isMultiple(of: 3), let frequent = insights.frequent {
+                return Cue(.familiarExercise, exercise: frequent)
+            }
+            if offset.isMultiple(of: 2) { return Cue(.daily) }
+        }
         return recall(for: exercise) ?? Cue(base)
+    }
+
+    private var origin: Cue? {
+        guard let first = insights.journal.last, let exercise = first.exercise else { return nil }
+        return Cue(.origin, exercise: exercise, number: first.reps)
+    }
+
+    func reply(to cue: Cue, exercise: ExerciseType?, request: Int) -> Cue {
+        guard !request.isMultiple(of: 2) && cue.scene != .rest else { return cue }
+        if request == 1 {
+            if insights.bond >= .close, exercise == nil, cue.scene != .origin, let origin { return origin }
+            if !cue.celebrates, cue.scene != .recall, cue.scene != .lastTotal,
+               let prior = recall(for: exercise) { return prior }
+        }
+        return Cue(.reply)
     }
 
     func recall(for exercise: ExerciseType?) -> Cue? {

@@ -19,7 +19,7 @@ extension CompanionPose {
     }
 
     mutating func openHand(_ s: Float, _ palm: M, curl: Float, fan: Float, time: Float,
-                                   press: Float? = nil) {
+                                   press: Float? = nil, victory: Float = 0) {
         joints[(s < 0 ? CompanionBone.leftPalm : .rightPalm).rawValue] = palm
         for i in 0..<5 {
             let digit = CompanionDigit(s,i)
@@ -46,8 +46,10 @@ extension CompanionPose {
                     bend = V(0.22+value*0.51,0.10+value*0.34,0)
                     spread = s*(0.59 + 0.31*fan)
                 } else {
-                    bend = V(0.51,0.95,0.51)*value*(1.08-0.13*Float(i))
-                    spread = (Float(i)-1.5)*s*(0.035+0.14*fan)
+                    let extended = i == 2 || i == 3 ? victory : 0
+                    bend = V(0.51,0.95,0.51)*value*(1.08-0.13*Float(i))*(1-extended)
+                    let natural = (Float(i)-1.5)*s*(0.035+0.14*fan)
+                    spread = natural*(1-extended) + (i == 2 ? -0.24 : 0.24)*extended
                 }
             }
             let (root,middle,end) = Self.finger(digit,bend,spread)

@@ -2,7 +2,17 @@ import simd
 import Foundation
 
 struct CompanionPose {
-    enum Portrait { case standard, writing, goal, celebration }
+    enum Portrait: Equatable {
+        case standard, writing, goal, response(CompanionGesture)
+
+        var gesture: CompanionGesture? {
+            switch self {
+            case .standard: .wave
+            case .response(let gesture): gesture
+            case .goal, .writing: nil
+            }
+        }
+    }
     typealias V = SIMD3<Float>
     typealias M = simd_float4x4
     enum Move: String, CaseIterable {
@@ -48,8 +58,8 @@ struct CompanionPose {
          portrait: Portrait = .standard, faceTime: Float? = nil, editAge: Float = 12) {
         self.character = character
         self.move = move
-        let celebrating = portrait == .celebration
-        let portrait: Portrait = celebrating ? .standard : portrait
+        let gesture = move == .idle ? portrait.gesture ?? .wave : .wave
+        let portrait: Portrait = portrait.gesture == nil ? portrait : .standard
         let relaxedStance = character == .feiyu && move == .idle && portrait == .standard
         let extraLeg = character.thighLength + character.shinLength - 72
         let extraHeight = extraLeg + character.spineExtension
@@ -60,7 +70,7 @@ struct CompanionPose {
         let breath = 0.5-0.5*cos(t*2.14)
         let nod = max(pulse(tap,0,0.18,0.22,0.45),pulse(rep,0,0.14,0.21,0.43))
         let bounce = max(pulse(tap,0.22,0.42,0.55,0.89),pulse(rep,0.22,0.42,0.5,0.82))
-        let greeting = Greeting(move,t,tap)
+        let greeting = Greeting(move,t,tap,gesture:gesture)
         let floorPose = move == .crunch || move == .twist
         if move == .rest || move == .bench { clothSupport = 35.6 }
         let quiet = floorPose || move == .bench
@@ -142,14 +152,12 @@ struct CompanionPose {
             headRoll = 0.072*reach + 0.022*greeting.flick - 0.047*weightShift
             pitch = 0.087*weightShift + 0.041*greeting.settle
             smile = max(smile,0.86*greeting.open)
-            if celebrating {
-                // A double nod and an open palm reaching toward the partner.
-                let cheer = pulse(t,0.32,0.67,1.23,1.86)
-                advance += 1.8 * cheer
-                pitch += 0.16 * (pulse(t,0.6,0.79,0.86,1.06) + pulse(t,1.06,1.24,1.31,1.54))
-                headRoll -= 0.12 * cheer
-                smile = max(smile, cheer)
-            }
+            let emotion = greeting.expression
+            advance += emotion.forward
+            pitch += emotion.nod
+            headRoll += emotion.tilt
+            lean += emotion.lean
+            chestRoll += emotion.roll
             yaw = 0.36
         case .rest:
             pelvis = [0,45,-5]
@@ -235,6 +243,7 @@ struct CompanionPose {
                     tap: tap, rep: rep, effort: p, checking: checking)
         express(time: life, portrait: portrait, tap: tap, rep: rep, effort: p,
                 greeting: greeting, lookingUp: lookUp, glance: glance)
+        if gesture != .wave { react(to: greeting) }
         if life > t {
             // Keep the main gesture settled. Only small movements accompany the eyes.
             let idle = life - t

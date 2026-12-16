@@ -50,12 +50,36 @@ enum VerifyCompanionJourney {
             let path = "GymCount iOS/\(lang).lproj/Companion.strings"
             let data = try Data(contentsOf: URL(fileURLWithPath: path))
             let lines = try PropertyListSerialization.propertyList(from: data, format: nil) as! [String: String]
+            let bundle = Bundle(path: "GymCount iOS/\(lang).lproj")!
             for actor in CompanionCharacter.allCases {
+                for stage in CompanionBond.allCases where stage != .meeting {
+                    let key = actor.rawValue + ".bond\(stage.rawValue)"
+                    let values = lines[key]!.components(separatedBy: "|")
+                    precondition(Set(values).count == CompanionPersonality.StageLine.allCases.count && !values.contains(""), key)
+                    let personality = CompanionPersonality(character: actor, bond: stage, bundle: bundle)
+                    let arrival = personality.line(.init(.milestone, number: stage.rawValue), turn: 1)
+                    precondition(arrival == values[0], "\(lang) \(key) stage mismatch: \(arrival)")
+                    precondition(personality.line(.init(.pause), turn: 0) == values[4])
+                    precondition(personality.line(.init(.long), turn: 3) == values[6])
+                }
                 for scene in CompanionDialogueEngine.Scene.allCases {
+                    // Exercise all rotations, including stage overrides. An explicit
+                    // invitation on the greeting card must match the moving hand.
+                    for stage in CompanionBond.allCases {
+                        let persona = CompanionPersonality(character: actor, bond: stage, bundle: bundle)
+                        let cue = CompanionDialogueEngine.Cue(scene, number: stage == .meeting ? 1 : stage.rawValue)
+                        for turn in 0..<15 {
+                            let line = persona.line(cue, turn: turn).lowercased()
+                            if ["击掌", "击个掌", "碰掌", "碰个掌", "擊掌", "擊個掌", "碰個掌",
+                                "high five", "high-five", "하이파이브"].contains(where: line.contains) {
+                                precondition(persona.gesture(for: cue, tapped: scene == .reply) == .highFive, line)
+                            }
+                        }
+                    }
                     let key = actor.rawValue + "." + scene.rawValue
                     let variants = lines[key]!.components(separatedBy: "|")
                     precondition(Set(variants).count == 5 && !variants.contains(""), key)
-                    if scene == .progress {
+                    if scene == .progress || scene == .thenAndNow {
                         precondition(variants.allSatisfy { $0.contains("{a}") && $0.contains("{b}") && $0.contains("{e}") })
                     }
                 }
@@ -105,6 +129,41 @@ enum VerifyCompanionJourney {
         wholeYear.setVisible(true, at: now)
         let year = CompanionTrainingInsights(records: milestoneRecords, memory: wholeYear, now: day(366))
         precondition(Set(year.journal.compactMap(\.milestone)) == CompanionTrainingInsights.milestones)
+        for (n, expected) in [(0, CompanionBond.meeting), (2, .meeting), (3, .familiar), (6, .familiar),
+                              (7, .inSync), (14, .inSync), (15, .close), (29, .close), (30, .trusted),
+                              (59, .trusted), (60, .longtime), (365, .longtime)] {
+            let sequence = Array(milestoneRecords.prefix(n))
+            let state = CompanionTrainingInsights(records: sequence + sequence, memory: wholeYear, now: day(480))
+            precondition(state.days == n && state.bond == expected, "Shared days \(n)")
+            precondition(n == 0 || state.journal.first?.sharedDay == n)
+        }
+        precondition(insights([first, record(0,7), record(0,8), late]).frequent == nil)
+        precondition(insights([first, late, recent]).frequent == .bicepCurl)
+        let xinglan = CompanionPersonality(character: .xinglan, bond: .close)
+        let feiyu = CompanionPersonality(character: .feiyu, bond: .close)
+        let gain = CompanionDialogueEngine.Cue(.progress)
+        precondition(xinglan.gesture(for: gain, tapped: false) == .highFive)
+        precondition(feiyu.gesture(for: gain, tapped: false) == .fistPump)
+        precondition(xinglan.gesture(for: .init(.week), tapped: false) == .heart)
+        precondition(feiyu.gesture(for: .init(.week), tapped: false) == .highFive)
+        let history = (1...7).map { record($0, 8) } + [record(8, 10)]
+        func companion(_ rows: [PhoneTrainingSession]) -> CompanionDialogueEngine {
+            let data = CompanionTrainingInsights(records: rows, memory: wholeYear, now: day(8))
+            return CompanionDialogueEngine(memory: wholeYear, insights: data, now: day(8))
+        }
+        let withoutFirst = companion(history)
+        precondition(withoutFirst.greeting(.daily).scene == .progress)
+        let delayed = companion(history + [record(0, 5)])
+        precondition(delayed.greeting(.daily) == .init(.thenAndNow, exercise: .bicepCurl, previous: 5, current: 10))
+        precondition(companion(history + [record(0,5,weight:5)]).greeting(.daily).scene == .progress)
+        var incomplete = record(0, 5)
+        incomplete.sets[0].imported = true
+        precondition(companion(history + [incomplete]).greeting(.daily).scene == .progress)
+        let mature = CompanionDialogueEngine(memory: wholeYear, insights: year, now: day(370))
+        let greeting = mature.greeting(.daily)
+        precondition(greeting.scene == .back)
+        precondition(mature.reply(to: greeting, exercise: nil, request: 1) == .init(.origin, exercise: .bicepCurl, number: 10))
+        precondition(mature.reply(to: greeting, exercise: .squat, request: 1).scene == .reply)
         let records = PhoneWorkoutStore(defaults: defaults, reminderID: root.lastPathComponent,
                                         watchArchiveURL: root.appendingPathComponent("watch-history.json"))
         let watch = WorkoutSync.Record(id: late.id, date: late.startTime, exercise: ExerciseType.bicepCurl.rawValue,

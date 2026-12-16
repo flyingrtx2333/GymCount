@@ -79,7 +79,60 @@ import simd
         print("PASS \(total) motion frames at 60 Hz")
     }
 
+    static func verifyReactions(_ character: CompanionCharacter) {
+        let palm = CompanionBone.rightPalm.rawValue
+        for gesture in CompanionGesture.allCases {
+            let portrait = CompanionPose.Portrait.response(gesture)
+            var clock = CompanionGreetingClock()
+            clock.update(playing: true, request: 0, portrait: portrait)
+            var previous: CompanionPose?
+            var peak: Float = 0
+            for frame in 0...330 {
+                let pose = clock.sample(character: character, resting: false, at: Double(frame)/60, portrait: portrait)
+                verifyAttachments(pose)
+                let wrist = pose.joints[palm].columns.3
+                let projected = pose.view * wrist
+                precondition(abs(projected.x) < pose.span/3.76, "Greeting clipped: \(gesture)")
+                precondition(pose.smile.isFinite && pose.features.w >= 0 && pose.features.w <= 1)
+                if let previous {
+                    peak = max(peak, simd_distance(previous.joints[palm].columns.3, wrist))
+                }
+                if frame == 54 {
+                    switch gesture {
+                    case .heart: precondition(abs(projected.x) < 19 && pose.blink.y > 0.7)
+                    case .victory: precondition(pose.blink.x - pose.blink.y > 0.65)
+                    case .highFive: precondition(wrist.z > 30)
+                    case .fistPump: precondition(wrist.y > 121)
+                    case .nod: precondition(pose.blink.y > 0.7)
+                    case .wave: break
+                    }
+                }
+                previous = pose
+            }
+            precondition(peak < 8 && clock.gestureFinished, "\(character) \(gesture) wrist step \(peak)")
+            clock.update(playing: false, request: 2, portrait: portrait)
+            let frozen = clock.sample(character: character, resting: false, at: nil, portrait: portrait)
+            let idle = CompanionPose(.idle, character: character, progress: 0)
+            precondition(simd_distance(frozen.joints[palm].columns.3, idle.joints[palm].columns.3) < 0.01)
+        }
+        var clock = CompanionGreetingClock()
+        let wave = CompanionPose.Portrait.response(.wave)
+        clock.update(playing: true, request: 0, portrait: wave)
+        var last: SIMD4<Float>?
+        for i in 0...210 {
+            let next = i < 40 ? wave : CompanionPose.Portrait.response(.heart)
+            clock.update(playing: true, request: i < 40 ? 0 : min(i-39,4), portrait: next)
+            let result = clock.sample(character: character, resting: false, at: Double(i)/60, portrait: next)
+            let wrist = result.joints[palm].columns.3
+            if let last { precondition(simd_distance(wrist,last) < 8, "Tap jumped at \(i) by \(simd_distance(wrist,last))") }
+            if i == 198 { precondition(abs((result.view*wrist).x) < 19) }
+            last = wrist
+        }
+        print("PASS six welcome reactions, shoulder and wrist continuity, queued taps and reduced motion")
+    }
+
     static func verifyWelcome(_ character: CompanionCharacter) {
+        verifyReactions(character)
         for resting in [false, true] {
             var clock = CompanionGreetingClock()
             clock.update(playing: true, request: 0)
@@ -118,10 +171,10 @@ import simd
             precondition(simd_distance(first, still.joints[hand].columns.3) < 0.001)
         }
         var cheer = CompanionGreetingClock()
-        cheer.update(playing: true, request: 0, portrait: .celebration)
+        cheer.update(playing: true, request: 0, portrait: .response(.nod))
         var smiled = false
         for i in 0...180 {
-            let pose = cheer.sample(character: character, resting: false, at: Double(i) / 60, portrait: .celebration)
+            let pose = cheer.sample(character: character, resting: false, at: Double(i) / 60, portrait: .response(.nod))
             verifyAttachments(pose)
             smiled = smiled || pose.smile > 0.9
         }

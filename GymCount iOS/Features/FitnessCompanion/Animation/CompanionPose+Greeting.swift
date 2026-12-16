@@ -13,7 +13,12 @@ extension CompanionPose {
         var sweep: Float = 0
         var flick: Float = 0
 
-        init(_ move: Move, _ t: Float, _ tap: Float) {
+        let gesture: CompanionGesture
+        let age: Float
+
+        init(_ move: Move, _ t: Float, _ tap: Float, gesture: CompanionGesture = .wave) {
+            self.gesture = gesture
+            age = tap
             guard move == .idle || move == .rest else { return }
             let automatic = move == .idle ? t.truncatingRemainder(dividingBy: 13.6) - 5.22 : -1
             func beat(_ a: Float, _ b: Float, _ c: Float, _ d: Float) -> Float {
@@ -26,6 +31,10 @@ extension CompanionPose {
             settle = beat(1.48,1.76,1.80,2.18)
             sweep = sin(11.5*t) * wave
             flick = sin(11.5*t - 1.03) * open
+            if gesture != .wave {
+                sweep *= 0.14
+                flick *= 0.16
+            }
         }
     }
 }

@@ -4,6 +4,8 @@
 
 ## 素材和剪辑
 
+2026-12-16 伴侣性格与关系更新。复用 iPhone 17 模拟器和隔离包 `BondWristFace16`，模拟共同训练 15 天、实时动作、次数与心率。重录星澜说「这组也一起」的实时训练镜头。24 fps 取弯举 194–206 和 221–238 帧，记录、趋势镜头与原音轨保留。本地 411 帧预览在 `evidence/CompanionBond-20261216.dt8Qt3Ch/Film/GymCount-Xinglan.mp4`，未部署。
+
 2026-12-16 伴侣 1.0 更新实时鼓励语。复用 iPhone 17 模拟器，使用隔离包 JourneyWristFace16 和模拟运动、次数、心率，24 fps 取弯举 207–219 与 235–252 帧。沿用上一版记录和趋势镜头及原音轨。411 帧本地预览在 `evidence/Journey-20261216.h8APDYy1/Film/GymCount-Xinglan.mp4`。没有部署到官网。
 
 2026-12-16 两位伴侣腕表改为 watchOS 整场训练计数屏。用包名后缀 `WristFace16` 在原 GymCount Star 15 模拟器重录默认角色星澜，使用隔离演示数据。本地预览在 `evidence/Wrist-20261216.8CUP6bm5/Film/GymCount-Xinglan.mp4`。按 24 fps 取弯举 206–218、234–251 帧，记录页 425..<571，转场 701..<706、742..<754，趋势 844..<900、917..<967，保留音轨，共 411 帧。

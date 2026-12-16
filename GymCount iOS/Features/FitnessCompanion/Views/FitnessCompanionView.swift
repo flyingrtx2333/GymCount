@@ -33,7 +33,7 @@ struct FitnessCompanionView: View {
     private var message: String {
         guard connected else { return String(localized: "我陪你等手表连接。", bundle: strings, locale: locale) }
         if resting || workout.phase == .training {
-            let persona = CompanionPersonality(character: companion.character, bundle: strings)
+            let persona = CompanionPersonality(character: companion.character, bond: journey.insights.bond, bundle: strings)
             return persona.line(.init(resting ? .pause : .start), turn: journey.dialogue.offset + max(0, workout.group - 1))
         }
         return String(localized: "我在，按你的节奏来。", bundle: strings, locale: locale)
@@ -61,11 +61,13 @@ struct FitnessCompanionView: View {
         let exercise: ExerciseType
         let group: Int
         let request: Int
+        let character: CompanionCharacter
+        let bond: CompanionBond
     }
 
     var body: some View {
         let moment = Moment(phase: workout.phase, connected: connected, exercise: workout.exercise,
-                            group: workout.group, request: request)
+                            group: workout.group, request: request, character: companion.character, bond: journey.insights.bond)
         Group {
             if let stage {
                 VStack(spacing: 0) {
@@ -94,14 +96,19 @@ struct FitnessCompanionView: View {
         .task(id: moment) {
             reply = nil
             guard request > 0, connected else { return }
-            let persona = CompanionPersonality(character: companion.character, bundle: strings)
+            let persona = CompanionPersonality(character: companion.character, bond: journey.insights.bond, bundle: strings)
             reply = persona.line(.init(resting ? .pause : .reply), turn: journey.dialogue.offset + request + max(0, workout.group - 1))
             #if canImport(FoundationModels)
             if #available(iOS 26, *), SystemLanguageModel.default.availability == .available,
                SystemLanguageModel.default.supportsLocale(locale) {
                 let session = LanguageModelSession(instructions: "You are a friendly workout partner. Give one short, warm sentence in the requested language. No medical advice, instructions to increase effort, invented observations, or questions.")
                 let tone = companion.character == .xinglan ? "gentle and observant" : "playful and upbeat"
-                let prompt = "Tone: \(tone). Language: \(locale.identifier). Exercise: \(workout.exercise.rawValue). Phase: \(workout.phase.rawValue). Set: \(workout.group). Reps: \(workout.repetitions)."
+                let style = switch journey.insights.bond {
+                case .meeting: "friendly new training partner"
+                case .familiar, .inSync: "familiar teammate"
+                case .close, .trusted, .longtime: "warm long-term training partner"
+                }
+                let prompt = "Tone: \(tone), \(style). No pressure, guilt, or unverified memories. Language: \(locale.identifier). Exercise: \(workout.exercise.rawValue). Phase: \(workout.phase.rawValue). Set: \(workout.group). Reps: \(workout.repetitions)."
                 if let response = try? await session.respond(to: prompt), !Task.isCancelled {
                     let line = response.content.trimmingCharacters(in: .whitespacesAndNewlines)
                     if !line.isEmpty && line.count <= 120 { reply = line }
