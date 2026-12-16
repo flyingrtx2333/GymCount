@@ -27,7 +27,7 @@ struct CompanionLibrary: View {
         GeometryReader { viewport in
             ScrollView {
                 VStack(spacing: 16) {
-                    stage(height: min(440, max(285, viewport.size.height - 314)))
+                    stage(height: min(440, max(285, viewport.size.height - (journey.error == nil ? 350 : 314))))
                     LazyVGrid(columns: cards, spacing: 12) {
                         ForEach(CompanionCharacter.allCases, id: \.self) { option in
                             card(option)
@@ -155,9 +155,59 @@ struct CompanionLibrary: View {
             .background(.black.opacity(0.26), in: RoundedRectangle(cornerRadius: 26))
             .overlay(RoundedRectangle(cornerRadius: 26).strokeBorder(.white.opacity(0.14)))
             .padding(.horizontal, large ? 12 : 20).padding(.bottom, 15)
+            if journey.error == nil {
+                bondSummary
+                    .padding(.horizontal, large ? 16 : 24)
+                    .padding(.bottom, 17)
+            }
         }
         .background(Self.navy)
         .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+    }
+
+    private var bondSummary: some View {
+        let bond = journey.insights.bond
+        let days = journey.insights.days
+        let title: LocalizedStringKey = switch bond {
+        case .meeting: "初识"
+        case .familiar: "熟悉"
+        case .inSync: "默契"
+        case .close: "亲近"
+        case .trusted: "信赖"
+        case .longtime: "陪伴"
+        }
+        let hearts = HStack(spacing: 3) {
+            ForEach(CompanionBond.allCases, id: \.rawValue) { stage in
+                Image(systemName: stage <= bond ? "heart.fill" : "heart")
+                    .foregroundStyle(stage <= bond ? gold : .white.opacity(0.55))
+            }
+        }
+        .font(.caption)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .accessibilityHidden(true)
+        let label = Text(title).font(.subheadline.bold()).foregroundStyle(gold)
+        let duration = days == 1 ? Text("一起练了 1 天") : Text("一起练了 \(days) 天")
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                label
+                hearts
+                Spacer(minLength: 0)
+                duration
+            }
+            VStack(spacing: 6) {
+                label
+                hearts
+                duration
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.subheadline)
+        .foregroundStyle(.white)
+        .monospacedDigit()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("亲密度"))
+        .accessibilityValue(Text("\(Text(title)) · \(duration)"))
+        .accessibilityIdentifier("companion-bond")
     }
 
     private var exerciseSelector: some View {

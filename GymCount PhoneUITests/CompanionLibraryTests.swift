@@ -11,7 +11,7 @@ final class CompanionLibraryTests: XCTestCase {
         add(image)
     }
 
-    private func openLibrary() {
+    private func openLibrary(checkCards: Bool = true) {
         let settings = app.recordTab(2)
         XCTAssertTrue(settings.waitForExistence(timeout: 10))
         settings.tap()
@@ -20,6 +20,7 @@ final class CompanionLibraryTests: XCTestCase {
         XCTAssertTrue(library.label.contains("健身伴侣"))
         tap(library)
         XCTAssertTrue(app.navigationBars["健身伴侣"].waitForExistence(timeout: 5))
+        guard checkCards else { return }
         XCTAssertTrue(app.buttons["companion-option-xinglan"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["companion-option-feiyu"].exists)
         XCTAssertFalse(app.buttons["companion-option-lili"].exists)
@@ -90,12 +91,40 @@ final class CompanionLibraryTests: XCTestCase {
         capture("Bench")
     }
 
+    func testLargeBond() {
+        app.launchArguments = ["--isolated-ui-test", "--ui-test-storage-id=bond-" + UUID().uuidString,
+                               "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN",
+                               "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
+        app.launch()
+        openLibrary(checkCards: false)
+        let bond = app.descendants(matching: .any)["companion-bond"].firstMatch
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.83))
+        start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -app.frame.height * 0.35)), withVelocity: .slow, thenHoldForDuration: 0.2)
+        XCTAssertTrue(bond.waitForExistence(timeout: 5))
+        XCTAssertTrue(bond.isHittable)
+        XCTAssertEqual(bond.value as? String, "初识 · 一起练了 0 天")
+        capture("LargeBond")
+        let option = app.buttons["companion-option-feiyu"]
+        for _ in 0..<3 {
+            if option.exists && option.isHittable { break }
+            start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -app.frame.height * 0.45)))
+        }
+        XCTAssertTrue(option.waitForExistence(timeout: 4))
+        option.tap()
+        XCTAssertTrue(app.buttons["companion-option-feiyu"].isSelected)
+    }
+
     func testFeiyuSelectionPersists() {
         launchLibraryTest()
         openLibrary()
+        let bond = app.descendants(matching: .any)["companion-bond"].firstMatch
+        XCTAssertTrue(bond.waitForExistence(timeout: 4))
+        XCTAssertEqual(bond.value as? String, "初识 · 一起练了 0 天")
+        capture("Bond")
         let option = app.buttons["companion-option-feiyu"]
         tap(option)
         XCTAssertTrue(option.isSelected)
+        XCTAssertEqual(bond.value as? String, "初识 · 一起练了 0 天")
         tap(app.buttons["companion-mode-closeup"])
         let preview = app.descendants(matching: .any)["companion-showcase"].firstMatch
         XCTAssertEqual(preview.label, "绯羽")
