@@ -2,7 +2,7 @@ import simd
 import Foundation
 
 struct CompanionPose {
-    enum Portrait { case standard, writing, goal }
+    enum Portrait { case standard, writing, goal, celebration }
     typealias V = SIMD3<Float>
     typealias M = simd_float4x4
     enum Move: String, CaseIterable {
@@ -48,6 +48,8 @@ struct CompanionPose {
          portrait: Portrait = .standard, faceTime: Float? = nil, editAge: Float = 12) {
         self.character = character
         self.move = move
+        let celebrating = portrait == .celebration
+        let portrait: Portrait = celebrating ? .standard : portrait
         let relaxedStance = character == .feiyu && move == .idle && portrait == .standard
         let extraLeg = character.thighLength + character.shinLength - 72
         let extraHeight = extraLeg + character.spineExtension
@@ -140,6 +142,14 @@ struct CompanionPose {
             headRoll = 0.072*reach + 0.022*greeting.flick - 0.047*weightShift
             pitch = 0.087*weightShift + 0.041*greeting.settle
             smile = max(smile,0.86*greeting.open)
+            if celebrating {
+                // A double nod and an open palm reaching toward the partner.
+                let cheer = pulse(t,0.32,0.67,1.23,1.86)
+                advance += 1.8 * cheer
+                pitch += 0.16 * (pulse(t,0.6,0.79,0.86,1.06) + pulse(t,1.06,1.24,1.31,1.54))
+                headRoll -= 0.12 * cheer
+                smile = max(smile, cheer)
+            }
             yaw = 0.36
         case .rest:
             pelvis = [0,45,-5]

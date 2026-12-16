@@ -40,7 +40,7 @@ struct CompanionGreetingClock {
         lastFrame = frame
         let t = min(elapsed, resting ? 5.35 : 5.2)
         return CompanionPose(resting ? .rest : .idle, character: character, progress: 0, time: t,
-                             tap: portrait == .standard ? t - 0.18 : 12,
+                             tap: (portrait == .standard || portrait == .celebration) ? t - 0.18 : 12,
                              portrait: portrait, faceTime: elapsed, editAge: editAge)
     }
 }

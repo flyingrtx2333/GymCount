@@ -430,7 +430,13 @@ struct TrainingPlanHome: View {
         if plans.schedule.startsOn == nil {
             if isToday {
                 TrainingPlanGreeting(moment: .unplanned, active: greetingActive) {
-                    Text("安排每周训练").font(Studio.Fonts.title)
+                    let today = activity.day(on: date, in: calendar)
+                    if today.hasRecords {
+                        Text("今日 \(today.totalReps) 次").font(Studio.Fonts.title).monospacedDigit()
+                            .accessibilityIdentifier("journey-today-reps")
+                    } else {
+                        Text("安排每周训练").font(Studio.Fonts.title)
+                    }
                 }
             } else {
                 Image(systemName: "calendar.badge.plus").font(.largeTitle).foregroundStyle(Studio.accent).accessibilityHidden(true)

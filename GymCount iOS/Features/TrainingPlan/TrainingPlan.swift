@@ -219,6 +219,7 @@ struct TrainingPlanActivity {
         var repsPerSet: [ExerciseType: [Int]] = [:]
         var duration: TimeInterval?
         var hasRecords = false
+        var totalReps = 0
 
         func completed(_ item: PlannedExercise) -> Int {
             let qualifying = repsPerSet[item.exercise, default: []].lazy.filter { $0 >= item.reps }
@@ -265,6 +266,7 @@ struct TrainingPlanActivity {
             guard record.startTime >= firstPlanDay else { continue }
             let key = TrainingPlanCalendar.key(record.startTime, in: calendar)
             days[key, default: Day()].hasRecords = true
+            days[key, default: Day()].totalReps += record.totalReps
             if let seconds = record.activeDuration, seconds.isFinite, seconds >= 0 {
                 days[key, default: Day()].duration = (days[key]?.duration ?? 0) + seconds
             }

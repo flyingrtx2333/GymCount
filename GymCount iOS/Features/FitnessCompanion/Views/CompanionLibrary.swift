@@ -32,6 +32,9 @@ struct CompanionLibrary: View {
                             card(option)
                         }
                     }
+                    NavigationLink { CompanionInteractionSettings() } label: {
+                        SettingsRowLabel(title: String(localized: "互动偏好"), symbol: "slider.horizontal.3", value: "")
+                    }.buttonStyle(RecordPressStyle())
                     visibility
                         .tint(Studio.accent)
                         .padding(.horizontal, 16).padding(.vertical, 13)

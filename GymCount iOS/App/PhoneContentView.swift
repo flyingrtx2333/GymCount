@@ -18,6 +18,9 @@ struct PhoneContentView: View {
 
 private struct RecordsWorkspace: View {
     @EnvironmentObject private var store: PhoneWorkoutStore
+    @EnvironmentObject private var journey: CompanionMemoryStore
+    @EnvironmentObject private var reminders: PhoneTrainingReminder
+    private var companion = CompanionPreferences()
     #if GYMCOUNT_SYNC
     let capture: PhoneCaptureStore
     @State private var pendingFinishedRecord: UUID?
@@ -80,6 +83,13 @@ private struct RecordsWorkspace: View {
             RecordSettingsView(records: filtered, filter: presentation?.filter ?? filter)
                 .tabItem { Label(String(localized: "设置"), systemImage: "gearshape") }.tag(2)
         }
+        .environment(\.openJournalRecord, { id in
+            selectedRecordID = id
+            preferredHistoryColumn = .detail
+            tab = 1
+        })
+        .onChange(of: companion.isShown) { _, visible in journey.setVisible(visible) }
+        .onChange(of: companion.character) { _, _ in Task { await reminders.refresh() } }
         .toolbarBackground(Studio.background, for: .tabBar)
         .background(Studio.background)
         .tint(Studio.accent).foregroundStyle(Studio.ink)
@@ -128,6 +138,12 @@ private struct RecordsWorkspace: View {
         .onReceive(capture.liveTraining.started) { pendingFinishedRecord = nil; tab = 4 }
         .onReceive(capture.liveTraining.finished) { id in
             guard tab == 4 else { return }
+            // With a partner the recap stays open until the user chooses
+            // the report or returns to training. Still request missing history.
+            if companion.isShown {
+                if !store.history.contains(where: { $0.id == id }) { capture.requestWorkoutHistory() }
+                return
+            }
             pendingFinishedRecord = id
             openPendingFinishedRecord()
             if pendingFinishedRecord != nil { capture.requestWorkoutHistory() }

@@ -3,29 +3,22 @@ import SwiftUI
 struct TrainingPlanGreeting<Summary: View>: View {
     enum Moment: Equatable {
         case unplanned, rest, ready, resume, complete
-        case freeTraining(String)
+        case freeTraining
 
-        var greeting: String {
+        var scene: CompanionDialogueEngine.Scene {
             switch self {
-            case .unplanned, .ready: String(localized: "嗨，欢迎来训练！")
-            case .rest: String(localized: "今天一起放松吧。")
-            case .resume: String(localized: "回来啦，下一组我陪你！")
-            case .complete: String(localized: "练完啦，击个掌！")
-            case .freeTraining(let message): message
+            case .unplanned: .daily
+            case .ready: .plan
+            case .rest: .rest
+            case .resume: .partial
+            case .complete: .complete
+            case .freeTraining: .free
             }
         }
 
         var companionID: String {
             if case .freeTraining = self { return "free-training-companion" }
             return "plan-companion"
-        }
-
-        var reply: String {
-            switch self {
-            case .rest: String(localized: "下次训练见！")
-            case .complete: String(localized: "今天辛苦啦！")
-            default: String(localized: "我陪你一下一下练。")
-            }
         }
     }
 
@@ -36,9 +29,22 @@ struct TrainingPlanGreeting<Summary: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.verticalSizeClass) private var heightClass
     @Environment(\.accessibilityReduceMotion) private var reduced
+    @EnvironmentObject private var journey: CompanionMemoryStore
     @State private var request = 0
+    @State private var presenting = false
 
-    private var message: String { request.isMultiple(of: 2) ? moment.greeting : moment.reply }
+    private var cue: CompanionDialogueEngine.Cue { journey.dialogue.greeting(moment.scene) }
+    private var message: String {
+        let engine = journey.dialogue
+        var selected = cue
+        if !request.isMultiple(of: 2) && moment != .rest && !cue.celebrates {
+            if request == 1, let recall = engine.recall, cue.scene != .recall { selected = recall }
+            else { selected = .init(.reply) }
+        }
+        let turn = moment == .rest || cue.celebrates ? request : request / 2
+        return CompanionPersonality(character: companion.character, memory: journey.memory)
+            .line(selected, turn: engine.offset + turn)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -59,7 +65,8 @@ struct TrainingPlanGreeting<Summary: View>: View {
                     // The scroll view proposes its height *after* pinned controls.
                     Color.clear.containerRelativeFrame(.vertical) { available, _ in
                         if heightClass == .compact { return 168 }
-                        return min(324, max(176, available - 3 * Studio.rowHeight - 10))
+                        let bar = Studio.controlHeight + 12
+                        return min(324, max(156, available - 3 * Studio.rowHeight - 10 - bar))
                     }
                     HStack(spacing: 0) {
                         VStack(alignment: .leading, spacing: 0) {
@@ -81,9 +88,14 @@ struct TrainingPlanGreeting<Summary: View>: View {
                     }
                 }
             }
+            if companion.isShown {
+                CompanionJourneyBar(presenting: $presenting)
+                    .padding(.horizontal, Studio.inset)
+            }
         }
         .foregroundStyle(Studio.ink)
         .padding(.horizontal, -Studio.inset)
+        .onChange(of: cue) { _, _ in request = 0 }
         .onChange(of: moment) { _, _ in request = 0 }
         .onDisappear { request = 0 }
     }
@@ -132,9 +144,11 @@ struct TrainingPlanGreeting<Summary: View>: View {
     }
 
     private func figure(width: CGFloat, height: CGFloat) -> some View {
-        let seated = moment == .rest
+        let seated = moment == .rest && !cue.celebrates
         let size = min(width * (seated ? 1.5 : 1.88), height * (seated ? 1.06 : 1.68))
-        return CompanionGreetingModel(character: companion.character, resting: seated, request: request, active: active)
+        return CompanionGreetingModel(character: companion.character, resting: seated, request: request, active: active && !presenting,
+                                      activity: cue.celebrates && !seated ? .celebration : .standard)
+            .id(cue.celebrates)
             .frame(width: size, height: size)
             .frame(width: width, height: height, alignment: seated ? .bottom : .top)
             .clipped()
