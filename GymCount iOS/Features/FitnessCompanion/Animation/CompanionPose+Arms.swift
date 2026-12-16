@@ -126,8 +126,8 @@ extension CompanionPose {
                 let start: V
                 let relaxed: M
                 if motion.relaxedStance {
-                    start = shoulder + V(-7.09-0.61*reach,-52.7,4.7)
-                    relaxed = rz(-0.093) * ry(1.01) * rx(-0.13)
+                    start = shoulder + V(-8.25-0.61*reach,-52.48,4.7)
+                    relaxed = rz(-0.081+0.024*air) * ry(0.88+0.04*air) * rx(-0.08)
                 } else if move == .idle {
                     start = Self.apply(waist,hip)
                     relaxed = rz(0.36+0.056*air) * ry(1.01) * rx(0.17)
@@ -156,7 +156,8 @@ extension CompanionPose {
                     to = simd_slerp(midway,to,glance)
                 }
                 palm = tr(wrist) * M(simd_slerp(from,to,glance))
-                curl = 0.26 + 0.48*glance
+                let loose: Float = motion.relaxedStance ? 0.54 + 0.025*air : 0.26
+                curl = loose + (0.74-loose)*glance
             } else {
                 let sitting = move == .rest
                 let lift = greeting.wave
@@ -174,9 +175,9 @@ extension CompanionPose {
                 let sweep = 0.041 + (target.sweep-0.041)*lift + 0.251*greeting.sweep
                 let lower = rz(sweep) * rx(-angle)
                 wrist = elbow + Self.apply(lower,[0,-25,0])
-                let twist: Float = sitting ? -2.49 : -1.29
+                let twist: Float = sitting ? -2.49 : -1.23 + 0.045*air
                 let roll = twist + (target.roll - twist)*greeting.open
-                let flick = 0.296*greeting.flick + target.flick*lift
+                let flick = (greeting.gesture == .wave ? 0.21 : 0.296)*greeting.flick + target.flick*lift
                 let fold = 0.107 + 0.11*greeting.settle - 0.096*greeting.open
                 palm = tr(wrist) * rz(sweep+flick) * rx(fold-angle) * ry(roll)
                 curl = 0.53 + 0.24*greeting.prepare + (target.curl-0.53)*greeting.open - 0.071*greeting.flick
@@ -198,7 +199,11 @@ extension CompanionPose {
             }
             joints[bone(.leftForearm,.rightForearm)] = forearm
             let victory: Float = s > 0 && greeting.gesture == .victory ? greeting.open : 0
-            openHand(s,palm,curl:curl,fan:fan,time:t,press:touch,victory:victory)
+            let wave = portrait == .standard && greeting.gesture == .wave && s > 0 ? greeting.open : 0
+            let hanging = move == .idle && portrait == .standard
+                ? (s > 0 ? 1-greeting.open : motion.relaxedStance ? 1-glance : 0) : 0
+            openHand(s,palm,curl:curl,fan:fan,time:t,press:touch,victory:victory,
+                     wave:wave,hanging:hanging)
         } else if let axis = gripAxis {
             let grip = Self.grasp(wrist,direction:gripDirection ?? wrist-elbow,axis:axis)
             let forearm = Self.grasp(elbow,direction:wrist-elbow,axis:axis)
