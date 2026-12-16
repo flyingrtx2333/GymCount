@@ -236,7 +236,6 @@ extension CompanionRenderer {
         v.position.xyz = p;
     }
 
-    #if NAVIGATOR
     // Mandibular arch at the model sheet's three-quarter angle.
     // The diagonal coordinate and signed clearance are shared by the
     // geometry corrective and the narrow strip of reflected light.
@@ -247,7 +246,6 @@ extension CompanionRenderer {
         q.y -= 1.797 + u*(.0314+u*(.05174+.002076*u));
         return q;
     }
-    #endif
 
     // Angle above the face in head space. Fade out as we approach
     // the profile, where the side silhouette already controls the lids.
@@ -354,7 +352,6 @@ extension CompanionRenderer {
     // The drawing keeps a wider far socket than a literal turn of the
     // neutral mesh. Move the skin, lids and lashes in one head-space field.
     float3 portraitForm(Input v, float3 p, constant Deformation &d) {
-        #if NAVIGATOR
         float4 turn = d.turn;
         float s = turn.x, a = turn.y, k = v.normal.w;
         float x = s*p.x, y = p.y, z = p.z;
@@ -520,7 +517,6 @@ extension CompanionRenderer {
             p.z += lobe*.302;
             p.z += 1.412+.884*a+.247*(z+.51)-(.183*(p.y-10.)+2.584)*turn.z;
         }
-        #endif
         return p;
     }
     """

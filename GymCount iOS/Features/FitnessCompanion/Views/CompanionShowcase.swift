@@ -12,14 +12,21 @@ struct CompanionShowcase: View {
     @State private var renderer: CompanionRenderer?
     @State private var unavailable: CompanionCharacter?
     @State private var visible = true
+    @State private var onScreen = true
 
     var body: some View {
         Group {
             if let renderer, renderer.character == character {
-                CompanionViewport(renderer: renderer, playing: visible && phase == .active && !reduced,
-                                  content: .showcase(orbit: orbit, mode: mode))
+                let stage = CompanionViewport(renderer: renderer,
+                                              playing: visible && onScreen && phase == .active && !reduced,
+                                              content: .showcase(orbit: orbit, mode: mode))
                     .id(mode)
                     .id(replay)
+                if #available(iOS 18, *) {
+                    stage.onScrollVisibilityChange(threshold: 0.1) { onScreen = $0 }
+                } else {
+                    stage
+                }
             } else if case .workout = mode, unavailable != character {
                 // A standing poster would briefly show the wrong exercise during a model switch.
                 ProgressView().tint(.white)

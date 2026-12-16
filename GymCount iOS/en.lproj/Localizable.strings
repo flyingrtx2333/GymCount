@@ -1010,7 +1010,6 @@
 
 "这个动作的计划组数全部完成了。" = "All planned sets for this exercise are complete.";
 
-"栗栗" = "Chestnut";
 
 "嗨，欢迎来训练！" = "Ready to train together?";
 
@@ -1024,7 +1023,6 @@
 
 "今天辛苦啦！" = "Nice work today!";
 
-"和栗栗打个招呼" = "Say hi to Chestnut";
 
 "我陪你等手表连接。" = "I’ll wait with you for your watch.";
 
@@ -1034,15 +1032,12 @@
 
 "我在，按你的节奏来。" = "I’m here. Go at your pace.";
 
-"点一下，让栗栗给你打气" = "Tap for a little encouragement from Chestnut";
 
 "下一组也一起。" = "Together for the next set, too.";
 
-"栗栗给你加油！" = "Chestnut is cheering you on!";
 
 "App 语言" = "App Language";
 
-"预览栗栗" = "Preview Chestnut";
 
 "预览语言" = "Preview Language";
 
@@ -1104,13 +1099,18 @@
 
 /* Companion library */
 "星澜" = "Xinglan";
+"绯羽" = "Feiyu";
 "健身伴侣" = "Fitness Companion";
 "已隐藏" = "Hidden";
 "显示健身伴侣" = "Show Fitness Companion";
 "预览星澜" = "Preview Xinglan";
+"预览绯羽" = "Preview Feiyu";
 "星澜给你加油！" = "Xinglan is cheering you on!";
+"绯羽给你加油！" = "Feiyu is cheering you on!";
 "和星澜打个招呼" = "Say hi to Xinglan";
+"和绯羽打个招呼" = "Say hi to Feiyu";
 "点一下，让星澜给你打气" = "Tap for a little encouragement from Xinglan";
+"点一下，让绯羽给你打气" = "Tap for a little encouragement from Feiyu";
 "问候" = "Wave";
 "特写" = "Close-up";
 "跟练" = "Workout";

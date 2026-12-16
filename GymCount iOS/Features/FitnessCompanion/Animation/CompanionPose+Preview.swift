@@ -19,10 +19,9 @@ extension CompanionPose {
                 // Orbit around the head instead of the hips. Keep the hair and
                 // collar in frame even during the turn and shoulder lift.
                 var pose = CompanionPose(.idle, character: character, progress: 0, time: time, tap: time - 0.18, orbit: orbit)
-                let star = character == .xinglan
-                let pivot = SIMD4<Float>(star ? -1.7 : 0, star ? 6 : 15.5, 0, 1)
+                let pivot = SIMD4<Float>(-1.7,6,0,1)
                 let center = (pose.view * pose.joints[CompanionBone.head.rawValue]) * pivot
-                pose.span = star ? 66 * character.headScale : 81
+                pose.span = 66 * character.headScale
                 pose.view.columns.3.x -= center.x
                 pose.view.columns.3.y -= center.y
                 return pose

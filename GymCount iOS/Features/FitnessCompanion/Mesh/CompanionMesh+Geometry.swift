@@ -97,7 +97,7 @@ extension CompanionMeshBuilder {
     mutating func limb(_ rings: [Ring], length: Float, hinge: CompanionBone) {
         let start = vertices.count
         let leg = length == 36
-        let width: Float = star ? (leg ? 0.85 : 0.8) : (leg ? 1.107 : 1.087)
+        let width: Float = leg ? 0.85 : 0.8
         let upper = leg ? character.thighLength : character.upperArmLength
         let lower = leg ? character.shinLength : 25
         // Keep the three rings at the joint fixed. Distribute the added
@@ -105,7 +105,7 @@ extension CompanionMeshBuilder {
         let profile = rings.map { ring -> Ring in
             let h = ring.x + length
             // The watch and palm have a shared socket independent of sleeve size.
-            let wrist = star && !leg ? min(1,max(0,(-h-10)/11)) : 0
+            let wrist = !leg ? min(1,max(0,(-h-10)/11)) : 0
             let radius = width + (0.94-width)*wrist
             var point = ring * Ring(1,radius,radius,1)
             point.x -= (upper-length) * min(1,max(0,(-ring.x-12)/(length-17)))
@@ -115,7 +115,7 @@ extension CompanionMeshBuilder {
         loft(profile, skin, 6, sides: 24, steps: 1)
         for i in start..<vertices.count {
             let h = vertices[i].position.y + upper
-            if star && !leg && vertices[i].position.y > -12 {
+            if !leg && vertices[i].position.y > -12 {
                 // Taper the cap inside the high sleeve, leaving the elbow untouched.
                 let taper = max(0.46,1-(vertices[i].position.y+12)*0.054)
                 vertices[i].position.x *= taper
@@ -128,6 +128,4 @@ extension CompanionMeshBuilder {
         }
     }
 
-    // Panels meet along the centre seam at the waist. They gradually
-    // transition to separate round openings that follow the thighs.
 }

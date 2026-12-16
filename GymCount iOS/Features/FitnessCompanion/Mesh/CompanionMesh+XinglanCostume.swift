@@ -108,38 +108,65 @@ extension CompanionMeshBuilder {
             let rise = (1.1*side + 2.15*pow(max(0,side),3)) * (1-t)
             return V((r.y+offset)*sin(a),r.x+rise,(r.z+offset)*cos(a)+r.w)
         }
-        surface(48,28,indigo,7) { a,t in leg(a,t) }
-        surface(11,14,0x38467d,7,open:true) { a,t in
-            let flare = 0.87*(1-t)*(1-t)
-            return leg(s*(1.571+flare*(a / .pi-1)),0.055+0.64*t,offset:0.054)
-        }
-        surface(48,3,0x464779,7) { a,t in leg(a,t*0.18,offset:0.062) }
-        surface(48,2,gold,4) { a,t in leg(a,t*0.086,offset:0.14) }
-        // Gold seams converge above the outer hem.
-        for sign: Float in [-1,1] {
-            let strip = (0...18).map { index -> Ring in
-                let f = Float(index)/18
-                let a = s*(1.571 - sign*0.86*(1-f)*(1-f))
-                return Ring(leg(a,0.055+0.64*f,offset:0.15),0.09+0.19*sin(.pi*f))
+        if character == .feiyu {
+            surface(48,28,0x38292b,23) { a,t in
+                let point = leg(a,t)
+                // Tuck the waist rings under the zipped hem on both sides.
+                let tuck = min(1,max(0,(point.y-1)/6))
+                return point * V(1-0.23*tuck,1-0.41*tuck,1-0.21*tuck)
             }
-            sweep(strip,gold,4,sides:6,steps:1)
+        } else {
+            surface(48,28,indigo,7) { a,t in leg(a,t) }
+            surface(11,14,0x38467d,7,open:true) { a,t in
+                let flare = 0.87*(1-t)*(1-t)
+                return leg(s*(1.571+flare*(a / .pi-1)),0.055+0.64*t,offset:0.054)
+            }
+            surface(48,3,0x464779,7) { a,t in leg(a,t*0.18,offset:0.062) }
+            surface(48,2,gold,4) { a,t in leg(a,t*0.086,offset:0.14) }
+            // Gold seams converge above the outer hem.
+            for sign: Float in [-1,1] {
+                let strip = (0...18).map { index -> Ring in
+                    let f = Float(index)/18
+                    let a = s*(1.571 - sign*0.86*(1-f)*(1-f))
+                    return Ring(leg(a,0.055+0.64*f,offset:0.15),0.09+0.19*sin(.pi*f))
+                }
+                sweep(strip,gold,4,sides:6,steps:1)
+            }
         }
         for i in start..<vertices.count {
+            if character == .feiyu { vertices[i].tint.w = s }
             vertices[i].bind(s < 0 ? .leftWaist : .rightWaist,(vertices[i].position.y+6)/11)
         }
     }
 
-    mutating func navigatorBelt() {
+    mutating func shortsYoke(_ color: Int) {
         joint = .hips
         // One continuous yoke rolls from the pelvis into the sash. Bending
         // at the waist must not expose a horizontal cut across the shorts.
         let yoke = vertices.count
+        let seat: Ring = character == .feiyu ? [2,14.5,9.43,-0.18] : [2,14.5,9.25,0]
         loft([[-9.6,1,1.6,0],[-7.8,5.9,5.36,-0.22],[-5,10.87,7.77,0],
-              [-1,14.02,9.04,0],[2,14.5,9.25,0],[6,13.85,8.95,0],
-              [10,12.48,8.15,0],[14,10.94,7.14,0],[17,9.83,6.47,0]],indigo,7,sides:44,steps:3)
+              [-1,14.02,9.04,0],seat,[6,13.85,8.95,0],
+              [10,12.48,8.15,0],[14,10.94,7.14,0],[17,9.83,6.47,0]],color,7,sides:44,steps:3)
         for i in yoke..<vertices.count {
-            vertices[i].bind(.lumbar,(vertices[i].position.y+2)/9)
+            if character == .feiyu {
+                vertices[i].normal.w = 23
+                vertices[i].tint.w = 0
+                // Follow the jacket's hip-to-spine blend under the hem.
+                // Keep the concealed waistband inside during a forward lean.
+                let blend = (vertices[i].position.y-3)/7
+                let tuck = 1-0.055*min(1,max(0,blend))
+                vertices[i].position.x *= tuck
+                vertices[i].position.z *= tuck
+                vertices[i].bind(.lumbar,blend)
+            } else {
+                vertices[i].bind(.lumbar,(vertices[i].position.y+2)/9)
+            }
         }
+    }
+
+    mutating func navigatorBelt() {
+        shortsYoke(indigo)
         joint = .lumbar
         // Contour the sash to the waist. The front dips into the clasp.
         func sash(_ a: Float, _ t: Float) -> V {
@@ -207,6 +234,9 @@ extension CompanionMeshBuilder {
                 let bottom = Self.curve(hem,u)
                 vertices[i].bind(.hips,v*2.4)
                 vertices[i].normal.w = 19
+                // An inside corner may swing across x = 0. Keep testing
+                // against the original thigh even after the spring offset.
+                vertices[i].tint.z = side
                 vertices[i].tint.w = v
                 let x = (1220+39*u)*(1-v)+bottom.y*v
                 let y = 357+v*(bottom.z-357)

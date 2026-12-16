@@ -32,11 +32,11 @@ extension CompanionPose {
                     (bend,spread) = Self.pointingIndex(press)
                 } else if digit.thumb {
                     bend = V(0.55,0.33,0)
-                    spread = character == .xinglan ? 0.80 : 0.62
+                    spread = 0.80
                 } else {
                     let f = Float(2-i)
                     // The longer upper arm approaches the dial more obliquely.
-                    let fold: Float = character == .xinglan ? 1.04 : 0.96
+                    let fold: Float = 1.04
                     bend = V(fold,1.16,0.54) + V(0.032,0.03,0.02)*f
                     spread = -0.025*f
                 }

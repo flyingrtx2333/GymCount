@@ -105,7 +105,7 @@ final class AllPhonePagesTests: XCTestCase {
         let app = launch(storage: "companion-" + UUID().uuidString)
         app.recordTab(2).tap()
         tap("开发者工具", in: app)
-        tap("预览栗栗", in: app)
+        tap("预览星澜", in: app)
         let open = app.buttons["companion-3d-open"]
         XCTAssertTrue(open.waitForExistence(timeout: 6))
         shot(app, "companion-card")

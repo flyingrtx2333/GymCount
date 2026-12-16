@@ -1,5 +1,4 @@
 extension CompanionRenderer {
-    // Inserted into the NAVIGATOR section of the shared Metal library.
     static let portraitMaterials = """
     // A single gradient spans the overlap of the head and the neck.
     float3 sideThroat(float3 p) {
@@ -169,6 +168,12 @@ extension CompanionRenderer {
             float3 brush = artwork.sample(detail,tile/float2(1536.,1024.),bias(-.35)).rgb;
             iris = mix(iris,brush,view*(1.-smoothstep(.91,1.085,r)));
         }
+        #if FEIYU
+        float value = dot(iris,float3(.25,.54,.21));
+        float3 jade = mix(float3(.045,.071,.067),float3(.069,.53,.359),smoothstep(.11,.67,value));
+        jade = mix(jade,float3(.901,.93,.346),smoothstep(.62,.94,value));
+        iris = mix(jade,float3(1,.985,.881),smoothstep(.792,.95,min(iris.r,iris.b)));
+        #endif
         float radius = mix(.976,1.023-.015*side,straight)-.047*view+.039*recede*view;
         float curve = q.x+view*(.057-.115*recede-.043*q.y);
         float dist = mix(r,length(float2(curve,q.y*1.036)),view);
@@ -352,7 +357,8 @@ extension CompanionRenderer {
         brow *= smoothstep(.0,.056,t)*(1.-smoothstep(.948,1.,t))*smoothstep(3.,6.,p.z);
         float sweep = (p.y-browHeight)*6.27 - 2.18*t;
         float fleck = cos(sweep*9.3)*.042*(1.-smoothstep(.27,1.9,fwidth(sweep)));
-        skin = mix(skin,float3(.341,.291,.432)+fleck,brow*(.64+.151*t));
+        float3 browColor = FEIYU ? float3(.43,.071,.061) : float3(.341,.291,.432);
+        skin = mix(skin,browColor+fleck,brow*(.64+.151*t));
         float fold = 13.816 - .154*(x-4.754)*(x-4.754);
         float centered = (1.-smoothstep(.03,.35,azimuth))*(1.-blink);
         float shadowArc = 10.983+.085*(x-4.36)*(x-4.36);

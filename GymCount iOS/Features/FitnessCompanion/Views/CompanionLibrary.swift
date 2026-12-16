@@ -27,8 +27,7 @@ struct CompanionLibrary: View {
             ScrollView {
                 VStack(spacing: 16) {
                     stage(height: min(440, max(285, viewport.size.height - 314)))
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 230 : 132),
-                                                 spacing: 12)], spacing: 12) {
+                    LazyVGrid(columns: cards, spacing: 12) {
                         ForEach(CompanionCharacter.allCases, id: \.self) { option in
                             card(option)
                         }
@@ -81,11 +80,21 @@ struct CompanionLibrary: View {
                 CompanionSky(star: selected == .xinglan)
                 CompanionShowcase(character: selected, mode: preview, orbit: Float(rotation), replay: replay)
                     .aspectRatio(1, contentMode: .fit)
-                    .overlay(alignment: .bottom) {
+                    .mask {
                         if mode == .closeup {
-                            LinearGradient(colors: [.clear, Self.navy], startPoint: .top, endPoint: .bottom)
-                                .frame(height: height * 0.14)
-                                .allowsHitTesting(false)
+                            // On short screens the square viewport ends inside
+                            // the stage. Blend the cropped sleeves into the sky.
+                            LinearGradient(stops: [
+                                .init(color: .clear, location: 0), .init(color: .white, location: 0.11),
+                                .init(color: .white, location: 0.89), .init(color: .clear, location: 1)
+                            ], startPoint: .leading, endPoint: .trailing)
+                            .mask {
+                                LinearGradient(stops: [
+                                    .init(color: .white, location: 0.83), .init(color: .clear, location: 1)
+                                ], startPoint: .top, endPoint: .bottom)
+                            }
+                        } else {
+                            Rectangle().fill(.white)
                         }
                     }
                     .accessibilityHidden(true)
@@ -222,9 +231,17 @@ struct CompanionLibrary: View {
         .accessibilityIdentifier("companion-mode-\(choice.rawValue)")
     }
 
+    private var cards: [GridItem] {
+        let count = typeSize.isAccessibilitySize ? 1 : CompanionCharacter.allCases.count
+        return Array(repeating: GridItem(.flexible(), spacing: 10), count: count)
+    }
+
     private func card(_ character: CompanionCharacter) -> some View {
         let active = character == selected
-        let star = character == .xinglan
+        let colors: [Color] = switch character {
+        case .feiyu: [Color(red: 1, green: 0.71, blue: 0.55), Color(red: 1, green: 0.92, blue: 0.76)]
+        case .xinglan: [Color(red: 0.51, green: 0.65, blue: 0.85), Color(red: 0.63, green: 0.89, blue: 0.94)]
+        }
         let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
         return Button {
             if !active && mode != .workout { rotation = 0 }
@@ -232,24 +249,23 @@ struct CompanionLibrary: View {
             preferences.isShown = true
         } label: {
             VStack(spacing: 0) {
-                ZStack(alignment: .top) {
-                    let colors: [Color] = star
-                        ? [Color(red: 0.51, green: 0.65, blue: 0.85), Color(red: 0.63, green: 0.89, blue: 0.94)]
-                        : [Color(red: 0.98, green: 0.81, blue: 0.61), Color(red: 0.98, green: 0.91, blue: 0.77)]
-                    LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
-                    Circle().fill(.white.opacity(0.22)).frame(width: 131, height: 131).padding(.top, 14)
-                    Image(decorative: character.assetPrefix + "-portrait")
-                        .resizable().scaledToFit().frame(maxWidth: 154).frame(height: 154, alignment: .top)
-                }
-                .frame(height: 108, alignment: .top).clipShape(Rectangle())
-                HStack {
+                LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
+                    .frame(height: 106)
+                    .overlay(alignment: .top) {
+                        Circle().fill(.white.opacity(0.22)).frame(width: 131, height: 131).padding(.top, 14)
+                        Image(decorative: character.assetPrefix + "-portrait")
+                            .resizable().scaledToFit().frame(width: 148, height: 148)
+                    }
+                    .clipped()
+                HStack(spacing: 2) {
                     Text(character.name()).font(Studio.Fonts.control).foregroundStyle(Studio.ink)
+                        .lineLimit(1).minimumScaleFactor(0.79)
                     Spacer(minLength: 4)
                     Image(systemName: active ? "checkmark.circle.fill" : "circle")
                         .font(.title3).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                         .foregroundStyle(active ? Studio.accent : Studio.muted.opacity(0.52))
                 }
-                .padding(.horizontal, 14).padding(.vertical, 11)
+                .padding(.horizontal, 9).padding(.vertical, 11)
             }
             .background(Studio.surface).clipShape(shape)
             .overlay(shape.strokeBorder(active ? Studio.accent : Studio.line, lineWidth: active ? 2.2 : Studio.hairline))

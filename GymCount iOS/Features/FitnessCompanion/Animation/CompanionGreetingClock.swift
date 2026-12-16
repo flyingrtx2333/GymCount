@@ -8,6 +8,10 @@ struct CompanionGreetingClock {
     private var elapsed: Float = 0
     private var editAge: Float = 12
     var gestureFinished: Bool { elapsed >= 5.35 && editAge >= 1.2 }
+    var cadence: CompanionCadence {
+        if gestureFinished { return .settled }
+        return elapsed < 2.5 || editAge < 1.2 ? .moving : .resting
+    }
 
     mutating func update(playing: Bool, request: Int, portrait: CompanionPose.Portrait = .standard) {
         // A tap during the wave still changes the reply without snapping the arm down.
@@ -38,5 +42,20 @@ struct CompanionGreetingClock {
         return CompanionPose(resting ? .rest : .idle, character: character, progress: 0, time: t,
                              tap: portrait == .standard ? t - 0.18 : 12,
                              portrait: portrait, faceTime: elapsed, editAge: editAge)
+    }
+}
+
+// The sensor clock and exercise progress are independent of drawing frequency.
+enum CompanionCadence {
+    case moving, resting, settled
+
+    func fps(lowPower: Bool, thermal: ProcessInfo.ThermalState) -> Int {
+        if thermal == .critical { return 15 }
+        let limited = lowPower || thermal == .serious
+        switch self {
+        case .moving: return limited ? 30 : 60
+        case .resting: return limited ? 20 : 30
+        case .settled: return limited ? 15 : 20
+        }
     }
 }

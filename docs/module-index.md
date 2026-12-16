@@ -31,7 +31,7 @@
 | 采集详情、标注、上传进度 | VideoCaptureDetailView CaptureUploadProgressView CaptureSampleUpload | build internal |
 | 手机设置、语音选项 | RecordSettingsView SettingsTrainingVoice | build sync |
 | 趋势、热力图、肌肉选择、3D | RecordTrendsView RecordMuscleHeatmap MuscleAnatomyView MuscleProjection | charts |
-| 健身伴侣、骨骼、渲染 | CompanionSkeleton CompanionRenderer CompanionAngleShapes | companion |
+| 健身伴侣、骨骼、渲染 | CompanionSkeleton CompanionRenderer CompanionAngleShapes CompanionCharacter CompanionMesh+Feiyu CompanionFeiyuMaterials | companion |
 | Siri 快捷指令 | ShortCutsManager | watch-tests |
 
 新增入口时在表中补一行，优先列最先需要读的文件。运行 `./scripts/check.sh architecture` 校验索引、共享模型编译归属和内部采集界面的条件编译。超过 500 行仅提示。详细行为见[训练数据流](training-data-flow.md)和[架构约束](architecture-invariants.md)。

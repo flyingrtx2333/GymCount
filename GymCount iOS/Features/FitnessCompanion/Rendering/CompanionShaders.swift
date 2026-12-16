@@ -8,13 +8,17 @@ extension CompanionRenderer {
     constant float noseTipY = 8.49;
     struct Deformation {
         float4 fall, ends, leftLock, rightLock, leftCurl, rightCurl;
-        float4 leftFold, leftHem, rightFold, rightHem, mantle, expression, viewAxis, turn;
+        float4 leftFold, leftHem, rightFold, rightHem, leftSleeve, rightSleeve;
+        float4 mantle, expression, viewAxis, turn;
     };
     \(angleShapes)
+    \(feiyuMotion)
     // Use the same rest-space deformation for light, visible surface and ink.
     // Bend both the vertex and its normal to keep highlights on moving folds.
     void animate(thread Input &v, constant Deformation &d) {
-        #if NAVIGATOR
+        #if FEIYU
+        animateFeiyu(v,d);
+        #else
         if (v.normal.w == 12 && v.tint.w*255. < 64.5 && any(d.turn.yzw > 0.)) comb(v,d.turn,d.viewAxis.z);
         // Let just the front lock tips clear the far eye on a downward turn.
         if (v.normal.w == 12 && abs(v.tint.w*255.-36.5) < 1. && v.tint.b*255. < 17.5) {
@@ -37,19 +41,30 @@ extension CompanionRenderer {
                 float t = mix(u,v.tint.g,.16*smoothstep(.0,.37,u));
                 float3 distal = d.ends.xyz - d.fall.xyz;
                 float a = smoothstep(.0,.59,t), b = smoothstep(.37,1.,t);
-                offset = a*d.fall.xyz + b*distal;
-                float curl = (.5-v.tint.r)*.6 + .055*(p.z+5.);
-                offset.xz += b*curl*float2(distal.z,-distal.x)*.26;
-                slope = mix(d.fall.xyz,distal,smoothstep(.25,.74,t))*a/17.;
+                // The outside locks trail the core on reversals. A smooth
+                // field across the bundle preserves the closed cross sections.
+                float outer = smoothstep(14.,23.,-p.x);
+                float trail = b*(.71+.42*outer);
+                offset = a*d.fall.xyz + trail*distal;
+                float curl = clamp((p.z+6.)*.094,-.52,.52);
+                offset.xz += b*curl*float2(distal.z,-distal.x)*.42;
+                // Let the loose tips open on landing instead of stretching.
+                float fan = b*(.34*d.ends.w+.13*d.fall.w);
+                offset.x -= fan*(outer-.38);
+                offset.z += fan*curl;
+                slope = mix(d.fall.xyz,distal*(.71+.42*outer),smoothstep(.25,.74,t))*a/17.;
             } else {
                 // The bangs cross the midline. All vertices of a lock
                 // follow the same side, including its narrow tip.
                 bool painted = v.tint.w*255. < 37.5;
                 bool lockLeft = painted ? v.tint.w*255. < 36.5 : left;
                 float3 sway = lockLeft ? d.leftLock.xyz : d.rightLock.xyz;
+                float3 curl = lockLeft ? d.leftCurl.xyz : d.rightCurl.xyz;
                 if (abs(v.tint.w*255.-48.) < .5) {
-                    float3 curl = lockLeft ? d.leftCurl.xyz : d.rightCurl.xyz;
                     sway = mix(sway,curl,v.uv.y);
+                } else if (painted) {
+                    // Short front pieces recover sooner than the long locks.
+                    sway = mix(curl,sway,.44*smoothstep(.33,1.,v.tint.g));
                 }
                 // Short fringe stays out of the eyes. Longer temple locks
                 // move away from the jaw as their tips swing inwards.
@@ -76,18 +91,42 @@ extension CompanionRenderer {
             float3 distal = hem.xyz - fold.xyz;
             float reach = saturate((8.5-p.y)/41.);
             float phase = abs(p.x)*.52 + p.z*.23 - 4.6*t;
-            float ripple = .13*fold.w + .085*hem.w;
-            offset = (a*fold.xyz + b*distal) * (.58+.42*reach);
-            offset.z += (a*.28+b)*sin(phase)*ripple;
+            float ripple = clamp(.13*fold.w + .085*hem.w,-.94,.94);
+            float side = smoothstep(2.,20.,abs(p.x));
+            float trail = b*(.74+.26*side);
+            offset = (a*fold.xyz + trail*distal) * (.58+.42*reach);
+            // Hold the two inside edges together near the back seam.
+            offset.x *= .18+.82*side;
+            float pleat = (.28*a+trail)*ripple;
+            offset.z += sin(phase)*pleat;
+            offset.y += .46*abs(pleat)*side;
             slope = mix(fold.xyz,distal,smoothstep(.22,.72,t))*a/21.;
-            v.normal.x -= sign(p.x)*b*.43*cos(phase)*ripple*v.normal.z;
+            v.normal.x -= sign(p.x)*.52*cos(phase)*pleat*v.normal.z;
+            v.tint.r = pleat*cos(phase);
         } else if ((k == 15 || k == 16) && v.position.w == \(CompanionBone.jacket.rawValue) && v.tint.w > .9) {
             // Blue mantle and its gold trim share the same displacement. Pin
             // the brooch, allow the free corner to lift off the tunic.
             float freeEdge = smoothstep(-6.,13.,p.x)*(1.-smoothstep(24.,38.,p.y));
+            float pull = d.mantle.w*freeEdge;
             offset = freeEdge*d.mantle.xyz;
-            offset.z = max(-.24*freeEdge,offset.z)+.31*abs(offset.y);
+            offset.y += 1.38*pull;
+            offset.z = max(-.24*freeEdge,offset.z)+.31*abs(offset.y)+.42*pull;
             slope = offset/14.;
+        } else if (k == 15 && (v.position.w == \(CompanionBone.leftArm.rawValue)
+                            || v.position.w == \(CompanionBone.rightArm.rawValue))) {
+            // Pin both the sleeve head and the gold cuff. Let the gathered
+            // centre slip around the arm, expanding only on the loaded side.
+            bool onLeft = v.position.w == \(CompanionBone.leftArm.rawValue);
+            float4 load = onLeft ? d.leftSleeve : d.rightSleeve;
+            float w = smoothstep(-10.8,-6.4,p.y)*(1.-smoothstep(-5.,1.6,p.y));
+            float2 radial = p.xz * rsqrt(max(.01,dot(p.xz,p.xz)));
+            float radialLoad = dot(radial,load.xz);
+            float outside = (onLeft ? -1. : 1.)*radial.x;
+            float gather = load.w*(.56-.44*outside);
+            offset.xz = w*(.39*(load.xz-radial*min(0.,radialLoad))+.34*gather*radial);
+            offset.y = .69*w*gather;
+            v.normal.y += .14*(p.y+5.8)*w*(gather+.37*radialLoad);
+            v.tint.g = w*(gather+.33*radialLoad);
         }
         v.position.xyz += offset;
         v.normal.y += dot(v.normal.xyz,slope);
@@ -101,10 +140,8 @@ extension CompanionRenderer {
     struct Output {
         float4 clip [[position]];
         float3 local, normal, tint, light;
-        #if NAVIGATOR
         float3 projected;
         float pitch [[flat]];
-        #endif
         float2 uv;
         float strand;
         float finish [[flat]];
@@ -112,7 +149,7 @@ extension CompanionRenderer {
     constant float3 sun = float3(-0.48,0.64,0.6);
     float3 fromLight(float3 p, float span) {
         // Zoom the same shadow map with the portrait camera.
-        float extent = NAVIGATOR ? clamp(.61*span,39.,136.) : 116.;
+        float extent = clamp(.61*span,39.,136.);
         return float3(dot(p,float3(0.8,0.6,0.0))/extent,
                       dot(p,float3(-0.36,0.48,-0.8))/extent, 0.5-dot(p,sun)*0.0025);
     }
@@ -120,7 +157,6 @@ extension CompanionRenderer {
     // pushes up and the mandible moves down and back around the jaw hinge.
     float3 sculpt(Input v, float4 params, float4 face, constant Deformation &d) {
         float3 p = v.position.xyz;
-        #if NAVIGATOR
         float blink = p.x < 0 ? params.y : params.z;
         float4 feeling = d.expression;
         if (v.normal.w == 13 || v.normal.w == 14) {
@@ -218,32 +254,11 @@ extension CompanionRenderer {
             }
         }
         return p;
-        #else
-        if (v.normal.w != 1 || p.z < 2.5) return p;
-        float front = smoothstep(2.5,10.0,p.z);
-        float side = abs(p.x);
-        float mouth = 1.0-smoothstep(3.7,8.1,side);
-        float jaw = (1.0-smoothstep(5.4,8.0,p.y)) * front;
-        float lips = mouth*(1.0-smoothstep(1.2,3.1,abs(p.y-6.65)))*front;
-        float cheek = (1.0-smoothstep(1.4,5.2,length(float2(side-7.1,p.y-11))))*front;
-        float lift = params.w;
-        float lid = p.x<0 ? params.y : params.z;
-        float eye = (1.0-smoothstep(1.8,4.2,abs(p.y-16.4))) * smoothstep(0.7,4.7,side) * front;
-        float brow = (1.0-smoothstep(1.7,4.3,abs(p.y-22.6))) * front;
-        float open = face.w;
-        p.x += lips*p.x*(0.115*lift-0.09);
-        p.y += -0.67*open*jaw + lips*(lift-0.57)*0.75;
-        p.y += (1.0-open)*mouth*jaw*0.35;
-        p.y += cheek*0.55*lift + brow*(0.88*face.z - 0.25*lid);
-        p.z += 0.39*cheek*lift - 0.46*jaw*open - 0.27*eye*lid;
-        return p;
-        #endif
     }
     float3 drape(float3 point, Input v, float support, constant float3x4 *bones) {
-        #if NAVIGATOR
         if (v.normal.w == 19) {
             // Slide cloth along the outer thigh, especially the rear leg of a split squat.
-            uint index = v.position.x < 0 ? \(CompanionBone.leftThigh.rawValue) : \(CompanionBone.rightThigh.rawValue);
+            uint index = v.tint.b < 0 ? \(CompanionBone.leftThigh.rawValue) : \(CompanionBone.rightThigh.rawValue);
             float3 hip = float4(0.,0.,0.,1.) * bones[index];
             float3 leg = float4(0.,-\(CompanionCharacter.xinglan.thighLength),0.,0.) * bones[index];
             float t = saturate(dot(point-hip,leg)/max(1.,dot(leg,leg)));
@@ -259,11 +274,18 @@ extension CompanionRenderer {
             point.y = support+1.5/(1+drop*.68);
         }
         if (v.normal.w == 12 && v.tint.w > .38 && v.tint.w < .62) {
+            // Keep the lower ponytail outside the moving puff sleeve.
+            // Its centreline follows the upper arm, including overhead lifts.
+            float3x4 arm = bones[\(CompanionBone.leftArm.rawValue)];
+            float3 local = (arm*(point-float4(0,0,0,1)*arm)).xyz;
+            local.y -= clamp(local.y,-9.,0.);
+            float radius = length(local);
+            float push = max(0.,6.78-radius)*smoothstep(23.,36.,-v.position.y);
+            point += float4(local*(push/max(.01,radius)),0)*arm;
             float drop = max(0.,support+1.2-point.y);
             point.x -= .41*drop;
             point.y += drop;
         }
-        #endif
         return point;
     }
     vertex float4 shadowVertex(uint id [[vertex_id]], const device Input *mesh [[buffer(0)]],
@@ -301,7 +323,10 @@ extension CompanionRenderer {
         Output o;
         o.clip = float4(2*p.xy/params.x, 0.5-p.z*0.002, 1);
         o.local = v.normal.w == 13 ? local : v.position.xyz;
-        #if NAVIGATOR
+        #if FEIYU
+        // Keep the sleeve stripe and zipper on their original fabric points.
+        if (v.normal.w == 22 || v.normal.w == 24) o.local = mesh[id].position.xyz;
+        #endif
         o.projected = p.xyz;
         o.pitch = glance(d.viewAxis.xyz);
         // Resolve neck vertices in the moving head frame. The cast shadow
@@ -312,12 +337,10 @@ extension CompanionRenderer {
             float3 across = float4(1,0,0,0)*head;
             o.local = (head*offset).xyz / max(dot(across,across),.001);
         }
-        #endif
         float3 normal = (view * float4(float4(v.normal.xyz,0) * model,0)).xyz;
-        o.light = fromLight(p.xyz + normal*(NAVIGATOR ? .38 : .71),params.x);
+        o.light = fromLight(p.xyz + normal*.38,params.x);
         o.uv = v.uv;
         o.strand = v.tint.w;
-        #if NAVIGATOR
         // The cornea uses the strand channel for the same pitch as the lids.
         if (v.normal.w == 13) o.strand = downward(d.viewAxis.xyz);
         // The skin has no strand index. Reuse it for the opposite
@@ -326,63 +349,11 @@ extension CompanionRenderer {
             o.uv = jawCurve(form,d.turn.x);
             o.strand = 1.414214*form.y-o.uv.x;
         }
-        #endif
         o.normal = normal;
         o.tint = v.tint.xyz;
         o.finish = v.normal.w;
         return o;
     }
-    // A rounded aperture sits over the eyeball. The top lash travels
-    // down to meet the lower lid, without fading a second eye over it.
-    float3 eyeColor(float2 pixel, float2 gaze, float lid, float3 skin, float3 base, float aa) {
-        float side = pixel.x<474 ? -1.0 : 1.0;
-        float x = abs(pixel.x-474.0), y = pixel.y;
-        float v = (x-125.0)/59.0;
-        float arc = sqrt(saturate(1.0-v*v));
-        float top = 493.0 - 45.0*arc - 10.0*v;
-        float bottom = 493.0 + 27.0*arc - 10.0*v;
-        float closed = 501.0 - 21.0*arc - 6.0*v;
-        float upper = mix(top-12.0*min(0.0,gaze.y),closed,lid);
-        float lower = mix(bottom,closed,lid);
-        float2 delta = float2(x-117.5-side*19.0*gaze.x, y-486.0+13.5*gaze.y);
-        // Round, warm irises with a shaded rim, a pupil and a catchlight
-        // which moves less than the eye. The upper lid casts a soft shadow.
-        float radius = length(delta);
-        float3 iris = mix(float3(0.20,0.093,0.048),float3(0.56,0.298,0.116),smoothstep(-23.0,33.0,delta.y));
-        iris *= 1.0-0.49*smoothstep(31.0,39.0,radius);
-        iris = mix(float3(0.095,0.045,0.027),iris,smoothstep(22.0-aa,22.0+aa,radius));
-        float sclera = smoothstep(0.0,19.0,min(y-upper,lower-y));
-        float3 eye = mix(iris,float3(1.0,0.924,0.844)*(0.79+0.21*sclera),smoothstep(39.0-aa,39.0+aa,radius));
-        eye *= 0.73+0.27*smoothstep(0.0,19.0,y-upper);
-        float shine = 1.0-smoothstep(5.8-aa,5.8+aa,length(delta+float2(side*10.0,14.0)));
-        shine += 0.64*(1.0-smoothstep(2.7-aa,2.7+aa,length(delta-float2(side*9.0,12.0))));
-        eye += (1.0-eye)*saturate(shine);
-        float edge = min(59.0-abs(x-125.0),min(y-upper,lower-y));
-        float opening = smoothstep(-aa,aa,edge) * (1.0-smoothstep(0.83,1.0,lid));
-        float3 line = float3(0.193,0.086,0.052);
-        float3 result = mix(skin,eye,opening);
-        // A tapered sweep, including the upturned outer corner.
-        float d = clamp(v,-1.0,0.84);
-        float arch = sqrt(1.0-d*d);
-        float eyelash = mix(493.0-45.0*arch-10.0*d-12.0*min(0.0,gaze.y),501.0-21.0*arch-6.0*d,lid);
-        float tip = max(0.0,v-0.84);
-        eyelash += tip*(55.0-126.0*tip);
-        float weight = smoothstep(-1.04,-0.23,v)*(1.0-smoothstep(0.89,1.36,v));
-        float thickness = (5.3+2.6*d)*weight;
-        float lash = thickness-abs(y-eyelash+0.66*thickness);
-        // Fine outer lashes lift with the same eyelid.
-        float outside = saturate((v-0.14)*1.25);
-        float hairs = sin(v*36.0+0.36*(y-eyelash));
-        float flick = smoothstep(0.63,0.99,hairs)*outside*(1.0-smoothstep(0.84,1.1,v));
-        float ink = smoothstep(-aa,aa,lash+flick*8.0)*smoothstep(0.0,0.23,weight);
-        float shadow = 1.0-smoothstep(1.0,24.0,-lash);
-        result *= 1.0 - float3(0.28,0.41,0.48)*shadow*weight;
-        result = mix(result,line,ink);
-        float bounds = smoothstep(51.0,65.0,x)*(1.0-smoothstep(201.0,213.0,x));
-        bounds *= smoothstep(410.0,435.0,y)*(1.0-smoothstep(520.0,534.0,y));
-        return mix(base,result,bounds);
-    }
-    #if NAVIGATOR
     // Depth-tested contour shell for the large viewer. Push the ink behind
     // the surface so open hair cards don't paint over the face or eyelids.
     struct Outline { float4 clip [[position]]; half4 color; };
@@ -424,6 +395,10 @@ extension CompanionRenderer {
         p.z -= .25 + 2.2*width + 16.*saturate(n.z);
         half3 ink = skinTone ? half3(.58,.257,.267) : metal ? half3(.43,.215,.16)
                          : k == 12 ? half3(.307,.218,.455) : half3(.119,.093,.246);
+        #if FEIYU
+        if (k == 21) ink = half3(.36,.047,.048);
+        if (k >= 22) ink = half3(.32,.143,.132);
+        #endif
         if (k == 10 || k == 20) {
             float lip = 1.-smoothstep(.28,1.09,abs(v.position.y-lipSeamY));
             ink = mix(ink,half3(.814,.485,.473),half(d.turn.z*.84*lip));
@@ -437,6 +412,7 @@ extension CompanionRenderer {
 
     \(portraitMaterials)
 
+    \(feiyuMaterials)
     // The fringe and cap use the same painted light band in head space.
     float3 hairColor(Output f, float3 dye, float3 n, float key, float vis, float side) {
         if (abs(f.strand*255.-44.) < .5) {
@@ -599,6 +575,14 @@ extension CompanionRenderer {
             sweep = mix(sweep,float3(.411,.753,.893),.943*(1.-smoothstep(.645,6.91,p.y)));
             violet = mix(violet,sweep,sweptSide*.943);
         }
+        if (!fringe && !crown) {
+            // Reflect a broken silk ribbon at the bend of the ponytail.
+            float axis = abs(t-.56+.07*bend+.026*h);
+            float sheen = (1.-smoothstep(.016,.087+fwidth(axis),axis))*bevel;
+            float light = smoothstep(-.09,.51,key)*(.28+.72*vis);
+            violet += float3(.133,.158,.195)*sheen*light;
+            violet += float3(.05,.098,.126)*tip*ridge*light;
+        }
         float rim = (1.-smoothstep(.033,.34,abs(n.z)))*saturate(.793*n.x+.447*n.y);
         return violet + float3(.334,.41,.505)*rim;
     }
@@ -609,32 +593,30 @@ extension CompanionRenderer {
         float glint = smoothstep(.76,.86,spec) + .62*(1.-smoothstep(.02,.18,abs(axis+.21)));
         return mix(metal,float3(1.,.983,.85),saturate(glint))*(.83+.17*vis);
     }
-    #endif
+
+    fragment float4 shadeFloor(Output f [[stage_in]], constant float4 *contacts [[buffer(1)]]) {
+        float opacity = 0.0;
+        for (int i=0; i<3; ++i) {
+            float4 center = contacts[i];
+            float2 delta = (f.local.xz-center.xy)/center.z;
+            opacity += center.w * pow(saturate(1.0-dot(delta,delta)),2.0);
+        }
+        if (opacity < 0.001) discard_fragment();
+        return float4(0.17,0.10,0.075,opacity);
+    }
 
     fragment float4 shadeFigure(Output f [[stage_in]], texture2d<float> face [[texture(0)]],
-                                 #if NAVIGATOR
                                  texture2d<float> uniformArt [[texture(2)]], texture2d<float> panelArt [[texture(3)]],
                                  constant float4 &headLight [[buffer(3)]],
                                  constant float4 &expression [[buffer(4)]],
-                                 #endif
                                  constant float4 &params [[buffer(0)]],
-                                 constant float4 *contacts [[buffer(1)]], constant float4 &performance [[buffer(2)]], depth2d<float> shadow [[texture(1)]]) {
-        if (f.finish == 5) {
-            float opacity = 0.0;
-            for (int i=0; i<3; ++i) {
-                float4 center = contacts[i];
-                float2 delta = (f.local.xz-center.xy)/center.z;
-                opacity += center.w * pow(saturate(1.0-dot(delta,delta)),2.0);
-            }
-            if (opacity < 0.001) discard_fragment();
-            return float4(0.17,0.10,0.075,opacity);
-        }
+                                 constant float4 &performance [[buffer(2)]], depth2d<float> shadow [[texture(1)]]) {
         constexpr sampler art(filter::linear, mip_filter::linear, address::clamp_to_edge);
         float3 n = f.normal * rsqrt(max(1e-8,dot(f.normal,f.normal)));
         float3 p = f.local;
         int kind = int(f.finish);
         float key = dot(n,sun);
-        float vis = visibility(shadow,f.light,(NAVIGATOR ? .00086 : .0017)+.0019*(1-saturate(key)));
+        float vis = visibility(shadow,f.light,.00086+.0019*(1-saturate(key)));
         float light = mix(0.92,vis,smoothstep(-0.14,0.41,key));
         float sky = saturate(0.5+0.5*n.y);
         float soft = smoothstep(-0.95,1.0,key);
@@ -642,14 +624,13 @@ extension CompanionRenderer {
         float kick = saturate(0.66*n.y + 0.76*n.x);
         float spec = saturate(dot(n,normalize(sun+float3(0,0,1))));
         float lit = (0.48*soft+0.52*saturate(key))*(0.28+0.72*light);
-        float3 fill = float3(0.547,0.473,0.442) + float3(0.16,0.192,0.225)*sky;
-        float3 glow = float3(0.23,0.18,0.134)*rim*kick + float3(0.042,0.026,0.016)*rim;
         float3 color = f.tint;
-        float3 diffuse = (fill + float3(0.428,0.441,0.417)*lit) * (0.855+0.145*light);
-        float3 shine = float3(0.031)*light*pow(spec,10.0);
-        #if NAVIGATOR
         float edge = smoothstep(.52,.95,rim);
         float band = smoothstep(.15,.24,key);
+        #if FEIYU
+        if (kind == 21) return float4(vermilion(f,n,key,vis),1);
+        if (kind >= 22) return float4(trackFabric(p,f.strand,kind,n,key,vis),1);
+        #endif
         if (kind == 20) {
             return mouthColor(f,headLight.w,performance.w,expression.y,face,uniformArt,panelArt);
         }
@@ -667,7 +648,6 @@ extension CompanionRenderer {
             return float4(gilding(n,spec,vis),1);
         }
         if (kind >= 10) {
-            float alpha = 1;
             if (kind == 10) {
                 color = portraitColor(p,performance,expression,headLight,
                                       p.x<0 ? params.y : params.z,f.tint.g,face);
@@ -812,6 +792,8 @@ extension CompanionRenderer {
                     // The underside of the folded ivory cap can sample the
                     // painted shadow next to the sleeve on the source atlas.
                     color = max(color,float3(.67,.58,.67));
+                    float tuck = abs(p.y+6.5+.31*p.x+.68*f.tint.g);
+                    color *= 1.-.15*f.tint.g*(1.-smoothstep(.08,.92+fwidth(tuck),tuck));
                 } else if (f.strand < .1) {
                     // Woven side panels follow the taper of the tunic.
                     float d = abs(p.x)-4.3-.14*(p.y-17.)-.75*smoothstep(29.,38.,p.y);
@@ -852,11 +834,12 @@ extension CompanionRenderer {
                 float fold = sin(.76*p.x+.23*p.y);
                 color *= mix(float3(.68,.69,.91),float3(1.03,1.16,1.21),f.strand);
                 color += float3(.039,.05,.074)*fold;
+                color *= 1.+.14*f.tint.r;
                 color = mix(color,float3(1,.82,.56),trim);
             }
             float3 litColor = color * mix(low,float3(1),band) * shadowTone;
             if (!skin) litColor += float3(.115,.146,.21)*rim*kick;
-            return float4(mix(litColor,ink,edge*.52),alpha);
+            return float4(mix(litColor,ink,edge*.52),1);
         }
         // Shared skeleton, hands, lower body, watch and exercise equipment.
         float3 tint = mix(float3(.64,.59,.78),float3(1),smoothstep(.13,.21,lit));
@@ -878,74 +861,6 @@ extension CompanionRenderer {
         float contour = kind == 6 ? smoothstep(.55,.92,rim) : edge;
         float3 ink = kind == 6 ? float3(.64,.27,.24) : float3(.18,.11,.29);
         return float4(mix(color*tint+enamel+rim*kick*.06,ink,contour*.59),1);
-        #else
-        if (kind == 1 || kind == 6) {
-            float wrap = (0.60*soft+0.40*saturate(key))*(0.25+0.75*light);
-            diffuse = mix(float3(0.722,0.471,0.456),float3(1.05,0.978,0.913),wrap);
-            diffuse += float3(0.087,0.142,0.168)*sky;
-            diffuse *= 0.927 + 0.073*light;
-            shine = float3(0.055,0.047,0.04)*pow(spec,16.0)*light;
-            if (kind == 1) {
-                float2 px = float2(474.0 + p.x*18.2, 788.0 - p.y*18.25);
-                float focus = smoothstep(0.0,3.7,abs(p.x))*(1.0-smoothstep(7.8,10.8,abs(p.x)));
-                px.x -= sign(p.x)*9.55*focus*(1.0-smoothstep(2.35,4.2,abs(p.y-16.37)));
-                float2 size = float2(1774.0,887.0);
-                float2 uv = px/size;
-                float3 expression = face.sample(art,uv).rgb;
-                float aa = clamp(0.55*fwidth(px.y),1.1,8.0);
-                if (p.y>13.6 && p.y<21.1 && abs(p.x)>2.5) {
-                    float lid = p.x < 0 ? params.y : params.z;
-                    float2 skinUV = float2(px.x+887.0,427.0+0.27*(px.y-427.0))/size;
-                    float3 skin = face.sample(art,skinUV).rgb;
-                    float3 lower = face.sample(art,float2(uv.x,533.0/887.0)).rgb;
-                    skin = mix(skin,lower,smoothstep(479.0,529.0,px.y));
-                    expression = eyeColor(px,performance.xy,lid,skin,expression,aa);
-                }
-                float mouth = (1.0-smoothstep(9.5,10.5,p.y))*(1.0-smoothstep(5.1,7.3,abs(p.x)));
-                if (mouth > 0) {
-                    float3 laugh = face.sample(art, uv+float2(0.5,0)).rgb;
-                    expression = mix(expression,laugh,mouth*smoothstep(0.2,0.76,performance.w));
-                }
-                float mask = smoothstep(4.4,8.65,p.z)*(1.0-smoothstep(10.94,12.48,abs(p.x)));
-                mask *= smoothstep(0.48,2.6,p.y)*(1.0-smoothstep(29.5,31.7,p.y));
-                mask *= 1.0-smoothstep(24.2,28.51,p.y+0.313*abs(p.x));
-                color = mix(color,expression,mask);
-                diffuse = mix(diffuse,float3(1.019,1.004,0.989),mask*(0.686+0.153*light));
-                shine *= 0.38;
-            }
-        } else if (kind == 3) {
-            // Longitudinal grain and broad satin highlights follow the swept locks.
-            float s = f.strand + 0.008*sin(p.y*0.71+p.z*0.37);
-            float grain = sin(s*81.0) + 0.59*sin(s*168.0) + 0.29*sin(s*239.0);
-            float fibre = 1.0 + 0.062*grain/(1.0+30.0*fwidth(s));
-            float gloss = pow(spec,12.0);
-            color *= fibre;
-            diffuse = (float3(0.397,0.331,0.327) + 0.29*sky + 0.465*lit) * (0.68+0.32*light);
-            shine = float3(0.091,0.068,0.054)*(0.5+0.5*light)*(gloss+0.64*pow(spec,3.2));
-            glow *= 0.84;
-        } else if (kind == 4) {
-            shine = float3(0.29)*(pow(spec,26.0)+0.23*pow(spec,5.0))*light;
-        } else if (kind == 7 || kind == 2) {
-            float grain = fract(52.982*fract(dot(f.clip.xy,float2(0.06711,0.005837))));
-            diffuse *= 0.985+(grain-0.5)*0.069;
-            shine = float3(0.049)*sky*pow(spec,4.0);
-            glow += float3(0.08,0.071,0.065)*rim*sky;
-        }
-        // Contact darkening under the fringe, hem and rolled sleeves.
-        float ao = 1.0;
-        if (kind == 1) {
-            float fringe = smoothstep(18.1,28.7,p.y - min(0.0,0.42*p.x));
-            ao -= 0.175*fringe + 0.089*smoothstep(9.7,13.2,abs(p.x));
-        } else if (kind == 2) {
-            ao -= 0.109*smoothstep(32.1,42.4,p.y);
-            ao -= 0.083*exp(-0.27*(p.y-7.4)*(p.y-7.4));
-        } else if (kind == 3) {
-            ao -= 0.20*(1.0-smoothstep(1.0,14.0,p.y))*smoothstep(8.0,15.0,abs(p.x));
-        } else if (kind == 7 && f.tint.r<0.4) {
-            ao -= 0.19*smoothstep(-4.5,3.8,p.y);
-        }
-        return float4(saturate((color*diffuse+shine+glow)*ao),1);
-        #endif
     }
     """
 }
