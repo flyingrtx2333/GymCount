@@ -1,0 +1,71 @@
+import Foundation
+
+@main
+enum VerifyCompanionJourney {
+    @MainActor static func main() async throws {
+        let calendar = TrainingPlanCalendar.local
+        let now = calendar.date(from: DateComponents(year: 2026, month: 4, day: 21, hour: 10))!
+        func day(_ n: Int) -> Date { calendar.date(byAdding: .day, value: n, to: now)! }
+        func record(_ n: Int, _ reps: Int, weight: Double = 10) -> PhoneTrainingSession {
+            let set = PhoneTrainingSet(exercise: .bicepCurl, weight: weight, reps: reps)
+            return PhoneTrainingSession(startTime: day(n), endTime: day(n).addingTimeInterval(10),
+                                        sets: [set], exercise: .bicepCurl, weight: weight, manualEntry: true)
+        }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let defaults = UserDefaults(suiteName: root.lastPathComponent)!
+        defer {
+            defaults.removePersistentDomain(forName: root.lastPathComponent)
+            try? FileManager.default.removeItem(at: root)
+        }
+        let file = root.appendingPathComponent("memory.json")
+        let store = CompanionMemoryStore(url: file, visible: true, now: now)
+        precondition(store.error == nil && store.memory.periods.count == 1)
+        precondition(!store.arrange(now, now: now))
+        precondition(store.arrange(day(1), now: now))
+        precondition(store.arrange(day(2), now: now))
+        precondition(store.arrange(nil, now: now))
+        precondition(store.memory.appointments.days.isEmpty)
+        precondition(store.arrange(day(1), now: now))
+        precondition(store.arrange(day(6), now: day(2)))
+        store.setVisible(false, now: day(3))
+        store.setVisible(true, now: day(5))
+        let backup = try store.backupData()
+        let reload = CompanionMemoryStore(url: file, visible: true, now: day(6))
+        precondition(reload.memory == store.memory)
+        let old = record(-1, 7), first = record(0, 8), late = record(1, 9), hidden = record(4, 9)
+        let recent = record(6, 10), zero = record(2, 0)
+        func insights(_ records: [PhoneTrainingSession]) -> CompanionTrainingInsights {
+            CompanionTrainingInsights(records: records, memory: store.memory, now: day(7), calendar: calendar)
+        }
+        let initial = insights([recent, first, old, zero, hidden, recent])
+        precondition(initial.days == 2 && initial.journal.count == 2 && initial.fulfilled == [20260427])
+        precondition(initial.journal.last?.progress?.previous == 7 && initial.journal.last?.milestone == 1)
+        let all = insights([old, first, late, recent, hidden, record(1, 9), record(9, 1)])
+        precondition(all.days == 3 && all.journal.count == 4 && all.journal.first?.milestone == 3)
+        precondition(all.fulfilled == [20260422, 20260427] && all.journal.filter(\.met).count == 2)
+        precondition(insights([first, record(1, 12, weight: 5)]).journal.first?.progress == nil)
+        var mixed = late
+        mixed.sets.append(PhoneTrainingSet(exercise: .bicepCurl, weight: 11, reps: 12))
+        precondition(insights([first, mixed, recent]).journal.first?.progress == nil)
+        precondition(insights([first, recent]).journal.first?.returnAfter == 6)
+        let records = PhoneWorkoutStore(defaults: defaults, reminderID: root.lastPathComponent,
+                                        watchArchiveURL: root.appendingPathComponent("watch-history.json"))
+        let export = try await records.exportBackup(companionMemory: backup)
+        defer { try? FileManager.default.removeItem(at: export) }
+        let preview = try await records.readBackup(export)
+        precondition(preview.backup.companionMemory == backup)
+        let legacy = try JSONEncoder().encode(RecordBackup(snapshot: RecordSnapshot()))
+        let oldBackup = try JSONDecoder().decode(RecordBackup.self, from: legacy)
+        precondition(oldBackup.companionMemory == nil)
+        precondition(store.personalize(" M ", encouragement: .quiet))
+        try store.restore(backup, visible: true)
+        precondition(store.memory == reload.memory)
+        try Data("broken".utf8).write(to: file)
+        let damaged = CompanionMemoryStore(url: file, visible: true)
+        precondition(damaged.error != nil && !damaged.personalize("x", encouragement: .quiet))
+        try backup.write(to: file)
+        damaged.retry(visible: true)
+        precondition(damaged.error == nil && damaged.memory == reload.memory)
+        print("PASS memory, corrected history, delayed appointments, visibility, backup and recovery")
+    }
+}

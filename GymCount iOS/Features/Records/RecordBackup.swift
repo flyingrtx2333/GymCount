@@ -24,6 +24,7 @@ struct RecordBackup: Codable {
     var timelines: [WorkoutTimeline]? = nil
     var reportSensors: [RecordReportSensorBackup]? = nil
     var trainingPlan: Data? = nil
+    var companionMemory: Data? = nil
 }
 
 enum RecordFileError: LocalizedError {
