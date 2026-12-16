@@ -117,7 +117,16 @@ import simd
             let still = clock.sample(character: character, resting: resting, at: nil)
             precondition(simd_distance(first, still.joints[hand].columns.3) < 0.001)
         }
-        print("PASS standing and seated welcome, delayed draw, tap, replay and reduced motion")
+        var cheer = CompanionGreetingClock()
+        cheer.update(playing: true, request: 0, portrait: .celebration)
+        var smiled = false
+        for i in 0...180 {
+            let pose = cheer.sample(character: character, resting: false, at: Double(i) / 60, portrait: .celebration)
+            verifyAttachments(pose)
+            smiled = smiled || pose.smile > 0.9
+        }
+        precondition(smiled)
+        print("PASS standing, seated and milestone gestures, delayed draw, tap, replay and reduced motion")
     }
 
     static func verifyRecordPortrait(_ character: CompanionCharacter) {

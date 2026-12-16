@@ -111,6 +111,31 @@ enum VerifyCompanionJourney {
         defer { try? FileManager.default.removeItem(at: export) }
         let preview = try await records.readBackup(export)
         precondition(preview.backup.companionMemory == backup)
+        precondition(records.deleteRecords(ids: [id]))
+        try await records.mergeBackup(preview, includeDeleted: true, previousCompanion: backup)
+        try await records.mergeBackup(preview, includeDeleted: true, previousCompanion: backup)
+        let before = try await records.exportBeforeRestore()
+        defer { try? FileManager.default.removeItem(at: before) }
+        let undo = try await records.readBackup(before)
+        precondition(undo.backup.companionMemory == backup)
+        precondition(insights(records.history).journal.count == 1 && insights(records.history).fulfilled == [20260422])
+
+        let points = (1...10).map { i in
+            WorkoutReport.Repetition(id: UUID(), completedAt: day(2).addingTimeInterval(Double(i)), weight: 10)
+        }
+        let set = WorkoutReport.SetRecord(id: UUID(), exercise: .bicepCurl, repetitions: points)
+        let report = WorkoutReport(startedAt: day(2), endedAt: day(2).addingTimeInterval(15), sets: [set])
+        let full = WorkoutSync.Record(id: UUID(), date: day(2), exercise: set.exercise.rawValue, totalReps: 10,
+                                      maxWeight: 10, duration: 15, workoutReport: report)
+        try records.acceptWatchHistory([full])
+        var grouped = records.history.first { $0.id == full.id }!
+        precondition(insights(records.history).journal.first?.progress?.previous == 9)
+        let ids = points.map(\.id)
+        grouped.reportGrouping = [Array(ids.prefix(5)), Array(ids.suffix(5))]
+        let split = insights([late, grouped])
+        precondition(split.journal.first?.progress == nil && split.latest[.bicepCurl]?.counts == [5, 5])
+        grouped.reportGrouping = [ids]
+        precondition(insights([late, grouped]).journal.first?.progress?.last == 10)
         let legacy = try JSONEncoder().encode(RecordBackup(snapshot: RecordSnapshot()))
         let oldBackup = try JSONDecoder().decode(RecordBackup.self, from: legacy)
         precondition(oldBackup.companionMemory == nil)
