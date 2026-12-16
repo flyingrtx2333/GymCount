@@ -3,6 +3,13 @@
 本文件完整归档自 `AGENTS.md`，记录历史内部 TestFlight 与 App Store 提交凭证、验证边界与构建说明。
 仅在回溯历史构建、核对历史交付 UUID 或对比旧版本行为时按需查阅。
 
+## 内部 TestFlight 2026-12-16（146）
+
+- 1.1.12（146）归档自 `67233ba3e4a8e57d6cff5c67fea22a27c6ee6252`，包含 `37dcabc`。健身伴侣提供星澜和绯羽。原先选择栗栗的用户转为星澜，保留显示开关。按两种发型和服装分别计算回弹、抬臂张力和下摆，复用纹理，分离半透明接触阴影，按电量和热状态调节帧率。
+- 提交快照核对 1,110 个 Git 文件，架构和 13 项快速检查通过。Metal 回读两位角色的头发、布料及口型，模拟器通过 3 项角色库测试及 1 项内测配置旋转测试。配套和独立 iPhone 工程的 Release 编译通过。伴侣资源按归档 `Assets.car` 统计，由 145 的 12,423,734 字节降至 9,593,023 字节。未做 iPhone 真机耗电、发热及手表联动验收。
+- `GymCount Internal TestFlight` 在 Aqua 签名并导出内部专用 IPA。核验 iPhone、Watch 和实时活动的版本、签名和二进制 UUID。苹果接收文件与本地 IPA 的大小及 MD5 一致，`ARTIFACT_MATCH 63143314 D0731C81DA9DA1B120F425B058074997`。
+- Delivery UUID `5aad7309-5ef3-47ad-9491-d4bf2b5f5a7e`，`BUILD-STATUS: VALID`，`INTERNAL_ONLY`，内部组 `flyingrtx` 为 `IN_BETA_TESTING`。简中、繁中、英文和韩文说明均已回读。商店版本与关联构建未变，1.1.11（145）为 `READY_FOR_SALE`。产物在 `build/TestFlight-1.1.12-146/`。
+
 ## TestFlight 与 App Store 2026-12-16（145）
 
 - 1.1.11（145）归档自 `52616ea4da230615bc0bd8a74b0ffabe57141adb`。哑铃跟练页报数时完整显示训练状态、重量与单位。iPhone SE 和 16 Pro Max 模拟器共检查 14 个画面，覆盖四语、小数重量与辅助功能字号，未做真机佩戴验收。
