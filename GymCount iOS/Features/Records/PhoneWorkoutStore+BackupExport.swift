@@ -162,13 +162,13 @@ extension PhoneWorkoutStore {
         publish(next); invalidateTimelines()
     }
 
-    func exportBackup(trainingPlan: Data? = nil) async throws -> URL {
+    func exportBackup(trainingPlan: Data? = nil, companionMemory: Data? = nil) async throws -> URL {
         await beginFileOperation(); defer { endFileOperation() }
         guard readable else { throw RecordFileError.unavailable }
         let files = RecordFileWorkspace(snapshot: state, snapshotURL: snapshotURL)
         return try await WorkoutFileIO.shared.perform {
             let url = FileManager.default.temporaryDirectory.appendingPathComponent("PowerReps-Backup-" + UUID().uuidString + ".json")
-            do { try files.writeBackup(to: url, trainingPlan: trainingPlan); return url }
+            do { try files.writeBackup(to: url, trainingPlan: trainingPlan, companionMemory: companionMemory); return url }
             catch { try? FileManager.default.removeItem(at: url); throw error }
         }
     }
@@ -201,10 +201,10 @@ extension PhoneWorkoutStore {
                                     draftsIncludingDeleted: recoverable.isEmpty ? drafts : draftCount(restoring: recoverable))
     }
 
-    func mergeBackup(_ preview: RecordRestorePreview, includeDeleted: Bool = false, previousPlan: Data? = nil) async throws {
+    func mergeBackup(_ preview: RecordRestorePreview, includeDeleted: Bool = false, previousPlan: Data? = nil, previousCompanion: Data? = nil) async throws {
         await beginFileOperation(); defer { endFileOperation() }
         let files = RecordFileWorkspace(snapshot: state, snapshotURL: snapshotURL), canRead = readable
-        let next = try await WorkoutFileIO.shared.perform { try files.restore(preview, readable: canRead, includeDeleted: includeDeleted, previousPlan: previousPlan) }
+        let next = try await WorkoutFileIO.shared.perform { try files.restore(preview, readable: canRead, includeDeleted: includeDeleted, previousPlan: previousPlan, previousCompanion: previousCompanion) }
         readable = true; publish(next); invalidateTimelines()
     }
 
@@ -273,10 +273,10 @@ struct RecordFileWorkspace {
         try writeBackup(to: url)
         return try Data(contentsOf: url)
     }
-    func writeBackup(to destination: URL, trainingPlan: Data? = nil) throws {
+    func writeBackup(to destination: URL, trainingPlan: Data? = nil, companionMemory: Data? = nil) throws {
         let url = destination.deletingLastPathComponent().appendingPathComponent(".backup-" + UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: url) }
-        let header = try JSONEncoder().encode(RecordBackup(snapshot: snapshot, trainingPlan: trainingPlan))
+        let header = try JSONEncoder().encode(RecordBackup(snapshot: snapshot, trainingPlan: trainingPlan, companionMemory: companionMemory))
         guard header.count <= PhoneWorkoutStore.maximumBackupBytes else { throw RecordFileError.tooLarge }
         do {
             try writeLegacy(header, to: url)
@@ -408,7 +408,7 @@ struct RecordFileWorkspace {
         if old != cache.attempts { try? JSONEncoder().encode(cache).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
         return next
     }
-    func restore(_ preview: RecordRestorePreview, readable: Bool, includeDeleted: Bool, previousPlan: Data? = nil) throws -> RecordSnapshot {
+    func restore(_ preview: RecordRestorePreview, readable: Bool, includeDeleted: Bool, previousPlan: Data? = nil, previousCompanion: Data? = nil) throws -> RecordSnapshot {
         // Recompute from current state: Watch batches may have arrived during preview.
         try PhoneWorkoutStore.validateBackup(preview.backup)
         var next = state
@@ -424,7 +424,7 @@ struct RecordFileWorkspace {
         try PhoneWorkoutStore.validate(next)
         if readable {
             try PhoneWorkoutStore.write(state, to: snapshotURL.deletingLastPathComponent().appendingPathComponent("before-restore.json"))
-            try writeBackup(to: snapshotURL.deletingLastPathComponent().appendingPathComponent("before-restore-training-records.json"), trainingPlan: previousPlan)
+            try writeBackup(to: snapshotURL.deletingLastPathComponent().appendingPathComponent("before-restore-training-records.json"), trainingPlan: previousPlan, companionMemory: previousCompanion)
         } else if FileManager.default.fileExists(atPath: snapshotURL.path) {
             // Preserve the exact unreadable file before explicitly confirmed recovery.
             let original = snapshotURL.deletingLastPathComponent().appendingPathComponent("before-recovery-" + UUID().uuidString + ".json")
