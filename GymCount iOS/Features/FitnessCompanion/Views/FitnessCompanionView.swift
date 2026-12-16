@@ -33,7 +33,7 @@ struct FitnessCompanionView: View {
     private var message: String {
         guard connected else { return String(localized: "我陪你等手表连接。", bundle: strings, locale: locale) }
         if resting || workout.phase == .training {
-            let persona = CompanionPersonality(character: companion.character, memory: journey.memory, bundle: strings)
+            let persona = CompanionPersonality(character: companion.character, bundle: strings)
             return persona.line(.init(resting ? .pause : .start), turn: journey.dialogue.offset + max(0, workout.group - 1))
         }
         return String(localized: "我在，按你的节奏来。", bundle: strings, locale: locale)
@@ -94,9 +94,8 @@ struct FitnessCompanionView: View {
         .task(id: moment) {
             reply = nil
             guard request > 0, connected else { return }
-            let persona = CompanionPersonality(character: companion.character, memory: journey.memory, bundle: strings)
+            let persona = CompanionPersonality(character: companion.character, bundle: strings)
             reply = persona.line(.init(resting ? .pause : .reply), turn: journey.dialogue.offset + request + max(0, workout.group - 1))
-            guard journey.memory.encouragement == .personal else { return }
             #if canImport(FoundationModels)
             if #available(iOS 26, *), SystemLanguageModel.default.availability == .available,
                SystemLanguageModel.default.supportsLocale(locale) {

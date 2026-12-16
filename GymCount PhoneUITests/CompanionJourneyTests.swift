@@ -11,7 +11,8 @@ final class CompanionJourneyTests: XCTestCase {
                                "-records.appearance", large ? "dark" : "light"]
         if large { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] }
         app.launch()
-        XCTAssertTrue(app.buttons["journey-open"].waitForExistence(timeout: 12))
+        XCTAssertTrue(app.buttons["plan-companion"].waitForExistence(timeout: 12))
+        checkAutomaticFlow()
     }
 
     private func shot(_ name: String) {
@@ -29,44 +30,17 @@ final class CompanionJourneyTests: XCTestCase {
         button.tap()
     }
 
-    func testAppointmentAndJournalSurviveRelaunch() {
-        launch()
-        shot("Home")
-        press("journey-schedule")
-        press("journey-later")
-        shot("Date")
-        press("journey-confirm")
-        XCTAssertTrue(app.staticTexts["journey-confirmed"].waitForExistence(timeout: 5))
-        let later = app.buttons["journey-schedule"].label
-        app.terminate()
-        app.launch()
-        XCTAssertTrue(app.buttons["journey-schedule"].waitForExistence(timeout: 10))
-        XCTAssertEqual(app.buttons["journey-schedule"].label, later)
-        press("journey-schedule")
-        press("journey-tomorrow")
-        press("journey-confirm")
-        XCTAssertTrue(app.staticTexts["journey-confirmed"].waitForExistence(timeout: 5))
-        XCTAssertNotEqual(app.buttons["journey-schedule"].label, later)
-        press("journey-open")
-        XCTAssertTrue(app.staticTexts["journey-days"].waitForExistence(timeout: 5))
-        shot("Journal")
-        press("journey-preferences")
-        let nickname = app.textFields["journey-nickname"]
-        XCTAssertTrue(nickname.waitForExistence(timeout: 5))
-        nickname.tap()
-        nickname.typeText("Sky")
-        press("journey-save-preferences")
-        press("journey-close")
-        XCTAssertTrue(app.buttons["plan-companion"].waitForExistence(timeout: 5))
-        XCTAssertTrue((app.buttons["plan-companion"].value as? String)?.contains("Sky") == true)
-        press("journey-schedule")
-        press("journey-cancel")
-        XCTAssertTrue(app.buttons["journey-schedule"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.buttons["journey-schedule"].label, "约下次")
+    private func checkAutomaticFlow() {
+        for id in ["journey-open", "journey-schedule", "journey-confirm", "journey-preferences"] {
+            XCTAssertFalse(app.buttons[id].exists)
+        }
     }
 
-    func testSavedSetAndJournalLink() {
+    func testAutomaticMemoryAfterSavingAndRelaunch() {
         launch()
+        let partner = app.buttons["plan-companion"]
+        let before = partner.value as? String
+        shot("Home")
         press("plan-free")
         press("free-training-manual")
         let reps = app.textFields["record-set-1-reps-field"]
@@ -79,29 +53,49 @@ final class CompanionJourneyTests: XCTestCase {
         if app.buttons["free-training-back"].waitForExistence(timeout: 2) { press("free-training-back") }
         XCTAssertTrue(app.staticTexts["journey-today-reps"].waitForExistence(timeout: 6))
         XCTAssertEqual(app.staticTexts["journey-today-reps"].label, "今日 9 次")
+        XCTAssertTrue(partner.waitForExistence(timeout: 5))
+        let first = "第一次一起练，记好啦。"
+        XCTAssertNotEqual(before, first)
+        let saved = NSPredicate(format: "value == %@", first)
+        XCTAssertTrue(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: saved, object: partner)], timeout: 5) == .completed)
+        checkAutomaticFlow()
+        XCTAssertFalse(app.buttons["plan-create"].exists)
+        XCTAssertFalse(app.buttons["plan-primary"].exists)
+        XCTAssertTrue(app.buttons["plan-week"].isHittable)
+        XCTAssertTrue(app.buttons["plan-free"].isHittable)
         shot("Saved")
-        press("journey-open")
-        XCTAssertTrue(app.staticTexts["journey-days"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.staticTexts["journey-days"].label, "一起练了 1 天")
-        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'journey-record-'")).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 5))
-        shot("FirstEntry")
-        row.tap()
-        XCTAssertTrue(app.buttons["record-more-actions"].waitForExistence(timeout: 6))
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(partner.waitForExistence(timeout: 10))
+        XCTAssertTrue(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: saved, object: partner)], timeout: 5) == .completed)
+        press("plan-free")
+        let free = app.buttons["free-training-companion"]
+        XCTAssertTrue(free.waitForExistence(timeout: 5))
+        XCTAssertTrue((free.value as? String)?.contains("9") == true)
+        checkAutomaticFlow()
+        shot("Recall")
+        press("live-training-exercise-picker")
+        app.buttons["深蹲"].tap()
+        press("live-training-exercise-apply")
+        XCTAssertEqual(free.value as? String, "今天想怎么练？")
+        press("free-training-back")
+        press("plan-week")
+        XCTAssertTrue(app.buttons["week-recommend"].waitForExistence(timeout: 6))
+        press("完成")
+        app.recordTab(1).tap()
+        XCTAssertTrue(app.buttons["record-week-today"].waitForExistence(timeout: 6))
+        shot("Records")
     }
 
     func testKoreanAccessibilityAndTraditionalChinese() {
         launch("ko", large: true)
         shot("Korean-Large")
-        press("journey-open")
-        XCTAssertTrue(app.staticTexts["journey-days"].waitForExistence(timeout: 5))
-        shot("Korean-Journal")
+        press("plan-free")
+        XCTAssertTrue(app.buttons["free-training-companion"].waitForExistence(timeout: 5))
+        checkAutomaticFlow()
         app.terminate()
         launch("zh-Hant")
-        XCTAssertEqual(app.buttons["journey-open"].label, "共同日記")
-        press("journey-schedule")
-        press("journey-custom")
-        XCTAssertTrue(app.datePickers.firstMatch.waitForExistence(timeout: 5))
-        shot("Traditional-Date")
+        XCTAssertTrue(app.buttons["plan-free"].exists)
+        shot("Traditional")
     }
 }

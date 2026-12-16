@@ -180,6 +180,8 @@ final class TrainingPlanTests: XCTestCase {
         XCTAssertTrue(app.buttons["history-record"].firstMatch.waitForExistence(timeout: 5))
         app.buttons["history-record"].firstMatch.tap()
         XCTAssertTrue(app.buttons["record-more-actions"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["companion-highlight"].waitForExistence(timeout: 5))
+        snapshot(app, "Highlight")
     }
 
     func testRestDayAndWeekNavigation() {

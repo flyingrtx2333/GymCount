@@ -145,7 +145,7 @@ struct RecordSettingsView: View {
                             .accessibilityIdentifier("restore-training-plan")
                     }
                     if value.backup.companionMemory != nil {
-                        Toggle("用备份替换伴侣日记和约定", isOn: $replaceJourney).disabled(busy)
+                        Toggle("用备份替换伴侣记忆", isOn: $replaceJourney).disabled(busy)
                             .accessibilityIdentifier("restore-companion")
                     }
                     if draftCount > 0 {
@@ -179,7 +179,7 @@ struct RecordSettingsView: View {
                                 }
                                 if replaceJourney, let data = value.backup.companionMemory {
                                     do { try journey.restore(data, visible: companion.isShown) }
-                                    catch { message = String(localized: "记录已恢复，伴侣日记保存失败。"); return }
+                                    catch { message = String(localized: "记录已恢复，伴侣记忆保存失败。"); return }
                                 }
                                 message = String(localized: "恢复完成")
                             }

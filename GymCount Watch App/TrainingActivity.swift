@@ -98,7 +98,7 @@ final class TrainingReminderScheduler {
     func replace(dates: [Date], enabled: Bool, hour: Int = 20, minute: Int = 0,
                  prefix: String, legacyIDs: [String] = [], goalMinutes: Int? = nil,
                  skipping: Set<String> = [], planned: Set<String> = [],
-                 replacements: [String: String] = [:]) async throws {
+                 plannedMessage: String? = nil) async throws {
         revision &+= 1
         let version = revision
         if busy { await withCheckedContinuation { waiters.append($0) } }
@@ -132,11 +132,8 @@ final class TrainingReminderScheduler {
                 guard version == revision else { return }
                 let content = UNMutableNotificationContent()
                 content.title = String(localized: "训练提醒")
-                let key = TrainingReminderPlan.dayKey(entry.date)
-                if let replacement = replacements[key] {
-                    content.body = replacement
-                } else if planned.contains(key) {
-                    content.body = String(localized: "今天的训练计划还没完成。")
+                if planned.contains(TrainingReminderPlan.dayKey(entry.date)) {
+                    content.body = plannedMessage ?? String(localized: "今天的训练计划还没完成。")
                 } else if let goalMinutes {
                     content.body = String(localized: "今天的训练还未达到 \(goalMinutes) 分钟目标。")
                 } else { content.body = entry.body }
