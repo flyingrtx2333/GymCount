@@ -48,6 +48,28 @@ enum VerifyCompanionJourney {
         mixed.sets.append(PhoneTrainingSet(exercise: .bicepCurl, weight: 11, reps: 12))
         precondition(insights([first, mixed, recent]).journal.first?.progress == nil)
         precondition(insights([first, recent]).journal.first?.returnAfter == 6)
+        let engine = CompanionDialogueEngine(memory: store.memory, insights: all, now: day(6))
+        precondition(engine.greeting(.daily).scene == .milestone)
+        for (elapsed, scene) in [(3, CompanionDialogueEngine.Scene.back), (7, .week), (14, .long)] {
+            var returning = engine
+            returning.now = day(6 + elapsed)
+            precondition(returning.greeting(.plan).scene == scene)
+        }
+        for lang in ["en","zh-Hans","zh-Hant","ko"] {
+            let path = "GymCount iOS/\(lang).lproj/Companion.strings"
+            let data = try Data(contentsOf: URL(fileURLWithPath: path))
+            let lines = try PropertyListSerialization.propertyList(from: data, format: nil) as! [String: String]
+            for actor in CompanionCharacter.allCases {
+                for scene in CompanionDialogueEngine.Scene.allCases {
+                    let key = actor.rawValue + "." + scene.rawValue
+                    let variants = lines[key]!.components(separatedBy: "|")
+                    precondition(Set(variants).count == 5 && !variants.contains(""), key)
+                    if scene == .progress {
+                        precondition(variants.allSatisfy { $0.contains("{a}") && $0.contains("{b}") && $0.contains("{e}") })
+                    }
+                }
+            }
+        }
         let records = PhoneWorkoutStore(defaults: defaults, reminderID: root.lastPathComponent,
                                         watchArchiveURL: root.appendingPathComponent("watch-history.json"))
         let export = try await records.exportBackup(companionMemory: backup)
