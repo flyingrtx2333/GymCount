@@ -19,12 +19,13 @@ extension CompanionPose {
     }
 
     mutating func openHand(_ s: Float, _ palm: M, curl: Float, fan: Float, time: Float,
-                                   press: Float? = nil, victory: Float = 0) {
+                                   press: Float? = nil, victory: Float = 0,
+                                   wave: Float = 0, hanging: Float = 0) {
         joints[(s < 0 ? CompanionBone.leftPalm : .rightPalm).rawValue] = palm
         for i in 0..<5 {
             let digit = CompanionDigit(s,i)
-            let bend: V
-            let spread: Float
+            var bend: V
+            var spread: Float
             if let press {
                 // Index uncurls slightly on contact. The other digits rest
                 // against the palm, with a little more flex on the ulnar side.
@@ -50,6 +51,25 @@ extension CompanionPose {
                     bend = V(0.51,0.95,0.51)*value*(1.08-0.13*Float(i))*(1-extended)
                     let natural = (Float(i)-1.5)*s*(0.035+0.14*fan)
                     spread = natural*(1-extended) + (i == 2 ? -0.24 : 0.24)*extended
+                }
+            }
+            if wave > 0 || hanging > 0 {
+                // The little finger trails the index. Wrist motion peaks
+                // before finger extension, then the fingers settle in sequence.
+                let ulnar = max(0,Float(3-i)/3)
+                let trailing = sin(time*11.5 - 1.45 - 0.94*ulnar)
+                if digit.thumb {
+                    spread += (s*0.80-spread)*wave - s*0.16*hanging
+                    bend += V(0.015,0.045,0)*wave + V(0.025,0.035,0)*hanging
+                } else {
+                    let opening: Float = character == .feiyu ? 0.079 : 0.061
+                    let relaxed = V(0.19,0.32,0.14) + V(0.125,0.275,0.14)*ulnar + V(0.02,0.04,0.02)*sin(time*2.04-0.7*ulnar)
+                    let flex = 0.12 + 0.17*ulnar*ulnar + 0.084*trailing
+                    let lifted = V(0.52,1,0.48)*flex
+                    bend += (lifted-bend)*wave + (relaxed-bend)*hanging
+                    let angle = Float(i)-1.5
+                    let fanAngle = angle*opening + 0.039*trailing - 0.035*ulnar*ulnar
+                    spread += (s*fanAngle-spread)*wave + (s*angle*0.01-spread)*hanging
                 }
             }
             let (root,middle,end) = Self.finger(digit,bend,spread)

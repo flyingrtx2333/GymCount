@@ -38,7 +38,7 @@ extension CompanionMeshBuilder {
                 }
             }
         }
-        oval([0,-24.85,0],[2.86,3.08,2.76],skin,6,sides:20)
+        oval([0,-24.85,0],[2.66,2.87,2.56],skin,6,sides:20)
         joint = s < 0 ? .leftHand : .rightHand
         oval([0,-1.25,0],[3.4,4.15,3.65],skin,6)
         oval([0,-3.05,0],[4.1,3.48,3.91],skin,6)
@@ -48,11 +48,22 @@ extension CompanionMeshBuilder {
         oval([-s*3.2,-2.4,2.67],[1.85,2.76,1.95],skin,6)
         let palm: CompanionBone = s < 0 ? .leftPalm : .rightPalm
         joint = palm
-        // Rounded metacarpals and a continuous heel, narrow at the wrist.
-        loft([[-6.68,0.48,0.51,0],[-5.96,3.04,1.15,0],[-5.16,3.72,1.5,0.02],
-              [-3.78,3.74,1.83,0.13],[-1.88,3.33,2.25,0.06],
-              [0.1,2.78,2.46,0],[1.25,2.13,1.99,0],[1.74,0.2,0.3,0]],skin,6,sides:24)
-        oval([s*1.74,-2.85,1.04],[1.94,2.48,1.14],skin,6,sides:16)
+        // Shape the thumb mound and the arch of the knuckles in the palm
+        // surface, so turning the wrist never exposes a separate pad seam.
+        let profile: [Ring] = [
+            [-6.78,0.54,0.58,0],[-6.19,3.08,1.12,0],[-5.13,3.66,1.44,0.02],
+            [-3.8,3.74,1.72,0.06],[-2.52,3.52,1.97,0.04],[-1.24,3.02,2.14,0],
+            [0.12,2.69,2.35,0],[1.25,2.13,1.99,0],[1.74,0.2,0.3,0]]
+        surface(28,24,skin,6) { angle,t in
+            let r = Self.curve(profile,t)
+            let x = sin(angle), z = cos(angle)
+            let pad = max(0,1-abs(r.x+3)/2.9)
+            let arch = max(0,-r.x-4.4)
+            let mound = pad*pad*(3-2*pad)*max(0,0.72*z+0.69*x*s)
+            return V(x*r.y + s*0.33*mound,
+                     r.x + arch*0.24*x*x,
+                     z*r.z + r.w + 0.66*mound + arch*0.15*x*x)
+        }
         for index in 0..<5 {
             let digit = CompanionDigit(s,index)
             let start = vertices.count
@@ -67,8 +78,18 @@ extension CompanionMeshBuilder {
                 let u = min(1,row/16)
                 let theta = max(0,row-16) * 0.39
                 let depth = -1.48 + (shaft+1.48)*u + cap*sin(theta)
-                let width = r*(1.19-0.43*u)*cos(theta)
-                return digit.along(depth) + V(sin(a)*width,0,-cos(a)*width)
+                // Narrow the shafts between the joints. Leave the pad and
+                // the tip at their calibrated radius for watch contact.
+                let jointDistance = min(abs(depth-digit.first),abs(depth-digit.second))
+                let knuckle = max(0,1-jointDistance/1.12)
+                let taper = 1.19 - 0.43*u - 0.08*sin(.pi*u)
+                let width = r*(taper + 0.064*knuckle*knuckle)*cos(theta)
+                let thickness = width*(1 - 0.09*sin(.pi*u))
+                // Bury the first thumb ring inside the palm instead of
+                // leaving a cut cylinder visible beside the wrist.
+                let root = max(0,-depth/1.48)
+                let inset: Float = digit.thumb ? 1.28*root*root : 0
+                return digit.along(depth) + V(sin(a)*width - s*inset,0,-cos(a)*thickness)
             }
             for i in start..<vertices.count {
                 let depth = digit.base.y - vertices[i].position.y

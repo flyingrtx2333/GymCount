@@ -79,7 +79,32 @@ import simd
         print("PASS \(total) motion frames at 60 Hz")
     }
 
+    static func verifyHandShape(_ character: CompanionCharacter) {
+        var spread: [Float] = []
+        for frame in 0...180 {
+            let pose = CompanionPose.Preview.wave.sample(character: character, time: Float(frame)/60, orbit: 0)
+            for side: Float in [-1,1] {
+                let wrist = pose.joints[(side < 0 ? CompanionBone.leftPalm : .rightPalm).rawValue]
+                func pad(_ index: Int) -> SIMD4<Float> {
+                    let digit = CompanionDigit(side,index)
+                    return wrist.inverse * pose.joints[digit.end.rawValue] * SIMD4(digit.pad,1)
+                }
+                if side > 0 && (48...88).contains(frame) {
+                    let width = pad(3).x - pad(0).x
+                    precondition((6...8.5).contains(width), "Wave spread outside the relaxed range")
+                    spread.append(width)
+                    precondition(pad(0).z > pad(3).z, "Little finger should curl more than index")
+                }
+                if frame == 180 && (side > 0 || character == .feiyu) {
+                    precondition(pad(0).z > pad(3).z && pad(3).z > 1.6, "Straight fingers at rest")
+                }
+            }
+        }
+        precondition(spread.max()! - spread.min()! > 0.12, "Rigid wave")
+    }
+
     static func verifyReactions(_ character: CompanionCharacter) {
+        verifyHandShape(character)
         let palm = CompanionBone.rightPalm.rawValue
         for gesture in CompanionGesture.allCases {
             let portrait = CompanionPose.Portrait.response(gesture)
