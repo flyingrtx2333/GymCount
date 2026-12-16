@@ -72,12 +72,11 @@ struct GymCountPhoneApp: App {
             url: workoutStore.snapshotURL.deletingLastPathComponent().appendingPathComponent("companion-v1.json"),
             visible: defaults.object(forKey: "training.companion.visible") as? Bool ?? true)
         _journey = StateObject(wrappedValue: partner)
-        reminders.companionReminder = { [weak partner, weak workoutStore] in
-            guard let partner, let workoutStore,
-                  defaults.object(forKey: "training.companion.visible") as? Bool ?? true else { return CompanionReminder() }
+        reminders.plannedMessage = {
+            guard defaults.object(forKey: "training.companion.visible") as? Bool ?? true else { return nil }
             let role = defaults.string(forKey: CompanionCharacter.selectionKey).flatMap(CompanionCharacter.init(rawValue:))
-            return CompanionReminder(memory: partner.memory, records: workoutStore.history,
-                                     character: role ?? .defaultCharacter)
+            return (role ?? .defaultCharacter) == .xinglan ? String(localized: "星澜：今天有训练计划，我陪你。")
+                : String(localized: "绯羽：搭档，今天的训练计划准备好啦！")
         }
         partner.didChange = { [weak workoutStore, weak partner, weak reminders] in
             guard let workoutStore else { return }

@@ -25,24 +25,27 @@ struct TrainingPlanGreeting<Summary: View>: View {
     var companion = CompanionPreferences()
     let moment: Moment
     let active: Bool
+    var exercise: ExerciseType?
     @ViewBuilder var summary: Summary
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.verticalSizeClass) private var heightClass
     @Environment(\.accessibilityReduceMotion) private var reduced
     @EnvironmentObject private var journey: CompanionMemoryStore
     @State private var request = 0
-    @State private var presenting = false
+    @EnvironmentObject private var plans: TrainingPlanStore
 
-    private var cue: CompanionDialogueEngine.Cue { journey.dialogue.greeting(moment.scene) }
+    private var cue: CompanionDialogueEngine.Cue {
+        journey.dialogue.greeting(moment.scene, exercise: exercise, schedule: plans.schedule)
+    }
     private var message: String {
         let engine = journey.dialogue
         var selected = cue
         if !request.isMultiple(of: 2) && moment != .rest && !cue.celebrates {
-            if request == 1, let recall = engine.recall, cue.scene != .recall { selected = recall }
+            if request == 1, let recall = engine.recall(for: exercise), cue.scene != .recall { selected = recall }
             else { selected = .init(.reply) }
         }
         let turn = moment == .rest || cue.celebrates ? request : request / 2
-        return CompanionPersonality(character: companion.character, memory: journey.memory)
+        return CompanionPersonality(character: companion.character)
             .line(selected, turn: engine.offset + turn)
     }
 
@@ -65,8 +68,7 @@ struct TrainingPlanGreeting<Summary: View>: View {
                     // The scroll view proposes its height *after* pinned controls.
                     Color.clear.containerRelativeFrame(.vertical) { available, _ in
                         if heightClass == .compact { return 168 }
-                        let bar = Studio.controlHeight + 12
-                        return min(324, max(156, available - 3 * Studio.rowHeight - 10 - bar))
+                        return min(324, max(176, available - 3 * Studio.rowHeight - 10))
                     }
                     HStack(spacing: 0) {
                         VStack(alignment: .leading, spacing: 0) {
@@ -87,10 +89,6 @@ struct TrainingPlanGreeting<Summary: View>: View {
                             .frame(maxWidth: .infinity, alignment: .trailing)
                     }
                 }
-            }
-            if companion.isShown {
-                CompanionJourneyBar(presenting: $presenting)
-                    .padding(.horizontal, Studio.inset)
             }
         }
         .foregroundStyle(Studio.ink)
@@ -146,7 +144,7 @@ struct TrainingPlanGreeting<Summary: View>: View {
     private func figure(width: CGFloat, height: CGFloat) -> some View {
         let seated = moment == .rest && !cue.celebrates
         let size = min(width * (seated ? 1.5 : 1.88), height * (seated ? 1.06 : 1.68))
-        return CompanionGreetingModel(character: companion.character, resting: seated, request: request, active: active && !presenting,
+        return CompanionGreetingModel(character: companion.character, resting: seated, request: request, active: active,
                                       activity: cue.celebrates && !seated ? .celebration : .standard)
             .id(cue.celebrates)
             .frame(width: size, height: size)
@@ -168,5 +166,24 @@ struct TrainingPlanGreeting<Summary: View>: View {
 
     private func respond() {
         withAnimation(RecordMotion.press(reduced: reduced)) { request += 1 }
+    }
+}
+
+struct UnplannedTrainingTitle: View {
+    let today: TrainingPlanActivity.Day
+    let returning: Bool
+    let days: Int
+
+    var body: some View {
+        Group {
+            if today.hasRecords {
+                Text("今日 \(today.totalReps) 次").accessibilityIdentifier("journey-today-reps")
+            } else if returning {
+                if days > 0 { Text("一起练了 \(days) 天") }
+            } else {
+                Text("安排每周训练")
+            }
+        }
+        .font(Studio.Fonts.title).monospacedDigit()
     }
 }

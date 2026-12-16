@@ -2,6 +2,8 @@ import SwiftUI
 
 struct TrainingPlanHome: View {
     @EnvironmentObject private var store: PhoneWorkoutStore
+    @EnvironmentObject private var journey: CompanionMemoryStore
+    private var companion = CompanionPreferences()
     @EnvironmentObject private var plans: TrainingPlanStore
     @EnvironmentObject private var reminder: PhoneTrainingReminder
     @Environment(\.scenePhase) private var scenePhase
@@ -248,7 +250,8 @@ struct TrainingPlanHome: View {
         return VStack(alignment: .leading, spacing: isToday ? 0 : Studio.spacing) {
             if isToday {
                 TrainingPlanGreeting(moment: finished ? .complete : done > 0 ? .resume : .ready,
-                                     active: greetingActive) { progress }
+                                     active: greetingActive,
+                                     exercise: plan.exercises.first { day.completed($0) < $0.sets }?.exercise) { progress }
             } else {
                 progress.padding(Studio.inset)
                     .background(Studio.surface, in: RoundedRectangle(cornerRadius: Studio.mediaRadius))
@@ -427,38 +430,40 @@ struct TrainingPlanHome: View {
     }
 
     @ViewBuilder private var unplanned: some View {
-        if plans.schedule.startsOn == nil {
+        if plans.schedule.startsOn != nil {
+            Text("当日没有计划").font(Studio.Fonts.section)
+            Button(String(localized: "查看记录")) { showRecords(date) }.buttonStyle(StudioSecondaryButton())
+        } else {
+            let today = activity.day(on: date, in: calendar)
+            let returning = isToday && companion.isShown && store.history.contains {
+                $0.totalReps > 0 && $0.startTime <= .now
+            }
             if isToday {
                 TrainingPlanGreeting(moment: .unplanned, active: greetingActive) {
-                    let today = activity.day(on: date, in: calendar)
-                    if today.hasRecords {
-                        Text("今日 \(today.totalReps) 次").font(Studio.Fonts.title).monospacedDigit()
-                            .accessibilityIdentifier("journey-today-reps")
-                    } else {
-                        Text("安排每周训练").font(Studio.Fonts.title)
-                    }
+                    UnplannedTrainingTitle(today: today, returning: returning, days: journey.insights.days)
                 }
             } else {
                 Image(systemName: "calendar.badge.plus").font(.largeTitle).foregroundStyle(Studio.accent).accessibilityHidden(true)
                 Text("安排每周训练").font(Studio.Fonts.title)
             }
-            primary(String(localized: "用推荐方案")) { sheet = .recommendation }
-            Button { sheet = .week } label: { Text("自己安排").frame(maxWidth: .infinity) }.buttonStyle(StudioSecondaryButton())
-                .accessibilityIdentifier("plan-create")
-            freeButton
-        } else {
-            Text("当日没有计划").font(Studio.Fonts.section)
-            Button(String(localized: "查看记录")) { showRecords(date) }.buttonStyle(StudioSecondaryButton())
+            if returning {
+                primary(String(localized: "自由训练"), symbol: "dumbbell.fill", id: "plan-free", action: freeTraining)
+            } else {
+                primary(String(localized: "用推荐方案")) { sheet = .recommendation }
+                Button { sheet = .week } label: { Text("自己安排").frame(maxWidth: .infinity) }
+                    .buttonStyle(StudioSecondaryButton()).accessibilityIdentifier("plan-create")
+                freeButton
+            }
         }
     }
-    private func primary(_ title: String, symbol: String? = nil, action: @escaping () -> Void) -> some View {
+    private func primary(_ title: String, symbol: String? = nil, id: String = "plan-primary", action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 8) {
                 if starting { ProgressView().tint(Studio.onAccent) }
                 else if let symbol { Image(systemName: symbol).accessibilityHidden(true) }
                 Text(title).fixedSize(horizontal: false, vertical: true)
             }.frame(maxWidth: .infinity, minHeight: Studio.controlHeight)
-        }.buttonStyle(StudioPrimaryButton()).accessibilityIdentifier("plan-primary")
+        }.buttonStyle(StudioPrimaryButton()).accessibilityIdentifier(id)
     }
     private var freeButton: some View {
         Button(action: freeTraining) {

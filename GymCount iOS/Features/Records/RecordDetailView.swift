@@ -7,6 +7,8 @@ struct RecordDetailView: View {
     #endif
     @Environment(\.dynamicTypeSize) private var typeSize
     @EnvironmentObject private var store: PhoneWorkoutStore
+    @EnvironmentObject private var journey: CompanionMemoryStore
+    private var companion = CompanionPreferences()
     #if GYMCOUNT_SYNC
     @EnvironmentObject private var capture: PhoneCaptureStore
     #endif
@@ -46,6 +48,15 @@ struct RecordDetailView: View {
                                 Text(item.startTime.formatted(date: .abbreviated, time: .shortened))
                                     .font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
                                     .padding(.leading, groupedDetail || item.exercises.isEmpty || typeSize.isAccessibilitySize ? 0 : exerciseIconSize + 12)
+                            }
+                            if companion.isShown,
+                               let entry = journey.insights.journal.first(where: { $0.id == item.id }),
+                               let cue = journey.dialogue.highlight(entry) {
+                                let actor = CompanionPersonality(character: companion.character)
+                                Text(actor.line(cue, turn: entry.day % 5))
+                                    .font(Studio.Fonts.body).foregroundStyle(Studio.accent)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .accessibilityIdentifier("companion-highlight")
                             }
                             if let report = item.workoutReport {
                                 RecordWholeWorkoutReport(report: report, totalReps: item.totalReps,

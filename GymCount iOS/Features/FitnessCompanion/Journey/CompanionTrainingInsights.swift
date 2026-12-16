@@ -15,35 +15,28 @@ struct CompanionTrainingInsights {
 
     struct Entry: Identifiable {
         let id: UUID
-        let start: Date
         let day: Int
         let reps: Int
         let exercise: ExerciseType?
         let progress: Progress?
         let milestone: Int?
-        let returnAfter: Int?
-        let met: Bool
     }
 
     static let milestones: Set<Int> = [1, 3, 7, 15, 30, 60, 100, 365]
     private(set) var journal: [Entry] = []
-    private(set) var fulfilled = Set<Int>()
     private(set) var days = 0
     private(set) var lastDate: Date?
-    private(set) var recentDays = 0
-    private(set) var favorite: ExerciseType?
-    private(set) var usualHour: Int?
+    private(set) var interval: Int?
+    private(set) var lastExercise: ExerciseType?
+    private(set) var lastTotals: [ExerciseType: Int] = [:]
     private(set) var latest: [ExerciseType: SetSummary] = [:]
 
     init() {}
 
     init(records: [PhoneTrainingSession], memory: CompanionMemory, now: Date,
          calendar: Calendar = TrainingPlanCalendar.local) {
-        let appointments = memory.appointments.days
         let cutoff = calendar.date(byAdding: .day, value: -27, to: calendar.startOfDay(for: now)) ?? now
-        var recent = Set<Int>()
-        var frequency = [ExerciseType: Int]()
-        var hours = [Int: Int]()
+        var recent: [Date] = []
         var previousDay: Int?
         var seen = Set<UUID>()
         let ordered = records.sorted {
@@ -54,12 +47,11 @@ struct CompanionTrainingInsights {
             let date = record.startTime
             let day = TrainingPlanCalendar.key(date, in: calendar)
             let exercises = record.exercises
+            let single = exercises.count == 1 && record.canAttributeTotalsToExercises ? exercises.first : nil
+            lastExercise = single
             if date >= cutoff {
-                recent.insert(day)
-                hours[calendar.component(.hour, from: date), default: 0] += 1
-                if record.canAttributeTotalsToExercises {
-                    for exercise in exercises { frequency[exercise, default: 0] += 1 }
-                }
+                let start = calendar.startOfDay(for: date)
+                if recent.last != start { recent.append(start) }
             }
             // Do not silently drop a mixed-load set, a corrected summary or an
             // intervening session when comparing two last sets.
@@ -69,29 +61,28 @@ struct CompanionTrainingInsights {
                 let prior = latest[exercise]
                 let next = summaries[exercise]
                 latest[exercise] = next
+                lastTotals[exercise] = exercise == single ? record.totalReps : nil
                 if progress == nil, let prior, let next, prior.weight == next.weight,
                    prior.counts.count == next.counts.count,
                    let before = prior.counts.last, let after = next.counts.last, after > before {
                     progress = Progress(current: next, previous: before)
                 }
             }
-            let gap = Self.distance(from: lastDate, to: date, calendar: calendar)
             lastDate = date
             guard memory.includes(date) else { continue }
             let first = day != previousDay
             if first { days += 1; previousDay = day }
-            let met = first && appointments.contains(day)
-            if met { fulfilled.insert(day) }
-            journal.append(Entry(id: record.id, start: date, day: day, reps: record.totalReps,
-                                 exercise: exercises.count == 1 ? exercises.first : nil, progress: progress,
-                                 milestone: first && Self.milestones.contains(days) ? days : nil,
-                                 returnAfter: gap.flatMap { $0 >= 3 ? $0 : nil }, met: met))
+            journal.append(Entry(id: record.id, day: day, reps: record.totalReps,
+                                 exercise: single, progress: progress,
+                                 milestone: first && Self.milestones.contains(days) ? days : nil))
         }
         journal.reverse()
-        recentDays = recent.count
-        favorite = ExerciseType.allCases.filter { frequency[$0] != nil }
-            .max { frequency[$0, default: 0] < frequency[$1, default: 0] }
-        usualHour = hours.keys.sorted().max { hours[$0, default: 0] < hours[$1, default: 0] }
+        // A pattern describes past sessions. It never creates a calendar event or reminder.
+        let dates = recent.suffix(4)
+        let gaps = zip(dates, dates.dropFirst()).compactMap { Self.distance(from: $0, to: $1, calendar: calendar) }
+        if gaps.count == 3, let gap = gaps.first, (1...7).contains(gap), gaps.allSatisfy({ $0 == gap }) {
+            interval = gap
+        }
     }
 
     private static func summaries(_ record: PhoneTrainingSession) -> [ExerciseType: SetSummary] {

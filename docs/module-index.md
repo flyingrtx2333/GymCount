@@ -31,7 +31,7 @@
 | 采集详情、标注、上传进度 | VideoCaptureDetailView CaptureUploadProgressView CaptureSampleUpload | build internal |
 | 手机设置、语音选项 | RecordSettingsView SettingsTrainingVoice | build sync |
 | 趋势、热力图、肌肉选择、3D | RecordTrendsView RecordMuscleHeatmap MuscleAnatomyView MuscleProjection | charts |
-| 伴侣记忆、训练约定、共同日记、情境对话 | CompanionMemoryStore CompanionTrainingInsights CompanionAppointmentStore CompanionReminder CompanionDialogueEngine CompanionJourneyBar CompanionJourneyView | journey |
+| 伴侣记忆、训练节奏、情境对话 | CompanionMemoryStore CompanionTrainingInsights CompanionDialogueEngine TrainingPlanGreeting RecordDetailView | journey |
 | 健身伴侣、骨骼、渲染 | CompanionSkeleton CompanionRenderer CompanionAngleShapes CompanionCharacter CompanionMesh+Feiyu CompanionFeiyuMaterials CompanionWatchFace | companion |
 | Siri 快捷指令 | ShortCutsManager | watch-tests |
 

@@ -20,13 +20,6 @@ enum VerifyCompanionJourney {
         let file = root.appendingPathComponent("memory.json")
         let store = CompanionMemoryStore(url: file, visible: true, now: now)
         precondition(store.error == nil && store.memory.periods.count == 1)
-        precondition(!store.arrange(now, now: now))
-        precondition(store.arrange(day(1), now: now))
-        precondition(store.arrange(day(2), now: now))
-        precondition(store.arrange(nil, now: now))
-        precondition(store.memory.appointments.days.isEmpty)
-        precondition(store.arrange(day(1), now: now))
-        precondition(store.arrange(day(6), now: day(2)))
         store.setVisible(false, now: day(3))
         store.setVisible(true, now: day(5))
         let backup = try store.backupData()
@@ -38,16 +31,14 @@ enum VerifyCompanionJourney {
             CompanionTrainingInsights(records: records, memory: store.memory, now: day(7), calendar: calendar)
         }
         let initial = insights([recent, first, old, zero, hidden, recent])
-        precondition(initial.days == 2 && initial.journal.count == 2 && initial.fulfilled == [20260427])
+        precondition(initial.days == 2 && initial.journal.count == 2)
         precondition(initial.journal.last?.progress?.previous == 7 && initial.journal.last?.milestone == 1)
         let all = insights([old, first, late, recent, hidden, record(1, 9), record(9, 1)])
         precondition(all.days == 3 && all.journal.count == 4 && all.journal.first?.milestone == 3)
-        precondition(all.fulfilled == [20260422, 20260427] && all.journal.filter(\.met).count == 2)
         precondition(insights([first, record(1, 12, weight: 5)]).journal.first?.progress == nil)
         var mixed = late
         mixed.sets.append(PhoneTrainingSet(exercise: .bicepCurl, weight: 11, reps: 12))
         precondition(insights([first, mixed, recent]).journal.first?.progress == nil)
-        precondition(insights([first, recent]).journal.first?.returnAfter == 6)
         let engine = CompanionDialogueEngine(memory: store.memory, insights: all, now: day(6))
         precondition(engine.greeting(.daily).scene == .milestone)
         for (elapsed, scene) in [(3, CompanionDialogueEngine.Scene.back), (7, .week), (14, .long)] {
@@ -70,16 +61,36 @@ enum VerifyCompanionJourney {
                 }
             }
         }
-        let tomorrow = CompanionReminder(memory: store.memory, records: [old, first],
-                                         character: .xinglan, now: day(6), calendar: calendar)
-        precondition(!tomorrow.fulfilledToday && tomorrow.replacements.count == 1)
-        let sameDay = CompanionReminder(memory: store.memory, records: [recent],
-                                        character: .feiyu, now: day(6), calendar: calendar)
-        precondition(sameDay.fulfilledToday && sameDay.replacements.isEmpty)
-        var disabled = store.memory
-        disabled.setVisible(false, at: day(5))
-        let muted = CompanionReminder(memory: disabled, records: [recent], character: .feiyu, now: day(6))
-        precondition(muted.replacements.isEmpty && !muted.fulfilledToday)
+        // The same saved history feeds both roles. No setup, dates or diary actions.
+        let regular = [-6, -4, -2, 0].map { record($0, 7) }
+        let rhythm = CompanionDialogueEngine(memory: store.memory, insights: insights(regular + [first]), now: day(2))
+        precondition(rhythm.greeting(.daily) == .init(.rhythm, number: 2))
+        precondition(rhythm.greeting(.rest).scene == .rest)
+        precondition(insights(Array(regular.suffix(3))).interval == nil)
+        precondition(insights(regular + [late]).interval == nil)
+        precondition(insights(regular + [zero]).interval == 2)
+        precondition(rhythm.greeting(.free, exercise: .squat).scene == .free)
+        let past = CompanionDialogueEngine(memory: store.memory, insights: insights([old]), now: now)
+        precondition(past.insights.days == 0 && past.greeting(.daily) == .init(.recall, exercise: .bicepCurl, number: 7))
+        precondition(past.greeting(.plan, exercise: .squat).scene == .plan)
+        precondition(past.greeting(.plan, exercise: .bicepCurl).number == 7)
+        precondition(past.greeting(.free, exercise: .bicepCurl).number == 7)
+        let ordinary = CompanionDialogueEngine(memory: store.memory, insights: insights([first, record(1, 7)]), now: day(1))
+        precondition(ordinary.greeting(.daily) == .init(.logged, exercise: .bicepCurl, number: 7))
+        precondition(ordinary.greeting(.free, exercise: .squat) == .init(.free))
+        let plan = PlannedTrainingDay(exercises: [.init(exercise: .squat, sets: 2, reps: 10)])
+        var schedule = TrainingPlanSchedule()
+        schedule.set(plan, on: day(3), repeating: false, today: now, in: calendar)
+        precondition(ordinary.greeting(.complete, schedule: schedule) == .init(.nextPlan, exercise: .squat))
+        precondition(ordinary.greeting(.partial, schedule: schedule).scene == .partial)
+        schedule.set(PlannedTrainingDay(), on: day(3), repeating: false, today: now, in: calendar)
+        precondition(ordinary.greeting(.complete, schedule: schedule).scene == .complete)
+        let legacyMemory = try JSONSerialization.jsonObject(with: backup) as! [String: Any]
+        precondition(legacyMemory["appointments"] == nil && legacyMemory["nickname"] == nil)
+        var v1 = legacyMemory
+        v1["appointments"] = ["history": [["day": 20260423, "made": 42]]]
+        let migrated = try CompanionMemory.decode(JSONSerialization.data(withJSONObject: v1))
+        precondition(migrated == store.memory)
         var otherZone = calendar
         otherZone.timeZone = TimeZone(secondsFromGMT: -36000)!
         let moved = TrainingPlanCalendar.date(for: 20260427, in: otherZone)!
@@ -88,7 +99,7 @@ enum VerifyCompanionJourney {
         var midnight = late
         midnight.startTime = lateDay
         midnight.endTime = lateDay.addingTimeInterval(360)
-        precondition(insights([midnight]).fulfilled == [20260422])
+        precondition(insights([midnight]).journal.first?.day == 20260422)
         let milestoneRecords = (0..<365).map { record($0, 10) }
         var wholeYear = CompanionMemory()
         wholeYear.setVisible(true, at: now)
@@ -100,13 +111,15 @@ enum VerifyCompanionJourney {
                                        totalReps: 9, maxWeight: 10, duration: 45)
         try records.acceptWatchHistory([watch])
         try records.acceptWatchHistory([watch])
-        precondition(insights(records.history).journal.count == 1 && insights(records.history).fulfilled == [20260422])
-        precondition(records.deleteRecords(ids: [watch.id]) && insights(records.history).fulfilled.isEmpty)
+        precondition(insights(records.history).journal.count == 1 && insights(records.history).journal.first?.day == 20260422)
+        let summary = CompanionDialogueEngine(memory: store.memory, insights: insights(records.history), now: day(2))
+        precondition(summary.greeting(.daily) == .init(.lastTotal, exercise: .bicepCurl, number: 9))
+        precondition(records.deleteRecords(ids: [watch.id]) && insights(records.history).journal.isEmpty)
         precondition(records.addRecord(date: first.startTime, sets: first.sets, duration: nil))
         let id = records.history[0].id
         precondition(records.updateRecord(id: id, date: day(1), sets: late.sets, duration: nil,
                                           summaryReps: nil, summaryWeight: nil))
-        precondition(insights(records.history).fulfilled == [20260422])
+        precondition(insights(records.history).journal.first?.day == 20260422)
         let export = try await records.exportBackup(companionMemory: backup)
         defer { try? FileManager.default.removeItem(at: export) }
         let preview = try await records.readBackup(export)
@@ -118,7 +131,7 @@ enum VerifyCompanionJourney {
         defer { try? FileManager.default.removeItem(at: before) }
         let undo = try await records.readBackup(before)
         precondition(undo.backup.companionMemory == backup)
-        precondition(insights(records.history).journal.count == 1 && insights(records.history).fulfilled == [20260422])
+        precondition(insights(records.history).journal.count == 1 && insights(records.history).journal.first?.day == 20260422)
 
         let points = (1...10).map { i in
             WorkoutReport.Repetition(id: UUID(), completedAt: day(2).addingTimeInterval(Double(i)), weight: 10)
@@ -139,15 +152,15 @@ enum VerifyCompanionJourney {
         let legacy = try JSONEncoder().encode(RecordBackup(snapshot: RecordSnapshot()))
         let oldBackup = try JSONDecoder().decode(RecordBackup.self, from: legacy)
         precondition(oldBackup.companionMemory == nil)
-        precondition(store.personalize(" M ", encouragement: .quiet))
+        store.setVisible(false, now: day(8))
         try store.restore(backup, visible: true)
         precondition(store.memory == reload.memory)
         try Data("broken".utf8).write(to: file)
         let damaged = CompanionMemoryStore(url: file, visible: true)
-        precondition(damaged.error != nil && !damaged.personalize("x", encouragement: .quiet))
+        precondition(damaged.error != nil && damaged.memory.periods.isEmpty)
         try backup.write(to: file)
         damaged.retry(visible: true)
         precondition(damaged.error == nil && damaged.memory == reload.memory)
-        print("PASS memory, corrected history, delayed appointments, visibility, backup and recovery")
+        print("PASS memory, corrected history, automatic recall, cadence, next planned exercise, visibility, backup and recovery")
     }
 }

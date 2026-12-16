@@ -3,6 +3,7 @@ import SwiftUI
 
 struct TrainingWelcome: View {
     let active: Bool
+    let exercise: ExerciseType
     @EnvironmentObject private var store: PhoneWorkoutStore
     @EnvironmentObject private var reminder: PhoneTrainingReminder
     @Environment(\.scenePhase) private var scenePhase
@@ -10,7 +11,7 @@ struct TrainingWelcome: View {
     @State private var today = TrainingPlanActivity.Day()
 
     var body: some View {
-        TrainingPlanGreeting(moment: .freeTraining, active: active) {
+        TrainingPlanGreeting(moment: .freeTraining, active: active, exercise: exercise) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("自由训练")
                     .font(Studio.Fonts.title.bold())

@@ -6,11 +6,11 @@
 
 | 要改的行为 | 先看这里 |
 |---|---|
-| 本地记忆、启用时段、备份、重试 | `Journey/CompanionMemoryStore`、`../Settings/RecordSettingsView` |
-| 训练日、同重量末组对比、赴约和里程碑 | `Journey/CompanionTrainingInsights`、`Journey/CompanionAppointmentStore` |
+| 自动记忆、启用时段、备份 | `Journey/CompanionMemoryStore`、`../Settings/RecordSettingsView` |
+| 训练日、同重量末组对比、节奏和里程碑 | `Journey/CompanionTrainingInsights` |
 | 角色口吻、问候、复盘优先级 | `Journey/CompanionDialogueEngine`、四个 `Companion.strings` |
-| 日记、训练详情、下次约定和互动偏好 | `Views/CompanionJourneyBar`、`Views/CompanionJourneyView` |
-| 约定日提醒 | `Journey/CompanionReminder`、`../TrainingPlan/PhoneTrainingReminder` |
+| 计划动作、自由训练选项、记录里的反馈 | `../TrainingPlan/TrainingPlanGreeting`、`../LiveTraining/TrainingWelcome`、`../Records/RecordDetailView` |
+| 计划日提醒 | `../../App/GymCountApp`、`../TrainingPlan/PhoneTrainingReminder` |
 | 角色名、开关、恢复上次选择 | `Views/CompanionPreferences`，设置入口在 `../Settings/RecordSettingsView` |
 | 切换、预览、拖动 | `Views/CompanionLibrary`、`Views/CompanionStage`、`Animation/CompanionPose+Preview` |
 | 问候、记笔记、看表 | `Views/CompanionGreetingModel`、`Animation/CompanionGreetingClock`、`Animation/CompanionPose` |
@@ -37,15 +37,15 @@
 - 设置中的「跟练」从 `CompanionPose.Move` 取除待机和休息外的动作，按动作原始值复用本地化名称。动作和旋转角度仅在当前页面内保留，切换角色时可从同一角度对比。
 - 执行 `./scripts/check.sh companion` 验证网格、姿态和播放。在支持 Metal 的 Mac 上，`scripts/verify-companion-lips.swift` 同时检查唇缘与口腔接缝，详细结果见 `build/logs/fast-companion-lips.log`。更改眼睑或睫毛时，另看斜侧面微笑、半闭眼和闭眼的连续帧，确认眼尾没有分叉。检查界面时使用 `CompanionLibraryTests` 和 `AllPhonePagesTests/testCompanionModelRotationAndReturn`。特写转到左右 52°–64° 检查刘海与眼尾，75°–100° 检查耳廓与后颈。真机另验帧率、发热与手表跟练。
 
-## 共同日记与约定
+## 自动记忆
 
-星澜与绯羽共用一本日记。训练首页和完成页都可打开。训练记录仍归手机记录库管理，日记条目使用原记录 ID，点按后跳到原训练详情。开启伴侣时，手表训练结束后保留复盘页；隐藏伴侣时保留原先的自动跳转。
+星澜和绯羽共享已保存的训练。打开训练页就能看到问候，计划页优先回顾尚未完成的下一项，自由训练随动作切换。训练结束后沿用原来的记录详情。无需填写偏好、约定日期或确认回忆。
 
-- `companion-v1.json` 与训练计划存放在同一受保护的目录，保存可见时段、称呼、鼓励方式和约定历史。升级前与隐藏期间的训练可用于回顾个人表现，只有开始于启用时段内的已保存正次数训练计入共同经历。看不到的记录不以零次替代。
-- 共同天数按训练开始时间的本地自然日去重。手动补记也计入。首次、3、7、15、30、60、100、365 天在当天首条有效训练标记。每次更正、删除、重新导入或手表补传后，从已合并记录重新生成日记。跨午夜用训练开始日。
-- 末组比较以同动作的前一场为基准，两边都需要可靠的逐组明细、组数相同、该动作各组重量一致且前后重量相同。缺失、混合重量与不一致的汇总更正中断比较。只能说明末组次数变化。
-- 日期约定与计划达标独立。约定日任一共同训练即可兑现。改约和取消会关闭原约定，过期的未取消约定可以被晚到的训练记录兑现。近期习惯使用包含今天的 28 个自然日。
-- 新导出的训练备份中 `companionMemory` 是可选字段。恢复默认保留本机经历，勾选替换后使用备份时段和约定，并按本机显示开关续接。合并后依照实际保留的训练重算。备份含个人称呼和训练计划，只在用户主动导出时写出。
-- 角色台词使用本地的 `Companion.strings`，键为角色与情境，五条变体以竖线分隔。以相遇天数、互动次数或组序号轮换。数字由训练记录提供。设备端模型只用于点按实时鼓励，简短回应跳过此步骤。
+- `companion-v1.json` 只保存版本与启用时段。升级前与隐藏期间的记录可作表现对比，只有启用时段内开始的有效训练计入共同天数。可选备份字段 `companionMemory` 保留时段，恢复时默认保留本机记忆。读取旧版文件会忽略旧约定。
+- 共同天数按训练开始时间的本地自然日去重。手动补记、手表独立训练都计入。首次、3、7、15、30、60、100、365 天在当天首条有效训练标记。更正、删除、导入或补传后从已合并记录重算。
+- 上次末组取同一动作的最近一次可靠明细。比较进步还要求前后组数相同、各组重量统一且前后相同。缺失、混合重量和不一致的汇总更正中断比较。只有单动作记录才可用整场总次数代替回顾，文案明确写总次数。
+- 近 28 个自然日内最近四个训练日的三段间隔完全相同且均为 1 至 7 天，才在相同间隔的无计划日提及习惯。未来动作只来自现有计划。记录不足或不规律时使用普通问候。所有计算都在本机，不增加通知。
+- 两位角色的台词按情境从本地 `Companion.strings` 读取，数字引用真实记录。设备端语言模型只用于点按实时鼓励。
+- `CompanionViewport.sizeThatFits` 让 Metal 画面在父级矩形内保持正方形。验收时覆盖 130 × 148 和 112 × 124 两种尺寸、两个角色与减弱动态效果模式。
 
-`./scripts/check.sh journey` 检查数据校准、提醒、四语资源、旧备份和恢复。用 `CompanionJourneyTests` 验证交互。真机另测手表离线训练、后台送达、跨日重连和系统通知。长期使用时按已有记录核对 7 日内回训、过期约定兑现比例、计划达标和中断后回归；本版不采集远端行为数据。
+用 `./scripts/check.sh journey` 检查历史、节奏、动作、四语资源和备份。用 `CompanionJourneyTests` 和 `TrainingPlanTests` 验证自动记忆、重启、动作切换与记录详情。真机另测手表离线训练、后台同步、跨日重连和系统通知。

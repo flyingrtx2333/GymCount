@@ -1,19 +1,15 @@
 import Foundation
 import Combine
 
-/// Only choices and periods of shared training live here. All workout facts
+/// Only periods with the companion enabled live here. All workout facts
 /// and achievements can be rebuilt from the corrected phone history.
 struct CompanionMemory: Codable, Equatable {
     struct Period: Codable, Equatable {
         var start: Date
         var end: Date?
     }
-    enum Encouragement: String, Codable, CaseIterable { case personal, quiet }
     var version = 1
     var periods: [Period] = []
-    var appointments = CompanionAppointmentStore()
-    var nickname = ""
-    var encouragement = Encouragement.personal
     var isActive: Bool { periods.last.map { $0.end == nil } ?? false }
 
     mutating func setVisible(_ visible: Bool, at now: Date) {
@@ -32,8 +28,7 @@ struct CompanionMemory: Codable, Equatable {
 
     static func decode(_ data: Data) throws -> Self {
         let value = try JSONDecoder().decode(Self.self, from: data)
-        guard value.version == 1, value.nickname.count <= 20,
-              !value.nickname.contains(where: \.isNewline), value.appointments.valid else {
+        guard value.version == 1 else {
             throw RecordFileError.invalid
         }
         var boundary = Date.distantPast
@@ -71,7 +66,7 @@ final class CompanionMemoryStore: ObservableObject {
             setVisible(visible, now: now)
         } catch {
             readable = false
-            self.error = String(localized: "伴侣日记读取失败")
+            self.error = String(localized: "伴侣记忆读取失败")
         }
     }
 
@@ -91,22 +86,6 @@ final class CompanionMemoryStore: ObservableObject {
         var next = pending ?? memory
         next.setVisible(visible, at: now)
         if next != memory || pending != nil { _ = save(next) }
-    }
-
-    @discardableResult
-    func arrange(_ date: Date?, now: Date = .now, calendar: Calendar = TrainingPlanCalendar.local) -> Bool {
-        var next = memory
-        guard next.isActive, next.appointments.arrange(date, now: now, calendar: calendar,
-                                                       fulfilled: insights.fulfilled) else { return false }
-        return save(next)
-    }
-
-    func personalize(_ name: String, encouragement: CompanionMemory.Encouragement) -> Bool {
-        var next = memory
-        next.nickname = String(name.trimmingCharacters(in: .whitespacesAndNewlines)
-            .filter { !$0.isNewline }.prefix(20))
-        next.encouragement = encouragement
-        return save(next)
     }
 
     func backupData() throws -> Data {
@@ -132,7 +111,7 @@ final class CompanionMemoryStore: ObservableObject {
             return true
         } catch {
             pending = value
-            self.error = String(localized: "伴侣日记保存失败")
+            self.error = String(localized: "伴侣记忆保存失败")
             return false
         }
     }

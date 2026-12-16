@@ -4,6 +4,7 @@ struct CompanionLibrary: View {
     private enum Mode: String { case wave, closeup, workout }
 
     var preferences = CompanionPreferences()
+    @EnvironmentObject private var journey: CompanionMemoryStore
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var mode = Mode.wave
@@ -32,13 +33,17 @@ struct CompanionLibrary: View {
                             card(option)
                         }
                     }
-                    NavigationLink { CompanionInteractionSettings() } label: {
-                        SettingsRowLabel(title: String(localized: "互动偏好"), symbol: "slider.horizontal.3", value: "")
-                    }.buttonStyle(RecordPressStyle())
                     visibility
                         .tint(Studio.accent)
                         .padding(.horizontal, 16).padding(.vertical, 13)
                         .background(Studio.surface, in: RoundedRectangle(cornerRadius: 17))
+                    if let error = journey.error {
+                        HStack {
+                            Text(error).font(Studio.Fonts.body).foregroundStyle(Studio.warning)
+                            Button(String(localized: "重试")) { journey.retry(visible: preferences.isShown) }
+                                .buttonStyle(StudioSecondaryButton())
+                        }
+                    }
                 }
                 .padding(Studio.inset)
                 .frame(maxWidth: 570)

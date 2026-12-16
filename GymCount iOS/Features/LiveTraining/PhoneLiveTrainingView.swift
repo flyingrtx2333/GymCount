@@ -244,7 +244,7 @@ struct PhoneLiveTrainingView: View {
             let icon: CGFloat = compact ? 64 : 88
             ScrollView {
                 VStack(spacing: 0) {
-                    TrainingWelcome(active: isSelected && !choosingExercise && !starting)
+                    TrainingWelcome(active: isSelected && !choosingExercise && !starting, exercise: selectedExercise)
                     exercisePicker(icon: icon)
                     Rectangle().fill(Studio.line).frame(height: Studio.hairline)
                     connectionStatus(icon: icon)
