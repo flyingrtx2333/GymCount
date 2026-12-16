@@ -1,5 +1,5 @@
 // Build from the repository root on a Mac with Metal:
-// xcrun swiftc -D GYMCOUNT_SYNC -parse-as-library "GymCount iOS/Features/FitnessCompanion"/{Core,Mesh,Animation}/*.swift "GymCount iOS/Features/FitnessCompanion"/Rendering/{CompanionRenderer,CompanionShaders,CompanionAngleShapes,CompanionPortraitMaterials,CompanionFeiyuMaterials}.swift scripts/render-companion-poster.swift -o /tmp/gymcount-poster
+// xcrun swiftc -D GYMCOUNT_SYNC -parse-as-library "GymCount iOS/Features/FitnessCompanion"/{Core,Mesh,Animation}/*.swift "GymCount iOS/Features/FitnessCompanion"/Rendering/{CompanionRenderer,CompanionShaders,CompanionAngleShapes,CompanionPortraitMaterials,CompanionFeiyuMaterials,CompanionWatchFace}.swift scripts/render-companion-poster.swift -o /tmp/gymcount-poster
 import Foundation
 import ImageIO
 import MetalKit

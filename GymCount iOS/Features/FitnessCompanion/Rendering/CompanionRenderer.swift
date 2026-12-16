@@ -14,6 +14,7 @@ final class CompanionRenderer: @unchecked Sendable {
     private let contour, ground: MTLRenderPipelineState
     private let artwork: [MTLTexture]
     private let shadow: MTLTexture
+    private let previewDial: MTLTexture
 
     enum Failure: Error { case allocation }
 
@@ -82,6 +83,10 @@ final class CompanionRenderer: @unchecked Sendable {
               let vb = device.makeBuffer(bytes: mesh.vertices, length: mesh.vertices.count * MemoryLayout<CompanionMesh.Vertex>.stride),
               let ib = device.makeBuffer(bytes: mesh.indices, length: mesh.indices.count * MemoryLayout<UInt32>.stride)
         else { throw Failure.allocation }
+        guard let preview = CompanionWatchFace.preview.makeTexture(clock: "00:25", queue: queue) else {
+            throw Failure.allocation
+        }
+        previewDial = preview
         self.queue = queue
         self.depth = depth
         vertices = vb
@@ -89,7 +94,8 @@ final class CompanionRenderer: @unchecked Sendable {
         figureCount = mesh.indices.count - CompanionMesh.floorIndices.count
     }
 
-    func encode(_ pose: CompanionPose, into buffer: MTLCommandBuffer, pass: MTLRenderPassDescriptor) {
+    func encode(_ pose: CompanionPose, into buffer: MTLCommandBuffer, pass: MTLRenderPassDescriptor,
+                dial: MTLTexture? = nil) {
         let lightPass = MTLRenderPassDescriptor()
         lightPass.depthAttachment.texture = shadow
         lightPass.depthAttachment.loadAction = .clear
@@ -136,6 +142,7 @@ final class CompanionRenderer: @unchecked Sendable {
                 encoder.setFragmentBytes(&dynamics.expression, length: MemoryLayout<SIMD4<Float>>.stride, index: 4)
                 encoder.setFragmentTexture(artwork[1], index: 2)
                 encoder.setFragmentTexture(artwork[2], index: 3)
+                encoder.setFragmentTexture(dial ?? previewDial, index: 4)
                 var sun = simd_transpose(facing) * SIMD4<Float>(-0.48,0.64,0.60,0)
                 let scale = simd_length(facing.columns.0)
                 sun /= scale

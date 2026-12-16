@@ -44,7 +44,7 @@ struct CompanionMeshBuilder {
     var joint = CompanionBone.hips
     let character: CompanionCharacter
     let mint, piping, sole: Int
-    let skin = 0xffded1, inset = 0x29263a, lime = 0xd7f078
+    let skin = 0xffded1, inset = 0x29263a
     let gold = 0xffce68, ocean = 0x326694, aqua = 0x48e5dc, indigo = 0x272547
     var textures = [Data]()
 

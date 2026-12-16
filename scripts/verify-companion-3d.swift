@@ -185,7 +185,7 @@ import simd
                 let tip = joints[digit.end.rawValue] * SIMD4(digit.pad,1)
                 let p = local * tip - SIMD4(CompanionBone.dial,1)
                 // Check the pad against the full watch case, including its rim.
-                let outside = SIMD3(abs(p.x-1.19),abs(p.y),abs(p.z)) - SIMD3(1.19,3.25,2.91)
+                let outside = SIMD3(abs(p.x-1.19),abs(p.y),abs(p.z)) - SIMD3(1.19,2.71,3.31)
                 precondition(simd_length(simd_max(outside,.zero)) >= digit.padRadius, "Finger \(i) clips watch")
             }
             for part in [CompanionBone.leftBell, .rightBell, .pen, .clipboard] {
@@ -983,6 +983,16 @@ import simd
         var parts = [[CompanionMesh.Vertex]](repeating: [], count: CompanionBone.allCases.count)
         precondition(!mesh.indices.isEmpty && mesh.indices.count.isMultiple(of: 3))
         precondition(mesh.indices.allSatisfy { Int($0) < mesh.vertices.count })
+        let display = mesh.vertices.filter { $0.normal.w == 25 }
+        precondition(!display.isEmpty)
+        for v in display {
+            let dial = CompanionBone.dial
+            precondition(v.position.w == Float(CompanionBone.leftForearm.rawValue))
+            let expected = SIMD2<Float>(0.5-(v.position.y-dial.y)/5,0.5-(v.position.z-dial.z)/6.1)
+            precondition(simd_distance(v.uv,expected) < 0.001, "Rotated watch face")
+        }
+        precondition(display.contains { simd_distance($0.position,SIMD4(CompanionBone.dial,Float(CompanionBone.leftForearm.rawValue))) < 0.001 },
+                     "Uncovered watch centre")
         let floor = CompanionMesh.floorIndices
         precondition(mesh.indices.starts(with: floor) && floor.count == 6)
         precondition(floor.allSatisfy { mesh.vertices[Int($0)].normal.w == 5 })

@@ -5,6 +5,7 @@ import SwiftUI
 struct CompanionPortrait: View {
     let character: CompanionCharacter
     let exercise: ExerciseType
+    let dial: CompanionWatchFace
     let training: Bool
     let resting: Bool
     let motion: PhoneLiveMotion?
@@ -96,7 +97,8 @@ struct CompanionPortrait: View {
             let input = CompanionWorkoutFrame(move: move, exercise: exercise, motion: motion, repetition: repetition,
                                      request: request, playing: playing, orbit: Float(angle.width),
                                      tilt: Float(max(-0.21,min(0.32,angle.height))))
-            CompanionViewport(renderer: renderer, playing: playing, content: .workout(playback, input))
+            CompanionViewport(renderer: renderer, playing: playing, content: .workout(playback, input),
+                              watchFace: dial, redrawStaticDial: reduceMotion && scenePhase == .active)
         } else {
             // Also covers devices without an available Metal device.
             Image(character.assetPrefix + (resting ? "-rest" : "-idle")).resizable().scaledToFit()

@@ -24,7 +24,7 @@
 从仓库根目录，在支持 Metal 的 Mac 上执行。仅重建绯羽的五张静态图。角度命令另外输出左右斜侧、正侧、眨眼、微笑和看表帧。
 
 ```sh
-xcrun swiftc -D GYMCOUNT_SYNC -parse-as-library "GymCount iOS/Features/FitnessCompanion"/{Core,Mesh,Animation}/*.swift "GymCount iOS/Features/FitnessCompanion"/Rendering/{CompanionRenderer,CompanionShaders,CompanionAngleShapes,CompanionPortraitMaterials,CompanionFeiyuMaterials}.swift scripts/render-companion-poster.swift -o /tmp/gymcount-poster
+xcrun swiftc -D GYMCOUNT_SYNC -parse-as-library "GymCount iOS/Features/FitnessCompanion"/{Core,Mesh,Animation}/*.swift "GymCount iOS/Features/FitnessCompanion"/Rendering/{CompanionRenderer,CompanionShaders,CompanionAngleShapes,CompanionPortraitMaterials,CompanionFeiyuMaterials,CompanionWatchFace}.swift scripts/render-companion-poster.swift -o /tmp/gymcount-poster
 /tmp/gymcount-poster --character feiyu
 /tmp/gymcount-poster --feiyu-angles evidence/feiyu-angles
 ./scripts/check.sh companion

@@ -161,6 +161,8 @@
 "硬拉" = "Deadlift";
 "确认" = "Confirm";
 "第 %lld 组 · %.1f 公斤 × %lld 次" = "Set %lld · %.1f kg × %lld reps";
+"合计 %lld 次" = "%lld Total";
+"已暂停" = "Paused";
 "第 %lld 组" = "Set %lld";
 "等待手表连接，连接后自动补传" = "Waiting for Apple Watch. Workouts will transfer when connected.";
 "等待采样" = "Waiting for samples";

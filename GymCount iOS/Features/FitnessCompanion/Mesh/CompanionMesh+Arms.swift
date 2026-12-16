@@ -18,24 +18,25 @@ extension CompanionMeshBuilder {
         if s < 0 {
             loft([[-24.17,3.16,3.2,0],[-23.93,3.75,3.77,0],[-19.5,3.91,3.95,0],
                   [-19.18,3.28,3.47,0]],character == .feiyu ? inset : piping)
-            // Rounded case and flat glass, centred on the touch plane.
+            // The 41 mm screen runs across the forearm. The hand is
+            // screen-right, the positive local Z axis is the top edge.
             let dial = CompanionBone.dial
             let rim: [(Float, Float)] = [(0.85,2.38),(1,1.85),(1,0.62),(0.95,0.26),(0.9,0.19)]
             for glass in [false,true] {
-                let profile = glass ? [(Float(0.92),Float(0.22)),(0.89,0.04),(0.84,0),(0.01,0)] : rim
-                surface(40,profile.count-1,glass ? 0x22212b : 0xd6c4a4,4) { a,t in
+                let start = vertices.count
+                let profile = glass ? [(Float(0.92),Float(0.22)),(0.89,0.04),(0.84,0),(0,0)] : rim
+                surface(40,profile.count-1,glass ? 0 : 0xd6c4a4,glass ? 25 : 4) { a,t in
                     let (size,depth) = profile[Int((t*Float(profile.count-1)).rounded())]
                     func edge(_ value: Float) -> Float { copysign(pow(abs(value),0.56),value) }
-                    return dial + V(depth,3.25*size*edge(cos(a)),2.91*size*edge(sin(a)))
+                    return dial + V(depth,2.71*size*edge(cos(a)),3.31*size*edge(sin(a)))
+                }
+                if glass {
+                    for i in start..<vertices.count {
+                        let p = vertices[i].position
+                        vertices[i].uv = [0.5-(p.y-dial.y)/5,0.5-(p.z-dial.z)/6.1]
+                    }
                 }
             }
-            let arc = (0...20).map { i -> Ring in
-                let a = Float(i)*0.265
-                return Ring(dial+V(-0.04,1.86*cos(a),1.86*sin(a)),0.16)
-            }
-            sweep(arc,lime,4,axis:[1,0,0],steps:1)
-            rod(dial+V(-0.08,0,0),dial+V(-0.08,0.8,-0.73),0.13,piping)
-            rod(dial+V(-0.08,0,0),dial+V(-0.08,0.58,0.94),0.13,piping)
         }
         oval([0,-24.85,0],[2.86,3.08,2.76],skin,6,sides:20)
         joint = s < 0 ? .leftHand : .rightHand

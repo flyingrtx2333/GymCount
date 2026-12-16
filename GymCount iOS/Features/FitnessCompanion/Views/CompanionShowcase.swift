@@ -14,12 +14,18 @@ struct CompanionShowcase: View {
     @State private var visible = true
     @State private var onScreen = true
 
+    private var demoDial: CompanionWatchFace? {
+        guard case let .workout(move) = mode else { return nil }
+        let bodyweight = move == .crunch || move == .twist
+        return CompanionWatchFace(exercise: move.rawValue, weight: bodyweight ? nil : 10, manual: move == .twist)
+    }
+
     var body: some View {
         Group {
             if let renderer, renderer.character == character {
                 let stage = CompanionViewport(renderer: renderer,
                                               playing: visible && onScreen && phase == .active && !reduced,
-                                              content: .showcase(orbit: orbit, mode: mode))
+                                              content: .showcase(orbit: orbit, mode: mode), watchFace: demoDial)
                     .id(mode)
                     .id(replay)
                 if #available(iOS 18, *) {

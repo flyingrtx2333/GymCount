@@ -51,6 +51,28 @@ import simd
             print("SKIP rendered lip checks. Metal is unavailable.")
             return
         }
+        if character == .xinglan {
+            // Motion and orbit updates must not recreate the watch artwork.
+            let queue = device.makeCommandQueue()!
+            var cache = CompanionWatchFace.Cache()
+            let time = Date(timeIntervalSince1970: 120)
+            var live = CompanionWatchFace.preview
+            let original = cache.display(live,at: time,queue: queue)!
+            precondition(original.width == 176 && original.height == 215 && original.mipmapLevelCount > 1)
+            precondition(cache.display(live,at: time+59,queue: queue) === original)
+            live.count += 1
+            live.total += 1
+            let counted = cache.display(live,at: time+59,queue: queue)!
+            precondition(counted !== original)
+            precondition(cache.display(live,at: time+60,queue: queue) !== counted)
+            func center(_ texture: MTLTexture) -> [UInt8] {
+                var bytes = [UInt8](repeating: 0,count: 64*54*4)
+                texture.getBytes(&bytes,bytesPerRow: 64*4,from: MTLRegionMake2D(56,80,64,54),mipmapLevel: 0)
+                return bytes
+            }
+            precondition(center(counted) != center(original), "Watch count did not change")
+            print("PASS watch screen pixels, texture reuse and minute rollover")
+        }
         let options = MTLCompileOptions()
         options.preprocessorMacros = CompanionRenderer.shaderMacros(character)
         let source = CompanionRenderer.shaders + """

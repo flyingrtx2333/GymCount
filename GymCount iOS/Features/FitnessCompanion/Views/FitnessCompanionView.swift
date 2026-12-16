@@ -37,7 +37,12 @@ struct FitnessCompanionView: View {
     }
 
     @ViewBuilder private var portrait: some View {
-        let model = CompanionPortrait(character: companion.character, exercise: workout.exercise, training: connected && workout.phase == .training,
+        let dial = CompanionWatchFace(exercise: workout.exercise.rawValue, group: workout.group,
+                                      count: workout.repetitions, total: workout.total,
+                                      weight: workout.exercise.equipment == .bodyweight ? nil : workout.weight,
+                                      manual: workout.exercise.usesManualCounting, paused: workout.phase == .paused)
+        let model = CompanionPortrait(character: companion.character, exercise: workout.exercise, dial: dial,
+                                      training: connected && workout.phase == .training,
                                       resting: connected && resting, motion: motion, repetition: workout.liveRepetition,
                                       request: $request, animating: motionEnabled, strings: strings, side: stage?.side ?? 120)
         if #available(iOS 18, *) {
