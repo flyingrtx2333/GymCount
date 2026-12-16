@@ -3,6 +3,13 @@
 本文件完整归档自 `AGENTS.md`，记录历史内部 TestFlight 与 App Store 提交凭证、验证边界与构建说明。
 仅在回溯历史构建、核对历史交付 UUID 或对比旧版本行为时按需查阅。
 
+## 内部 TestFlight 2026-12-16（148）
+
+- 1.1.12（148）归档自 `8e2f2eae946b94c31f51f373c1caebd1a017eb19`，包含 `e891690`。健身伴侣自动记住训练，星澜和绯羽共享经历，按六个关系阶段回应。移除手动约定和日记页面，修正矩形区域中的角色比例。
+- 核对 1,123 个 Git 文件与签名目录中的 632 个文件。发布快照通过架构及 14 项快速检查。功能开发期间大小屏模拟器共执行 16 次界面测试，含复测。未做真机联动验收。
+- `GymCount Internal TestFlight` 已核对 iPhone、Watch、实时活动的签名、版本和二进制 UUID，四语各 60 个伴侣台词条目与源码一致。`ARTIFACT_MATCH 63299150 7D5D1334DE44E3E578B146B02B29C4BC`。
+- Delivery UUID `6a93e4e6-dddd-483c-a605-18d3f20e4525`，`BUILD-STATUS: VALID`，`INTERNAL_ONLY`，内部组 `flyingrtx` 为 `IN_BETA_TESTING`。简中、繁中、英文和韩文测试说明已回读。商店版本与关联构建未变。产物在 `build/TestFlight-1.1.12-148/`。
+
 ## 内部 TestFlight 2026-12-16（147）
 
 - 1.1.12（147）归档自 `88efd01c9c8ecb407580cc6d2146b2fa771002be`，包含 `b7dfd8d`。星澜和绯羽的腕表采用 watchOS 整场训练计数界面，跟练时读取 iPhone 已有训练状态。表屏按内容和分钟缓存，设置页镜像时保留数字方向。
