@@ -4,13 +4,15 @@
 
 两位角色共用骨骼编号和动作时钟。星澜的头部以颏部为缩放原点，缩放系数为 0.86。上臂、大腿、小腿长度分别为 29、45、44.5 厘米，腰椎沿身体局部轴延长 2.7 厘米。站姿约 6.32 头身，测量时从下巴量到头顶，不含马尾。身体网格与姿态使用 `Core/CompanionSkeleton.swift` 中同一组尺寸。仅调整 Swift 侧的比例或服装时，重新校验动作并生成静态海报即可，保留原始半身资源。
 
+马尾分成发结到中段、中段到发梢两段，外层响应稍慢。头发在蒙皮后沿左上臂避让泡袖。泡袖固定肩头和金边，肩披末端随右臂上抬。腰侧两片衣摆保留后缝，抬腿时外摆，金边和布面共用一个位移。材质 19 的 `tint.z` 标记原本对应的大腿，摆动越过中线时仍以同一条腿计算避让。检查侧平举、深蹲、分腿蹲和落座，拖动镜头时不要向弹簧施力。
+
 从仓库根目录运行以下命令。使用 Blender 4.5.14，输出为 iPhone 资源目录中的 `StarCompanion-model.dataset/Xinglan.bin`。
 
 ```sh
 model=design/training-companion/Xinglan
 /Applications/Blender.app/Contents/MacOS/Blender -b "$model/Xinglan.blend" --python-exit-code 1 -P "$model/export.py"
 ./scripts/check.sh companion
-xcrun swiftc -parse-as-library "GymCount iOS/Features/FitnessCompanion"/{Core,Mesh,Animation}/*.swift "GymCount iOS/Features/FitnessCompanion"/Rendering/{CompanionRenderer,CompanionShaders,CompanionAngleShapes,CompanionPortraitMaterials}.swift scripts/render-companion-poster.swift -o /tmp/companion-poster
+xcrun swiftc -parse-as-library "GymCount iOS/Features/FitnessCompanion"/{Core,Mesh,Animation}/*.swift "GymCount iOS/Features/FitnessCompanion"/Rendering/{CompanionRenderer,CompanionShaders,CompanionAngleShapes,CompanionPortraitMaterials,CompanionFeiyuMaterials}.swift scripts/render-companion-poster.swift -o /tmp/companion-poster
 /tmp/companion-poster
 ```
 

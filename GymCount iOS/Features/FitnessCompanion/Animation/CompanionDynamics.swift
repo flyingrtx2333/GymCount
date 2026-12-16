@@ -16,6 +16,7 @@ struct CompanionDynamics {
         var leftCurl = F.zero, rightCurl = F.zero
         var leftFold = F.zero, leftHem = F.zero
         var rightFold = F.zero, rightHem = F.zero
+        var leftSleeve = F.zero, rightSleeve = F.zero
         var mantle = F.zero
         var expression = F.zero // cheek lift, lip rounding, asymmetry, concentration
         var viewAxis = F.zero // camera axis in head space
@@ -92,6 +93,8 @@ struct CompanionDynamics {
     private var leftCurl = Spring(), rightCurl = Spring()
     private var leftFold = Spring(), leftHem = Spring()
     private var rightFold = Spring(), rightHem = Spring()
+    private var leftSleeve = Spring(), rightSleeve = Spring()
+    private var character: CompanionCharacter?
     private var move: CompanionPose.Move?
     private var last: TimeInterval?
 
@@ -99,21 +102,54 @@ struct CompanionDynamics {
         let expression = pose.dynamics.expression
         var result = Deformation()
         result.expression = expression
-        guard pose.character == .xinglan, let time else {
+        guard let time else {
             last = nil
             pose.dynamics = result
             return
         }
         let gap = time - (last ?? time)
-        let dt: Float = move == pose.move && gap > 0 && gap <= 0.12 ? Float(gap) : 0
+        let continuous = character == pose.character && move == pose.move && gap > 0 && gap <= 0.12
+        let dt: Float = continuous ? Float(gap) : 0
+        character = pose.character
         last = time
         move = pose.move
+        // Sample the same shoulder frames for either outfit. The elastic
+        // cuff on Xinglan's sleeve holds the end in place, so its free
+        // section is shorter than the loose sleeve of the tracksuit.
+        let ribs = pose.joints[CompanionBone.jacket.rawValue]
+        let puff = pose.character == .xinglan
+        for side: Float in [-1,1] {
+            let left = side < 0
+            let arm = pose.joints[(left ? CompanionBone.leftArm : .rightArm).rawValue]
+            var cuff = left ? leftSleeve : rightSleeve
+            var sleeve = cuff.bend(arm, root: [side*5,0,0], end: [side*5,puff ? -8 : -14,0],
+                                   frequency: puff ? 24 : 28, damping: 0.69,
+                                   gravity: puff ? 0.12 : 0.07, limit: puff ? 0.96 : 1.15, dt: dt)
+            let raised = Self.lift(arm, ribs)
+            // Axial sag opposes the pull at shoulder height. Keep the
+            // seam visibly gathered while a raised arm is held still.
+            sleeve.w = 0.32*sleeve.w + 0.78*raised
+            if left {
+                leftSleeve = cuff
+                result.leftSleeve = sleeve
+            } else {
+                rightSleeve = cuff
+                result.rightSleeve = sleeve
+            }
+        }
+        if pose.character == .feiyu {
+            trackSuit(pose.joints, dt: dt, result: &result)
+            pose.dynamics = result
+            return
+        }
         let tail = pose.joints[CompanionBone.bun.rawValue]
         let head = pose.joints[CompanionBone.head.rawValue]
         let hips = pose.joints[CompanionBone.hips.rawValue]
-        result.mantle = mantle.bend(pose.joints[CompanionBone.jacket.rawValue],
-                                    root: [7,38,7], end: [15,24,11], frequency: 18,
+        result.mantle = mantle.bend(ribs, root: [7,38,7], end: [15,24,11], frequency: 18,
                                     damping: 0.61, gravity: 0.27, limit: 2.35, dt: dt)
+        // The clasp follows the left clavicle, the opposite free corner
+        // lifts with the right arm and settles after the arm stops.
+        result.mantle.w = 0.42*result.mantle.w + max(0,result.rightSleeve.w)
         let knot = V(-10,-10,-8), bend = V(-18,-25,-7)
         result.fall = fall.bend(tail, root: knot, end: bend, frequency: 15, damping: 0.53,
                                 gravity: 0.38, limit: 4.8, dt: dt)
@@ -137,8 +173,15 @@ struct CompanionDynamics {
             let waist = V(side*10,8,-6), pleat = V(side*17,-13,-13)
             let middle = fold.bend(hips, root: waist, end: pleat, frequency: 14+side*0.45,
                                    damping: 0.6, gravity: 0.39, limit: 5.6, dt: dt)
-            let edge = hem.bend(hips, root: pleat, end: [side*23,-36,-17], parent: middle.xyz,
+            var edge = hem.bend(hips, root: pleat, end: [side*23,-36,-17], parent: middle.xyz,
                                 frequency: 9.4+side*0.38, damping: 0.5, gravity: 0.64, limit: 9, dt: dt)
+            // Spread the free edge around the rising thigh even during
+            // a held lunge. Keep the trailing panel free to swing back.
+            let thigh = pose.joints[(left ? CompanionBone.leftThigh : .rightThigh).rawValue]
+            let lift = Self.lift(thigh,hips)
+            edge.x += side*2.42*lift
+            edge.y += 1.48*lift
+            edge.w += 1.12*lift
             if left {
                 leftLock = lock; leftCurl = curl; leftFold = fold; leftHem = hem
                 result.leftLock = strand; result.leftCurl = tip
@@ -150,6 +193,48 @@ struct CompanionDynamics {
             }
         }
         pose.dynamics = result
+    }
+
+    private static func lift(_ limb: M, _ body: M) -> Float {
+        max(0,min(1,1-simd_dot(limb.columns.1.xyz,body.columns.1.xyz)))
+    }
+
+    // Use the same nine channels for short hair and sportswear. No ponytail,
+    // cloak or two-link skirt is simulated when Feiyu is on screen.
+    private mutating func trackSuit(_ joints: [M], dt: Float, result: inout Deformation) {
+        let head = joints[CompanionBone.head.rawValue]
+        let waist = joints[CompanionBone.lumbar.rawValue]
+        let ribs = joints[CompanionBone.jacket.rawValue]
+        let hips = joints[CompanionBone.hips.rawValue]
+        result.ends = ends.bend(head, root: [1,26.53,2], end: [-5.3,30.38,1],
+                                frequency: 14.1, damping: 0.44, gravity: 0.19, limit: 2.2, dt: dt)
+        for s: Float in [-1,1] {
+            let left = s < 0
+            let arm = joints[(left ? CompanionBone.leftArm : .rightArm).rawValue]
+            var nape = left ? leftLock : rightLock
+            var fringe = left ? leftCurl : rightCurl
+            var edge = left ? leftHem : rightHem
+            let back = nape.bend(head, root: [s*6,15,-8], end: [s*8,2.5,-9],
+                                 frequency: 15.1+s, damping: 0.49, gravity: 0.24, limit: 2.6, dt: dt)
+            let front = fringe.bend(head, root: [s*6,21,6], end: [s*9,10.4,6.5],
+                                    frequency: 22+s, damping: 0.58, gravity: 0.16, limit: 1.65, dt: dt)
+            var hem = edge.bend(waist, root: [s*10,19,0], end: [s*14,5.3,0],
+                                frequency: 20, damping: 0.61, gravity: 0.11, limit: 1.68, dt: dt)
+            // Keep the inertial offsets in xyz. Fold tension also depends
+            // on how far the shoulder has lifted the fabric on this side.
+            let raised = Self.lift(arm, ribs)
+            let seam = simd_distance(arm.columns.3.xyz,CompanionPose.apply(hips,[s*13,6,0]))
+            hem.w = 0.47*hem.w + max(-0.65,min(1,(seam-32.7)*0.15 + raised*0.24))
+            if left {
+                leftLock = nape; leftCurl = fringe; leftHem = edge
+                result.leftLock = back; result.leftCurl = front
+                result.leftHem = hem
+            } else {
+                rightLock = nape; rightCurl = fringe; rightHem = edge
+                result.rightLock = back; result.rightCurl = front
+                result.rightHem = hem
+            }
+        }
     }
 }
 

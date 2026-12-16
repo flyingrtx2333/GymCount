@@ -33,7 +33,7 @@ final class TrainingPlanTests: XCTestCase {
         let app = launch(chinese: true)
         let greeting = app.buttons["plan-companion"]
         XCTAssertTrue(greeting.waitForExistence(timeout: 5))
-        XCTAssertEqual(greeting.label, "栗栗")
+        XCTAssertEqual(greeting.label, "星澜")
         XCTAssertEqual(greeting.value as? String, "嗨，欢迎来训练！")
         for id in ["plan-primary", "plan-create", "plan-free"] {
             let button = app.buttons[id]

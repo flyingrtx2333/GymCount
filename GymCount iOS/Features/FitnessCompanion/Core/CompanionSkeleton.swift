@@ -5,13 +5,13 @@ import Foundation
 extension CompanionCharacter {
     // The sleeve and watch attach to the shoulder and wrist. Extend the upper
     // arm between them, leaving the wrist, dial and finger scale unchanged.
-    var shoulderOffset: Float { self == .xinglan ? 13.72 : 16.7 }
-    var upperArmLength: Float { self == .xinglan ? 29 : 25 }
-    var thighLength: Float { self == .xinglan ? 45 : 36 }
-    var shinLength: Float { self == .xinglan ? 44.5 : 36 }
-    var hipOffset: Float { self == .xinglan ? 7.62 : 9.35 }
-    var spineExtension: Float { self == .xinglan ? 2.7 : 0 }
-    var headScale: Float { self == .xinglan ? 0.86 : 1 }
+    var shoulderOffset: Float { 13.72 }
+    var upperArmLength: Float { 29 }
+    var thighLength: Float { 45 }
+    var shinLength: Float { 44.5 }
+    var hipOffset: Float { 7.62 }
+    var spineExtension: Float { 2.7 }
+    var headScale: Float { 0.86 }
 }
 
 enum CompanionBone: Int, CaseIterable {

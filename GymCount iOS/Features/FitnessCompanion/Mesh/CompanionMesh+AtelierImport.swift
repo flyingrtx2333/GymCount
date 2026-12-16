@@ -10,7 +10,7 @@ extension CompanionMeshBuilder {
         let bones: [CompanionBone] = [.head,.bob,.bun,.jacket,.neck,.lumbar,
                                       .leftClavicle,.rightClavicle,.leftArm,.rightArm]
         guard data.count >= 24, data.starts(with: "XLS4".utf8) else { throw ArtworkError.malformed }
-        let start = vertices.count
+        let start = vertices.count, indexStart = indices.count
         try data.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
             func word(_ i: Int) -> Int { Int(bytes.loadUnaligned(fromByteOffset: i, as: UInt32.self)) }
             func u16(_ i: Int) -> Int { Int(bytes.loadUnaligned(fromByteOffset: i, as: UInt16.self)) }
@@ -24,10 +24,21 @@ extension CompanionMeshBuilder {
             else { throw ArtworkError.malformed }
             vertices.reserveCapacity(nv+42000)
             indices.reserveCapacity(ni+240000)
+            // Only retain the shared head and neck for Feiyu.
+            // Remap indices while unpacking, before allocating the new locks.
+            var remap = [UInt32](repeating: .max, count: character == .feiyu ? nv : 0)
             for i in stride(from: 24, to: faces, by: 28) {
                 let joint = Int(bytes[i+24]), secondary = Int(bytes[i+25]), kind = bytes[i+9]
                 guard joint < bones.count, secondary < bones.count, (10...18).contains(kind) || kind == 20
                 else { throw ArtworkError.malformed }
+                if character == .feiyu {
+                    switch kind {
+                    case 10, 13, 14, 20: break // head, eyes, lashes, mouth
+                    case 11 where bytes[i+23] <= 64: break // ears, neck
+                    default: continue
+                    }
+                    remap[(i-24)/28] = UInt32(vertices.count)
+                }
                 var p = V(fixed(i),fixed(i+2),fixed(i+4)) / 512
                 if bones[joint] == .jacket && !(kind == 11 && bytes[i+23] == 0) {
                     // Clothing uses the illustrated proportions. Neck rings are already in rig space.
@@ -49,11 +60,22 @@ extension CompanionMeshBuilder {
                                secondary: [Float(bones[secondary].rawValue),Float(bytes[i+26])/255], uv: uv)
                 vertices.append(v)
             }
-            for i in stride(from: faces, to: imageOffset, by: 2) {
-                let index = u16(i)
-                guard index < nv else { throw ArtworkError.malformed }
-                indices.append(UInt32(start+index))
+            for i in stride(from: faces, to: imageOffset, by: 6) {
+                let a = u16(i), b = u16(i+2), c = u16(i+4)
+                guard a < nv, b < nv, c < nv else { throw ArtworkError.malformed }
+                if remap.isEmpty {
+                    indices.append(contentsOf: [UInt32(start+a),UInt32(start+b),UInt32(start+c)])
+                } else {
+                    // Every triangle belongs to one material. Never connect
+                    // vertices from separate faces if the asset is malformed.
+                    let kept = remap[a] != .max
+                    guard (remap[b] != .max) == kept, (remap[c] != .max) == kept else {
+                        throw ArtworkError.malformed
+                    }
+                    if kept { indices.append(contentsOf: [remap[a],remap[b],remap[c]]) }
+                }
             }
+            guard vertices.count > start, indices.count > indexStart else { throw ArtworkError.malformed }
             for size in sizes {
                 textures.append(data.subdata(in: imageOffset..<(imageOffset+size)))
                 imageOffset += size

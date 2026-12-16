@@ -10,10 +10,8 @@ extension CompanionPose {
         let pulse = Self.pulse
         var shut = max(pulse(cycle,1.29,1.38,1.46,1.61),pulse(cycle,4.20,4.29,4.36,4.51),
                        pulse(cycle,6.89,6.98,7.04,7.17),pulse(cycle,9.83,9.92,9.98,10.12))
-        if character == .xinglan {
-            // Avoid blinking over the wink and the smile that acknowledges a rep.
-            shut *= 1 - max(pulse(tap,0,0.12,2.2,2.36),pulse(rep,-0.15,0,0.4,0.57))
-        }
+        // Avoid blinking over the wink and the smile that acknowledges a rep.
+        shut *= 1 - max(pulse(tap,0,0.12,2.2,2.36),pulse(rep,-0.15,0,0.4,0.57))
         let wink = pulse(tap,0.14,0.25,0.49,0.63)
         let respond = max(pulse(tap,0.14,0.49,1.21,1.83),pulse(rep,0,0.17,0.38,0.77))
         let notice = max(pulse(cycle,1.04,1.19,3.17,3.43),pulse(cycle,6.61,6.77,8.59,8.79))
@@ -37,7 +35,6 @@ extension CompanionPose {
         features = SIMD4(gazeX,gazeY,brow,min(1,open+beat*happy))
     }
 
-    // Star's painted features need a different range from the round studio face.
     // Lead a turn with the eyes, then release the mouth before the cheeks settle.
     mutating func express(time: Float, portrait: Portrait, tap: Float, rep: Float, effort: Float,
                           greeting: Greeting, lookingUp: Float, glance: Float) {
@@ -53,6 +50,12 @@ extension CompanionPose {
         let delight = max(wave,answer,grin,lift,0.78*pulse(clock,6.94,7.37,7.84,8.92))
         let focus = still ? 0 : effort * (1-answer)
         let exhale = focus * (0.64+0.36*effort)
+        if character == .feiyu {
+            let lift = (1-focus)*(1-glance)
+            smile = max(smile, (0.46+0.07*sin(2.5*time))*lift)
+            features.z += 0.13*lift
+            features.w = max(features.w, 0.26*lift+0.71*delight)
+        }
         let cheek = min(1,max(delight,smile*0.68))
         let asymmetry = 0.84*wink + 0.31*wave - 0.27*lift
         let anticipate = hello ? pulse(tap,0,0.09,0.14,0.38) : 0

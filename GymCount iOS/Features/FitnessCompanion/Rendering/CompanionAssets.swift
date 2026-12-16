@@ -1,27 +1,29 @@
 import MetalKit
 import SwiftUI
 
-enum CompanionAssets {
-    // Lazy, one shared renderer per visited character. A hidden companion never starts a load.
-    private static let lili = prepare(.lili)
-    private static let xinglan = prepare(.xinglan)
+// Keep GPU creation off the main actor. Serializing the first load also lets
+// simultaneous requests share one upload of the texture atlas and mipmaps.
+actor CompanionAssets {
+    private static let shared = CompanionAssets()
+    private var renderers: [CompanionCharacter: CompanionRenderer] = [:]
 
     static func load(_ character: CompanionCharacter) async -> CompanionRenderer? {
-        switch character {
-        case .lili: await lili.value
-        case .xinglan: await xinglan.value
-        }
+        await shared.renderer(for: character)
     }
 
-    private static func prepare(_ character: CompanionCharacter) -> Task<CompanionRenderer?, Never> {
-        Task.detached(priority: .userInitiated) {
-            guard let device = MTLCreateSystemDefaultDevice(),
-                  let artwork = NSDataAsset(name: character.artworkName)?.data else { return nil }
-            do { return try CompanionRenderer(device: device, artwork: artwork, character: character) }
-            catch {
-                NSLog("Companion 3D initialization failed: %@", error.localizedDescription)
-                return nil
-            }
+    private func renderer(for character: CompanionCharacter) -> CompanionRenderer? {
+        if let renderer = renderers[character] { return renderer }
+        let source = renderers.values.first { $0.character.artworkName == character.artworkName }
+        guard let device = source?.device ?? MTLCreateSystemDefaultDevice(),
+              let artwork = NSDataAsset(name: character.artworkName)?.data else { return nil }
+        do {
+            let renderer = try CompanionRenderer(device: device, artwork: artwork, character: character,
+                                                 sharingTexturesWith: source)
+            renderers[character] = renderer
+            return renderer
+        } catch {
+            NSLog("Companion 3D initialization failed: %@", error.localizedDescription)
+            return nil
         }
     }
 }

@@ -88,10 +88,10 @@ struct FitnessCompanionView: View {
             guard request > 0, connected else { return }
             let fallback = if resting {
                 String(localized: "下一组也一起。", bundle: strings, locale: locale)
-            } else if companion.character == .xinglan {
-                String(localized: "星澜给你加油！", bundle: strings, locale: locale)
+            } else if companion.character == .feiyu {
+                String(localized: "绯羽给你加油！", bundle: strings, locale: locale)
             } else {
-                String(localized: "栗栗给你加油！", bundle: strings, locale: locale)
+                String(localized: "星澜给你加油！", bundle: strings, locale: locale)
             }
             reply = fallback
             #if canImport(FoundationModels)
@@ -137,7 +137,7 @@ struct FitnessCompanionView: View {
                 .contentShape(Rectangle())
             }
         }
-        .accessibilityHint(Text(companion.character == .lili ? "点一下，让栗栗给你打气" : "点一下，让星澜给你打气", bundle: strings))
+        .accessibilityHint(Text(companion.character.cheerHint, bundle: strings))
         .accessibilityIdentifier("companion-encourage")
     }
 }

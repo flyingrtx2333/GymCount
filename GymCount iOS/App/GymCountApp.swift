@@ -49,6 +49,7 @@ struct GymCountPhoneApp: App {
             watchArchiveURL = FileManager.default.temporaryDirectory.appendingPathComponent("GymCountUITest/\(storageID)/watch-history.json")
         }
         #endif
+        CompanionCharacter.migrateSelection(in: defaults)
         trainingDefaults = defaults
         let workoutStore = PhoneWorkoutStore(defaults: defaults, reminderID: reminderID, watchArchiveURL: watchArchiveURL)
         let plans = TrainingPlanStore(

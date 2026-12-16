@@ -19,6 +19,8 @@ struct CompanionMesh {
     }
     enum ArtworkError: Error { case malformed }
 
+    // Always the first two triangles, drawn separately for alpha blending.
+    static let floorIndices: [UInt32] = [0,1,2, 1,2,3]
     let vertices: [Vertex]
     let indices: [UInt32]
     let textures: [Data]
@@ -41,20 +43,16 @@ struct CompanionMeshBuilder {
     var indices = [UInt32]()
     var joint = CompanionBone.hips
     let character: CompanionCharacter
-    let star: Bool
-    let skin, mint, teal, piping, sole: Int
-    let dark = 0x3b3435, inset = 0x29263a, hair = 0x583528, lime = 0xd7f078
+    let mint, piping, sole: Int
+    let skin = 0xffded1, inset = 0x29263a, lime = 0xd7f078
     let gold = 0xffce68, ocean = 0x326694, aqua = 0x48e5dc, indigo = 0x272547
     var textures = [Data]()
 
     init(character: CompanionCharacter, artwork: Data) throws {
         self.character = character
-        star = character == .xinglan
-        skin = star ? 0xffded1 : 0xffbf95
-        mint = star ? 0xeffaff : 0x9fbfae
-        teal = star ? indigo : 0x3c394c
-        piping = star ? 0xf3f7ff : 0xfff2dc
-        sole = star ? 0x393760 : 0x7da38f
+        mint = character == .feiyu ? 0xff9531 : 0xeffaff
+        piping = character == .feiyu ? 0xfff2dc : 0xf3f7ff
+        sole = character == .feiyu ? 0xdb3d28 : 0x393760
         vertices.reserveCapacity(56000)
         indices.reserveCapacity(300000)
         // The floor fades to fully transparent beyond the contact areas.
@@ -65,16 +63,15 @@ struct CompanionMeshBuilder {
                                        normal: [0,1,0,5], tint: .zero))
             }
         }
-        indices += [0,1,2, 1,2,3]
-        if star {
-            try importAtelier(artwork)
+        indices += CompanionMesh.floorIndices
+        try importAtelier(artwork)
+        switch character {
+        case .feiyu:
+            featherCut()
+            trackJacket()
+        case .xinglan:
             navigatorAccessories()
             navigatorBelt()
-        } else {
-            textures = [artwork]
-            clothes()
-            portrait()
-            locks()
         }
         for side: Float in [-1, 1] {
             legs(side)

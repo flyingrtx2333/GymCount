@@ -1,5 +1,5 @@
 // Build from the repository root on a Mac with Metal:
-// xcrun swiftc -D GYMCOUNT_SYNC -parse-as-library "GymCount iOS/Features/FitnessCompanion"/{Core,Mesh,Animation}/*.swift "GymCount iOS/Features/FitnessCompanion"/Rendering/{CompanionRenderer,CompanionShaders,CompanionAngleShapes,CompanionPortraitMaterials}.swift scripts/render-companion-poster.swift -o /tmp/gymcount-poster
+// xcrun swiftc -D GYMCOUNT_SYNC -parse-as-library "GymCount iOS/Features/FitnessCompanion"/{Core,Mesh,Animation}/*.swift "GymCount iOS/Features/FitnessCompanion"/Rendering/{CompanionRenderer,CompanionShaders,CompanionAngleShapes,CompanionPortraitMaterials,CompanionFeiyuMaterials}.swift scripts/render-companion-poster.swift -o /tmp/gymcount-poster
 import Foundation
 import ImageIO
 import MetalKit
@@ -13,16 +13,31 @@ import MetalKit
         let catalog = URL(fileURLWithPath: "GymCount iOS/TrainingArtwork.xcassets")
         guard let device = MTLCreateSystemDefaultDevice() else { throw Failure.metal }
         let args = CommandLine.arguments
-        if args.count > 1 {
+        let selection: [CompanionCharacter]
+        if args.count == 3, args[1] == "--character", let choice = CompanionCharacter(rawValue: args[2]) {
+            selection = [choice]
+        } else if args.count > 1 {
             let reference = args[1] == "--xinglan-reference"
-            guard args.count == 3, reference || args[1] == "--xinglan-angles" else { throw Failure.arguments }
-            try renderAngles(device, directory: URL(fileURLWithPath: args[2], isDirectory: true), reference: reference)
+            guard args.count == 3, reference || ["--xinglan-angles","--feiyu-angles"].contains(args[1]) else { throw Failure.arguments }
+            try renderAngles(device, character: args[1] == "--feiyu-angles" ? .feiyu : .xinglan,
+                             directory: URL(fileURLWithPath: args[2], isDirectory: true), reference: reference)
             return
+        } else {
+            selection = CompanionCharacter.allCases
         }
-        for character in CompanionCharacter.allCases {
+        for character in selection {
             let renderer = try CompanionRenderer(device: device, artwork: character.sourceArtwork(), character: character)
+            var portrait = CompanionPose(.idle, character: character, progress: 0, time: 2.17, portrait: .goal)
+            if character == .feiyu {
+                // Keep the feather pin on her right. The goal view mirrors
+                // the model to face the controls, but the card faces forward.
+                portrait = CompanionPose(.idle, character: character, progress: 0, time: 1.72, rep: 0.29)
+                portrait.view = CompanionPose.y(0.24) * CompanionPose.translation([0,-3,0])
+                    * simd_inverse(portrait.joints[CompanionBone.head.rawValue])
+                portrait.span = 71
+            }
             let poses: [(String,CompanionPose)] = [
-                ("portrait",CompanionPose(.idle, character: character, progress: 0, time: 2.17, portrait: .goal)),
+                ("portrait",portrait),
                 ("idle",CompanionPose(.idle, character: character, progress: 0)),
                 ("rest",CompanionPose(.rest, character: character, progress: 0)),
                 ("goal",CompanionPose(.idle, character: character, progress: 0, portrait: .goal)),
@@ -37,20 +52,22 @@ import MetalKit
 
     // Freeze the same expression and secondary motion for every camera angle.
     // Include the views where the lip outline crosses the far cheek.
-    static func renderAngles(_ device: MTLDevice, directory: URL, reference: Bool) throws {
-        let renderer = try CompanionRenderer(device: device, artwork: CompanionCharacter.xinglan.sourceArtwork(),
-                                             character: .xinglan)
+    static func renderAngles(_ device: MTLDevice, character: CompanionCharacter, directory: URL, reference: Bool) throws {
+        let renderer = try CompanionRenderer(device: device, artwork: character.sourceArtwork(),
+                                             character: character)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let expressions = [0: "idle", 35: "wink", 104: "smile"]
         var dynamics = CompanionDynamics()
         for i in 0...104 {
             let time = Float(i)/60
-            var sample = CompanionPose(.idle, character: .xinglan, progress: 0, time: time,
+            var sample = CompanionPose(.idle, character: character, progress: 0, time: time,
                                        tap: i <= 35 ? time-0.18 : 12, rep: i > 35 ? time-1.4 : 12)
             dynamics.apply(to: &sample, at: Double(i)/60)
             guard let name = expressions[i] else { continue }
             let head = sample.joints[CompanionBone.head.rawValue]
-            let focus = CompanionPose.translation([0,-9,-3]) * simd_float4x4(diagonal: [0.78,0.78,0.78,1])
+            let pivot: SIMD3<Float> = character == .feiyu ? [0,-9.77,0] : [0,-9,-3]
+            let zoom: Float = character == .feiyu ? 0.63 : 0.78
+            let focus = CompanionPose.translation(pivot) * simd_float4x4(diagonal: [zoom,zoom,zoom,1])
             let angles = reference ? [0: [0, -90], 104: [26]][i] ?? [] : [-90,-78,-70,-62,-45,0,45,62,70,78,90]
             for angle in angles {
                 var pose = sample
@@ -78,7 +95,7 @@ import MetalKit
                 let t = Float(frame)/60
                 let u = max(0, min(1, (t-9.72)/2.2))
                 let orbit = side * 1.59 * (1-u*u*(3-2*u))
-                var pose = CompanionPose.Preview.closeup.sample(character: .xinglan, time: t, orbit: orbit)
+                var pose = CompanionPose.Preview.closeup.sample(character: character, time: t, orbit: orbit)
                 motion.apply(to: &pose, at: Double(frame)/60)
                 if [648, 659, 669].contains(frame) {
                     let name = "glance_\(Int(side))_\(frame).png"

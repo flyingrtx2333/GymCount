@@ -148,7 +148,7 @@ struct TrainingPlanGreeting<Summary: View>: View {
         .buttonStyle(StudioRowPressStyle())
         .accessibilityLabel(Text(companion.character.name()))
         .accessibilityValue(Text(message))
-        .accessibilityHint(Text(companion.character == .lili ? "和栗栗打个招呼" : "和星澜打个招呼"))
+        .accessibilityHint(Text(companion.character.greetingHint))
         .accessibilityIdentifier(moment.companionID)
     }
 

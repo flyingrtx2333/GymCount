@@ -10,7 +10,15 @@ import simd
     static func main() throws {
         let asset = CommandLine.arguments.dropFirst().first
             ?? "GymCount iOS/TrainingArtwork.xcassets/StarCompanion-model.dataset/Xinglan.bin"
-        let mesh = try CompanionMesh(character: .xinglan, artwork: Data(contentsOf: URL(fileURLWithPath: asset)))
+        let artwork = try Data(contentsOf: URL(fileURLWithPath: asset))
+        for character in CompanionCharacter.allCases {
+            print("Checking", character.rawValue)
+            try verify(character, artwork: artwork)
+        }
+    }
+
+    static func verify(_ character: CompanionCharacter, artwork: Data) throws {
+        let mesh = try CompanionMesh(character: character, artwork: artwork)
         // The two surfaces have distinct vertices in the same mesh.
         // Match by rest position and row so an upper corner never matches a lower one.
         let lips = mesh.vertices.filter { $0.normal.w == 10 && $0.tint.y == 1 }
@@ -44,7 +52,7 @@ import simd
             return
         }
         let options = MTLCompileOptions()
-        options.preprocessorMacros = ["NAVIGATOR": NSNumber(value: 1)]
+        options.preprocessorMacros = CompanionRenderer.shaderMacros(character)
         let source = CompanionRenderer.shaders + """
 
         kernel void lipPositions(device const Input *vertices [[buffer(0)]],
@@ -88,6 +96,49 @@ import simd
             precondition(command.status == .completed, "Metal failed to evaluate the posed lip vertices")
             let points = result.contents().bindMemory(to: Point.self, capacity: count)
             return Array(UnsafeBufferPointer(start: points, count: count))
+        }
+
+        // Exercise the shipping Metal function, including the CPU/GPU
+        // uniform layout. The simulation alone cannot detect a lost binding.
+        var impulse = CompanionDynamics.Deformation()
+        let push = Point(0.83,0.2,0.47,0.58)
+        impulse.fall = push
+        impulse.ends = push*2
+        impulse.leftLock = push
+        impulse.rightLock = push
+        impulse.leftCurl = push
+        impulse.rightCurl = push
+        impulse.leftHem = push
+        impulse.rightHem = push
+        impulse.leftSleeve = push
+        impulse.rightSleeve = push
+        impulse.mantle = push
+        func check(_ material: Float, _ group: String, pin: (Vertex) -> Bool) {
+            let vertices = mesh.vertices.filter { $0.normal.w == material }
+            precondition(!vertices.isEmpty)
+            let points = deform(vertices,[.init(),impulse])
+            var anchors = 0, moving = 0
+            for i in vertices.indices {
+                let delta = simd_distance(points[i],points[i+vertices.count])
+                precondition(delta.isFinite && delta < 4, group)
+                if pin(vertices[i]) {
+                    precondition(delta < 0.0001, "Loose anchor on " + group)
+                    anchors += 1
+                } else if delta > 0.05 {
+                    moving += 1
+                }
+            }
+            precondition(anchors > 10 && moving > 50, "Inactive or unpinned " + group)
+            print("PASS Metal", group, "anchored", anchors, "moving", moving)
+        }
+        if character == .xinglan {
+            check(12,"ponytail and fringe") { $0.tint.w > 0.62 }
+            check(15,"sleeves and mantle") { $0.tint.w < 0.1 }
+            check(19,"panels") { $0.tint.w == 0 }
+        } else {
+            check(21,"short hair") { $0.tint.w == 0 || $0.tint.y == 0 }
+            check(22,"jacket") { $0.uv.y == 0 }
+            check(24,"short sleeves") { $0.uv.y == 0 }
         }
 
         var peak: Float = 0, corner: Float = 0, smallest = Float.infinity

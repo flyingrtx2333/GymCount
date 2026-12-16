@@ -80,7 +80,7 @@ extension CompanionPose {
             // Tuck the elbows on the way up. Only the regular curl
             // supinates the forearm as the weights clear the thighs.
             let a = 0.29 + 2.09*p
-            let tuck: Float = (character == .xinglan ? 5.3 : 6.12) - 2.15*mid
+            let tuck: Float = 5.3 - 2.15*mid
             let forward = 0.93 + 4.76*p*p - 1.2*mid + 0.63*drive
             elbow = shoulder + armLength*simd_normalize(V(s*tuck,-24,forward))
             let out = s*(0.126 - 0.27*p + 0.013*drive)
@@ -122,14 +122,26 @@ extension CompanionPose {
         case .idle, .rest:
             if s < 0 {
                 // Turn the watch towards the face before lowering the arm.
-                let hip: V = character == .xinglan ? [-18.2,7.7,5.1] : [-20.74,7.68,5.49]
-                let start = move == .idle ? Self.apply(waist,hip) : V(-20.8,55.46,25.5)
+                let hip: V = [-18.2,7.7,5.1]
+                let start: V
+                let relaxed: M
+                if motion.relaxedStance {
+                    start = shoulder + V(-7.09-0.61*reach,-52.7,4.7)
+                    relaxed = rz(-0.093) * ry(1.01) * rx(-0.13)
+                } else if move == .idle {
+                    start = Self.apply(waist,hip)
+                    relaxed = rz(0.36+0.056*air) * ry(1.01) * rx(0.17)
+                } else {
+                    start = [-20.8,55.46,25.5]
+                    relaxed = rx(-1.38+0.052*air) * ry(2.5)
+                }
                 let target = Self.apply(body,[1.7,31.2,32.1])
-                wrist = start + (target-start)*glance + V(0,0,9.58*glance*(1-glance))
-                let pole = V(-1+0.54*glance,-0.51-0.49*glance,-0.37+0.51*glance)
+                let arc: V = motion.relaxedStance ? [-11,0,16] : [0,0,9.58]
+                wrist = start + (target-start)*glance + arc*glance*(1-glance)
+                let pole = motion.relaxedStance
+                    ? V(-0.38,-0.22,-0.86) + glance*V(-0.08,-0.78,1)
+                    : V(-1+0.54*glance,-0.51-0.49*glance,-0.37+0.51*glance)
                 elbow = Self.bend(shoulder,wrist,pole,armLength,25)
-                let relaxed = move == .idle ? rz(0.36+0.056*air) * ry(1.01) * rx(0.17)
-                                            : rx(-1.38+0.052*air) * ry(2.5)
                 let up = Self.grasp(elbow,direction:wrist-elbow,axis:[0,-1,0.22])
                 watch = up
                 let reading = simd_quatf(up * ry(1.47) * rx(-0.27))
@@ -148,9 +160,12 @@ extension CompanionPose {
             } else {
                 let sitting = move == .rest
                 let lift = greeting.wave
-                let arm = 0.223 + 0.027*air + 0.941*reach + 0.082*greeting.sweep
-                let raise = sitting ? 0.32 : -0.043 + 0.073*sin(t*2.04)
-                let swing = raise + (0.317-raise)*reach - 0.12*greeting.prepare
+                let clearance = motion.relaxedStance ? (0.021 + 0.03*greeting.prepare)*(1-reach) : 0
+                let arm = 0.223 + 0.027*air + 0.941*reach + 0.082*greeting.sweep + clearance
+                let swingPhase = sin(t*2.04)
+                let restAngle = motion.relaxedStance ? 0.021 + 0.048*swingPhase
+                    : (sitting ? 0.32 : -0.043 + 0.073*swingPhase)
+                let swing = restAngle + (0.317-restAngle)*reach - 0.12*greeting.prepare
                 let upper = V(sin(arm),-cos(arm),swing)
                 elbow = shoulder + armLength*simd_normalize(upper)
                 let start = sitting ? 1.38 : 0.213 + 0.061*sin(2.04*t-0.39)

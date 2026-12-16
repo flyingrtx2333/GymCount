@@ -8,6 +8,20 @@ struct CompanionViewport: UIViewRepresentable {
         #if GYMCOUNT_SYNC
         case workout(CompanionPlayback, CompanionWorkoutFrame)
         #endif
+
+        func staticPoseChanged(from prior: Content?) -> Bool {
+            switch (self,prior) {
+            case let (.greeting(rest,_,portrait), .greeting(wasRest,_,oldPortrait)):
+                return rest != wasRest || portrait != oldPortrait
+            case let (.showcase(orbit,mode), .showcase(wasOrbit,oldMode)):
+                return orbit != wasOrbit || mode != oldMode
+            #if GYMCOUNT_SYNC
+            case let (.workout(_,frame), .workout(_,old)):
+                return frame.move != old.move || frame.orbit != old.orbit || frame.tilt != old.tilt
+            #endif
+            default: return true
+            }
+        }
     }
 
     let renderer: CompanionRenderer
@@ -23,7 +37,6 @@ struct CompanionViewport: UIViewRepresentable {
         view.sampleCount = renderer.samples
         view.colorPixelFormat = CompanionRenderer.format
         view.depthStencilPixelFormat = .depth32Float
-        view.preferredFramesPerSecond = 60
         view.isUserInteractionEnabled = false
         return view
     }
@@ -39,8 +52,7 @@ struct CompanionViewport: UIViewRepresentable {
             playback.accept(frame)
         #endif
         }
-        view.input = self
-        view.refresh()
+        view.refresh(with: self)
     }
 
     static func dismantleUIView(_ view: Surface, coordinator: ()) {
@@ -55,21 +67,60 @@ struct CompanionViewport: UIViewRepresentable {
         private var dynamics = CompanionDynamics()
         private let slots = DispatchSemaphore(value: 2)
 
+        private var cadence: CompanionCadence = .moving
+
         override func didMoveToWindow() {
             super.didMoveToWindow()
+            let center = NotificationCenter.default
+            for event in [Notification.Name.NSProcessInfoPowerStateDidChange, ProcessInfo.thermalStateDidChangeNotification] {
+                center.removeObserver(self, name: event, object: nil)
+                if window != nil {
+                    center.addObserver(self, selector: #selector(powerChanged(_:)), name: event, object: nil)
+                }
+            }
             if window == nil {
                 greeting = CompanionGreetingClock()
                 dynamics = CompanionDynamics()
             }
-            refresh()
+            refresh(with: input, attached: true)
         }
 
-        func refresh() {
-            isPaused = window == nil || input?.playing != true
-            if isPaused { dynamics = CompanionDynamics() }
-            preferredFramesPerSecond = greeting.gestureFinished ? 30 : 60
-            enableSetNeedsDisplay = isPaused
-            if isPaused && window != nil { setNeedsDisplay() }
+        @objc private nonisolated func powerChanged(_ notification: Notification) {
+            Task { @MainActor [weak self] in self?.updateRate() }
+        }
+
+        private func updateRate() {
+            let process = ProcessInfo.processInfo
+            let fps = cadence.fps(lowPower: process.isLowPowerModeEnabled, thermal: process.thermalState)
+            if preferredFramesPerSecond != fps { preferredFramesPerSecond = fps }
+        }
+
+        func refresh(with next: CompanionViewport?, attached: Bool = false) {
+            let previous = input
+            input = next
+            let pause = window == nil || next?.playing != true
+            if isPaused != pause { isPaused = pause }
+            if enableSetNeedsDisplay != pause { enableSetNeedsDisplay = pause }
+            guard let next, window != nil else { return }
+            if pause {
+                // An obscured workout card can still receive Watch packets.
+                // Draw only a new static pose or a reduced-motion camera change.
+                dynamics = CompanionDynamics()
+                if attached || previous?.playing != false || previous?.renderer !== next.renderer ||
+                    next.content.staticPoseChanged(from: previous?.content) {
+                    setNeedsDisplay()
+                }
+                return
+            }
+            switch next.content {
+            case .showcase: cadence = .moving
+            case .greeting: cadence = greeting.cadence
+            #if GYMCOUNT_SYNC
+            case .workout(_, let frame):
+                cadence = frame.move == .idle || frame.move == .rest ? .resting : .moving
+            #endif
+            }
+            updateRate()
         }
 
         override func draw(_ rect: CGRect) {
@@ -99,7 +150,10 @@ struct CompanionViewport: UIViewRepresentable {
             input.renderer.encode(pose, into: buffer, pass: pass)
             buffer.present(drawable)
             buffer.commit()
-            if greeting.gestureFinished && preferredFramesPerSecond != 30 { preferredFramesPerSecond = 30 }
+            if case .greeting = input.content, cadence != greeting.cadence {
+                cadence = greeting.cadence
+                updateRate()
+            }
         }
     }
 }

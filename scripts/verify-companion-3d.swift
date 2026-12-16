@@ -96,13 +96,21 @@ import simd
                 verifyAttachments(pose)
                 let height = pose.joints[hand].columns.3.y
                 if frame == 49 { precondition(height > first.y + 30, "Tap interrupted wave") }
+                if frame == 186 { precondition(clock.cadence == .resting) }
                 highest = max(highest, height)
                 smiled = smiled || pose.smile > 0.9
                 winked = winked || pose.blink.x - pose.blink.y > 0.9
             }
             precondition(highest > first.y + 30 && smiled && winked && clock.gestureFinished)
+            precondition(clock.cadence == .settled)
+            precondition(clock.cadence.fps(lowPower:false,thermal:.nominal) == 20)
+            precondition(clock.cadence.fps(lowPower:true,thermal:.nominal) == 15)
             clock.update(playing: true, request: 2)
-            precondition(!clock.gestureFinished)
+            precondition(!clock.gestureFinished && clock.cadence == .moving)
+            precondition(clock.cadence.fps(lowPower:false,thermal:.nominal) == 60)
+            precondition(clock.cadence.fps(lowPower:true,thermal:.nominal) == 30)
+            precondition(clock.cadence.fps(lowPower:false,thermal:.serious) == 30)
+            precondition(clock.cadence.fps(lowPower:false,thermal:.critical) == 15)
             _ = clock.sample(character: character, resting: resting, at: 99)
             _ = clock.sample(character: character, resting: resting, at: 99.05)
             clock.update(playing: false, request: 2)
@@ -228,7 +236,28 @@ import simd
         print("PASS eye movement, blink, brow and jaw after the greeting, reduced motion and rep response")
     }
 
+    static func verifySelectionMigration() {
+        precondition(CompanionCharacter.allCases == [.xinglan, .feiyu])
+        let suite = "GymCount.CompanionMigration." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let key = CompanionCharacter.selectionKey
+        let visible = "training.companion.visible"
+        for choice in ["lili", "xinglan", "feiyu"] {
+            for shown in [true, false] {
+                defaults.set(choice, forKey: key)
+                defaults.set(shown, forKey: visible)
+                CompanionCharacter.migrateSelection(in: defaults)
+                CompanionCharacter.migrateSelection(in: defaults)
+                precondition(defaults.string(forKey: key) == (choice == "lili" ? "xinglan" : choice))
+                precondition(defaults.bool(forKey: visible) == shown)
+            }
+        }
+        print("PASS companion selection migration and visibility")
+    }
+
     static func main() throws {
+        verifySelectionMigration()
         for character in CompanionCharacter.allCases {
             print("Checking \(character.rawValue)")
             verifyExpression(character)
@@ -239,13 +268,121 @@ import simd
             verifyExercisePreviews(character)
             let data = try character.sourceArtwork()
             let mesh = try CompanionMesh(character: character, artwork: data)
+            verifyNeck(mesh,character:character)
             if character == .xinglan {
                 try verifyAtelier(mesh, data: data)
                 verifyDynamics(mesh)
             }
+            if character == .feiyu { verifyFeiyu(mesh) }
             verifyCloseup(character, mesh)
             verifyMesh(character, mesh)
         }
+    }
+
+    static func verifyFeiyu(_ mesh: CompanionMesh) {
+        let finishes = Set(mesh.vertices.map { Int($0.normal.w) })
+        precondition(finishes.isSuperset(of: [10,11,13,14,20,21,22,23,24]))
+        precondition(finishes.isDisjoint(with: [12,15,18,19]), "Unexpected ponytail or cloak")
+        let hair = mesh.vertices.filter { $0.normal.w == 21 }
+        precondition(hair.allSatisfy { $0.position.w == Float(CompanionBone.head.rawValue) })
+        precondition(hair.contains { $0.tint.w == 0 } && hair.contains { $0.tint.w > 0.9 })
+        precondition(mesh.textures.count == 3)
+        for start in stride(from: 0, to: mesh.indices.count, by: 3) {
+            let finish = mesh.vertices[Int(mesh.indices[start])].normal.w
+            for i in 1...2 {
+                precondition(mesh.vertices[Int(mesh.indices[start+i])].normal.w == finish,
+                             "Face crosses a material boundary")
+            }
+        }
+        // Cover a complete idle loop, including the automatic wave and watch glance.
+        for i in 0...816 {
+            let time = Float(i)/60
+            let pose = CompanionPose(.idle,character:.feiyu,progress:0,time:time)
+            func origin(_ bone: CompanionBone) -> SIMD4<Float> { pose.joints[bone.rawValue].columns.3 }
+            for (thigh,shoe) in [(CompanionBone.leftThigh,CompanionBone.leftShoe),(.rightThigh,.rightShoe)] {
+                let reach = simd_distance(origin(thigh),origin(shoe))
+                let slack = pose.character.thighLength + pose.character.shinLength - reach
+                precondition(slack > 0.08, "Locked knee at \(time)")
+                if time < 5.2 || time > 7.5 {
+                    precondition(slack < 0.8, "Crouched idle stance at \(time)")
+                }
+            }
+            // Approximate the thigh under the shorts with an elliptical section.
+            let local = pose.joints[CompanionBone.leftThigh.rawValue].inverse
+            for j in 0..<5 {
+                let digit = CompanionDigit(-1,j)
+                let pad = local * pose.joints[digit.end.rawValue] * SIMD4(digit.pad,1)
+                if (-25...(-3)).contains(pad.y) {
+                    let radius: Float = pad.y < -11 ? 7.45 : 8.02
+                    precondition(simd_length(SIMD2(pad.x,0.85*pad.z)) > radius+digit.padRadius,
+                                 "Watch hand intersects thigh at \(time)")
+                }
+            }
+            if i == 270 {
+                precondition(origin(.leftPalm).y < origin(.hips).y-10, "Watch arm no longer hangs at rest")
+            }
+        }
+        print("PASS relaxed stance, watch hand clearance and knee flexion")
+        verifyFeiyuMotion(mesh)
+        print("PASS Feiyu shared portrait, independent locks, jacket and shorts")
+    }
+
+    static func verifyFeiyuMotion(_ mesh: CompanionMesh) {
+        for v in mesh.vertices where v.normal.w == 22 || v.normal.w == 24 {
+            let p = v.position
+            let pinned = v.normal.w == 22 ? p.y >= 21 || (p.z > 0 && abs(p.x) < 0.55) : p.y >= -4
+            if pinned { precondition(v.uv.y == 0, "Unanchored zip, collar or sleeve") }
+            precondition(abs(simd_length(SIMD2(v.tint.x,v.tint.y))-1) < 0.001)
+        }
+        func offsets(_ p: CompanionPose) -> [SIMD4<Float>] {
+            let d = p.dynamics
+            precondition(d.fall == .zero && d.mantle == .zero && d.leftFold == .zero && d.rightFold == .zero)
+            return [d.ends,d.leftLock,d.rightLock,d.leftCurl,d.rightCurl,
+                    d.leftSleeve,d.rightSleeve,d.leftHem,d.rightHem]
+        }
+        // Isolate tension from inertia. A held lateral raise should pull both
+        // sleeves and the matching side seams even at zero angular velocity.
+        func hold(_ progress: Float) -> CompanionDynamics.Deformation {
+            var dynamics = CompanionDynamics()
+            var pose = CompanionPose(.lateral,character:.feiyu,progress:progress)
+            dynamics.apply(to:&pose,at:0)
+            return pose.dynamics
+        }
+        let lowered = hold(0), raised = hold(1)
+        precondition(raised.leftSleeve.w > lowered.leftSleeve.w + 0.5 &&
+                     raised.rightSleeve.w > lowered.rightSleeve.w + 0.5)
+        precondition(raised.leftHem.w > lowered.leftHem.w + 0.25 &&
+                     raised.rightHem.w > lowered.rightHem.w + 0.25)
+        var peaks = [Float](repeating: 0, count: 9)
+        var drift: Float = 0
+        for mode in [CompanionPose.Preview.wave,.workout(.lateral),.workout(.squat)] {
+            var full = CompanionDynamics(), half = CompanionDynamics(), limited = CompanionDynamics()
+            for i in 0...168 {
+                let now = Double(i)/60
+                var pose = mode.sample(character:.feiyu,time:Float(now),orbit:0)
+                var other = pose
+                full.apply(to:&pose,at:now)
+                let values = offsets(pose)
+                for j in values.indices { peaks[j] = max(peaks[j],simd_length(values[j])) }
+                if i.isMultiple(of: 2) {
+                    half.apply(to:&other,at:now)
+                    for (a,b) in zip(values,offsets(other)) { drift = max(drift,simd_distance(a,b)) }
+                }
+                if i.isMultiple(of: 4) {
+                    limited.apply(to:&other,at:now)
+                    precondition(offsets(other).allSatisfy { simd_length($0) < 3.5 })
+                }
+            }
+            var paused = mode.sample(character:.feiyu,time:2.8,orbit:0)
+            full.apply(to:&paused,at:nil)
+            precondition(offsets(paused).allSatisfy { $0 == .zero })
+            var fresh = CompanionDynamics(), resumed = paused
+            fresh.apply(to:&paused,at:10)
+            full.apply(to:&resumed,at:10)
+            precondition(offsets(paused) == offsets(resumed))
+        }
+        print("Feiyu peak channel lengths \(peaks), 30/60 Hz difference \(drift)")
+        precondition(peaks.allSatisfy { $0 > 0.1 && $0 < 3.5 } && drift < 0.35)
     }
 
     static func verifyExercisePreviews(_ character: CompanionCharacter) {
@@ -313,7 +450,7 @@ import simd
         precondition(!curls.isEmpty && curls.allSatisfy {
             $0.position.w == Float(CompanionBone.head.rawValue) && $0.uv.x == ($0.position.x < 0 ? 0 : 1)
         }, "Temple curls must use their own side of the head")
-        precondition(MemoryLayout<CompanionDynamics.Deformation>.stride == 14*16)
+        precondition(MemoryLayout<CompanionDynamics.Deformation>.stride == 16*16)
         verifyPortraitAngles()
         let wave = Pose.Preview.closeup
         let wink = wave.sample(character:.xinglan,time:0.55,orbit:0)
@@ -325,9 +462,17 @@ import simd
         precondition(laugh.blink.min() > 0.98 && laugh.dynamics.expression.x > 0.9)
         precondition(effort.dynamics.expression.w > 0.9 && counted.dynamics.expression.w < 0.1)
         precondition(effort.dynamics.expression.y > 0.8 && counted.smile > effort.smile)
+        var held = CompanionDynamics()
+        var lateral = Pose(.lateral,character:.xinglan,progress:1)
+        held.apply(to:&lateral,at:0)
+        precondition(min(lateral.dynamics.leftSleeve.w,lateral.dynamics.rightSleeve.w) > 0.5)
+        precondition(lateral.dynamics.mantle.w > 0.5)
+        let panels = mesh.vertices.filter { $0.normal.w == 19 }
+        precondition(!panels.isEmpty && panels.allSatisfy { $0.tint.z * $0.position.x > 0 })
         var peakHair: Float = 0, peakHem: Float = 0, maxDifference: Float = 0
         for mode in [wave] + Pose.Preview.exercises.map(Pose.Preview.workout) {
             var simulation = CompanionDynamics(), slow = CompanionDynamics(), rotated = CompanionDynamics()
+            var powerSaving = CompanionDynamics()
             for i in 0...204 {
                 let time = Double(i)/60
                 var pose = mode.sample(character:.xinglan,time:Float(time),orbit:0)
@@ -339,15 +484,22 @@ import simd
                 precondition(d.ends == other.dynamics.ends && d.leftHem == other.dynamics.leftHem)
                 precondition(pose.joints == halfRate.joints, "Simulation moved a primary joint")
                 for offset in [d.ends,d.fall,d.leftLock,d.rightLock,d.leftCurl,d.rightCurl,
-                               d.leftFold,d.rightFold,d.leftHem,d.rightHem,d.mantle] {
+                               d.leftFold,d.rightFold,d.leftHem,d.rightHem,d.mantle,d.leftSleeve,d.rightSleeve] {
                     precondition(simd_length(offset) < 18, "Unbounded \(mode) deformation")
+                }
+                if i.isMultiple(of: 4) {
+                    var low = pose
+                    powerSaving.apply(to:&low,at:time)
+                    precondition(simd_length(low.dynamics.leftSleeve) < 3 && simd_length(low.dynamics.rightSleeve) < 3)
+                    precondition(simd_length(low.dynamics.ends) < 18 && simd_length(low.dynamics.rightHem) < 18)
                 }
                 peakHair = max(peakHair,abs(d.ends.x),abs(d.ends.z))
                 peakHem = max(peakHem,abs(d.leftHem.x),abs(d.leftHem.z))
                 if i.isMultiple(of: 2) {
                     slow.apply(to:&halfRate,at:time)
                     maxDifference = max(maxDifference,simd_distance(d.ends,halfRate.dynamics.ends),
-                                        simd_distance(d.rightHem,halfRate.dynamics.rightHem))
+                                        simd_distance(d.rightHem,halfRate.dynamics.rightHem),
+                                        simd_distance(d.leftSleeve,halfRate.dynamics.leftSleeve))
                 }
             }
         }
@@ -403,7 +555,7 @@ import simd
         precondition(extent < 0.99, "Clipped hair in close-up")
     }
 
-    static func verifyNeck(_ mesh: CompanionMesh) {
+    static func verifyNeck(_ mesh: CompanionMesh, character: CompanionCharacter) {
         let neck = mesh.vertices.filter { $0.normal.w == 11 && $0.tint.w == 0 }
         let sides = 48
         precondition(neck.count == 18*sides)
@@ -413,17 +565,21 @@ import simd
             (v.position.y > 46.8 || v.secondary.y == 0) &&
             (v.position.y < 53.8 || v.secondary.y == 1)
         }, "Neck base and skull must follow their respective bones")
-        let collar = mesh.vertices.filter { $0.normal.w == 11 && $0.tint.w == 1 && $0.position.y > 44 }
+        let collar = mesh.vertices.filter { v in
+            guard v.position.y > 44 else { return false }
+            return character == .feiyu ? v.normal.w == 22 : v.normal.w == 11 && v.tint.w == 1
+        }
         precondition(!collar.isEmpty && collar.allSatisfy { $0.secondary.y == 0 }, "Moving collar")
         // Check the exposed ring just above the collar, in jacket-space cm.
         let throat = neck.filter { abs($0.position.y - 49.2) < 0.02 }
         precondition(throat.count == sides, "Missing upper neck ring")
         let width = throat.map { $0.position.x }.max()! - throat.map { $0.position.x }.min()!
         let rim = collar.map { $0.position.y }.max()!
-        precondition((6.03...6.23).contains(width) && (48.9...49.1).contains(rim),
+        let height: ClosedRange<Float> = character == .feiyu ? 48.6...48.85 : 48.9...49.1
+        precondition((6.03...6.23).contains(width) && height.contains(rim),
                      "Unexpected neck width or collar height")
         // The upper ring must stay inside the head even when the chin tips down.
-        let pose = CompanionPose(.idle,character:.xinglan,progress:0)
+        let pose = CompanionPose(.idle,character:character,progress:0)
         let toHead = pose.joints[CompanionBone.head.rawValue].inverse * pose.joints[CompanionBone.neck.rawValue]
         let cap = neck.suffix(sides).map { toHead * SIMD4($0.position.x,$0.position.y,$0.position.z,1) }
         let skull = mesh.vertices.filter { $0.normal.w == 10 && abs($0.position.y - cap[0].y) < 0.3 }
@@ -434,7 +590,7 @@ import simd
         for move in poses {
             for i in 0...96 {
                 let t = Float(i) / 96
-                let p = CompanionPose(move,character:.xinglan,progress:t,time:t*13.6,tap:t*13.6-0.2)
+                let p = CompanionPose(move,character:character,progress:t,time:t*13.6,tap:t*13.6-0.2)
                 let upper = p.joints[CompanionBone.jacket.rawValue].inverse * p.joints[CompanionBone.neck.rawValue]
                 if move == .twist {
                     precondition(abs(upper.columns.0.y) < 0.15, "Head rolls away from the spine")
@@ -456,7 +612,6 @@ import simd
     }
 
     static func verifyAtelier(_ mesh: CompanionMesh, data: Data) throws {
-        verifyNeck(mesh)
         precondition(mesh.textures.count == 3 && mesh.textures.allSatisfy { $0.starts(with: [137,80,78,71]) })
         // Measure chin to crown in the actual standing pose, excluding stray
         // accessories and the swinging ponytail. The feet are planted at y=0.
@@ -828,6 +983,11 @@ import simd
         var parts = [[CompanionMesh.Vertex]](repeating: [], count: CompanionBone.allCases.count)
         precondition(!mesh.indices.isEmpty && mesh.indices.count.isMultiple(of: 3))
         precondition(mesh.indices.allSatisfy { Int($0) < mesh.vertices.count })
+        let floor = CompanionMesh.floorIndices
+        precondition(mesh.indices.starts(with: floor) && floor.count == 6)
+        precondition(floor.allSatisfy { mesh.vertices[Int($0)].normal.w == 5 })
+        precondition(mesh.indices.dropFirst(floor.count).allSatisfy { mesh.vertices[Int($0)].normal.w != 5 },
+                     "Contact shadow must stay in the blended draw")
         for vertex in mesh.vertices {
             let point = vertex.position
             precondition(simd_length_squared(point).isFinite && simd_length_squared(vertex.normal).isFinite)
