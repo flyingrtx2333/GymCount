@@ -70,8 +70,43 @@ enum VerifyCompanionJourney {
                 }
             }
         }
+        let tomorrow = CompanionReminder(memory: store.memory, records: [old, first],
+                                         character: .xinglan, now: day(6), calendar: calendar)
+        precondition(!tomorrow.fulfilledToday && tomorrow.replacements.count == 1)
+        let sameDay = CompanionReminder(memory: store.memory, records: [recent],
+                                        character: .feiyu, now: day(6), calendar: calendar)
+        precondition(sameDay.fulfilledToday && sameDay.replacements.isEmpty)
+        var disabled = store.memory
+        disabled.setVisible(false, at: day(5))
+        let muted = CompanionReminder(memory: disabled, records: [recent], character: .feiyu, now: day(6))
+        precondition(muted.replacements.isEmpty && !muted.fulfilledToday)
+        var otherZone = calendar
+        otherZone.timeZone = TimeZone(secondsFromGMT: -36000)!
+        let moved = TrainingPlanCalendar.date(for: 20260427, in: otherZone)!
+        precondition(TrainingPlanCalendar.key(moved, in: otherZone) == 20260427)
+        let lateDay = calendar.date(bySettingHour: 23, minute: 58, second: 0, of: day(1))!
+        var midnight = late
+        midnight.startTime = lateDay
+        midnight.endTime = lateDay.addingTimeInterval(360)
+        precondition(insights([midnight]).fulfilled == [20260422])
+        let milestoneRecords = (0..<365).map { record($0, 10) }
+        var wholeYear = CompanionMemory()
+        wholeYear.setVisible(true, at: now)
+        let year = CompanionTrainingInsights(records: milestoneRecords, memory: wholeYear, now: day(366))
+        precondition(Set(year.journal.compactMap(\.milestone)) == CompanionTrainingInsights.milestones)
         let records = PhoneWorkoutStore(defaults: defaults, reminderID: root.lastPathComponent,
                                         watchArchiveURL: root.appendingPathComponent("watch-history.json"))
+        let watch = WorkoutSync.Record(id: late.id, date: late.startTime, exercise: ExerciseType.bicepCurl.rawValue,
+                                       totalReps: 9, maxWeight: 10, duration: 45)
+        try records.acceptWatchHistory([watch])
+        try records.acceptWatchHistory([watch])
+        precondition(insights(records.history).journal.count == 1 && insights(records.history).fulfilled == [20260422])
+        precondition(records.deleteRecords(ids: [watch.id]) && insights(records.history).fulfilled.isEmpty)
+        precondition(records.addRecord(date: first.startTime, sets: first.sets, duration: nil))
+        let id = records.history[0].id
+        precondition(records.updateRecord(id: id, date: day(1), sets: late.sets, duration: nil,
+                                          summaryReps: nil, summaryWeight: nil))
+        precondition(insights(records.history).fulfilled == [20260422])
         let export = try await records.exportBackup(companionMemory: backup)
         defer { try? FileManager.default.removeItem(at: export) }
         let preview = try await records.readBackup(export)

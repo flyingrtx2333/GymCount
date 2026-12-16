@@ -15,6 +15,7 @@ final class PhoneTrainingReminder: NSObject, ObservableObject, UNUserNotificatio
     @Published private(set) var goalMinutes: Int
     private var durations: [Date: TimeInterval] = [:]
     var planDays: (() -> (skip: Set<String>, planned: Set<String>))?
+    var companionReminder: (() -> CompanionReminder)?
     var shareExclusions: ((Set<String>) -> Void)?
     @Published private(set) var minuteOfDay: Int
     var reminderTime: Date {
@@ -58,8 +59,12 @@ final class PhoneTrainingReminder: NSObject, ObservableObject, UNUserNotificatio
         reschedule()
     }
 
+    private var skipToday: Bool {
+        exclusions().skip.contains(TrainingReminderPlan.dayKey(.now)) || companionReminder?().fulfilledToday == true
+    }
+
     private func reschedule() {
-        if exclusions().skip.contains(TrainingReminderPlan.dayKey(.now)) { scheduler.cancelToday(prefix: prefix) }
+        if skipToday { scheduler.cancelToday(prefix: prefix) }
         Task { await refresh() }
     }
 
@@ -83,10 +88,12 @@ final class PhoneTrainingReminder: NSObject, ObservableObject, UNUserNotificatio
         }
         authorized = [.authorized, .provisional].contains(settings.authorizationStatus)
         do {
-            let days = exclusions()
+            var days = exclusions()
             shareExclusions?(days.skip)
+            let partner = companionReminder?()
+            if partner?.fulfilledToday == true { days.skip.insert(TrainingReminderPlan.dayKey(.now)) }
             try await scheduler.replace(dates: [], enabled: enabled, hour: minuteOfDay / 60, minute: minuteOfDay % 60,
-                                        prefix: prefix, goalMinutes: goalMinutes, skipping: days.skip, planned: days.planned)
+                                        prefix: prefix, goalMinutes: goalMinutes, skipping: days.skip, planned: days.planned, replacements: partner?.replacements ?? [:])
             error = nil
         } catch { self.error = error as? TrainingReminderError ?? .scheduling }
         #if GYMCOUNT_SYNC
@@ -111,7 +118,7 @@ final class PhoneTrainingReminder: NSObject, ObservableObject, UNUserNotificatio
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         Task { @MainActor in
             let isTraining = notification.request.identifier.hasPrefix(prefix + ".")
-            let suppressed = isTraining && (!enabled || exclusions().skip.contains(TrainingReminderPlan.dayKey(.now)))
+            let suppressed = isTraining && (!enabled || skipToday)
             completionHandler(suppressed ? [] : [.banner, .sound])
         }
     }
