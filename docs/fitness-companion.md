@@ -8,7 +8,9 @@
 |---|---|
 | 自动记忆、启用时段、备份 | `Journey/CompanionMemoryStore`、`../Settings/RecordSettingsView` |
 | 训练日、同重量末组对比、节奏和里程碑 | `Journey/CompanionTrainingInsights` |
-| 角色口吻、问候、复盘优先级 | `Journey/CompanionDialogueEngine`、四个 `Companion.strings` |
+| 问候、回忆、复盘优先级 | `Journey/CompanionDialogueEngine` |
+| 关系阶段、角色口吻、场景反应 | `Core/CompanionBond`、`Journey/CompanionPersonality`、四个 `Companion.strings` |
+| 点头、抚胸、击掌、握拳、胜利手势 | `Animation/CompanionPose+Reaction`、`Animation/CompanionPose+Greeting`、`Animation/CompanionGreetingClock` |
 | 计划动作、自由训练选项、记录里的反馈 | `../TrainingPlan/TrainingPlanGreeting`、`../LiveTraining/TrainingWelcome`、`../Records/RecordDetailView` |
 | 计划日提醒 | `../../App/GymCountApp`、`../TrainingPlan/PhoneTrainingReminder` |
 | 角色名、开关、恢复上次选择 | `Views/CompanionPreferences`，设置入口在 `../Settings/RecordSettingsView` |
@@ -49,3 +51,21 @@
 - `CompanionViewport.sizeThatFits` 让 Metal 画面在父级矩形内保持正方形。验收时覆盖 130 × 148 和 112 × 124 两种尺寸、两个角色与减弱动态效果模式。
 
 用 `./scripts/check.sh journey` 检查历史、节奏、动作、四语资源和备份。用 `CompanionJourneyTests` 和 `TrainingPlanTests` 验证自动记忆、重启、动作切换与记录详情。真机另测手表离线训练、后台同步、跨日重连和系统通知。
+
+## 性格与关系
+
+两人共享一段训练经历。亲密度由共同训练的自然日数推导，不单独存分数。间隔多久都保留，修改训练记录时跟着重算。记录详情使用那次训练所属的阶段。下面的名称只用于开发定位。
+
+| 共同训练日 | 阶段 | 典型变化 |
+|---|---|---|
+| 0–2 | 初识 | 初次一起练，星澜轻点头，绯羽伸手击掌。 |
+| 3–6 | 熟悉 | 日常问候偶尔提起常练动作。统计近 28 天有可归属次数的动作，至少练过 3 个不同日期。 |
+| 7–14 | 默契 | 有可比较的进步时，能提起第一次一起练该动作的末组。 |
+| 15–29 | 亲近 | 未指定动作时，点按可回顾首次一起训练的动作与总次数。那次记录必须能明确归属到一个动作。 |
+| 30–59 | 信赖 | 日常问候偶尔主动提起这次初遇。 |
+| 60 及以上 | 陪伴 | 两人有各自的老搭档用语。点按时星澜也会眨眼比耶，绯羽会伸手击掌。 |
+
+- 初次、上次和本次的同一动作须有可靠明细、同重量和相同组数，末组次数依次上升，才从初次说到现在。初次明细缺失时不拿后一次替代。补传更早的记录后重新确定初次。
+- 先确定训练事实，再由角色选择话语与动作。每个 `bondN` 有阶段到达、日常、回应、开练、组间、休息日和重逢七句，随情境和普通台词轮换。计划、已选动作和休息日保留各自的优先级。
+- 手势仅在训练问候区域播放。动作途中变更手势时先收手，再播放最后一次回应。实时训练的肢体仍由跟练帧控制。启用减弱动态效果时仅更新文字。
+- `./scripts/check.sh journey` 核对六个阶段、四语台词、首次记录和重算。`./scripts/check.sh companion` 还检查两位角色的逐帧姿态、手腕轨迹和静态回退。按 `scripts/render-companion-poster.swift` 文件头编译后，用 `--reactions <目录>` 看关键帧，或 `--reaction-frames <目录>` 输出每个动作 72 帧的 30 fps 序列。

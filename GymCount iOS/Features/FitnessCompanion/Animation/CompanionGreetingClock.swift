@@ -5,6 +5,8 @@ import Foundation
 struct CompanionGreetingClock {
     private var lastFrame: TimeInterval?
     private var request = 0
+    private var current: CompanionPose.Portrait?
+    private var queued: CompanionPose.Portrait?
     private var elapsed: Float = 0
     private var editAge: Float = 12
     var gestureFinished: Bool { elapsed >= 5.35 && editAge >= 1.2 }
@@ -14,16 +16,22 @@ struct CompanionGreetingClock {
     }
 
     mutating func update(playing: Bool, request: Int, portrait: CompanionPose.Portrait = .standard) {
-        // A tap during the wave still changes the reply without snapping the arm down.
         if !playing {
             self = CompanionGreetingClock()
-        } else if request != self.request {
-            if portrait == .goal {
-                // Repeated edits share a tap. Never rewind a raised head or a moving wrist.
-                if elapsed > 1 && editAge > 1.2 { editAge = 0 }
-            } else if elapsed >= 2.4 {
-                elapsed = 0
-                lastFrame = nil
+        } else if portrait == .goal {
+            if request != self.request && elapsed > 1 && editAge > 1.2 { editAge = 0 }
+        } else if portrait.gesture != nil {
+            // Keep the moving hand on its current arc. Coalesce taps to one response.
+            if current == nil || elapsed == 0 { current = portrait }
+            if request != self.request || portrait != (queued ?? current) {
+                if elapsed >= 2.4 {
+                    elapsed = 0
+                    lastFrame = nil
+                    current = portrait
+                    queued = nil
+                } else {
+                    queued = portrait == current ? nil : portrait
+                }
             }
         }
         self.request = request
@@ -38,10 +46,16 @@ struct CompanionGreetingClock {
             editAge = min(12, editAge + delta)
         }
         lastFrame = frame
+        if elapsed >= 2.4, let queued {
+            current = queued
+            self.queued = nil
+            elapsed = 0
+        }
+        let active = portrait.gesture == nil ? portrait : current ?? portrait
         let t = min(elapsed, resting ? 5.35 : 5.2)
         return CompanionPose(resting ? .rest : .idle, character: character, progress: 0, time: t,
-                             tap: (portrait == .standard || portrait == .celebration) ? t - 0.18 : 12,
-                             portrait: portrait, faceTime: elapsed, editAge: editAge)
+                             tap: active.gesture != nil ? t - 0.18 : 12,
+                             portrait: active, faceTime: elapsed, editAge: editAge)
     }
 }
 

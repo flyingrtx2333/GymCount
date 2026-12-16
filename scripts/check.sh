@@ -133,7 +133,7 @@ run_voice() {
 run_journey() {
   local base="GymCount iOS/Features/FitnessCompanion"
   run_swift_check companion-journey "${WATCH_CORE[@]}" "${PHONE_RECORDS[@]}" \
-    "GymCount iOS/Features/TrainingPlan/TrainingPlan.swift" "$base/Core/CompanionCharacter.swift" \
+    "GymCount iOS/Features/TrainingPlan/TrainingPlan.swift" "$base/Core/CompanionCharacter.swift" "$base/Core/CompanionBond.swift" \
     "$base"/Journey/*.swift scripts/verify-companion-journey.swift
 }
 

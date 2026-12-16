@@ -161,25 +161,26 @@ extension CompanionPose {
                 let sitting = move == .rest
                 let lift = greeting.wave
                 let clearance = motion.relaxedStance ? (0.021 + 0.03*greeting.prepare)*(1-reach) : 0
-                let arm = 0.223 + 0.027*air + 0.941*reach + 0.082*greeting.sweep + clearance
+                let target = greeting.target
+                let arm = 0.223 + 0.027*air + (target.raise-0.223)*reach + 0.082*greeting.sweep + clearance
                 let swingPhase = sin(t*2.04)
                 let restAngle = motion.relaxedStance ? 0.021 + 0.048*swingPhase
                     : (sitting ? 0.32 : -0.043 + 0.073*swingPhase)
-                let swing = restAngle + (0.317-restAngle)*reach - 0.12*greeting.prepare
+                let swing = restAngle + (target.push-restAngle)*reach - 0.12*greeting.prepare
                 let upper = V(sin(arm),-cos(arm),swing)
                 elbow = shoulder + armLength*simd_normalize(upper)
                 let start = sitting ? 1.38 : 0.213 + 0.061*sin(2.04*t-0.39)
-                let angle = start + (2.91-start)*lift - 0.063*greeting.settle
-                let sweep = 0.041 + 0.13*lift + 0.251*greeting.sweep
+                let angle = start + (target.angle-start)*lift - 0.063*greeting.settle
+                let sweep = 0.041 + (target.sweep-0.041)*lift + 0.251*greeting.sweep
                 let lower = rz(sweep) * rx(-angle)
                 wrist = elbow + Self.apply(lower,[0,-25,0])
                 let twist: Float = sitting ? -2.49 : -1.29
-                let roll = twist + (-2.89 - twist)*greeting.open
-                let flick = 0.296*greeting.flick + 0.086*lift
+                let roll = twist + (target.roll - twist)*greeting.open
+                let flick = 0.296*greeting.flick + target.flick*lift
                 let fold = 0.107 + 0.11*greeting.settle - 0.096*greeting.open
                 palm = tr(wrist) * rz(sweep+flick) * rx(fold-angle) * ry(roll)
-                curl = 0.53 + 0.24*greeting.prepare - 0.441*greeting.open - 0.071*greeting.flick
-                fan = (1.21 + 0.18*sin(t*11.5-1.91))*greeting.open
+                curl = 0.53 + 0.24*greeting.prepare + (target.curl-0.53)*greeting.open - 0.071*greeting.flick
+                fan = (target.fan + 0.18*sin(t*11.5-1.91))*greeting.open
             }
         }
 
@@ -196,7 +197,8 @@ extension CompanionPose {
                 forearm = tr(elbow) * M(rotation)
             }
             joints[bone(.leftForearm,.rightForearm)] = forearm
-            openHand(s,palm,curl:curl,fan:fan,time:t,press:touch)
+            let victory: Float = s > 0 && greeting.gesture == .victory ? greeting.open : 0
+            openHand(s,palm,curl:curl,fan:fan,time:t,press:touch,victory:victory)
         } else if let axis = gripAxis {
             let grip = Self.grasp(wrist,direction:gripDirection ?? wrist-elbow,axis:axis)
             let forearm = Self.grasp(elbow,direction:wrist-elbow,axis:axis)

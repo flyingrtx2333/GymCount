@@ -37,16 +37,17 @@ struct TrainingPlanGreeting<Summary: View>: View {
     private var cue: CompanionDialogueEngine.Cue {
         journey.dialogue.greeting(moment.scene, exercise: exercise, schedule: plans.schedule)
     }
+    private var personality: CompanionPersonality {
+        CompanionPersonality(character: companion.character, bond: journey.insights.bond)
+    }
+
+    private var response: CompanionDialogueEngine.Cue {
+        journey.dialogue.reply(to: cue, exercise: exercise, request: request)
+    }
+
     private var message: String {
-        let engine = journey.dialogue
-        var selected = cue
-        if !request.isMultiple(of: 2) && moment != .rest && !cue.celebrates {
-            if request == 1, let recall = engine.recall(for: exercise), cue.scene != .recall { selected = recall }
-            else { selected = .init(.reply) }
-        }
-        let turn = moment == .rest || cue.celebrates ? request : request / 2
-        return CompanionPersonality(character: companion.character)
-            .line(selected, turn: engine.offset + turn)
+        let turn = cue.scene == .rest ? request : request / 2
+        return personality.line(response, turn: journey.dialogue.offset + turn)
     }
 
     var body: some View {
@@ -145,8 +146,8 @@ struct TrainingPlanGreeting<Summary: View>: View {
         let seated = moment == .rest && !cue.celebrates
         let size = min(width * (seated ? 1.5 : 1.88), height * (seated ? 1.06 : 1.68))
         return CompanionGreetingModel(character: companion.character, resting: seated, request: request, active: active,
-                                      activity: cue.celebrates && !seated ? .celebration : .standard)
-            .id(cue.celebrates)
+                                      activity: seated ? .standard : .response(personality.gesture(for: response, tapped: request > 0)))
+            .id(seated)
             .frame(width: size, height: size)
             .frame(width: width, height: height, alignment: seated ? .bottom : .top)
             .clipped()

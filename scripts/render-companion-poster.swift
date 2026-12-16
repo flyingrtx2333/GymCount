@@ -13,6 +13,10 @@ import MetalKit
         let catalog = URL(fileURLWithPath: "GymCount iOS/TrainingArtwork.xcassets")
         guard let device = MTLCreateSystemDefaultDevice() else { throw Failure.metal }
         let args = CommandLine.arguments
+        if args.count == 3, args[1] == "--reactions" || args[1] == "--reaction-frames" {
+            try renderReactions(device, to: URL(fileURLWithPath: args[2]), full: args[1] == "--reaction-frames")
+            return
+        }
         let selection: [CompanionCharacter]
         if args.count == 3, args[1] == "--character", let choice = CompanionCharacter(rawValue: args[2]) {
             selection = [choice]
@@ -100,6 +104,29 @@ import MetalKit
                 if [648, 659, 669].contains(frame) {
                     let name = "glance_\(Int(side))_\(frame).png"
                     try autoreleasepool { try render(pose, with: renderer, to: directory.appendingPathComponent(name)) }
+                }
+            }
+        }
+    }
+
+    // Render one-shot greetings outside the asset catalogue. The body and cloth
+    // use the same elapsed time and secondary motion as the training home.
+    static func renderReactions(_ device: MTLDevice, to directory: URL, full: Bool) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        for character in CompanionCharacter.allCases {
+            let renderer = try CompanionRenderer(device: device, artwork: character.sourceArtwork(), character: character)
+            for gesture in CompanionGesture.allCases {
+                var clock = CompanionGreetingClock()
+                var motion = CompanionDynamics()
+                let portrait = CompanionPose.Portrait.response(gesture)
+                clock.update(playing: true, request: 0, portrait: portrait)
+                for frame in 0...71 {
+                    let t = Double(frame) / 30
+                    var pose = clock.sample(character: character, resting: false, at: t, portrait: portrait)
+                    motion.apply(to: &pose, at: t)
+                    guard full || [14, 26, 38, 53].contains(frame) else { continue }
+                    let file = "\(character.rawValue)-\(gesture.rawValue)-\(String(format: "%02d", frame)).png"
+                    try autoreleasepool { try render(pose, with: renderer, to: directory.appendingPathComponent(file)) }
                 }
             }
         }

@@ -1,5 +1,5 @@
 "xinglan.hello" = "Hi, welcome to training!|Hello, I’ll be here with you.|I’ll keep track from today.|It’s good to meet you.|Let’s take our first set slowly.";
-"feiyu.hello" = "Hey, new teammate!|Hey, let’s team up!|Day one, high five!|I’ve got the count from here!|Your partner’s ready!";
+"feiyu.hello" = "Hey, new teammate!|Hey, let’s team up!|Your training partner, reporting for duty!|I’ve got the count from here!|Your partner’s ready!";
 "xinglan.daily" = "I’ve opened our journal.|I’m here with you today.|What would you like to do today?|Good to see you again.|I’m here, at your pace.";
 "feiyu.daily" = "What’s on today, teammate?|Hey, we meet again!|Counter reporting for duty!|Your pick today!|Fist bump, teammate!";
 "xinglan.plan" = "Ready to train together?|I’m here from set one.|I’ll log today’s sets.|Take the plan at your pace.|Today’s page is yours.";
@@ -25,7 +25,7 @@
 "xinglan.milestone" = "We’ve trained together on {n} days.|Training day {n} together.|A star for day {n}.|I’ll remember training day {n}.|We’ve logged {n} days together.";
 "feiyu.milestone" = "Day {n}, high five!|We made it to day {n}!|Cheers to {n} training days!|Day {n}, let’s celebrate!|{n} days in the books!";
 "xinglan.progress" = "{e}, last set: {a} last time, {b} now.|{e}: the last set went from {a} to {b}.|I checked {e}: last set {a} to {b}.|{e} logged. Last set: {a} to {b}.|{e}, final set: {a} before, {b} now.";
-"feiyu.progress" = "{e}: last set {a} to {b}, nice!|Partner, {e} last set went from {a} to {b}!|{e}: last set was {a}, now {b}!|High five! {e}: last set {a} to {b}!|Nice! {e} final set: {a} to {b}!";
+"feiyu.progress" = "{e}: last set {a} to {b}, nice!|Partner, {e} last set went from {a} to {b}!|{e}: last set was {a}, now {b}!|Yes! {e}: last set {a} to {b}!|Nice! {e} final set: {a} to {b}!";
 "xinglan.nextPlan" = "Your next plan starts with {e}.|{e} comes first next time on your plan.|I checked your plan. Next time starts with {e}.|First up next time is {e}.|The next session on your plan opens with {e}.";
 "feiyu.nextPlan" = "{e} leads off your next plan!|Next up on the plan, {e}!|First up next time, {e}!|Partner, the next plan starts with {e}!|{e} gets the first spot next time!";
 "xinglan.rhythm" = "Right on your recent rhythm.|This is when you’ve been coming back lately.|Same gap as the last few sessions.|I recognize this timing.|We’ve found a familiar rhythm.";
@@ -42,3 +42,19 @@
 "feiyu.long" = "Hey, my partner’s back!|Long time, fist bump!|Reunited after {n} days!|Welcome back to the team!|Been a while, your pick!";
 "xinglan.recall" = "Last time: {e}, final set {n}.|I remember {e}: last set {n}.|Your last {e} ended with {n} reps.|My notes say {e}, last set {n}.|Last {e} session: {n} in the final set.";
 "feiyu.recall" = "Last {e} finished with {n}!|Partner, last {e} ended at {n}!|{e}, final set {n}. Got it!|Found it! Last {e} ended at {n}.|Last {e}, final set: {n}!";
+"xinglan.bond3" = "Our third training day. I’m learning your rhythm.|Good to see you. Where shall we start?|I saw that little wave.|I’ll follow your pace.|I’ll note that set while you rest.|Let’s close the notebook for today.|It’s good to see you again.";
+"feiyu.bond3" = "Day three together! We’re getting in sync.|Hey, familiar face! You lead today.|Got it! High five?|I’m right with you!|Time out for the counting crew.|Day off, partner!|Hey, we’re back together!";
+"xinglan.bond7" = "Seven training days together. That rhythm feels familiar.|I’ve opened my notes to last time.|Want a peek at my notes?|I’m in step with you.|That set’s in my notes. Take your time.|No counting today. Let’s unwind.|Our last page is still here.";
+"feiyu.bond7" = "Our seventh training day! We make a team.|Same spot. What are we doing today?|You want a high five, right?|In sync, partner!|A little break for both of us.|It’s a rest day for the whole team!|Reunited! High five!";
+"xinglan.bond15" = "Day fifteen together. I’m glad we do this.|Seeing you makes me open my notebook.|I like training together, too.|This set, together.|I’m here. Take your time.|Let’s enjoy a quiet day.|I’m so glad to see you again.";
+"feiyu.bond15" = "Fifteen training days! This victory sign is yours.|Hey! What’s our move today?|Knew you’d be up for a high five!|We’re moving together!|Break time. I’ve got the count.|Today’s plan is a day off. Yes!|Welcome back, partner. High five!";
+"xinglan.bond30" = "Our thirtieth training day. I want to keep this page.|It’s my favorite part of training. Seeing you.|That little hello is enough.|You lead, as always.|I have that set. Rest easy.|We can just take it easy today.|I remember our first session together.";
+"feiyu.bond30" = "Thirty training days. We’re quite the team!|Remember our team signal?|That’s the signal. High five!|Right there with you!|I’ll keep the count while you rest.|Day off together. No rush!|Welcome back, old teammate!";
+"xinglan.bond60" = "Sixty training days. Thanks for sharing them with me.|Hello, old friend. Your pace as usual.|My turn to flash a V.|That familiar rhythm.|Let’s take a break, old friend.|No rush today. Let’s take it easy.|Seeing you brings it all back.";
+"feiyu.bond60" = "Sixty training days. We go way back!|Hey, old friend! Team’s all here.|You know the drill. High five!|Our teamwork’s still got it!|Rest time, old friend.|In sync even on our days off!|My old teammate! Good to see you!";
+"xinglan.familiarExercise" = "You’ve been doing {e} often lately.|I keep seeing {e} in your recent sessions.|I noticed {e} a few times lately.|My recent notes have a lot of {e}.|We’ve seen quite a bit of {e} lately.";
+"feiyu.familiarExercise" = "Lots of {e} lately, partner!|{e} keeps making an appearance!|I keep spotting {e} lately!|{e} seems to be a regular!|Hey, I remember all that {e} recently!";
+"xinglan.origin" = "Our first session was {e}, {n} reps in all.|I remember our first session. {e}, {n} reps.|My first page says {e}, {n} total reps.|We started with {n} reps of {e}.|Our first workout together was {n} reps of {e}.";
+"feiyu.origin" = "Our debut was {e}, {n} reps!|Remember our first session? {e}, {n} reps!|First session, {n} reps of {e}!|Found our first page. {e}, {n} total reps!|Our first team effort was {n} reps of {e}!";
+"xinglan.thenAndNow" = "Last set of {e}. Our first was {a} reps, now {b}.|I remember our first {e}. Final set, {a} then, {b} now.|{e} ended at {a} reps our first time. Now it’s {b}.|{e}, final set. We started at {a}, now {b}.|Our first {e} ended at {a} reps. This time, {b}.";
+"feiyu.thenAndNow" = "{e} final set, from our first {a} to {b}!|Our first {e} ended at {a}. Now {b}!|Final set of {e}. We started at {a}, now {b}!|Partner, {e} ended at {a} our first time. Now {b}!|Our first {e} finished at {a} reps. This time, {b}!";

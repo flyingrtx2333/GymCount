@@ -38,7 +38,7 @@ struct CompanionGreetingModel: View {
             let poster = switch activity {
             case .goal: "-goal"
             case .writing: "-writing"
-            case .standard, .celebration: resting ? "-rest" : "-idle"
+            case .standard, .response: resting ? "-rest" : "-idle"
             }
             Image(character.assetPrefix + poster).resizable().scaledToFit()
         }
