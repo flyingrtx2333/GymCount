@@ -7,6 +7,7 @@
 
 import Foundation
 import AppIntents
+import Intents
 import SwiftUI
 
 // Keep IDs stable for shortcuts saved on either device.
@@ -45,7 +46,7 @@ struct ExerciseTypeQuery: EntityStringQuery {
     }
 
     func suggestedEntities() async throws -> [ExerciseTypeEntity] {
-        ExerciseType.trainingOptions.filter(\.canStartWorkout).map(ExerciseTypeEntity.init(from:))
+        ExerciseType.liveOptions.map(ExerciseTypeEntity.init(from:))
     }
 
     // Siri's language can differ from the app language. Match any shipped localization.
@@ -76,6 +77,62 @@ struct ExerciseTypeQuery: EntityStringQuery {
     func defaultResult() async -> ExerciseTypeEntity? { nil }
 }
 
+// Personal shortcuts keep the exercise ID even when the user renames the phrase.
+enum WorkoutVoiceShortcut {
+    static let activityType = "com.flyingrtx.GymCount.startExercise"
+    private static let exerciseKey = "exercise"
+
+    static func phrase(for exercise: ExerciseType) -> String {
+        String(localized: "开始\(exercise.displayName)")
+    }
+
+    static func activity(for exercise: ExerciseType) -> NSUserActivity {
+        let activity = NSUserActivity(activityType: activityType)
+        activity.title = phrase(for: exercise)
+        activity.suggestedInvocationPhrase = activity.title
+        activity.persistentIdentifier = activityType + "." + exercise.rawValue
+        activity.userInfo = [exerciseKey: exercise.rawValue]
+        activity.requiredUserInfoKeys = [exerciseKey]
+        activity.isEligibleForHandoff = false
+        activity.isEligibleForPrediction = true
+        return activity
+    }
+
+    static func exercise(from activity: NSUserActivity) -> ExerciseType? {
+        guard activity.activityType == activityType,
+              let id = activity.userInfo?[exerciseKey] as? String,
+              let exercise = ExerciseType(rawValue: id), ExerciseType.liveOptions.contains(exercise) else { return nil }
+        return exercise
+    }
+}
+
+struct WorkoutVoiceLaunch: ViewModifier {
+    let start: @MainActor (ExerciseType) async throws -> Void
+    @State private var starting = false
+    @State private var failure: String?
+
+    func body(content: Content) -> some View {
+        content
+            .onContinueUserActivity(WorkoutVoiceShortcut.activityType) { activity in
+                guard !starting else { return }
+                guard let exercise = WorkoutVoiceShortcut.exercise(from: activity) else {
+                    failure = String(localized: "无效指令")
+                    return
+                }
+                starting = true
+                Task { @MainActor in
+                    defer { starting = false }
+                    do { try await start(exercise) }
+                    catch let error as StartWorkoutError { failure = String(localized: error.localizedStringResource) }
+                    catch { failure = error.localizedDescription }
+                }
+            }
+            .alert("开始训练", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+                Button("完成", role: .cancel) {}
+            } message: { Text(failure ?? "") }
+    }
+}
+
 // MARK: - 开始锻炼 Intent
 struct StartWorkoutIntent: AppIntent {
     static var title: LocalizedStringResource = "开始健身计数"
@@ -104,6 +161,19 @@ struct StartWorkoutIntent: AppIntent {
         guard exercise.canStartWorkout else { throw StartWorkoutError.uncalibrated }
         if let weight, !WorkoutWeight.range.contains(weight) { throw StartWorkoutError.invalidWeight }
         #if os(watchOS)
+        try await Self.startOnWatch(exercise, weight: weight) {
+            throw $weight.needsValueError(exercise.equipment == .dumbbell ? "单只哑铃是多少公斤？" : "杠铃是多少公斤？")
+        }
+        #else
+        try await Self.startOnPhone(exercise, weight: weight, capture: capture)
+        #endif
+        return .result(dialog: "已开始\(exerciseType.displayRepresentation.title)训练")
+    }
+
+    #if os(watchOS)
+    @MainActor
+    static func startOnWatch(_ exercise: ExerciseType, weight: Double? = nil,
+                             askForWeight: (() throws -> Never)? = nil) async throws {
         let dataManager = DataManager.shared
         guard !dataManager.isSavingWorkout else { throw StartWorkoutError.saving }
         guard !dataManager.requiresDraftRecovery, !dataManager.requiresWorkoutRecovery else {
@@ -118,10 +188,17 @@ struct StartWorkoutIntent: AppIntent {
         if dataManager.pendingWorkoutWeight != nil {
             throw StartWorkoutError.confirmWeightOnWatch
         }
-        if weight == nil, dataManager.settings.defaultWeight(for: exercise) == nil {
-            throw $weight.needsValueError(exercise.equipment == .dumbbell ? "单只哑铃是多少公斤？" : "杠铃是多少公斤？")
+        if weight == nil, dataManager.settings.defaultWeight(for: exercise) == nil, let askForWeight {
+            try askForWeight()
         }
         let started = await dataManager.startWholeWorkout(exerciseType: exercise, weight: weight)
+        // A personal shortcut opens the app, so an unset load uses the Watch's own weight picker.
+        if !started, dataManager.pendingWorkoutWeight?.exercise == exercise, askForWeight == nil {
+            #if DEBUG || GYMCOUNT_INTERNAL_CAPTURE
+            WatchCaptureLink.shared.showingCapture = false
+            #endif
+            return
+        }
         guard started, let session = dataManager.currentSession, session.exerciseType == exercise, session.isActive else {
             throw NSError(domain: "PowerReps.Siri", code: 1,
                 userInfo: [NSLocalizedDescriptionKey: dataManager.saveError ?? dataManager.wholeWorkoutError ?? String(localized: "计数未能开始，请在手表重试")])
@@ -129,14 +206,16 @@ struct StartWorkoutIntent: AppIntent {
         #if DEBUG || GYMCOUNT_INTERNAL_CAPTURE
         WatchCaptureLink.shared.showingCapture = false
         #endif
-        #else
+    }
+    #else
+    @MainActor
+    static func startOnPhone(_ exercise: ExerciseType, weight: Double? = nil, capture: PhoneCaptureStore) async throws {
         let outcome: PhoneCaptureStore.WorkoutStartOutcome
         do { outcome = try await capture.startLiveWorkout(exercise, weight: weight) }
         catch { throw StartWorkoutError.watchResponse(error.localizedDescription) }
         guard outcome == .started else { throw StartWorkoutError.alreadyActive }
-        #endif
-        return .result(dialog: "已开始\(exerciseType.displayRepresentation.title)训练")
     }
+    #endif
 }
 
 #if os(watchOS)

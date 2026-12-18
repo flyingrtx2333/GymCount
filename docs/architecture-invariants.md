@@ -77,11 +77,13 @@
 - 报告布局随后精修：摘要同列、时间轴与组列表合并、重复名称精简，恢复分组收进菜单；两工程构建及大小屏 6 项原生页面检查通过。详见 [报告布局精修](report-layout-20261028.md)。
 - 整场报告传感器随后补齐：按段传输原始采样，手机落盘后回执，接收端隔离收件箱支持父报告迟到重试；备份 v4 包含分段采样，修正／分组合并不改原始来源。详情直接显示传感器曲线与逐次打点，未知采样起点使用段内时间；详细验证与真机边界见 [报告传感器](report-sensors-20261028.md)。图表布局不得通过 PreferenceKey 回写父状态；异步采样加载 task 要绑定稳定容器，避免条件 Group 切换导致重复加载。
 
-## Watch Siri：2026-10-28（已纳入 TestFlight 50）
+## Siri 语音启动
 
-- 仅做手表本机 Siri。复用 `StartWorkoutIntent` 与现有动作实体，支持“开始健身计数”并询问动作，以及“用健身计数开始卧推”。手机保持记录端，不添加远程启动。
+- iPhone 和 Watch 共用 `StartWorkoutIntent`。手表本机开始整场训练，iPhone 经 `PhoneCaptureStore.startLiveWorkout` 请求手表启动。缺少动作时询问动作。
+- iPhone「设置 → Siri 语音启动」使用系统添加／编辑界面。用户保存的个人口令通过 `NSUserActivity` 传递稳定动作 ID，两端只接受 `ExerciseType.liveOptions` 中的动作。修改口令或更换语言不改变绑定。不要从口令文本推测动作，也不要在打开设置或添加口令时开始训练。
+- 个人口令沿用手表重量，缺少时进入手表确认。原有 Watch App Intent 保留 Siri 重量追问。设备系统保存和实际语音识别需分别验收。
 - 可选重量不再默认 0，未指定动作不再默认深蹲。重复启动、未恢复训练、保存中、采集未完成和草稿保存失败均保留当前状态并报错；实际建立会话后才回应成功。
-- 快捷指令短语必须保留应用名占位符；中英文分别放入 `AppShortcuts.strings`。使用 Info.plist 的 `INAlternativeAppNames` 和本地化的 `InfoPlist.strings` 登记“健身计数”别名，不使用无应用名的裸命令或伪造 Siri 识别结果。
+- App 内置短语必须保留应用名占位符，在四种语言各自的 `AppShortcuts.strings` 中本地化。使用 Info.plist 的 `INAlternativeAppNames` 和本地化的 `InfoPlist.strings` 登记“健身计数”别名。无应用名的短口令由用户在系统中确认保存。
 - Watch 及配套构建、提取元数据／本地化和 4 项实际 Intent 原生检查通过；没有伪造动作、次数或训练历史。未签名原生检查中的 HealthKit 提示不代表真机授权验收。真人对手表说话的识别及唤起仍待新版真表实测。
 - 验证边界及路径见 [手表 Siri](watch-siri-20261028.md)。已纳入 TestFlight 50；Siri 功能本身不改计数算法或同步协议。
 

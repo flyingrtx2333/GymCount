@@ -575,7 +575,8 @@
 "哑铃肩推" = "Dumbbell Overhead Press";
 "锤式弯举" = "Hammer Curl";
 "锤举" = "Hammer Curls";
-"说「用健身计数器开始哑铃侧平举」。要设置更短的口令，见 iPhone 的「设置 → 使用帮助」。" = "Say “Start dumbbell lateral raise with PowerReps.” For shorter phrases, see Settings → Help on iPhone.";
+"开始%@" = "Start %@";
+"说「用健身计数器开始哑铃弯举」。短口令可在 iPhone 版「设置 → Siri 语音启动」中添加。" = "Say “Start dumbbell curls with PowerReps.” Add shorter phrases in Settings → Start with Siri in the iPhone app.";
 "已开始%@训练" = "Started your %@ workout.";
 "平板杠铃卧推" = "Barbell Bench Presses";
 "杠铃背蹲" = "Barbell Squats";
