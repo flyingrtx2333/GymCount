@@ -1,7 +1,4 @@
 import SwiftUI
-#if GYMCOUNT_SYNC
-import AppIntents
-#endif
 
 struct RecordHelpView: View {
     #if GYMCOUNT_SYNC
@@ -16,10 +13,14 @@ struct RecordHelpView: View {
                 #if GYMCOUNT_SYNC
                 guide("开始训练", icon: "applewatch", text: "在手表首页点选动作，按提示设置器械重量。")
                 VStack(alignment: .leading, spacing: 8) {
-                    guide("Siri", icon: "waveform", text: "说「用健身计数器开始卧推」。想只说「开始卧推」，在快捷指令中选定卧推动作，再把指令存为这个名字。")
-                    ShortcutsLink()
-                        .padding(.leading, typeSize.isAccessibilitySize ? 0 : iconWidth + 12)
-                        .accessibilityIdentifier("help-workout-shortcuts")
+                    guide("Siri", icon: "waveform", text: "说「用健身计数器开始哑铃弯举」，或添加短口令。")
+                    NavigationLink { SiriWorkoutSettingsView() } label: {
+                        Label("Siri 语音启动", systemImage: "plus.circle")
+                            .font(Studio.Fonts.primaryAction).frame(minHeight: Studio.controlHeight)
+                    }
+                    .buttonStyle(RecordPressStyle())
+                    .padding(.leading, typeSize.isAccessibilitySize ? 0 : iconWidth + 12)
+                    .accessibilityIdentifier("help-workout-shortcuts")
                 }
                 guide("实时播报", icon: "speaker.wave.2", text: "在「训练」页查看次数和心率。点扬声器开关语音，在设置中选择播报内容。")
                 #endif

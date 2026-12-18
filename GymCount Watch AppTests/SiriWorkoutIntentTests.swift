@@ -5,6 +5,58 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct SiriWorkoutIntentTests {
+    @Test func personalPhrasesUseStableExerciseIDsAndRejectUnavailableActions() throws {
+        let configured = Bundle.main.object(forInfoDictionaryKey: "NSUserActivityTypes") as? [String]
+        #expect(configured?.contains(WorkoutVoiceShortcut.activityType) == true)
+        var phrases = Set<String>()
+        var identifiers = Set<String>()
+        for exercise in ExerciseType.liveOptions {
+            let activity = WorkoutVoiceShortcut.activity(for: exercise)
+            phrases.insert(try #require(activity.suggestedInvocationPhrase))
+            identifiers.insert(try #require(activity.persistentIdentifier))
+            #expect(!activity.isEligibleForHandoff)
+            #expect(activity.userInfo?["exercise"] as? String == exercise.rawValue)
+            activity.title = "My custom shortcut"
+            #expect(WorkoutVoiceShortcut.exercise(from: activity) == exercise)
+        }
+        #expect(phrases.count == ExerciseType.liveOptions.count)
+        #expect(identifiers.count == ExerciseType.liveOptions.count)
+        let missing = NSUserActivity(activityType: WorkoutVoiceShortcut.activityType)
+        #expect(WorkoutVoiceShortcut.exercise(from: missing) == nil)
+        for id in ["deadlift", "barbell_row", "unknown"] {
+            missing.userInfo = ["exercise": id]
+            #expect(WorkoutVoiceShortcut.exercise(from: missing) == nil)
+        }
+        let unrelated = NSUserActivity(activityType: "other")
+        unrelated.userInfo = ["exercise": "bicep_curl"]
+        #expect(WorkoutVoiceShortcut.exercise(from: unrelated) == nil)
+    }
+
+    @Test func personalCurlShortcutUsesWatchLoadAndCannotReplaceAWorkout() async throws {
+        let store = DataManager.shared
+        try #require(store.canStartWorkout())
+        let original = store.settings
+        let history = store.workoutHistory
+        defer { store.resetCurrentWorkout(); store.settings = original }
+        store.settings = AppSettings()
+        store.settings.healthKitSyncEnabled = false
+        let activity = WorkoutVoiceShortcut.activity(for: .bicepCurl)
+        let exercise = try #require(WorkoutVoiceShortcut.exercise(from: activity))
+        try await StartWorkoutIntent.startOnWatch(exercise)
+        let request = try #require(store.pendingWorkoutWeight)
+        #expect(request.exercise == .bicepCurl && store.currentSession == nil)
+        store.cancelWorkoutWeight(request)
+        store.settings.dumbbellWeight = 7.5
+        try await StartWorkoutIntent.startOnWatch(exercise)
+        let session = try #require(store.currentSession)
+        #expect(session.isActive && session.exerciseType == .bicepCurl && session.weight == 7.5)
+        do {
+            try await StartWorkoutIntent.startOnWatch(.squat)
+            Issue.record("A second shortcut must not replace the active workout")
+        } catch StartWorkoutError.alreadyActive {}
+        #expect(store.currentSession?.id == session.id && store.workoutHistory == history)
+    }
+
     @Test func unconfiguredLateralRaiseDoesNotStartAtZero() async throws {
         let store = DataManager.shared
         try #require(store.canStartWorkout())

@@ -154,6 +154,9 @@ struct GymCountPhoneApp: App {
                 }
                 #if GYMCOUNT_SYNC
                 .environmentObject(capture)
+                .modifier(WorkoutVoiceLaunch { exercise in
+                    try await StartWorkoutIntent.startOnPhone(exercise, capture: capture)
+                })
                 #endif
         }
     }

@@ -226,6 +226,12 @@ struct RecordSettingsView: View {
         }
         #endif
         settingsSection(String(localized: "通用")) {
+            #if GYMCOUNT_SYNC
+            NavigationLink { SiriWorkoutSettingsView() } label: {
+                SettingsRowLabel(title: String(localized: "Siri 语音启动"), symbol: "waveform")
+            }.accessibilityIdentifier("settings-siri")
+            Rectangle().fill(Studio.line).frame(height: Studio.hairline).padding(.leading, typeSize.isAccessibilitySize ? 0 : 40)
+            #endif
             NavigationLink {
                 RecordAppearanceView().toolbar(.visible, for: .navigationBar)
             } label: {

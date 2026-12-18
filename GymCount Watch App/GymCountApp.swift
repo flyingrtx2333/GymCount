@@ -57,6 +57,9 @@ struct GymCount_Watch_AppApp: App {
             mainContent
             #endif
             }
+            .modifier(WorkoutVoiceLaunch { exercise in
+                try await StartWorkoutIntent.startOnWatch(exercise)
+            })
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active {
                     notificationManager.scheduleDailyReminder()

@@ -26,6 +26,7 @@
 	<true/>
 	<key>NSUserActivityTypes</key>
 	<array>
+		<string>com.flyingrtx.GymCount.startExercise</string>
 		<string>AddRepIntentIntent</string>
 		<string>StartWorkoutIntentIntent</string>
 		<string>StopWorkoutIntentIntent</string>
