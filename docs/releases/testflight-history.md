@@ -3,6 +3,13 @@
 本文件完整归档自 `AGENTS.md`，记录历史内部 TestFlight 与 App Store 提交凭证、验证边界与构建说明。
 仅在回溯历史构建、核对历史交付 UUID 或对比旧版本行为时按需查阅。
 
+## 内部 TestFlight 2026-12-18（149）
+
+- 1.1.12（149）归档自 `d943ee0abf942ab355e516fccb59021a69f7db2e`，含 `df39987` 的 Siri 语音启动设置，以及健身伴侣亲密度、共同训练天数和手势调整。
+- 核验 1,125 个 Git 文件和 634 个签名目录文件，架构与 14 项快速检查通过。开发期间 Watch 模拟器通过 16 项 Siri 测试，大小屏 iPhone 各通过 3 项界面测试。未验收真机语音唤起和双端实际启动。
+- 已验证 iPhone、Watch、实时活动三包签名、版本、二进制 UUID 和两端 10 个动作的四语短口令。 `ARTIFACT_MATCH 63425406 AA4EDA72DA4A33FE02D478F15871AACC`。
+- Delivery UUID `335f8543-ecc3-486a-b577-a0ee0cc73159`，`BUILD-STATUS: VALID`，`INTERNAL_ONLY`，`IN_BETA_TESTING`。已回读 flyingrtx 内部组、四语测试说明，商店版本及关联构建未变。产物在 `build/TestFlight-1.1.12-149/`。
+
 ## 内部 TestFlight 2026-12-16（148）
 
 - 1.1.12（148）归档自 `8e2f2eae946b94c31f51f373c1caebd1a017eb19`，包含 `e891690`。健身伴侣自动记住训练，星澜和绯羽共享经历，按六个关系阶段回应。移除手动约定和日记页面，修正矩形区域中的角色比例。
