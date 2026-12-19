@@ -15,7 +15,7 @@
 
 - `scripts/verify-workout-inbox.swift` 使用真实手机快照、7 份已有时间轴和 1500 份真实待收文件，在隔离存储合并为 127 条。去重、最新优先、保存后清理、重启恢复、手机修正／删除保留、错误文件隔离和保存失败保留均通过；原文件未改动。
 - 原生 `testStableChartHeightWithRealSyncedHistory` 已执行，1 项／0 失败；真实 127 条副本切换日／周／月、卧推／深蹲／全部以及横向滑动，图表高度均为 156 点（AX 像素取整为 156.3）。
-- 两个 iPhone 工程与配套 Watch 的 Release 构建通过。发布前只读检查时设备为 61 版、手机有 122 条；用户安装及设备记录未覆盖。1.1.8 (62) 已发布 TestFlight，Apple VALID、内部组可用，双端实际补齐仍需更新后真机复验。[发布凭证](testflight-1.1.8-62.md)。
+- 两个 iPhone 工程与配套 Watch 的 Release 构建通过。发布前只读检查时设备为 61 版、手机有 122 条；用户安装及设备记录未覆盖。1.1.8 (62) 已发布 TestFlight，Apple VALID、内部组可用，双端实际补齐仍需更新后真机复验。[发布凭证](releases/testflight-1.1.8-62.md)。
 
 原生截图、AX 和汇总验证凭证：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/Sync-Chart-Repair-20261113/`。私有设备文件保存在 `/private/tmp/GymCount-SyncAudit-20261113/private/`，不提交原始记录和待收载荷。
 

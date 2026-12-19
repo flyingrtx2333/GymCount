@@ -1,6 +1,6 @@
 # GymCount - 健身计数器
 
-## 手机配套端（当前工作区，尚未发布）
+## 手机配套端（当前版本 1.1.12，内部 TestFlight 持续验证中）
 
 训练在 Apple Watch 上记录，手机用于查看、补记、编辑、趋势和数据备份。配套工程为 `GymCountSync.xcodeproj` / `GymCount Capture`，最低支持 iOS 17；`GymCount.xcodeproj` / `GymCount` 保留为独立手机工程。
 

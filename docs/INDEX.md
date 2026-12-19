@@ -20,7 +20,6 @@
 - [bench-watch-ios-v8.md](bench-watch-ios-v8.md) — Watch / iPhone 卧推计数 v8 适配与回放证据
 - [bench-completion-sync-20261031.md](bench-completion-sync-20261031.md) — 卧推实时次数与完成反馈同步
 - [bench-live-feedback-timing.md](bench-live-feedback-timing.md) — 卧推实时完成反馈与标注时间核对
-- [cloud-bench-node-analysis-20261018.md](cloud-bench-node-analysis-20261018.md) — 云端卧推完成节点实录诊断
 - [squat-v1.md](squat-v1.md) — 杠铃深蹲站起完成算法 v1
 - [additional-exercises-20261104.md](additional-exercises-20261104.md) — 新增上肢动作（推举/划船/弯举）与 `UpperBodyDetector`
 - [rep-feedback-refactor-20261031.md](rep-feedback-refactor-20261031.md) — 统一 `DetectedRepetition` 与 `RepCompletionFeedback`
@@ -41,19 +40,11 @@
 - [record-timeline.md](record-timeline.md) — 训练详情时间轴
 - [set-regions-20261029.md](set-regions-20261029.md) — 分组入口与时间轴区间
 - [report-layout-20261028.md](report-layout-20261028.md) — 训练报告布局精修
-- [detail-trends-repair-20261027.md](detail-trends-repair-20261027.md) — 训练详情与趋势页修复
-- [trends-header-20261027.md](trends-header-20261027.md) / [trends-performance-20261027.md](trends-performance-20261027.md) / [trend-summary-compact-20261026.md](trend-summary-compact-20261026.md) — 趋势页标题、性能与摘要精简
-- [records-trends-separation-20261026.md](records-trends-separation-20261026.md) / [unified-page-headers-20261027.md](unified-page-headers-20261027.md) / [style-consistency-audit.md](style-consistency-audit.md) — 首页标题栏、分工与样式巡检
-- [commercial-app-repairs-20261026.md](commercial-app-repairs-20261026.md) / [existing-layout-polish-20261026.md](existing-layout-polish-20261026.md) / [frontend-refinement-20261026.md](frontend-refinement-20261026.md) / [full-ui-audit-20261103.md](full-ui-audit-20261103.md) / [remaining-ui-refinement-20261103.md](remaining-ui-refinement-20261103.md) / [ui-cleanup-audit-20261024.md](ui-cleanup-audit-20261024.md) — 历史 UI 精修与巡检记录
 
 ## 4. Watch 端界面、Siri 与安装引导
 - [watch-home-20261115.md](watch-home-20261115.md) — Watch 首页整理
 - [watch-compact-home-history-20261104.md](watch-compact-home-history-20261104.md) / [watch-history-ledger-20261104.md](watch-history-ledger-20261104.md) / [watch-history-plain-20261104.md](watch-history-plain-20261104.md) — Watch 紧凑布局与历史页去卡片
-- [watch-top-bar-20261102.md](watch-top-bar-20261102.md) / [watch-subpages-20261102.md](watch-subpages-20261102.md) / [watch-ui-review-20261104.md](watch-ui-review-20261104.md) — Watch 顶部栏与子页统一复查
-- [watch-platinum-20261027.md](watch-platinum-20261027.md) — watchOS 白金配色
-- [watch-weight-entry-20261027.md](watch-weight-entry-20261027.md) — Watch 重量输入页
 - [watch-siri-20261028.md](watch-siri-20261028.md) — Apple Watch Siri 入口与短语约束
-- [watch-setup-guide-20261031.md](watch-setup-guide-20261031.md) — Apple Watch 安装引导
 
 ## 5. 开发者采集（Internal / Debug）
 - [full-motion-capture.md](full-motion-capture.md) — 完整运动数据采集（协议 v2）
@@ -67,5 +58,5 @@
 - [localization.md](localization.md) — 手机与手表名称、多语言界面规范
 - [homepage-film.md](homepage-film.md) — 官网短片维护与重录步骤
 - [商店海报](../design/store-gallery/README.md) — 四语 iPhone 海报、同步跟练演示与离线重建
-- [releases/testflight-history.md](releases/testflight-history.md) — 全部历史 TestFlight（27–140）与 App Store 发布归档
-- 历史单版文档：`appstore-1.1.5-45.md`、`appstore-1.1.6-52.md`、`appstore-1.1.7-53.md`、`testflight-1.1.5-46.md` ~ `testflight-1.1.8-64.md`
+- [releases/testflight-history.md](releases/testflight-history.md) — 1.1.12（149）及以前的 TestFlight 与 App Store 发布归档
+- 历史单版文档（`releases/appstore-1.1.5-45.md` 至 `releases/testflight-1.1.8-64.md`，共 19 份）：见 [releases/](releases/) 目录

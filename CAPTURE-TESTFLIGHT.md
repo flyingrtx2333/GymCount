@@ -174,7 +174,7 @@ Watch 普通训练和采集使用融合运动数据、传感器时间及推起�
 - Apple 状态：`BUILD-STATUS: VALID` / `IN_BETA_TESTING`，已在内部测试组 `flyingrtx`。
 - Delivery UUID / ASC Build ID：`49ad314b-ac94-4612-a6d8-b378c1b93a50`。
 - 构建目录：`/Users/xiangjunsheng/GymCount/build/TestFlight-1.1.3-20/`。
-- [样式检查、范围与截图](docs/style-consistency-audit.md)
+- 样式检查、范围与截图（文档已归并删除）
 
 ## 2026-10-09：采集标题与系统时间并排，1.1.3 (19) 已发布
 

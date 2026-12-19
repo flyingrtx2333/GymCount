@@ -379,15 +379,15 @@
 - iPhone 与 Watch：1.1.8 (64)，发布源码 `065fb245f94e89465e1e97fce6db6457ccb0406e` 已推送，535 个文件快照核验。仅增加 Watch 保存分步诊断，另包含此前授权移除的 iOS 图表“有时长”提示；计数算法、模型、分组、保存顺序、文件队列及 HealthKit 等待／超时策略保持，不修改保存中的状态文案。
 - Delivery UUID／ASC Build ID：`4ac4e95a-7828-42f5-8bba-a77ad574b30a`。苹果 `BUILD-STATUS: VALID`，`INTERNAL_ONLY`，内部组 `flyingrtx` 包含本构建且为 `IN_BETA_TESTING`；中英文说明逐项回读一致。正式商店版本状态及选中构建未变。
 - 4 项隔离 Watch 原生测试通过，覆盖队列等待区分、返回值／错误保持、有界轮换、不可写日志目录、实际整场保存与文件读取，以及停止采样不等待无关文件队列。两套 iPhone 工程、配套 Watch 签名归档／导出和包内版本、签名、权限及配套关系检查通过。9 份检测器／模型／时间计算文件与 63 版一致，保存相关异步调用和次序核对保持。
-- 诊断位于 Watch App 的 `Library/Application Support/Diagnostics/`，两份 JSONL 各限 256 KiB，独立队列最多积压 512 条；日志失败不改变保存结果。后续通过普通 App 文件复制读取，不再依赖系统日志导出；读取方法与解释边界见 [保存诊断](docs/workout-save-diagnostics-20261117.md)。本轮未覆盖用户安装／资料，尚未新增真机佩戴和 HealthKit 收尾验证，不将诊断发布描述为已修复慢保存或漏计。
-- IPA SHA-256：`6be99e1c019db197354129e74ebcf69abb3841112cc41f3e41c023b282ac9dfd`。产物：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/TestFlight-1.1.8-64/`，详见 [发布记录](docs/testflight-1.1.8-64.md)。
+- 诊断位于 Watch App 的 `Library/Application Support/Diagnostics/`，两份 JSONL 各限 256 KiB，独立队列最多积压 512 条；日志失败不改变保存结果。后续通过普通 App 文件复制读取，不再依赖系统日志导出；读取方法与解释边界见 [保存诊断](../workout-save-diagnostics-20261117.md)。本轮未覆盖用户安装／资料，尚未新增真机佩戴和 HealthKit 收尾验证，不将诊断发布描述为已修复慢保存或漏计。
+- IPA SHA-256：`6be99e1c019db197354129e74ebcf69abb3841112cc41f3e41c023b282ac9dfd`。产物：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/TestFlight-1.1.8-64/`，详见 [发布记录](testflight-1.1.8-64.md)。
 
 ## 历史 TestFlight：2026-11-15（63）
 
 - iPhone 与 Watch：1.1.8 (63)，发布源码 `36e67c1323a825edcd401f7cc2b492707ef1b758` 已推送。iOS 新增白金、曜黑、雾蓝、松绿、暮紫、玫瑰六套成对日夜配色，设置 → 外观可选跟随系统／浅色／深色，选择保留；Watch 首页标题改为“选择动作”，历史／趋势与设置图标靠右，保留 44 点点击区域。计数、保存与同步逻辑未改。
 - Delivery UUID／ASC Build ID：`342f4ffa-0640-4abf-8356-d4d80d0b493a`。苹果 `BUILD-STATUS: VALID`，`INTERNAL_ONLY`，内部组 `flyingrtx` 已包含本构建，状态 `IN_BETA_TESTING`；中英文更新说明逐项回读一致，正式商店版本状态和选中构建未变。
 - 531 个提交文件生成发布快照并核对 SHA-256；29 个 iOS 源码／本地化文件与已执行的原生配色验证一致。12 个日夜方案、跨页面颜色、重启保留、跟随系统、英文最大辅助字号和 SE 3 选择操作通过；两套 iPhone 工程、配套 Watch 构建与签名归档／导出、IPA 严格签名、权限和配套关系检查通过。未重新执行 Watch 原生 UI 测试或真机佩戴验收，未覆盖安装用户应用和数据。
-- IPA SHA-256：`88455d2a04dc0f64372b6c2616bba814669ea9d4fa5a56b13079e8f60dbf97e9`。产物：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/TestFlight-1.1.8-63/`。实现与验证见 [iOS 日夜配色](docs/ios-appearance-20261114.md)、[Watch 首页](docs/watch-home-20261115.md)。
+- IPA SHA-256：`88455d2a04dc0f64372b6c2616bba814669ea9d4fa5a56b13079e8f60dbf97e9`。产物：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/TestFlight-1.1.8-63/`。实现与验证见 [iOS 日夜配色](../ios-appearance-20261114.md)、[Watch 首页](../watch-home-20261115.md)。
 
 ## 历史 TestFlight：2026-11-13（62）
 
@@ -395,7 +395,7 @@
 - Delivery UUID / ASC Build ID：`d19a0561-9fa9-499f-8530-2bfec8e5ab6e`。Apple `BUILD-STATUS: VALID`、`INTERNAL_ONLY`、`IN_BETA_TESTING`；内部组 `flyingrtx` 和中英文说明已回读确认，正式商店版本／构建关系未改动。
 - 1500 份真实待收文件合并为 15 份报告，隔离恢复 122 → 127 条；重复收件无通知／不重写、手机修正／删除保留、缺失快照重建及保存失败保留通过。5 类原生检查通过；同数据图表滑动 CPU 均值降低约 38%，不当作真机帧率结论。
 - 525 个提交文件生成源码快照；257 个应用／测试文件与验证源码对应，3 个仅为 Git 换行规范化。双端签名归档／导出、严格签名、版本／配套关系、HealthKit／Watch Siri、资源本地化和独立 iPhone 62 Release 构建通过。IPA SHA-256：`5dedee31aff16a4ae803d1b51f8af6e43ad74e476e76c9be93c89df5bf2739d9`。
-- 未覆盖用户设备安装和数据，实际补齐与真机帧率待更新后复验。产物：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/TestFlight-1.1.8-62/`；详见 [62 版发布记录](docs/testflight-1.1.8-62.md)。
+- 未覆盖用户设备安装和数据，实际补齐与真机帧率待更新后复验。产物：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/TestFlight-1.1.8-62/`；详见 [62 版发布记录](testflight-1.1.8-62.md)。
 
 ## 历史 TestFlight：2026-11-12（61）
 
@@ -403,7 +403,7 @@
 - Delivery UUID / ASC Build ID：`cced0ed3-eadf-4ddd-8af6-1fa2f4f26f05`。Apple `BUILD-STATUS: VALID`、`INTERNAL_ONLY`、`IN_BETA_TESTING`；内部组 `flyingrtx` 与中英文说明已回读确认。
 - 82 条真实历史及 19 份采样的数据口径、CSV、持久化和兼容回归通过；两个 iPhone 工程与配套 Watch Release 构建通过。双端签名归档／导出、严格签名、版本／配套关系、HealthKit／Watch Siri 权限和实际资源本地化核验通过。
 - 519 个提交文件生成源码快照，244 个应用文件与验证副本对应，其中 3 个仅为 Git 的 CRLF/LF 规范化。IPA SHA-256：`f8dfdf8cb616baa33ea5a4dd6264c90f7fa0e8ddb87ffbe753022dbf0c8fec0a`。本轮没有新增原生 UI 执行或真机界面复验。
-- 产物：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/TestFlight-1.1.8-61/`；详见 [61 版发布记录](docs/testflight-1.1.8-61.md)。
+- 产物：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/TestFlight-1.1.8-61/`；详见 [61 版发布记录](testflight-1.1.8-61.md)。
 
 ## 历史 TestFlight：2026-11-11（60）
 
@@ -411,7 +411,7 @@
 - Delivery UUID / ASC Build ID：`13700bc9-4945-4f91-89c4-962a6befad4d`。Apple `BUILD-STATUS: VALID`、`INTERNAL_ONLY`、`IN_BETA_TESTING`；内部组 `flyingrtx` 和中英文说明已回读确认。
 - 3 项隔离原生检查通过，包含文件队列阻塞回归及自动结束流程；配套 Release 构建、双端签名归档／导出与严格签名、权限、版本核验通过，独立 iPhone 60 Release 构建通过。518 个提交文件生成源码快照，244 个应用文件与验证副本对应，其中 3 个仅为 Git 的 CRLF/LF 规范化。
 - IPA SHA-256：`86124ba5b818a17057ec6420b1617f426b8682a868856efefe49700150d51faf`。真表连接读取仍超时，总保存耗时与实际健康写入待复验。用户安装与训练数据保留。
-- 产物：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/TestFlight-1.1.8-60/`；详见 [60 版发布记录](docs/testflight-1.1.8-60.md)。
+- 产物：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/TestFlight-1.1.8-60/`；详见 [60 版发布记录](testflight-1.1.8-60.md)。
 
 ## 历史 TestFlight：2026-11-11（59）
 
@@ -419,7 +419,7 @@
 - Delivery UUID / ASC Build ID：`650f59f8-d7d2-4310-9903-8aa918413da0`。Apple `BUILD-STATUS: VALID`、`INTERNAL_ONLY`、`IN_BETA_TESTING`；内部组 `flyingrtx` 与中英文测试说明已回读确认。
 - 两项隔离原生生命周期测试通过，配套双端归档／导出、严格签名、版本／配套关系、HealthKit 与 Watch Siri 权限核验通过，独立 iPhone 59 Release 构建通过。516 个提交文件生成快照；244 个应用文件与验证源码对应，其中 3 个仅为 Git 的 CRLF/LF 规范化。
 - IPA SHA-256：`ed060d9398cf800a5cba8c1d69af2a3a65d2845e30554e68873a0be0f75cb774`。实际佩戴、熄屏超时与 HealthKit 写入仍待真表确认；此次未覆盖用户正式安装。
-- 产物：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/TestFlight-1.1.8-59/`；详见 [59 版发布记录](docs/testflight-1.1.8-59.md)。
+- 产物：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/TestFlight-1.1.8-59/`；详见 [59 版发布记录](testflight-1.1.8-59.md)。
 
 ## 历史 TestFlight：2026-11-09（58）
 
@@ -427,7 +427,7 @@
 - Delivery UUID / ASC Build ID：`25c24341-3504-442c-90e8-434d6819b921`。Apple `BUILD-STATUS: VALID`、`INTERNAL_ONLY`、`IN_BETA_TESTING`；内部组 `flyingrtx` 和中英文说明均已回读确认。
 - 514 个提交文件生成发布快照，244 个应用文件与刚完成的真实回放和配套构建副本逐文件一致。双端签名归档／导出、严格签名、版本／配套关系、HealthKit 与 Watch Siri 权限通过；实际手表包存在 `MotionLifecycle` 诊断代码，开发者采集 UI 与相机权限继续排除。独立 iPhone 58 Release 构建通过。
 - IPA SHA-256：`017df7d0dabb13ac0e0f471dcedc1a077235b3df84aba88e6c22f26f1b3ba6e3`。沿用 11 条真实录制回放与实际等待验证结果；未做 CoreMotion 实机停止回调验收，没有注入运动信号、上传反馈或操作用户正式安装。3 个临时桌面发布任务已移除，正式商店不作更新。
-- 产物：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/TestFlight-1.1.8-58/`；详见 [58 版发布记录](docs/testflight-1.1.8-58.md)。
+- 产物：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/TestFlight-1.1.8-58/`；详见 [58 版发布记录](testflight-1.1.8-58.md)。
 
 ## 历史 TestFlight：2026-11-04（57）
 
@@ -435,7 +435,7 @@
 - Delivery UUID / ASC Build ID：`06ea38b8-f862-4190-8403-a754629787cc`。Apple `BUILD-STATUS: VALID`、`INTERNAL_ONLY`、`IN_BETA_TESTING`；内部组 `flyingrtx` 与中英文测试说明均已写入并回读确认。
 - 511 个提交文件生成发布快照并核验，244 个应用文件与最终验证一致（3 个既有文件仅有 Git 换行归一化）。57 版独立 iPhone Release 构建、配套双端签名归档、导出、严格签名、版本／配套关系、HealthKit 与 Watch Siri 权限通过；正式包继续排除采集 UI 与相机权限，56 版同步修复保留。
 - IPA SHA-256：`90891b351d396ea6aa64797fb6b320a119b852e8973d4f159a0eecbb4145f40b`。沿用同源码的 8 类原生流程通过证据，保留早期失败记录及历史整场报告、真实上传与真机验证边界；82 条原始历史及预览资料保留，未操作用户正式安装。3 个临时桌面发布任务已移除，正式商店不作更新。
-- 产物：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/TestFlight-1.1.8-57/`；详见 [57 版发布记录](docs/testflight-1.1.8-57.md)。
+- 产物：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/TestFlight-1.1.8-57/`；详见 [57 版发布记录](testflight-1.1.8-57.md)。
 
 ## 历史 TestFlight：2026-11-04（56）
 
@@ -443,7 +443,7 @@
 - Delivery UUID / ASC Build ID：`04590ee6-ffc5-472e-9859-e846fccc1996`。Apple `BUILD-STATUS: VALID`、`INTERNAL_ONLY`、`IN_BETA_TESTING`；内部组 `flyingrtx` 与中英文测试说明均已写入并回读确认。
 - 506 个提交源文件摘要核验，244 个应用文件与刚完成的针对性验证副本一致；双端签名归档、导出、严格签名、版本／配套关系、HealthKit 与 Watch Siri 权限通过。实际 IPA 中存在同步修复模块，开发者采集 UI 与相机权限继续排除。
 - IPA SHA-256：`2949df5e7b3e674aa393580ac1f4e188894c8abb4030dd6da49b8e0f7fe74b79`。手机与手表当前不可连接，未完成本次真机同步复验；没有把时钟／Task 检查描述为真实双端传输。用户安装与训练数据保留，3 个临时发布任务已移除，正式商店保持 1.1.7。
-- 产物：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/TestFlight-1.1.8-56/`；详见 [56 版发布记录](docs/testflight-1.1.8-56.md)。
+- 产物：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/TestFlight-1.1.8-56/`；详见 [56 版发布记录](testflight-1.1.8-56.md)。
 
 ## 历史 TestFlight：2026-11-04（55）
 
@@ -451,7 +451,7 @@
 - Delivery UUID / ASC Build ID：`47b707b7-ef0b-4066-b4ad-a480eb39e14e`。Apple `BUILD-STATUS: VALID`、`INTERNAL_ONLY`、`IN_BETA_TESTING`；内部组 `flyingrtx` 与中英文测试说明已写入并回读确认。
 - 502 个提交源文件摘要核验，243 个应用文件与最终原生验证一致；双端签名归档、导出、严格签名、版本／配套关系、HealthKit 与 Watch Siri 权限通过。Duo 中文、SE 英文最大字号及 41mm Watch 中英文最终 3 项原生检查通过，82 条历史回归保持。新动作尚无对应实测标注，未新增真机精度、触感／声音或双端物理传输验收。
 - IPA SHA-256：`41103df1f3e5a51574a9f059e40faf63c33bf0d0b30d328fba86cbc8dd318ecd`。正式商店保持 1.1.7，3 个临时发布任务已移除，用户安装与资料保留。
-- 产物：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/TestFlight-1.1.8-55/`；详见 [55 版发布记录](docs/testflight-1.1.8-55.md)。
+- 产物：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/TestFlight-1.1.8-55/`；详见 [55 版发布记录](testflight-1.1.8-55.md)。
 
 ## 历史 TestFlight：2026-11-03（54）
 
@@ -460,7 +460,7 @@
 - 包含 Duo 原生分栏／折叠布局、记录／趋势／补记与备份恢复完善、Watch 页面统一和实时完成反馈修复；Release 移除开发者采集页面、远程采集入口与相机权限，正常记录、报告及传感器同步保留。
 - 从提交生成 497 个文件的发布快照并核验；242 个应用源码／资源与本次最终原生验收副本一致。双端签名归档、导出、严格签名、版本／配套关系、HealthKit 与 Watch Siri 权限通过；沿用同源码的独立 iPhone Release 构建及真实历史和原生检查结果。
 - IPA SHA-256：`54bac783d72c747342caeaaac0f42bf07dd0cdac2cc595bd1c95ccfe202a4c3a`。82 条原始历史保持；未新增真机佩戴、触感／声音、HealthKit、Siri 口语或双端物理传输验收。正式商店 1.1.7 未改，三个临时发布任务已移除。
-- 完整产物：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/TestFlight-1.1.8-54/`；详见 [54 版发布记录](docs/testflight-1.1.8-54.md)。
+- 完整产物：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/TestFlight-1.1.8-54/`；详见 [54 版发布记录](testflight-1.1.8-54.md)。
 
 ## 历史 TestFlight：2026-10-29（51）
 
@@ -469,7 +469,7 @@
 - Watch 手动分组收进更多菜单；iPhone 整场与传感器时间轴增加淡金分组区域、首末完成点虚线及组名，使用手机调整后的有效分组。未改计数算法、自动分组或同步格式。
 - Aqua 双端签名归档、导出、版本／严格签名／HealthKit／配套关系和 Watch Siri 权限／Intent 元数据通过。沿用相同应用源码的三个工程构建及 4 项原生页面检查，82 条真实隔离历史保持；无新增编译警告。
 - IPA SHA-256：`d50c3c5abb05a20ae6c52b68956893186ed64a27ec6f6c90312643fe63f29213`。正式商店 1.1.5 及构建关联未改，未提交 Git 或推送，未覆盖用户安装和资料。没有新增真机佩戴、震动、健康数据或双端传输验收。
-- 完整产物：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/TestFlight-1.1.6-51/`；详见 [发布记录](docs/testflight-1.1.6-51.md)。
+- 完整产物：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/TestFlight-1.1.6-51/`；详见 [发布记录](testflight-1.1.6-51.md)。
 
 ## 历史 TestFlight：2026-10-28（50）
 
@@ -478,27 +478,27 @@
 - 包含整场训练与报告、逐次时间轴和分段传感器同步／备份、报告布局、手表 Siri、连续训练日数与晚间提醒。247 个应用源码／资源文件与最近验证副本一致，476 个发布源文件摘要核验；未提交 Git、未推送。
 - Aqua 签名归档与导出、双端版本／严格签名／HealthKit／配套关系通过，Watch Siri 实际签名及 profile 权限与 Intent 元数据核验通过。沿用相同应用源码通过的双工程构建、5 项原生 UI 和真实采样存储／报告回归；不把构建与回放描述为真表 Siri、健康采集、佩戴计数或双端真实传输验收。
 - IPA SHA-256：`95de34aef448459988ee30257ea55d7a3b36e3a6fb79279419720c605b9f6aa0`。仅发内部 TestFlight；正式商店 1.1.5 及构建关联保持原状，用户现有安装与记录保留。
-- 完整产物：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/TestFlight-1.1.6-50/`；详见 [发布记录](docs/testflight-1.1.6-50.md)。
+- 完整产物：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/TestFlight-1.1.6-50/`；详见 [发布记录](testflight-1.1.6-50.md)。
 
 ## 历史 TestFlight：2026-10-27（49）
 
 - 版本：1.1.5 (49)，iPhone 与 Watch 一致。当前授权工作区快照归档，451 个文件 SHA-256 核验；232 个应用源码／资源与本轮性能修复最终原生验收副本一致，未声称工作区已提交。
 - Delivery UUID / ASC Build ID：`0d169403-7242-4fe1-ad36-5a72b0cabcb5`。苹果 `BUILD-STATUS: VALID` / `INTERNAL_ONLY` / `IN_BETA_TESTING`；内部组 `flyingrtx` 已确认包含本构建，中英文说明写入并回读。
 - 优化趋势筛选和图表切换、时间轴选点；双端重文件操作后台顺序处理、备份逐条写出、同步收件保留及确认顺序；减少 Watch 重复统计、扫描与检查点写入，移除旧调试通道与页面。卧推／深蹲／硬拉算法和分析文件与性能修改前字节一致。
-- 配套签名归档、导出、双端版本／签名／HealthKit／配套关系和独立 iPhone Release 构建通过。源码一致后沿用 82 条真实历史、16 份时间轴回归及 5 项 iOS、1 项 Watch 独立原生流程通过结果；首轮测试操作失败及修正后通过的结果均保留，不将全部历史结果包标成通过。详见 [性能修复](docs/performance-repair-20261027.md)。
+- 配套签名归档、导出、双端版本／签名／HealthKit／配套关系和独立 iPhone Release 构建通过。源码一致后沿用 82 条真实历史、16 份时间轴回归及 5 项 iOS、1 项 Watch 独立原生流程通过结果；首轮测试操作失败及修正后通过的结果均保留，不将全部历史结果包标成通过。详见 [性能修复](../performance-repair-20261027.md)。
 - 未新增真机同步、长期训练耗电／峰值内存、佩戴触感和人工 VoiceOver 验收。保留用户安装与资料，三个临时 Aqua 任务及约 0.51 GiB 本轮空闲缓存已清理；既有编译提示保留。仅发 TestFlight，正式商店关联仍为构建 45。
 - IPA SHA-256：`e5ab22e8ac420e626a9e2ae087d45f8d1ac9e5d15efd103163abc5acf67a3fa0`。
-- 完整产物：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/TestFlight-1.1.5-49/`；隔离发布源码：`/private/tmp/GymCount-TestFlight-1.1.5-49-20261027/source`。详见 [发布记录](docs/testflight-1.1.5-49.md)。
+- 完整产物：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/TestFlight-1.1.5-49/`；隔离发布源码：`/private/tmp/GymCount-TestFlight-1.1.5-49-20261027/source`。详见 [发布记录](testflight-1.1.5-49.md)。
 
 ## 历史 TestFlight：2026-10-27（48）
 
 - 版本：1.1.5 (48)，iPhone 与配套 Watch 一致。授权工作区快照归档，447 个文件 SHA-256 核验；233 个应用源码／资源与本轮原生验收副本一致。
 - Delivery UUID / ASC Build ID：`260dcfd8-138e-48f1-b8c8-72cfe24b64af`。苹果 `BUILD-STATUS: VALID` / `INTERNAL_ONLY` / `IN_BETA_TESTING`；内部组 `flyingrtx` 已确认包含本构建，中英文测试说明已写入并回读。
-- iOS 落地统一白金视觉规范：三页标题、同级字号、16 点正文边线、指标数字／单位、按钮层级与按压反馈、分区及局部空状态共享。设置改为紧凑列表；详情、补记、时间轴、采集和上传统一样式。规范见 [iOS 视觉规范](docs/ios-design-system.md)。Watch 内容与 47 版一致，仅配套构建号更新。
+- iOS 落地统一白金视觉规范：三页标题、同级字号、16 点正文边线、指标数字／单位、按钮层级与按压反馈、分区及局部空状态共享。设置改为紧凑列表；详情、补记、时间轴、采集和上传统一样式。规范见 [iOS 视觉规范](../ios-design-system.md)。Watch 内容与 47 版一致，仅配套构建号更新。
 - 配套双端 Aqua 签名归档、导出、版本／签名／HealthKit／配套关系核验通过；独立 iPhone Release 构建通过。源码比对后沿用本轮大屏 3 项、小屏 2 项原生通过结果，另有静态截图补截用例通过，0 失败、0 运行时告警；覆盖中英文、大小屏、最大辅助字号、导航、补记键盘、文件面板取消、真实时间轴及趋势末尾记录点击。未重复制造训练数据。
 - 未新增真机同步、实际上传、佩戴触感及人工 VoiceOver 验收；未覆盖用户安装与记录，没有新建设备。既有 HealthKit 弃用、采集闭包引用和 AppIntents 编译提示保留。三个临时 Aqua 任务及约 0.51 GiB 本轮空闲构建缓存已清理，归档与证据保留。
 - IPA SHA-256：`927ab40f01c7a2d3dddf8624c39f9f91498aab9adf988c70b25477cd46005d62`。
-- 完整产物：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/TestFlight-1.1.5-48/`；隔离发布源码：`/private/tmp/GymCount-TestFlight-1.1.5-48-20261027/source`。详见 [发布记录](docs/testflight-1.1.5-48.md)。仅发布 TestFlight；正式商店仍关联构建 45，未替换或重新提交。
+- 完整产物：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/TestFlight-1.1.5-48/`；隔离发布源码：`/private/tmp/GymCount-TestFlight-1.1.5-48-20261027/source`。详见 [发布记录](testflight-1.1.5-48.md)。仅发布 TestFlight；正式商店仍关联构建 45，未替换或重新提交。
 
 ## 历史 TestFlight：2026-10-27（47）
 
@@ -509,7 +509,7 @@
 - 配套双端签名归档、导出及独立 iPhone Release 构建通过；真实 82 条历史统计、16 份传感器时间轴及真实卧推存储回归通过。大屏 4 项、小屏 1 项原生检查通过，0 失败、无运行时告警。旧时间轴与当前完成节点不一致时没有强行补入时长，不将重放当成独立视频精度验证。
 - 没有新建模拟器或覆盖用户安装／资料；真机当前不可连接，未新增佩戴、触感与 WatchConnectivity 实测。三个临时 Aqua 任务已移除，本轮空闲构建缓存约 1.03 GB 已清理。既有编译警告保留。
 - IPA SHA-256：`8ddede7eb3d88a3540994980d3a299424179cd49bab7126d37fe24b093a50849`。
-- 完整产物：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/TestFlight-1.1.5-47/`；隔离发布源码：`/private/tmp/GymCount-TestFlight-1.1.5-47-20261027/source`。详见 [发布记录](docs/testflight-1.1.5-47.md) 与 [动作时长修复](docs/action-duration-20261027.md)。仅发布 TestFlight，正式审核构建未替换。
+- 完整产物：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/TestFlight-1.1.5-47/`；隔离发布源码：`/private/tmp/GymCount-TestFlight-1.1.5-47-20261027/source`。详见 [发布记录](testflight-1.1.5-47.md) 与 [动作时长修复](../action-duration-20261027.md)。仅发布 TestFlight，正式审核构建未替换。
 
 ## 历史 TestFlight：2026-10-27（46）
 
@@ -519,7 +519,7 @@
 - 双端 Aqua 签名归档、导出、版本／签名／HealthKit／配套关系核验通过。233 个应用源码与已有原生验收输入逐文件一致：iOS 沿用 45 版真实 82 条历史与原生检查，Watch 沿用中文 1 项、英文及设置 2 项、恢复回归 1 项通过的结果；本次未重复执行原生用例，未新增真机键盘、佩戴、同步及触感验收。既有编译警告保留。
 - 仅发布 TestFlight；正式审核仍使用 45 版。用户安装和记录保留；本次没有新建模拟器，Watch 仍只保留 41mm 一台。临时 Aqua 发布任务及本次独立编译缓存已移除，归档、IPA、源码与证据保留。
 - IPA SHA-256：`8b5a45f2e98d8e3e45702d6f39854b5e44bc136be68de08a57706d5c1ac1c2a0`。
-- 完整产物：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/TestFlight-1.1.5-46/`；隔离发布源码：`/private/tmp/GymCount-TestFlight-1.1.5-46-20261027/source`。详见 [发布记录](docs/testflight-1.1.5-46.md)。
+- 完整产物：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/TestFlight-1.1.5-46/`；隔离发布源码：`/private/tmp/GymCount-TestFlight-1.1.5-46-20261027/source`。详见 [发布记录](testflight-1.1.5-46.md)。
 
 ## 最新 App Store 提交：2026-10-31（53）
 
@@ -528,7 +528,7 @@
 - App Store Version ID：`4ca2c31b-c641-4233-b5ec-b824d96de594`；Review Submission ID：`8457f91d-3b57-432e-bdd5-b6ec7fc65d80`。提交后版本及审核均 `WAITING_FOR_REVIEW`，`AFTER_APPROVAL`；当前公开 1.1.6，不把已提交海报描述为已公开展示。
 - 中英文各 5 张精简 iPhone 海报全部 COMPLETE，顺序和源校验和回读通过；仅留主标题及原生界面，移除装饰英文、小字、编号与页脚。Watch 各 3 张截图沿用 52 并核对一致；审核说明披露营销示例、示意波形及生成摄影。
 - Aqua 双端正式签名归档、导出、版本、配套关系、严格签名、HealthKit、Watch Siri/profile 与 Intent 资源检查通过。IPA SHA-256：`81d4776030b429a40b8bd8ca1a90c3a0e6fe2c478e96fff76f446fec02cba4e4`。两个工作区工程文件经摘要保护同步至上传版本；未提交 Git 或推送，未覆盖用户安装／资料。
-- 产物：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/AppStore-1.1.7-53/`；详见 [商店海报更新](docs/appstore-1.1.7-53.md)。
+- 产物：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/AppStore-1.1.7-53/`；详见 [商店海报更新](appstore-1.1.7-53.md)。
 
 ## 历史 App Store / TestFlight 提交：2026-10-29（52）
 
@@ -539,7 +539,7 @@
 - 中英文介绍、关键词、推广文案、更新说明、副标题和审核说明更新；保留名称、审核联系人和原有分级。真实原生界面使用隔离营销示例，含明确的示例传感器波形；没有使用私人历史，不作为算法精度或健康指标验收。
 - 双端签名归档、正式导出、严格签名、配套关系、HealthKit 与 Watch Siri 权限通过；479 个发布源文件核验。原生营销流程手机 2 项、Watch 2 项通过，242 个手机及 129 个 Watch 源码／资源与生产一致；未新建模拟器、未覆盖真机安装。
 - IPA SHA-256：`1a913031c1ad5a5676bc45f2f1565960a0375e82ecb0d1818cb06c4305520cf9`。没有新增真机佩戴、Siri 口语、健康数据或双端同步验收；未提交 Git 或推送。
-- 产物：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/AppStore-1.1.6-52/`；详见 [商店更新记录](docs/appstore-1.1.6-52.md)。
+- 产物：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/AppStore-1.1.6-52/`；详见 [商店更新记录](appstore-1.1.6-52.md)。
 
 ## 历史 App Store 提交：2026-10-27（45）
 
@@ -552,7 +552,7 @@
 - 双端 Aqua 签名归档、正式导出、版本／签名／HealthKit／配套关系核验通过。发布源码重新执行 82 条真实历史的手机持久化、趋势统计与 Watch 兼容检查，通过；实际营销原生流程手机 2 项、Watch 2 项通过，无运行时告警。109 个 iOS 与 124 个 Watch 源码／资源文件与原生展示副本一致。
 - 尚未新增真机 WatchConnectivity、HealthKit、触感及人工 VoiceOver 验收。此前时间轴与中英文小屏／大字体原生证据按源码一致性沿用；营销截图不冒充真机验收。用户安装与资料保留，7 个临时 GUI 任务已移除，复用的 46mm 模拟器恢复关机。
 - IPA SHA-256：`ce67e42133b6369773d584b9b0b02b9a9354d52ea3d742bc321489420425482b`。
-- 完整产物：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/AppStore-1.1.5-45/`；隔离归档源码：`/private/tmp/GymCount-AppStore-1.1.5-45-20261027/source`。详见 [发布记录](docs/appstore-1.1.5-45.md)。
+- 完整产物：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/AppStore-1.1.5-45/`；隔离归档源码：`/private/tmp/GymCount-AppStore-1.1.5-45-20261027/source`。详见 [发布记录](appstore-1.1.5-45.md)。
 
 ## 历史 TestFlight 发布：2026-10-27（44）
 
@@ -718,7 +718,7 @@
 - 用编译器提取的文案与最终安装包运行原生 Bundle 检查：手机 200 项、Watch 136 项中文界面键在两种语言中均可解析，名称及格式占位符核验通过。Release 优化可能改变提取键的源文件归属，校验器按编译 target 归属区分双端，不能按共享源码路径归属判断。
 - 手机仍不可连接，未执行 30 版桌面名称、页面排版、Siri 或双端实际同步验收。不能将资源查找与编译通过描述为真机交互通过。用户应将两端更新到 30 版后检查；已有历史与计数算法未在本轮改动。
 - 构建目录：`build/TestFlight-1.1.3-30/`，含归档、IPA、源码 SHA-256、签名、原生本地化校验、苹果状态、内部组归属及发布说明证据。
-- [本地化实现与验证](docs/localization.md)。工程、签名会话与 ASC 配置沿用此前已验证流程。
+- [本地化实现与验证](../localization.md)。工程、签名会话与 ASC 配置沿用此前已验证流程。
 
 ## 历史 TestFlight 发布：2026-10-19（29）
 
@@ -730,7 +730,7 @@
 - 只读查询发现手表仍为 27 版，并成功备份 82 条真实历史。用发布代码在隔离存储中检查字段保留、去重、重启、原子文件恢复、删除后不恢复，结果通过。完整备份属于私有资料，保存在忽略目录中，不提交。
 - 双端签名归档/导出与 IPA 签名核验通过，独立手机工程无签名编译通过。真实手机当前不可连接，未完成 29 版双端传输验收；不能把隔离存储导入验证写成已经在用户手机恢复成功。
 - 用户需同时更新手机和手表至 29 版并打开两端应用。手机“训练记录”页可手动同步；后续排查先检查双端实际安装构建号，避免手机更新而手表仍停留旧版。
-- 工程、Team、凭据位置、导出与 Aqua 签名流程沿用已验证配置。详细说明见 [普通训练同步](docs/watch-workout-sync.md)。
+- 工程、Team、凭据位置、导出与 Aqua 签名流程沿用已验证配置。详细说明见 [普通训练同步](../watch-workout-sync.md)。
 
 ## 历史 TestFlight 发布：2026-10-18（28）
 
@@ -741,7 +741,7 @@
 - Watch 普通训练及采集改用融合运动数据和传感器时间，前两次一起确认，运行中为延迟估计，结束先核准再保存。iPhone 采集详情使用同一模块做本机复核，保留原始计数与标注。
 - 11 条真实卧推回放与云端可计数/需核对结论一致，5 条视频记录总次数全部一致；完成点仍有 4/25 处与视频偏差超过半秒。无视频旧记录的人工次数不改。
 - 双端签名归档、导出及签名/权限/版本核验通过，独立 iPhone 工程无签名编译通过。手机与手表离线，未执行新的佩戴或真机交互验收；没有把回放当成独立准确率验证。
-- 工程、Team、凭据位置和导出设置沿用下方 27 版已验证流程。详细说明见 [Watch / iPhone 卧推 v8](docs/bench-watch-ios-v8.md)。
+- 工程、Team、凭据位置和导出设置沿用下方 27 版已验证流程。详细说明见 [Watch / iPhone 卧推 v8](../bench-watch-ios-v8.md)。
 
 ## 历史 TestFlight 发布：2026-10-18（27）
 

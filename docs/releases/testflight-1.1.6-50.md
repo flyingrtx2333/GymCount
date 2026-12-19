@@ -20,7 +20,7 @@
 
 配套工程 `GymCountSync / GymCount Capture` 在 Aqua 会话完成正式签名归档和导出。实际 IPA 内两端版本一致，严格签名、Team、HealthKit、配套 Bundle ID、Watch Siri entitlement 与 profile 许可、后台训练模式、用途说明及 Intent 元数据均通过。
 
-应用源码与此前验证一致，沿用双 iPhone 工程 Release 构建、5 项原生传感器／分组页面操作，以及真实深蹲采样的接收、原始精度、修正保留、删除优先、重启和备份恢复结果。详见 [报告传感器](report-sensors-20261028.md)；整场训练、Siri 与提醒的既有验证分别保留在对应实现记录。
+应用源码与此前验证一致，沿用双 iPhone 工程 Release 构建、5 项原生传感器／分组页面操作，以及真实深蹲采样的接收、原始精度、修正保留、删除优先、重启和备份恢复结果。详见 [报告传感器](../report-sensors-20261028.md)；整场训练、Siri 与提醒的既有验证分别保留在对应实现记录。
 
 本轮未新增真表 Siri 口语、健康授权与采集、佩戴计数、真实 WatchConnectivity、提醒实际送达或人工 VoiceOver 验收。未覆盖用户现有 App。保留编译警告详情，没有宣称零警告构建。
 

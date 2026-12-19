@@ -32,4 +32,4 @@
 
 - 完整归档、IPA、源文件快照、SHA-256、上传与 Apple 状态、内部组和本地化回读：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/TestFlight-1.1.6-51/`。
 - 原生页面证据：`/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/set-regions-20261029/`。
-- 实现说明：[分组入口与时间轴](set-regions-20261029.md)。
+- 实现说明：[分组入口与时间轴](../set-regions-20261029.md)。

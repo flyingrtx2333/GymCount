@@ -25,7 +25,7 @@ iPhone 与 Watch 的备份、时间轴和训练保存等重文件操作移至后
 
 保留既有 HealthKit 弃用、采集闭包引用和 AppIntents 编译提示。三个临时 Aqua 发布任务已移除；确认无进程占用后清理本轮约 0.51 GiB 可重建缓存，归档、IPA、源码、真实资料与验证证据保留。
 
-- [性能修复与完整证据](performance-repair-20261027.md)
-- [趋势切换修复](trends-performance-20261027.md)
+- [性能修复与完整证据](../performance-repair-20261027.md)
+- 趋势切换修复（文档已归并删除）
 - [归档、IPA、源码与发布凭证](/Users/xiangjunsheng/.codex/visualizations/2026/10/18/01a14cce-f633-7fe0-9fe0-30c6f25ab690/TestFlight-1.1.5-49/)
 - 隔离发布目录：`/private/tmp/GymCount-TestFlight-1.1.5-49-20261027/`

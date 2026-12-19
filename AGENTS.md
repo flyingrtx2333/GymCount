@@ -76,7 +76,7 @@
 - **三工程分工**：
   - `GymCountSync.xcodeproj`：手机与手表配套主力工程；App Store 使用 `GymCount Capture` scheme（`Release`），内部 TestFlight 使用 `GymCount Internal TestFlight` scheme（`InternalTestFlight`），UI 测试使用 `GymCount Phone UI Tests`。
   - `GymCount.xcodeproj`：独立 iPhone 工程。
-  - `GymCountCapture.xcodeproj`：传感器采集工程。
+  - `GymCountCapture.xcodeproj`：旧 Watch-only 打包工程，不用于配套发布，仅作历史保留。
   共用源码修改后需核查受影响工程。
 - **宏与发布隔离**：
   - 开发者录像、相机用途、采集记录与标注，以及 Watch 高级采集和远程采集指令仅在 `DEBUG` 或 `GYMCOUNT_INTERNAL_CAPTURE` 启用。
