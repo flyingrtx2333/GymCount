@@ -162,8 +162,11 @@ struct TrainingPlanGreeting<Summary: View>: View {
                                    feeling: journey.dialogue.feeling(for: cue),
                                    greeting: personality.gesture(for: response, tapped: request > 0),
                                    seated: seated, request: request, touch: request > 0 ? contact : nil)
+        let offer = moment != .freeTraining && request == 0 && speaker?.enabled == true
+            ? CompanionHomeVoice(dialogue: journey.dialogue, cue: cue, character: companion.character, restID: spokenLine.id)
+            : nil
         return CompanionGreetingModel(character: companion.character, resting: seated, request: request, active: active,
-                                      social: scene, hitMap: hitMap)
+                                      social: scene, hitMap: hitMap, offer: offer)
             .id(seated)
             .frame(width: size, height: size)
             .frame(width: width, height: height, alignment: seated ? .bottom : .top)
@@ -187,7 +190,7 @@ struct TrainingPlanGreeting<Summary: View>: View {
             contact = touch
             request += 1
         }
-        if active { speaker?.play(spokenLine.id) }
+        if active { speaker?.respond(spokenLine.id) }
     }
 }
 

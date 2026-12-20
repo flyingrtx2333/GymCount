@@ -11,12 +11,18 @@ struct CompanionGreetingModel: View {
     var activity: CompanionPose.Portrait = .standard
     var social: CompanionScene?
     var hitMap: CompanionTouchMap?
+    var offer: CompanionHomeVoice?
+    @Environment(\.companionSpeaker) private var speaker
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var visible = true
     @State private var renderer: CompanionRenderer?
 
-    private var canPlay: Bool { active && visible && scenePhase == .active && !reduceMotion }
+    private var onScreen: Bool { active && visible && scenePhase == .active }
+    private var canPlay: Bool { onScreen && !reduceMotion }
+    private var pendingGreeting: CompanionHomeVoice? {
+        onScreen && renderer?.character == character ? offer : nil
+    }
 
     var body: some View {
         Group {
@@ -25,6 +31,12 @@ struct CompanionGreetingModel: View {
             } else {
                 portrait
             }
+        }
+        .task(id: pendingGreeting) {
+            guard let offer = pendingGreeting else { return }
+            // Don't speak while scrolling past the card or navigating to a workout.
+            do { try await Task.sleep(for: .milliseconds(650)) } catch { return }
+            speaker?.greet(offer)
         }
         .task(id: character) {
             let selected = await CompanionAssets.load(character)

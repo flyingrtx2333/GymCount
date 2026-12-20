@@ -96,7 +96,7 @@ struct FitnessCompanionView: View {
         .buttonStyle(.plain)
         .onChange(of: request) {
             guard connected, request > 0 else { return }
-            speaker?.play(tappedLine.id)
+            speaker?.respond(tappedLine.id)
         }
         .onDisappear { speaker?.stop() }
         .task(id: moment) {

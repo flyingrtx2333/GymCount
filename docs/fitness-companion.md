@@ -7,6 +7,7 @@
 | 要改的行为 | 先看这里 |
 |---|---|
 | 中文声线、手动选择、互动发声 | `Playback/CompanionSpeaker`、`Journey/CompanionPersonality`、`../LiveTraining/TrainingVoiceLibrary`、`../LiveTraining/TrainingVoice` |
+| 主动问候、报数让路、嘴形与神态 | `Journey/CompanionHomeVoice`、`Playback/CompanionSpeaker`、`Animation/CompanionSpeech`、`Rendering/CompanionViewport` |
 | 自动记忆、启用时段、备份 | `Journey/CompanionMemoryStore`、`../Settings/RecordSettingsView` |
 | 训练日、同重量末组对比、节奏和里程碑 | `Journey/CompanionTrainingInsights` |
 | 训练情绪、自然待机和触摸 | `Core/CompanionEmotion`、`Animation/CompanionSocialClock`、`Animation/CompanionPose+Social`、`Animation/CompanionTouchMap` |
@@ -94,3 +95,29 @@
 - 选择角色、触摸和主动请求回应使用 `CompanionVoice-zh.json`。录音键由角色、场景和台词序号组成。调整简繁中文台词或顺序时，同步更新音频并运行 `./scripts/check.sh companion`。动态历史数据保留文字展示。
 - 互动遵循训练语音总开关、鼓励开关及系统静音，训练播报和手动试听优先。独立版只需互动录音。Watch 的触觉和提示音保持原有行为。
 - 中文训练库每种声线按 `MandarinClipTitles.json` 与 `TrainingCoach.json` 提供相同的播报和指导条目。配套版模拟器验证使用 `scripts/verify-training-encouragement.swift`。该脚本在隔离副本中替代 App 入口，检查解码、切换、静音和队列优先级。
+
+## V1.2.2 语音调度与嘴形
+
+- 训练首页的角色加载后，卡片可见并在前台停留 650 毫秒才问候。自动语音仅在当地 7 点至 22 点前播放。每天一次，两位角色共用。首次共同训练、进步、计划完成或里程碑在结束后五分钟内可额外庆祝一次。成功起播才写入日期。当天先听到庆祝时不再补普通问候。
+- 新增的中文短句使用 `角色.home.场景`，作为卡片内容的回应。休息日直接朗读当日休息台词。开关沿用伴侣显示、训练语音和鼓励。训练中报数、计划达成与结束提示继续由 `TrainingVoice` 管理。连续两个动作间隔均小于一秒时，报数后省略可选指导与鼓励。
+- 首次触摸立即回应，连点只保留最后一次，连续相同录音在 1.25 秒内不重复。遇到正在播报的数字最多等 900 毫秒。新的训练提示、试听、离开页面或进入后台取消待回应的内容。
+- `CompanionSpeech.json` 每秒 50 个采样点，每点用三个字节表示下颌开度、圆唇和横向展开。依据最终 AAC 的能量和频谱估算，不做逐音素识别。每段组合数字使用各自的播放器进度。系统合成兜底、设置试听、减弱动态效果下不驱动说话嘴形。跟练中仅改面部，保留传感器动作时钟。
+- 更换录音后执行 `uv run scripts/generate-companion-speech.py`，加 `--check` 可核对资源。运行 `./scripts/check.sh companion` 和 `./scripts/check.sh voice`。模拟器回放见 `scripts/verify-training-encouragement.swift`，覆盖音频长度、角色隔离、打断与真实播放进度。按 `scripts/render-companion-poster.swift` 文件头编译后，以 `--speech <目录>` 输出两位角色各 120 帧的特写及原录音，30 fps，第 18 帧开始播放。
+
+| 首页场景 | 星澜 | 绯羽 |
+|---|---|---|
+| morning | 早呀，今天也一起练吧。 | 早上好！今天也一起练吧！ |
+| day | 你来啦，今天想练点什么？ | 嘿，今天你来带队，我帮你数！ |
+| evening | 晚上好，按你的节奏来。 | 晚上好呀！计数员就位！ |
+| return | 又见面啦，按今天的状态来。 | 欢迎回来，又能一起练啦！ |
+| long | 好久不见，笔记还在这里。 | 好久不见，搭档！咱们慢慢来！ |
+| rhythm | 又到我们常练的时间啦。 | 这个点儿，咱俩真有默契！ |
+| plan | 今天的计划翻好啦。 | 计划就位，搭档！ |
+| resume | 前面练的都记着呢，慢慢来。 | 练过的都算数，搭档！ |
+| progress | 这次比上次多了，我记下来啦。 | 比上次又多了，漂亮！ |
+| first | 第一次一起练，记好啦。 | 第一天，击掌！ |
+| milestone | 又一起走过了一段，真好。 | 又一个里程碑，真棒！ |
+| done | 辛苦啦，今天的训练记好了。 | 好样的，今天的训练记好啦！ |
+| complete | 今天的计划都完成了。 | 计划全拿下！ |
+| memory | 上次练的，我还记得呢。 | 上次的记录，我可没忘！ |
+| ready | 我在，按你的节奏来。 | 我来帮你数，随时开练！ |

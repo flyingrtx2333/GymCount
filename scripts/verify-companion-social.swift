@@ -3,6 +3,33 @@ import simd
 
 extension VerifyCompanion3D {
     static func verifySocial(_ character: CompanionCharacter) {
+        let bytes = Data([0,0,0, 170,180,0, 200,0,180, 0,0,0])
+        let track = CompanionSpeech(bytes)!
+        precondition(CompanionSpeech(Data([1,2,3,4])) == nil)
+        precondition(track.frame(at: -0.01, duration: 0.08) == nil)
+        precondition(track.frame(at: 0.08, duration: 0.08) == nil)
+        let rounded = track.frame(at: 0.02, duration: 0.08)!
+        let spread = track.frame(at: 0.04, duration: 0.08)!
+        let between = track.frame(at: 0.03, duration: 0.08)!
+        precondition(between.round > 0 && between.spread > 0)
+        var pose = CompanionPose(.curl, character: character, progress: 0.5, rep: 0.2)
+        let joints = pose.joints
+        var wide = pose
+        pose.speak(rounded)
+        wide.speak(spread)
+        precondition(pose.smile < wide.smile && pose.dynamics.expression.y > wide.dynamics.expression.y)
+        pose.speak(track.frame(at: 0, duration: 0.08)!)
+        precondition(pose.features.w == 0 && pose.joints == joints, "Speech moved workout joints")
+
+        var performance = CompanionSpeech.Performance()
+        performance.apply(rounded, to: &pose, at: 2)
+        precondition(pose.features.w > 0.3)
+        performance.apply(nil, to: &pose, at: 2.03)
+        precondition(pose.features.w == 0)
+        pose.features.w = 0.5
+        performance.apply(nil, to: &pose, at: 2.6)
+        precondition(pose.features.w == 0.5)
+
         var scene = CompanionScene(character: character, bond: .close, feeling: .init(emotion: .expectant))
         scene.touch = .head
         precondition(scene.reaction == (character == .xinglan ? .tilt : .wink))

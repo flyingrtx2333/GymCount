@@ -6,24 +6,37 @@ extension EnvironmentValues {
     @Entry var companionSpeaker: CompanionSpeaker? = nil
 }
 
-/// Short responses to explicit taps. A new training cue always takes priority.
+/// Owns short interactions. TrainingVoice retains sole control of the workout
+/// queue and audio session while this object observes its actual player.
 @MainActor
 final class CompanionSpeaker {
     private let defaults: UserDefaults
-    private var player: AVAudioPlayer?
-    var isPlaying: Bool { player?.isPlaying == true }
     private let language: String
+    private var player: AVAudioPlayer?
+    private var pending: Task<Void, Never>?
+    private var lastID: String?
+    private var lastStart: ContinuousClock.Instant?
+    var isPlaying: Bool { player?.isPlaying == true }
     var canPlay: () -> Bool = { true }
+    var counting: () -> Bool = { false }
 
-    private static let recordings: [String: Data] = {
-        guard let url = Bundle.main.url(forResource: "CompanionVoice-zh", withExtension: "json"),
-              let data = try? Data(contentsOf: url) else { return [:] }
-        return (try? JSONDecoder().decode([String: Data].self, from: data)) ?? [:]
-    }()
+    private weak var source: AVAudioPlayer?
+    private var actor: CompanionCharacter?
+    private var speech: CompanionSpeech?
+
+    private nonisolated static let recordings = load("CompanionVoice-zh", as: [String: Data].self) ?? [:]
+    private nonisolated static let tracks = load("CompanionSpeech", as: [String: [String: Data]].self) ?? [:]
+
+    private nonisolated static func load<T: Decodable>(_ name: String, as type: T.Type) -> T? {
+        guard let url = Bundle.main.url(forResource: name, withExtension: "json"),
+              let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(type, from: data)
+    }
 
     init(defaults: UserDefaults, language: String = Bundle.main.preferredLocalizations.first ?? "en") {
         self.defaults = defaults
         self.language = language
+        Task.detached(priority: .utility) { _ = CompanionSpeaker.tracks }
     }
 
     var enabled: Bool {
@@ -33,21 +46,71 @@ final class CompanionSpeaker {
         (defaults.object(forKey: "training.companion.visible") as? Bool ?? true)
     }
 
+    func followTraining(_ player: AVAudioPlayer, resource: String, clip: String) {
+        source = player
+        actor = defaults.string(forKey: CompanionCharacter.selectionKey)
+            .flatMap(CompanionCharacter.init(rawValue:)) ?? .defaultCharacter
+        speech = Self.tracks[resource]?[clip].flatMap(CompanionSpeech.init)
+    }
+
+    func frame(for character: CompanionCharacter, workout: Bool) -> CompanionSpeech.Frame? {
+        guard actor == character, let source, source === player || workout,
+              let speech, source.isPlaying else { return nil }
+        return speech.frame(at: source.currentTime, duration: source.duration)
+    }
+
+    func greet(_ offer: CompanionHomeVoice) {
+        guard offer.isDue(in: defaults), pending == nil, !isPlaying,
+              lastStart.map({ $0.duration(to: .now) >= .seconds(12) }) ?? true,
+              play(offer.id) else { return }
+        offer.didPlay(in: defaults)
+    }
+
+    /// The first touch is immediate. During a burst, wait for the last tap.
+    /// Only a short number can defer a reply. A preview, a new cue or leaving
+    /// the view cancels it completely, never replaying a stale half sentence.
+    func respond(_ id: String) {
+        pending?.cancel()
+        pending = nil
+        guard enabled, Self.recordings[id] != nil else { stop(); return }
+        let now = ContinuousClock.now
+        if lastID == id, let lastStart, lastStart.duration(to: now) < .milliseconds(1250) { return }
+        guard canPlay() || counting() else { return }
+        let burst = lastStart.map { $0.duration(to: now) < .milliseconds(550) } ?? false
+        if canPlay() && !burst { play(id); return }
+        pending = Task { [weak self] in
+            let deadline = now + .milliseconds(900)
+            if burst { try? await Task.sleep(for: .milliseconds(240)) }
+            while !Task.isCancelled, ContinuousClock.now < deadline, self?.counting() == true {
+                try? await Task.sleep(for: .milliseconds(40))
+            }
+            guard !Task.isCancelled, let self else { return }
+            pending = nil
+            if ContinuousClock.now < deadline && canPlay() { play(id) }
+        }
+    }
+
     @discardableResult
     func play(_ id: String) -> Bool {
         stop()
         guard enabled, canPlay(), let data = Self.recordings[id],
               let next = try? AVAudioPlayer(data: data) else { return false }
         do {
-            // Respect the silent switch and mix with music outside training announcements.
             try AVAudioSession.sharedInstance().setCategory(.ambient, mode: .default)
         } catch { return false }
         guard next.play() else { return false }
         player = next
+        source = next
+        actor = CompanionCharacter(rawValue: String(id.prefix { $0 != "." }))
+        speech = Self.tracks["CompanionVoice-zh"]?[id].flatMap(CompanionSpeech.init)
+        lastStart = .now
+        lastID = id
         return true
     }
 
     func stop() {
+        pending?.cancel()
+        pending = nil
         player?.stop()
         player = nil
     }

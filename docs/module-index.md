@@ -32,8 +32,8 @@
 | 手机设置、语音选项 | RecordSettingsView SettingsTrainingVoice | build sync |
 | 趋势、热力图、肌肉选择、3D | RecordTrendsView RecordMuscleHeatmap MuscleAnatomyView MuscleProjection | charts |
 | 伴侣记忆、训练节奏、情绪、性格、亲密度、关系阶段、情境对话 | CompanionEmotion CompanionMemoryStore CompanionTrainingInsights CompanionBond CompanionPersonality CompanionDialogueEngine TrainingPlanGreeting RecordDetailView | journey |
-| 伴侣配音、跟随伴侣、中文播报声线 | CompanionSpeaker CompanionPersonality TrainingVoiceLibrary TrainingVoice SettingsTrainingVoice MandarinVoiceLibraryView | voice |
-| 健身伴侣、自然待机、触摸互动、击掌、看表 | CompanionSocialClock CompanionPose+Social CompanionTouchMap CompanionViewport CompanionLibrary CompanionStage | companion |
+| 伴侣配音、跟随伴侣、中文播报声线、主动问候 | CompanionHomeVoice CompanionSpeaker CompanionPersonality TrainingVoiceLibrary TrainingVoice SettingsTrainingVoice MandarinVoiceLibraryView | voice |
+| 健身伴侣、嘴形同步、自然待机、触摸互动、击掌、看表 | CompanionSpeech CompanionSocialClock CompanionPose+Social CompanionTouchMap CompanionViewport CompanionLibrary CompanionStage | companion |
 | 健身伴侣、骨骼、手势、渲染 | CompanionSkeleton CompanionPose+Reaction CompanionRenderer CompanionAngleShapes CompanionCharacter CompanionMesh+Feiyu CompanionFeiyuMaterials CompanionWatchFace | companion |
 | Siri 快捷指令、语音启动 | ShortCutsManager SiriWorkoutSettingsView RecordHelpView | watch-tests |
 

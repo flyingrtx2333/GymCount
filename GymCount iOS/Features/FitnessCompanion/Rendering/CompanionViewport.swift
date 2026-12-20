@@ -65,6 +65,7 @@ struct CompanionViewport: UIViewRepresentable {
             playback.accept(frame)
         #endif
         }
+        view.speaker = context.environment.companionSpeaker
         view.refresh(with: self)
     }
 
@@ -75,10 +76,12 @@ struct CompanionViewport: UIViewRepresentable {
 
     final class Surface: MTKView {
         var input: CompanionViewport?
+        weak var speaker: CompanionSpeaker?
         var greeting = CompanionGreetingClock()
         var socialClock = CompanionSocialClock()
         var showcaseStart: CFTimeInterval?
         private var dynamics = CompanionDynamics()
+        private var performance = CompanionSpeech.Performance()
         private var watch = CompanionWatchFace.Cache()
         private let slots = DispatchSemaphore(value: 2)
 
@@ -114,6 +117,9 @@ struct CompanionViewport: UIViewRepresentable {
 
         func refresh(with next: CompanionViewport?, attached: Bool = false) {
             let previous = input
+            if previous?.renderer !== next?.renderer || next?.playing != true {
+                performance = CompanionSpeech.Performance()
+            }
             input = next
             let pause = window == nil || next?.playing != true
             if isPaused != pause { isPaused = pause }
@@ -154,6 +160,15 @@ struct CompanionViewport: UIViewRepresentable {
             buffer.addCompletedHandler { [slots] _ in slots.signal() }
             var pose: CompanionPose
             let now = CACurrentMediaTime()
+            let workout: Bool
+            switch input.content {
+            #if GYMCOUNT_SYNC
+            case .workout: workout = true
+            #endif
+            default: workout = false
+            }
+            let speech = input.playing && (input.social != nil || workout)
+                ? speaker?.frame(for: input.renderer.character, workout: workout) : nil
             if let scene = input.social {
                 var orbit: Float = 0
                 var closeup = false
@@ -162,12 +177,13 @@ struct CompanionViewport: UIViewRepresentable {
                     closeup = mode == .closeup
                 }
                 pose = input.playing
-                    ? socialClock.sample(at: now, orbit: orbit)
+                    ? socialClock.sample(at: now, orbit: orbit, speech: speech)
                     : CompanionPose(scene.seated ? .rest : .idle, character: scene.character, progress: 0, orbit: orbit)
                 if closeup { pose.frameCloseup() }
                 input.hitMap?.project(pose)
-                if cadence != socialClock.cadence {
-                    cadence = socialClock.cadence
+                let target = speech == nil ? socialClock.cadence : .moving
+                if cadence != target {
+                    cadence = target
                     updateRate()
                 }
             } else {
@@ -184,6 +200,7 @@ struct CompanionViewport: UIViewRepresentable {
                 #endif
                 }
             }
+            performance.apply(speech, to: &pose, at: input.playing ? now : nil)
             dynamics.apply(to: &pose, at: input.playing ? now : nil)
             let dial = input.watchFace.flatMap { watch.display($0, at: .now, queue: input.renderer.queue) }
             input.renderer.encode(pose, into: buffer, pass: pass, dial: dial)

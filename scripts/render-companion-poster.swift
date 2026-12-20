@@ -17,6 +17,10 @@ import MetalKit
             try renderReactions(device, to: URL(fileURLWithPath: args[2]), full: args[1] == "--reaction-frames")
             return
         }
+        if args.count == 3, args[1] == "--speech" {
+            try renderSpeech(device, to: URL(fileURLWithPath: args[2]))
+            return
+        }
         if args.count == 3, ["--social","--social-frames"].contains(args[1]) {
             try renderSocial(device, to: URL(fileURLWithPath: args[2]), full: args[1] == "--social-frames")
             return
@@ -130,6 +134,39 @@ import MetalKit
                 var dynamics = CompanionDynamics()
                 dynamics.apply(to: &pose, at: nil)
                 let file = "\(ch.rawValue)-\(emotion).png"
+                try autoreleasepool { try render(pose, with: renderer, to: directory.appendingPathComponent(file)) }
+            }
+        }
+    }
+
+    // 30 fps, with the recording starting on frame 18. Use the actual
+    // resource keys and clock so the preview stays reproducible after edits.
+    static func renderSpeech(_ device: MTLDevice, to directory: URL) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let root = URL(fileURLWithPath: "GymCount iOS")
+        let tracks = try JSONDecoder().decode([String: [String: Data]].self,
+            from: Data(contentsOf: root.appendingPathComponent("CompanionSpeech.json")))
+        let audio = try JSONDecoder().decode([String: Data].self,
+            from: Data(contentsOf: root.appendingPathComponent("CompanionVoice-zh.json")))
+        for ch in CompanionCharacter.allCases {
+            let key = ch.rawValue + ".home.day"
+            guard let clip = audio[key], let bytes = tracks["CompanionVoice-zh"]?[key],
+                  let track = CompanionSpeech(bytes) else { throw Failure.export }
+            try clip.write(to: directory.appendingPathComponent(ch.rawValue + ".m4a"))
+            let scene = CompanionScene(character: ch, bond: .meeting, feeling: .init(emotion: .calm))
+            let renderer = try CompanionRenderer(device: device, artwork: ch.sourceArtwork(), character: ch)
+            var dynamics = CompanionDynamics()
+            var clock = CompanionSocialClock()
+            var performance = CompanionSpeech.Performance()
+            clock.update(scene, playing: true)
+            for i in 0..<120 {
+                let time = Double(i) / 30
+                let frame = track.frame(at: time - 0.6, duration: Double(bytes.count) / 150)
+                var pose = clock.sample(at: time, speech: frame)
+                pose.frameCloseup()
+                performance.apply(frame, to: &pose, at: time)
+                dynamics.apply(to: &pose, at: time)
+                let file = ch.rawValue + String(format: "-%03d.png", i)
                 try autoreleasepool { try render(pose, with: renderer, to: directory.appendingPathComponent(file)) }
             }
         }

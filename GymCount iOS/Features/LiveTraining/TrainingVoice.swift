@@ -63,7 +63,12 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
     private var currentSpeech: ObjectIdentifier?
     private var speechRepetitionAt: Date?
     private var queuedPrompts: ArraySlice<Prompt> = []
-    private var remainingAudio: ArraySlice<Data> = []
+    private struct Recording {
+        let key: String
+        let resource: String
+        let data: Data
+    }
+    private var remainingAudio: ArraySlice<Recording> = []
     private var playing: Prompt.Kind?
     private var repsUntilEncouragement = Int.random(in: 3...4)
     private var encouragementDue = false
@@ -83,6 +88,7 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
             guard let self else { return false }
             return !self.audioActive && self.playing == nil && self.previewingClip == nil
         }
+        companionSpeaker.counting = { [weak self] in self?.playing == .count }
         synthesizer.delegate = self
         interruptions = NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)
             .sink { [weak self] notification in
@@ -321,18 +327,22 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
         }
         showCaption(prompt.caption)
         playing = prompt.kind
-        let audio: [Data]
-        if let data = clips[prompt.clip] {
-            audio = [data]
+        let keys: [String]
+        if clips[prompt.clip] != nil {
+            keys = [prompt.clip]
         } else {
-            let keys = language.hasPrefix("zh") ? TrainingSpeechFragments.mandarinFragments(for: prompt.clip, in: clips)
+            keys = language.hasPrefix("zh") ? TrainingSpeechFragments.mandarinFragments(for: prompt.clip, in: clips)
                 : TrainingSpeechFragments.numberFragments(for: prompt.clip, korean: language == "ko")
-            let parts = keys.compactMap { clips[$0] }
-            audio = parts.count == keys.count ? parts : []
         }
-        if let first = audio.first {
+        // Snapshot both the audio and its track key. Changing the selected
+        // voice while a number plays must not splice two banks together.
+        let audio = keys.compactMap { key -> Recording? in
+            guard let data = clips[key], let loadedResource else { return nil }
+            return Recording(key: key, resource: loadedResource, data: data)
+        }
+        if let first = audio.first, audio.count == keys.count {
             remainingAudio = audio.dropFirst()
-            if playAudio(first) {
+            if playClip(first) {
                 if let at = prompt.repetitionAt {
                     LiveWorkoutLink.log.info("count audio started event_ms=\(-at.timeIntervalSinceNow * 1_000)")
                 }
@@ -347,6 +357,14 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
         speechRepetitionAt = prompt.repetitionAt
         currentSpeech = ObjectIdentifier(utterance)
         synthesizer.speak(utterance)
+    }
+
+    // Bind each fragment separately. A preview or speech synthesizer fallback
+    // has no matching timeline and must never borrow the preceding one.
+    private func playClip(_ recording: Recording) -> Bool {
+        guard playAudio(recording.data), let player else { return false }
+        companionSpeaker.followTraining(player, resource: recording.resource, clip: recording.key)
+        return true
     }
 
     private func playAudio(_ data: Data) -> Bool {
@@ -378,11 +396,18 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
     }
 
     private func playPendingOrRelease(completed: Bool) {
-        if completed, let part = remainingAudio.popFirst(), playAudio(part) { return }
+        if completed, let part = remainingAudio.popFirst(), playClip(part) { return }
         remainingAudio = []
         let finishedCount = completed && playing == .count
         playing = nil
         if let next = queuedPrompts.popFirst() { play(next); return }
+        // Skip optional chatter when the next rep is already imminent or
+        // a rep followed an earlier cue before its audio could finish.
+        if finishedCount, encouragementDue, intervals.count >= 2,
+           intervals.suffix(2).allSatisfy({ $0 < 1.0 }) {
+            encouragementDue = false
+            repsUntilEncouragement = max(2, repsUntilEncouragement)
+        }
         if finishedCount, let line = takeEncouragement() { play(line); return }
         releaseAudio()
     }

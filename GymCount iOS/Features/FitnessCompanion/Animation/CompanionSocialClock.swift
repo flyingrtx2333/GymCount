@@ -104,7 +104,8 @@ struct CompanionSocialClock {
         scene = next
     }
 
-    mutating func sample(at frame: TimeInterval, now: Date = .now, orbit: Float = 0) -> CompanionPose {
+    mutating func sample(at frame: TimeInterval, now: Date = .now, orbit: Float = 0,
+                         speech: CompanionSpeech.Frame? = nil) -> CompanionPose {
         guard let scene else { preconditionFailure("A playing portrait requires a scene") }
         let dt = Float(min(1.0/15, max(0, frame-(last ?? frame))))
         last = frame
@@ -116,7 +117,7 @@ struct CompanionSocialClock {
             pending = nil
             age = 0
         }
-        if active == nil && elapsed >= nextIdle {
+        if active == nil && speech == nil && elapsed >= nextIdle {
             let options = scene.choices.filter { $0 != previousIdle }
             let choice = scene.feeling.emotion == .expectant && previousIdle == nil ? .watch : options.randomElement()
             active = choice
@@ -124,8 +125,9 @@ struct CompanionSocialClock {
             nextIdle = elapsed + interval()
             age = 0
         }
-        let effect = CompanionPose.Social(action: active, age: age, feeling: scene.feeling,
+        var effect = CompanionPose.Social(action: active, age: age, feeling: scene.feeling,
                                           now: now, time: elapsed, response: response, responseAge: responseAge)
+        if let speech { effect.accompany(speech, as: scene.character) }
         return Self.pose(scene, effect: effect, time: elapsed, orbit: orbit)
     }
 

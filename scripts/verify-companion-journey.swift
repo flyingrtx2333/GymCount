@@ -60,6 +60,28 @@ enum VerifyCompanionJourney {
             returning.now = day(6 + elapsed)
             precondition(returning.greeting(.plan).scene == scene)
         }
+        func greeting(_ dialogue: CompanionDialogueEngine, _ scene: CompanionDialogueEngine.Scene,
+                      _ character: CompanionCharacter = .xinglan) -> CompanionHomeVoice? {
+            CompanionHomeVoice(dialogue: dialogue, cue: .init(scene), character: character,
+                               restID: character.rawValue + ".rest.2")
+        }
+        let hello = greeting(justFinished, .hello)!
+        precondition(hello.id == "xinglan.home.morning" && hello.isDue(in: defaults))
+        hello.didPlay(in: defaults)
+        precondition(!greeting(justFinished, .hello, .feiyu)!.isDue(in: defaults))
+        let achievement = greeting(justFinished, .progress, .feiyu)!
+        precondition(achievement.id == "feiyu.home.progress" && achievement.isDue(in: defaults))
+        achievement.didPlay(in: defaults)
+        precondition(!greeting(justFinished, .milestone)!.isDue(in: defaults))
+        precondition(greeting(later, .rest)!.id == "xinglan.rest.2")
+        precondition(greeting(later, .week)!.isDue(in: defaults))
+        precondition(!greeting(later, .progress)!.achievement)
+        var evening = later
+        evening.now = day(7).addingTimeInterval(9 * 3600)
+        precondition(greeting(evening, .daily)!.id == "xinglan.home.evening")
+        evening.now = day(7).addingTimeInterval(12 * 3600)
+        precondition(greeting(evening, .daily) == nil)
+
         let voiceURL = URL(fileURLWithPath: "GymCount iOS/CompanionVoice-zh.json")
         let recordings = try JSONDecoder().decode([String: Data].self, from: Data(contentsOf: voiceURL))
         precondition(recordings.values.allSatisfy { $0.count > 256 })
@@ -72,6 +94,9 @@ enum VerifyCompanionJourney {
             for actor in CompanionCharacter.allCases {
                 let companion = CompanionPersonality(character: actor, bond: .meeting, bundle: bundle)
                 expectedClips.insert(actor.rawValue + ".welcome")
+                for line in CompanionHomeVoice.Line.allCases {
+                    expectedClips.insert(actor.rawValue + ".home." + line.rawValue)
+                }
                 for touch in CompanionTouch.allCases {
                     let key = "\(actor.rawValue).touch.\(touch.rawValue)"
                     for turn in lines[key]!.components(separatedBy: "|").indices {

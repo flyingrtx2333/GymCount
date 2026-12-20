@@ -72,9 +72,10 @@ extension CompanionPose {
         features.x += (0.32*dart - 0.2*anticipate + 0.12*wink) * (1-glance)
         features.y += 0.19*anticipate + 0.14*answer - 0.08*focus
         features.z = min(1,features.z + 0.58*anticipate + 0.16*wave - 0.3*focus - 0.34*grin)
-        let syllable = pulse(tap,0.18,0.37,0.52,0.72) + pulse(tap,0.74,0.96,1.19,1.49)
-        let spoken = max(0.08 + 0.81*syllable,0.57*grin,0.35*anticipate)
-        if hello { features.w += (spoken-features.w)*pulse(tap,0,0.1,2.32,2.64) }
+        if hello {
+            let smileGap = max(0.07, 0.47*grin, 0.17*anticipate)
+            features.w += (smileGap-features.w)*pulse(tap,0,0.1,2.32,2.64)
+        }
         features.w = min(1,max(features.w,0.6*exhale,0.88*answer))
     }
 }

@@ -37,7 +37,7 @@ struct CompanionLibrary: View {
         let line = CompanionPersonality(character: selected, bond: journey.insights.bond)
             .touchLine(hit, turn: request)
         reply = line.text
-        speaker?.play(line.id)
+        speaker?.respond(line.id)
         request += 1
     }
 

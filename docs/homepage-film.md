@@ -4,6 +4,8 @@
 
 ## 素材和剪辑
 
+2026-12-20 伴侣语音同步更新。复用 GymCount Records Large 模拟器的 SpeechQA 隔离包，模拟弯举、次数和心率，使用实际训练播放器驱动星澜嘴形。24 fps 取 203–215 和 224–241 帧，保留记录、趋势镜头与原音轨。本地预览在 `evidence/companion-1.2.2/Film/GymCount-Xinglan.mp4`，共 411 帧，未部署。
+
 2026-12-16 伴侣性格与关系更新。复用 iPhone 17 模拟器和隔离包 `BondWristFace16`，模拟共同训练 15 天、实时动作、次数与心率。重录星澜说「这组也一起」的实时训练镜头。24 fps 取弯举 194–206 和 221–238 帧，记录、趋势镜头与原音轨保留。本地 411 帧预览在 `evidence/CompanionBond-20261216.dt8Qt3Ch/Film/GymCount-Xinglan.mp4`，未部署。
 
 2026-12-16 伴侣 1.0 更新实时鼓励语。复用 iPhone 17 模拟器，使用隔离包 JourneyWristFace16 和模拟运动、次数、心率，24 fps 取弯举 207–219 与 235–252 帧。沿用上一版记录和趋势镜头及原音轨。411 帧本地预览在 `evidence/Journey-20261216.h8APDYy1/Film/GymCount-Xinglan.mp4`。没有部署到官网。

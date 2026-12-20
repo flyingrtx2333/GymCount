@@ -27,7 +27,7 @@ import AVFAudio
         if !expectation { throw Failure(description: reason) }
     }
 
-    @MainActor private func exerciseCompanionSwitch() throws {
+    @MainActor private func exerciseCompanionSwitch() async throws {
         let suite = "PartnerReplay." + UUID().uuidString
         let prefs = UserDefaults(suiteName: suite)!
         defer { prefs.removePersistentDomain(forName: suite) }
@@ -35,6 +35,33 @@ import AVFAudio
         let speaker = voice.companionSpeaker
         defer { voice.stop() }
         let bank = try TrainingVoice.loadRecordings(named: "CompanionVoice-zh")
+        let tracks = try JSONDecoder().decode([String: [String: Data]].self, from:
+            Data(contentsOf: Bundle.main.url(forResource: "CompanionSpeech", withExtension: "json")!))
+        try check(Set(tracks["CompanionVoice-zh"]!.keys) == Set(bank.keys), "Interaction track mismatch")
+        for (resource, timeline) in tracks {
+            var clips = try TrainingVoice.loadRecordings(named: resource)
+            if resource.hasPrefix("TrainingAudio") {
+                let coach = resource.replacingOccurrences(of: "TrainingAudio", with: "TrainingCoach")
+                clips.merge(try TrainingVoice.loadRecordings(named: coach)) { first, _ in first }
+            }
+            try check(Set(clips.keys) == Set(timeline.keys), "Timeline keys differ for \(resource)")
+            for (key, data) in clips {
+                let duration = try AVAudioPlayer(data: data).duration
+                let bytes = timeline[key]!
+                let span = Double(bytes.count) / 150
+                try check(CompanionSpeech(bytes) != nil && abs(span - duration) < 0.08,
+                          "Timeline drift \(resource)/\(key) player \(duration), track \(span)")
+            }
+        }
+        let now = Calendar.current.date(from: DateComponents(year: 2026, month: 4, day: 21, hour: 10))!
+        let engine = CompanionDialogueEngine(memory: CompanionMemory(), insights: CompanionTrainingInsights(), now: now)
+        let greeting = CompanionHomeVoice(dialogue: engine, cue: .init(.hello), character: .xinglan, restID: "")!
+        speaker.greet(greeting)
+        try check(speaker.isPlaying && !greeting.isDue(in: prefs), "No first greeting")
+        speaker.stop()
+        let reopened = CompanionSpeaker(defaults: prefs)
+        reopened.greet(greeting)
+        try check(!reopened.isPlaying, "Repeated daily greeting after reopening")
         for (id, data) in bank {
             let clip = try AVAudioPlayer(data: data)
             try check(clip.duration > 0.15 && clip.duration < 6, "Invalid interaction \(id)")
@@ -43,6 +70,14 @@ import AVFAudio
             prefs.set(role.rawValue, forKey: CompanionCharacter.selectionKey)
             let expected: MandarinCoachingVoice = role == .xinglan ? .xiaoY : .feiyu
             try check(speaker.play(role.rawValue + ".welcome"), "Silent welcome \(role)")
+            let other: CompanionCharacter = role == .feiyu ? .xinglan : .feiyu
+            try check(speaker.frame(for: other, workout: false) == nil, "Wrong character speaking")
+            var openings: [Float] = []
+            for _ in 0..<15 {
+                try await Task.sleep(for: .milliseconds(35))
+                if let frame = speaker.frame(for: role, workout: false) { openings.append(frame.jaw) }
+            }
+            try check(openings.count > 6 && openings.max()! - openings.min()! > 0.12, "Static mouth during playback")
             let persona = CompanionPersonality(character: role)
             for touch in CompanionTouch.allCases {
                 for turn in 0...2 {
@@ -54,12 +89,25 @@ import AVFAudio
             try check(speaker.play(head) && speaker.isPlaying, "Silent touch \(head)")
             voice.speak(.count(8), audible: true, duringTraining: true)
             try check(!speaker.isPlaying && !speaker.play(head), "Count priority lost")
+            try check(speaker.frame(for: role, workout: false) == nil &&
+                      speaker.frame(for: role, workout: true) != nil, "Count did not replace interaction")
+            speaker.respond(persona.touchLine(.palm, turn: 0).id)
+            voice.stop()
+            try await Task.sleep(for: .milliseconds(290))
+            try check(!speaker.isPlaying && speaker.frame(for: role, workout: true) == nil, "Cancelled reply resurfaced")
             try check(voice.loadedResource == expected.resource, "Count voice mismatch \(role)")
             voice.stop()
             voice.speak(.restAdvice(.suggest, seconds: 90), audible: true, duringTraining: false)
             try check(voice.loadedResource == expected.resource, "Rest voice mismatch \(role)")
             voice.stop()
         }
+        // The trailing hit wins, but not a stale hit from the previous role.
+        speaker.play("feiyu.welcome")
+        speaker.respond("feiyu.touch.palm.0")
+        speaker.respond("feiyu.touch.watch.0")
+        try await Task.sleep(for: .milliseconds(350))
+        try check(speaker.frame(for: .feiyu, workout: false) != nil && speaker.isPlaying, "Dropped burst response")
+        voice.stop()
         for key in ["training.live.voice", "training.voice.encouragement", "training.companion.visible"] {
             prefs.set(false, forKey: key)
             try check(!speaker.play("feiyu.welcome"), "Expected silence for \(key)")
@@ -98,7 +146,7 @@ import AVFAudio
             let saved = defaults.string(forKey: MandarinCoachingVoice.preferenceKey)
             try check(MandarinCoachingVoice.available.contains(.xiaoY), "Missing 小Y")
             try check(MandarinCoachingVoice.available.contains(.feiyu), "Missing Feiyu")
-            try exerciseCompanionSwitch()
+            try await exerciseCompanionSwitch()
             for voice in MandarinCoachingVoice.available + [.original] {
                 defaults.set(voice.rawValue, forKey: MandarinCoachingVoice.preferenceKey)
                 probe.speak(.restAdvice(.suggest, seconds: 90), audible: true, duringTraining: false)
