@@ -13,7 +13,7 @@
 | Watch 整场训练、暂停、切换动作、总结 | WholeWorkoutView WholeWorkoutExercisePicker WholeWorkoutSummaryView DataManager+WholeWorkout | watch-tests |
 | Watch 权限、隐私、高级设置 | SettingsView WatchPermissionStatus WatchSettingsDestinations | build internal |
 | Watch 连接、激活、回调 | WatchCaptureLink WatchCaptureLink+Session | watch-tests |
-| 实时同步、重试、播报延迟 | WatchCaptureLink+LiveWorkout LiveWorkoutState PhoneCaptureStore+LiveWorkout | watch-tests |
+| 实时同步、重试、播报延迟 | WatchCaptureLink+LiveWorkout LiveWorkoutState PhoneCaptureStore+LiveWorkout LiveWorkoutLink | sync、voice、watch-tests |
 | 健康训练镜像、消息 | WatchCaptureLink+Mirroring WorkoutSessionDelegate | watch-tests |
 | 运动预览、波形、订阅 | WatchCaptureLink+MotionPreview LiveMotionPacket PhoneLiveMotion | watch-tests |
 | 历史同步、收件箱、回执 | WatchCaptureLink+WorkoutSync WorkoutMessageInbox WatchCaptureLink+WorkoutReceipts | sync |

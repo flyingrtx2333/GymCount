@@ -12,10 +12,7 @@ extension WatchCaptureLink {
                 self.updateMotionPreview(for: self.liveWorkoutUpdate.state)
                 return
             }
-            if self.mirrorStatus == .unavailable, let workout = self.mirroredWorkout,
-               let id = self.mirroredWorkoutID, workout.state == .running || workout.state == .paused {
-                self.mirrorWorkout(workout, id: id)
-            }
+            self.retryUnavailableMirror()
             self.publishLiveWorkout(send: false)
             session.sendMessage(self.liveWorkoutUpdate.message, replyHandler: nil, errorHandler: nil)
             self.syncWorkouts(retry: true)
@@ -150,6 +147,7 @@ extension WatchCaptureLink {
                 reply["supportsStart"] = true
                 reply["supportsStartWeight"] = true
                 replyHandler(reply)
+                self.retryUnavailableMirror()
                 return
             }
             if self.handleWorkoutSync(message) {

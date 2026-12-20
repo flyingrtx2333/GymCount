@@ -1,5 +1,6 @@
 import Foundation
 import HealthKit
+import OSLog
 import WatchConnectivity
 import UIKit
 
@@ -97,13 +98,15 @@ extension PhoneCaptureStore {
         let session = WCSession.default
         if mirroredWorkout != nil && (session.activationState != .activated || !session.isReachable) { return }
         switch refreshWatchSetup() {
-        case .checking: liveTraining.setConnection(.checking); return
+        case .checking:
+            if liveMonitor != nil { watchUnreachable() } else { liveTraining.setConnection(.checking) }
+            return
         case .unpaired: liveTraining.setConnection(.unpaired); return
-        case .waiting: liveTraining.setConnection(.waiting); return
+        case .waiting: watchUnreachable(); return
         case .notInstalled: liveTraining.setConnection(.notInstalled); return
         case .ready: break
         }
-        guard session.isReachable else { liveTraining.setConnection(.waiting); return }
+        guard session.isReachable else { watchUnreachable(); return }
         session.sendMessage(["kind": LiveWorkoutUpdate.requestKind], replyHandler: { [weak self] reply in
             let update = LiveWorkoutUpdate.decode(reply)
             let supportsStart = reply["supportsStart"] as? Bool == true
@@ -114,9 +117,10 @@ extension PhoneCaptureStore {
                     self.liveTraining.setConnection(.updateRequired)
                 }
             }
-        }, errorHandler: { [weak self] _ in
+        }, errorHandler: { [weak self] error in
+            LiveWorkoutLink.log.info("status request failed wc_code=\((error as NSError).code)")
             Task { @MainActor in
-                if !session.isReachable, self?.mirroredWorkout == nil { self?.liveTraining.setConnection(.waiting) }
+                if !session.isReachable, self?.mirroredWorkout == nil { self?.watchUnreachable() }
             }
         })
         #endif
@@ -126,13 +130,71 @@ extension PhoneCaptureStore {
     func receiveLiveWorkout(_ update: LiveWorkoutUpdate, from session: WCSession, announce: Bool) {
         guard session.activationState == .activated, session.isPaired else { return }
         if let state = update.state { matchMirroredStart(state) }
-        receiveConfirmedWorkout(update, announce: announce)
+        receiveConfirmedWorkout(update, announce: announce, viaMirror: false)
     }
 
-    func receiveConfirmedWorkout(_ update: LiveWorkoutUpdate, announce: Bool) {
+    func receiveConfirmedWorkout(_ update: LiveWorkoutUpdate, announce: Bool, viaMirror: Bool) {
         watchAppPresence.confirmLiveReply()
         if watchSetupState != .ready { updateWatchSetup(.ready) }
-        liveTraining.receive(update, announce: announce)
+        guard liveTraining.receive(update, announce: announce), connectivityEnabled else { return }
+        guard let state = liveTraining.workout, state.phase != .finished else { stopLiveMonitor(); return }
+        let now = ProcessInfo.processInfo.systemUptime
+        if monitoredWorkoutID == state.id {
+            if let gap = liveLink?.contact(now: now) {
+                LiveWorkoutLink.log.notice("live link recovered mirror=\(viaMirror) gap_seconds=\(gap)")
+            }
+            return
+        }
+        stopLiveMonitor()
+        monitoredWorkoutID = state.id
+        liveLink = LiveWorkoutLink(now: now)
+        liveMonitor = Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                guard let self, !Task.isCancelled else { return }
+                self.checkLiveLink()
+            }
+        }
+    }
+
+    func stopLiveMonitor() {
+        liveMonitor?.cancel()
+        liveMonitor = nil
+        liveLink = nil
+        monitoredWorkoutID = nil
+    }
+
+    private func watchUnreachable() {
+        guard mirroredWorkout == nil else { return }
+        guard liveLink != nil else { liveTraining.setConnection(.waiting); return }
+        // Start the grace interval at the reachability callback, not at the next timer tick.
+        checkLiveLink()
+    }
+
+    private func checkLiveLink() {
+        guard let state = liveTraining.workout, state.id == monitoredWorkoutID, state.phase != .finished else {
+            stopLiveMonitor()
+            return
+        }
+        let wc = WCSession.default
+        let reachable = wc.activationState == .activated && wc.isReachable
+        let mirror = mirroredWorkout
+        let staleHeart = (state.phase == .training || state.phase == .resting)
+            && (liveTraining.heartRateSamples.last.map { -$0.date.timeIntervalSinceNow >= 15 } ?? false)
+        guard let action = liveLink?.poll(now: ProcessInfo.processInfo.systemUptime,
+                                          reachable: reachable || mirror != nil, staleHeart: staleHeart) else { return }
+        switch action {
+        case .none: return
+        case .lost:
+            LiveWorkoutLink.log.notice("live link timeout wc=\(reachable) mirror=\(mirror != nil)")
+            liveTraining.setConnection(.waiting)
+        case .probe, .heartProbe:
+            LiveWorkoutLink.log.info("request snapshot stale_heart=\(staleHeart) wc=\(reachable) mirror=\(mirror != nil)")
+            mirror?.sendToRemoteWorkoutSession(data: LiveWorkoutUpdate.mirrorRequest) { ok, error in
+                if !ok { LiveWorkoutLink.log.info("mirror request failed code=\((error as NSError?)?.code ?? 0)") }
+            }
+            if reachable { requestLiveWorkout() }
+        }
     }
     #endif
 }

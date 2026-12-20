@@ -6,6 +6,15 @@ struct WorkoutHeartRateTests {
     private typealias Point = LiveWorkoutMetrics.HeartRatePoint
     private let now = Date(timeIntervalSinceReferenceDate: 800_000_000)
 
+    @Test func heartRecoveryTracksSampleAgeAndBacksOffWhenStale() {
+        let start = now.addingTimeInterval(-100)
+        let sample = Point(date: now.addingTimeInterval(-12), beatsPerMinute: 97)
+        #expect(Point.nextCheck(since: start, latest: sample, at: now) == 3)
+        #expect(Point.nextCheck(since: now, latest: sample, at: now) == 15)
+        #expect(Point.nextCheck(since: start, latest: nil, at: now) == 10)
+        #expect(Point.nextCheck(since: start, latest: sample, at: now.addingTimeInterval(5)) == 10)
+    }
+
     @Test func recoveryOnlyLooksInsideTheCurrentActiveInterval() {
         let start = now.addingTimeInterval(-300)
         let old = Point(date: start, beatsPerMinute: 100)

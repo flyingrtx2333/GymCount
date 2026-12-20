@@ -21,6 +21,15 @@ final class TrainingPromptFactory {
         let fallback: String
         let kind: Kind
         let caption: String
+        var repetitionAt: Date?
+
+        static func timelyCount(at event: Date, now: Date) -> Bool {
+            (-5...2).contains(now.timeIntervalSince(event))
+        }
+
+        func isTimely(at now: Date) -> Bool {
+            repetitionAt.map { Self.timelyCount(at: $0, now: now) } ?? true
+        }
 
         init(_ clip: String, _ fallback: String, kind: Kind = .message, caption: String? = nil) {
             self.caption = caption ?? fallback
@@ -121,6 +130,14 @@ final class TrainingPromptFactory {
             Prompt("review-alt2", String(localized: "这组做了几次？请在手表上确认。"))])
         case .finish(_, let total): .init("finish-\(total)", String(localized: "训练结束，共 \(total) 次。"), kind: .completion)
         }
+    }
+}
+
+extension ArraySlice where Element == TrainingPromptFactory.Prompt {
+    mutating func enqueueLive(_ prompts: [Element]) {
+        // Keep the current utterance and milestones, but only one pending count.
+        if prompts.contains(where: { $0.kind == .count }) { removeAll { $0.kind == .count } }
+        append(contentsOf: prompts)
     }
 }
 #endif

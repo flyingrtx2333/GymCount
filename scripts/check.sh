@@ -67,6 +67,10 @@ run_sync() {
     "GymCount iOS/Features/CaptureSync/VideoCaptureManifest.swift" \
     "scripts/verify-capture-sync.swift" || failed=1
 
+  run_swift_check live-link \
+    "GymCount iOS/Features/LiveTraining/LiveWorkoutLink.swift" \
+    scripts/verify-live-link.swift || failed=1
+
   run_swift_check watch-app-presence \
     "GymCount iOS/Features/CaptureSync/WatchAppPresence.swift" \
     "scripts/verify-watch-app-presence.swift" || failed=1

@@ -67,6 +67,9 @@ final class PhoneCaptureStore: NSObject, ObservableObject, WCSessionDelegate, AV
     #if GYMCOUNT_SYNC
     let liveTraining: PhoneLiveTraining
     var motionPreviewRequested = false
+    var liveLink: LiveWorkoutLink?
+    var monitoredWorkoutID: UUID?
+    var liveMonitor: Task<Void, Never>?
     var mirroredWorkout: HKWorkoutSession?
     var mirroredWorkoutID: UUID?
     #endif

@@ -128,6 +128,19 @@ struct GymCount_Watch_AppTests {
         #expect(zip(detector.cycles, [2.0, 14.0]).allSatisfy { abs($0.end - $1) < 0.3 })
     }
 
+    @Test func liveRetriesAreBoundedAndMirrorSuccessStopsThem() {
+        var delivery = LiveUpdateDelivery()
+        #expect(delivery.retryDelay(after: 0, age: 0) == 0.45)
+        #expect(delivery.retryDelay(after: 0, age: 0.2) == nil)
+        #expect(delivery.retryDelay(after: 1, age: 0.5) == 0.8)
+        #expect(delivery.retryDelay(after: 2, age: 1.4) == 1.2)
+        #expect(delivery.retryDelay(after: 3, age: 2.6) == nil)
+        delivery = LiveUpdateDelivery()
+        #expect(delivery.retryDelay(after: 0, age: 2.8) == nil)
+        delivery.delivered = true
+        #expect(delivery.retryDelay(after: 0, age: 0) == nil)
+    }
+
     @Test func mirroredRepMatchesTheWatchConnectivityRep() throws {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let state = LiveWorkoutState(id: UUID(), startedAt: now, exercise: .bicepCurl, weight: 10,

@@ -1,6 +1,7 @@
 #if GYMCOUNT_SYNC
 import Foundation
 import Combine
+import OSLog
 @preconcurrency import AVFoundation
 
 @MainActor
@@ -59,6 +60,7 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
     private let synthesizer = AVSpeechSynthesizer()
     private var player: AVAudioPlayer?
     private var currentSpeech: ObjectIdentifier?
+    private var speechRepetitionAt: Date?
     private var queuedPrompts: ArraySlice<Prompt> = []
     private var remainingAudio: ArraySlice<Data> = []
     private var playing: Prompt.Kind?
@@ -88,6 +90,10 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
         let sameSet = previous?.id == current.id && previous?.exercise == current.exercise && previous?.group == current.group
         currentExercise = current.exercise
         if !sameSet || current.phase != .training { guidanceForCount = nil }
+        // Sampling warnings can coexist with valid reps. A heart-only frame must not erase one.
+        if !sameSet || (current.phase != .training && current.phase != .review) {
+            queuedPrompts.removeAll { $0.kind == .count }
+        }
         if !sameSet || (previous?.phase != current.phase && current.phase != .resting) ||
             (current.phase == .training && previous?.activityAt != current.activityAt) {
             queuedPrompts.removeAll { $0.kind == .advice }
@@ -201,7 +207,8 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
         return Prompt("encourage-\(line.rawValue)", line.text, kind: .encouragement)
     }
 
-    func speak(_ cue: LiveWorkoutCue, audible: Bool, duringTraining: Bool, milestone: LiveWorkoutCue? = nil) {
+    func speak(_ cue: LiveWorkoutCue, audible: Bool, duringTraining: Bool,
+               milestone: LiveWorkoutCue? = nil, repetitionAt: Date? = nil) {
         switch cue {
         case .restAdvice, .rest, .rest60, .rest90, .rest120, .continueAfterRest:
             guard enabled("rest"), playing != .count, playing != .completion else { return }
@@ -215,6 +222,7 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
         }
         if audible { loadVoiceIfNeeded() }
         var prompts = promptFactory.prompts(for: cue, clips: clips)
+        if prompts.first?.kind == .count { prompts[0].repetitionAt = repetitionAt }
         if let milestone, enabled("encouragement") {
             prompts.append(promptFactory.prompt(for: milestone))
         } else if duringTraining, enabled("form"), let exercise = currentExercise, exercise.usesManualCounting {
@@ -249,8 +257,7 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
         }
         if next.kind == .count || [.dailyGoal, .plannedSet, .plannedExercise].contains(cue),
            let playing, playing != .encouragement, playing != .advice {
-            // Watch updates can arrive in a burst. Speak every accepted count in order.
-            queuedPrompts.append(contentsOf: prompts)
+            queuedPrompts.enqueueLive(prompts)
             return
         }
         cancelPlayback()
@@ -298,8 +305,13 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
     }
 
     private func play(_ prompt: Prompt) {
+        guard activateAudio() else { showCaption(prompt.caption); return }
+        guard prompt.isTimely(at: .now) else {
+            LiveWorkoutLink.log.info("skipped expired count")
+            playPendingOrRelease(completed: false)
+            return
+        }
         showCaption(prompt.caption)
-        guard activateAudio() else { return }
         playing = prompt.kind
         let audio: [Data]
         if let data = clips[prompt.clip] {
@@ -312,13 +324,19 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
         }
         if let first = audio.first {
             remainingAudio = audio.dropFirst()
-            if playAudio(first) { return }
+            if playAudio(first) {
+                if let at = prompt.repetitionAt {
+                    LiveWorkoutLink.log.info("count audio started event_ms=\(-at.timeIntervalSinceNow * 1_000)")
+                }
+                return
+            }
             remainingAudio = []
         }
         let utterance = AVSpeechUtterance(string: prompt.fallback)
         utterance.voice = fallbackVoice
         utterance.rate = prompt.kind == .count ? 0.50 : 0.45
         utterance.pitchMultiplier = 0.97
+        speechRepetitionAt = prompt.repetitionAt
         currentSpeech = ObjectIdentifier(utterance)
         synthesizer.speak(utterance)
     }
@@ -379,6 +397,15 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
                 return
             }
             playPendingOrRelease(completed: completed)
+        }
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didStart utterance: AVSpeechUtterance) {
+        let id = ObjectIdentifier(utterance)
+        let start = Date()
+        Task { @MainActor in
+            guard currentSpeech == id, let at = speechRepetitionAt else { return }
+            LiveWorkoutLink.log.info("count speech started event_ms=\(start.timeIntervalSince(at) * 1_000)")
         }
     }
 

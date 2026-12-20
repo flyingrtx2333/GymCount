@@ -6,6 +6,30 @@ enum VerifyVoiceFragments {
         let prompts = TrainingPromptFactory(language: "zh-Hans")
         precondition(prompts.prompt(for: .group(3, 1)).clip == "count-1")
         precondition(prompts.prompt(for: .group(3, nil)).clip == "group-3")
+        let now = Date(timeIntervalSince1970: 100)
+        var queue: ArraySlice<TrainingPromptFactory.Prompt> = []
+        var count = prompts.prompt(for: .count(11))
+        count.repetitionAt = now
+        queue.enqueueLive([count, prompts.prompt(for: .dailyGoal)])
+        count = prompts.prompt(for: .count(12))
+        count.repetitionAt = now.addingTimeInterval(0.5)
+        queue.enqueueLive([count])
+        precondition(queue.count == 2 && queue.first?.kind == .completion)
+        precondition(queue.last?.clip == "count-12")
+        precondition(queue.last?.isTimely(at: now.addingTimeInterval(2.4)) == true)
+        precondition(queue.last?.isTimely(at: now.addingTimeInterval(2.6)) == false)
+        precondition(queue.first?.isTimely(at: now.addingTimeInterval(30)) == true)
+        // Reconnection with the last count from nine seconds ago must not replay it.
+        let snapshot = LiveWorkoutState(id: UUID(), startedAt: now.addingTimeInterval(-35),
+            exercise: .lateralRaise, weight: 7.5, group: 1, repetitions: 13, total: 13,
+            activityAt: now.addingTimeInterval(-9), phase: .training, liveRepetition: UUID())
+        let timely = TrainingPromptFactory.Prompt.timelyCount(at: snapshot.activityAt, now: now)
+        precondition(!timely)
+        precondition(LiveWorkoutCue.transition(from: nil, to: snapshot, allowLiveCount: timely) != .count(13))
+        let fresh = LiveWorkoutState(id: snapshot.id, startedAt: snapshot.startedAt, exercise: .lateralRaise,
+            weight: 7.5, group: 1, repetitions: 14, total: 14, activityAt: now, phase: .training, liveRepetition: UUID())
+        precondition(LiveWorkoutCue.transition(from: snapshot, to: fresh) == .count(14))
+        precondition(LiveWorkoutCue.transition(from: fresh, to: fresh) == nil)
         let finish = LiveWorkoutCue.finish([.init(exercise: .squat, reps: 8)], 8)
         let recorded = prompts.prompts(for: finish, clips: ["completed-squat": Data()])
         precondition(recorded.map(\.clip) == ["completed-squat", "reps-8"])

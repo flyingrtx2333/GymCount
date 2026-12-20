@@ -2,6 +2,7 @@
 import Charts
 import SwiftUI
 import Combine
+import OSLog
 #if canImport(FoundationModels)
 import FoundationModels
 #endif
@@ -106,13 +107,16 @@ final class PhoneLiveTraining: ObservableObject {
         voice.stopWorkoutAudio(preservingCompletion: true)
     }
 
-    func receive(_ update: LiveWorkoutUpdate, announce: Bool, now: Date = Date()) {
-        if let state = update.state, state.id == finishedWorkoutID, state.phase != .finished { return }
+    @discardableResult
+    func receive(_ update: LiveWorkoutUpdate, announce: Bool, now: Date = Date()) -> Bool {
+        if let state = update.state, state.id == finishedWorkoutID, state.phase != .finished { return false }
+        guard LiveWorkoutLink.accepts(stamp: update.sentAt, last: lastUpdate, sameState: update.state == workout)
+        else { return false }
         let wasConnected = connection == .connected
         setConnection(.connected)
         guard update.sentAt > lastUpdate else {
             // The Watch reuses the timestamp when a status reply confirms an unchanged workout.
-            if update.sentAt == lastUpdate, let state = update.state, state == workout {
+            if let state = update.state {
                 if !wasConnected {
                     liveActivity.receive(state, at: now)
                     updateRestClock(state, now: now)
@@ -122,11 +126,12 @@ final class PhoneLiveTraining: ObservableObject {
                     voice.speak(.begin(state.exercise), audible: voiceEnabled, duringTraining: true)
                 }
             }
-            return
+            return true
         }
         lastUpdate = update.sentAt
-        guard let current = update.state else { reset(); lastUpdate = update.sentAt; return }
+        guard let current = update.state else { reset(); lastUpdate = update.sentAt; return true }
         apply(current, sentAt: update.sentAt, announce: announce, wasConnected: wasConnected, now: now)
+        return true
     }
 
     // The durable record can arrive after the Watch has already ended the mirrored session.
@@ -145,12 +150,14 @@ final class PhoneLiveTraining: ObservableObject {
         guard current.phase != .finished || previous?.id == current.id else { return }
         let age = now.timeIntervalSince1970 - sentAt
         let freshUpdate = (-5...4).contains(age)
-        // Allow a slightly delayed live rep, never replay an old status or stale milestones.
-        let freshRep = current.liveRepetition != nil && (-5...6).contains(age)
-            && (-5...6).contains(now.timeIntervalSince(current.activityAt))
+        // A late snapshot still corrects the display, never the audio timeline.
+        let freshRep = current.liveRepetition != nil && freshUpdate
+            && TrainingPromptFactory.Prompt.timelyCount(at: current.activityAt, now: now)
         voice.updateWorkout(from: previous, to: current, freshRep: freshRep)
         motion.selectWorkout(current.id)
         if let rep = current.liveRepetition, previous?.liveRepetition != rep {
+            let latency = now.timeIntervalSince(current.activityAt) * 1_000
+            LiveWorkoutLink.log.info("rep received event_ms=\(latency) transport_ms=\(age * 1_000) timely=\(freshRep)")
             motion.mark(id: rep, at: current.activityAt.timeIntervalSince1970)
         }
         if previous?.id != current.id || current.phase == .finished { heartRateSamples = [] }
@@ -162,14 +169,14 @@ final class PhoneLiveTraining: ObservableObject {
             finishedWorkoutID = current.id
             finished.send(current.id)
         }
-        guard freshUpdate || freshRep else { return }
+        guard freshUpdate else { return }
         let cue = LiveWorkoutCue.transition(from: previous, to: current,
             allowLiveCount: freshRep && current.liveRepetition != lastAnnouncedRepetition)
         let isCount = switch cue {
         case .count, .group(_, .some): true
         default: false
         }
-        guard freshUpdate || isCount else { return }
+        if case .begin = cue, current.total > 0 { return }
         if !announce, !isCount {
             // An initial status reply can beat the matching push on the other transport.
             if case .begin = cue, current.total == 0 { pendingBegin = current.id }
@@ -204,7 +211,7 @@ final class PhoneLiveTraining: ObservableObject {
         guard let message = cue ?? milestone else { return }
         if isCount { lastAnnouncedRepetition = current.liveRepetition }
         voice.speak(message, audible: voiceEnabled, duringTraining: current.phase == .training,
-                    milestone: cue == nil ? nil : milestone)
+                    milestone: cue == nil ? nil : milestone, repetitionAt: isCount ? current.activityAt : nil)
     }
 
     private func recordHeartRate(_ workout: LiveWorkoutState, now: Date) {

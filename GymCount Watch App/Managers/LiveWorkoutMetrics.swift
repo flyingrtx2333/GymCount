@@ -10,11 +10,19 @@ final class LiveWorkoutMetrics: NSObject, ObservableObject {
         let date: Date
         let beatsPerMinute: Double
 
+        private static let staleAfter: TimeInterval = 15
+
+        // Wake at the sample deadline. A failed query must not cause a busy loop.
+        static func nextCheck(since start: Date, latest: Self?, at now: Date) -> TimeInterval {
+            let age = now.timeIntervalSince(max(start, latest?.date ?? start))
+            return age >= staleAfter ? 10 : max(1, staleAfter - age)
+        }
+
         // Recheck before the phone's 30-second live window expires. Never
         // search across a pause or before the last observed sample.
         static func recoveryWindow(since start: Date, latest: Self?, at now: Date) -> DateInterval? {
             let last = max(start, latest?.date ?? start)
-            guard now.timeIntervalSince(last) >= 15 else { return nil }
+            guard now.timeIntervalSince(last) >= staleAfter else { return nil }
             return DateInterval(start: max(last, now.addingTimeInterval(-30)), end: now)
         }
 
@@ -305,19 +313,22 @@ final class LiveWorkoutMetrics: NSObject, ObservableObject {
         heartRateRecovery?.cancel()
         heartRateRecovery = Task { [weak self] in
             while !Task.isCancelled {
-                do { try await Task.sleep(for: .seconds(10)) } catch { return }
+                let delay = HeartRatePoint.nextCheck(since: start, latest: self?.currentHeartRate, at: .now)
+                do { try await Task.sleep(for: .seconds(delay)) } catch { return }
                 guard let self, self.isRunning, !self.isPaused, !self.isFinishing,
                       let builder = self.builder else { return }
                 let now = Date()
                 guard self.session?.state == .running,
                       HeartRatePoint.recoveryWindow(since: start, latest: self.currentHeartRate, at: now) != nil
                 else { continue }
+                self.saveLog.info("live heart rate stale, checking builder")
                 self.collectStatistics(from: builder)
                 guard let window = HeartRatePoint.recoveryWindow(since: start, latest: self.currentHeartRate, at: now),
                       let point = await self.latestWatchHeartRate(in: window),
                       !Task.isCancelled, self.builder === builder, self.session?.state == .running,
                       point.canReplace(self.currentHeartRate, since: window.start, at: window.end),
                       -point.date.timeIntervalSinceNow <= 30 else { continue }
+                self.saveLog.info("live heart rate recovered from local sample")
                 self.currentHeartRate = point
             }
         }

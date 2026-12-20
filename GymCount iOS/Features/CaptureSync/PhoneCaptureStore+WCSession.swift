@@ -1,6 +1,7 @@
 import Foundation
 import WatchConnectivity
 import HealthKit
+import OSLog
 import UIKit
 
 @MainActor
@@ -34,6 +35,9 @@ extension PhoneCaptureStore {
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
         Task { @MainActor in
             #if GYMCOUNT_SYNC
+                if self.liveMonitor != nil {
+                    LiveWorkoutLink.log.info("wc reachable=\(session.isReachable) mirror=\(self.mirroredWorkout != nil)")
+                }
                 if self.motionPreviewRequested && session.isReachable { self.subscribeToMotionPreview(true) }
             #endif
             self.requestLiveWorkout()
@@ -52,6 +56,7 @@ extension PhoneCaptureStore {
             self.mirroredWorkoutID = nil
             self.updateWatchSetup(.checking)
             self.liveTraining.setConnection(.checking)
+            self.stopLiveMonitor()
             self.liveTraining.reset()
         }
     #endif
@@ -318,7 +323,7 @@ extension PhoneCaptureStore: HKWorkoutSessionDelegate {
                     guard let state = update.state, mirroredWorkoutID == nil || mirroredWorkoutID == state.id else { continue }
                     mirroredWorkoutID = state.id
                     liveTraining.liveActivity.bindMirroredWorkout(state.id)
-                    receiveConfirmedWorkout(update, announce: true)
+                    receiveConfirmedWorkout(update, announce: true, viaMirror: true)
                 case .motion(let packet):
                     guard motionPreviewRequested, mirroredWorkoutID == packet.workoutID else { continue }
                     liveTraining.motion.accept(packet)
@@ -334,10 +339,12 @@ extension PhoneCaptureStore: HKWorkoutSessionDelegate {
     }
 
     nonisolated func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: Error) {
+        LiveWorkoutLink.log.notice("mirror failed code=\((error as NSError).code)")
         Task { @MainActor in detachMirroredWorkout(workoutSession, ended: false) }
     }
 
     nonisolated func workoutSession(_ workoutSession: HKWorkoutSession, didDisconnectFromRemoteDeviceWithError error: Error?) {
+        LiveWorkoutLink.log.notice("mirror disconnected code=\((error as NSError?)?.code ?? 0)")
         Task { @MainActor in detachMirroredWorkout(workoutSession, ended: false) }
     }
 
@@ -346,12 +353,12 @@ extension PhoneCaptureStore: HKWorkoutSessionDelegate {
         liveTraining.liveActivity.mirrorEnded()
         if ended, let id = mirroredWorkoutID {
             liveTraining.liveActivity.end(id)
-        } else if !WCSession.default.isReachable {
-            liveTraining.setConnection(.waiting)
         }
         session.delegate = nil
         mirroredWorkout = nil
         mirroredWorkoutID = nil
+        // HealthKit owns reattachment. Ask the other channel for the current snapshot now.
+        if !ended { requestLiveWorkout() }
     }
 }
 #endif
