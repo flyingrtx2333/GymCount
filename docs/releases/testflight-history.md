@@ -760,6 +760,12 @@
 
 ## 2026-12-20 · 1.1.12 (151) 伴侣独立声线
 
-- **最新已验证内部 TestFlight 基准**为 `1.1.12 (151)`（`2026-12-20`，归档自 `174afd34bdd2dc6d688e36bb463cd4915ed6345d`，`BUILD-STATUS: VALID` / `INTERNAL_ONLY` / `IN_BETA_TESTING`，Delivery UUID `581d6754-495f-4177-970c-3670f06399d8`，产物在 `build/TestFlight-1.1.12-151/`）。
+- 已验证内部 TestFlight 版本为 `1.1.12 (151)`（`2026-12-20`，归档自 `174afd34bdd2dc6d688e36bb463cd4915ed6345d`，`BUILD-STATUS: VALID` / `INTERNAL_ONLY` / `IN_BETA_TESTING`，Delivery UUID `581d6754-495f-4177-970c-3670f06399d8`，产物在 `build/TestFlight-1.1.12-151/`）。
 - 普通话训练可跟随伴侣或手动固定声线。星澜使用小Y，绯羽使用轻柔版 F2。语音和伴侣历程测试通过，已比对包内训练和互动语音资源。
 - Apple 文件校验一致，已回读 flyingrtx 内部组和四种语言说明，正式商店版本未变。尚未完成真机听感验收。
+
+## 2026-12-20 · 1.1.12 (152) 逐次动作节奏
+
+- **最新已验证内部 TestFlight 基准**为 `1.1.12 (152)`，归档自 `e80a38277578cdd3012c2619fd3d715e61bc4cc2`，Delivery UUID `11613873-5386-4880-a3fa-59346453edd1`，产物在 `build/TestFlight-1.1.12-152/`。
+- 训练详情按组展示逐次节奏、用时和变化摘要。大小屏模拟器 6 项交互测试通过，真机待验。
+- `BUILD-STATUS: VALID` / `INTERNAL_ONLY` / `IN_BETA_TESTING`。三端签名及 dSYM、Apple 文件校验一致，已回读 flyingrtx 内部组和四种语言说明，正式商店版本未变。
