@@ -769,3 +769,10 @@
 - **最新已验证内部 TestFlight 基准**为 `1.1.12 (152)`，归档自 `e80a38277578cdd3012c2619fd3d715e61bc4cc2`，Delivery UUID `11613873-5386-4880-a3fa-59346453edd1`，产物在 `build/TestFlight-1.1.12-152/`。
 - 训练详情按组展示逐次节奏、用时和变化摘要。大小屏模拟器 6 项交互测试通过，真机待验。
 - `BUILD-STATUS: VALID` / `INTERNAL_ONLY` / `IN_BETA_TESTING`。三端签名及 dSYM、Apple 文件校验一致，已回读 flyingrtx 内部组和四种语言说明，正式商店版本未变。
+
+## 2026-12-20 · 1.1.12 (153) 伴侣组间休息互动
+
+- 归档自 `16baa30bbb7fe9039b8bc429a28616cfa4cca8c8`，Delivery UUID `a84b47e4-10d5-4a55-8693-4c53104ac0e0`，产物在 `build/TestFlight-1.1.12-153/`。
+- 星澜和绯羽在组间休息时整理头发、伸展、擦汗、喝水和看表。新增 8 句中文回应，可点手掌或气泡击掌，下一组自动恢复跟练。
+- 16 项快速检查、四种语言的模拟器语音回放、模型旋转和击掌后恢复训练的界面测试通过。真机佩戴、蓝牙听感与触觉待验。
+- `BUILD-STATUS: VALID` / `INTERNAL_ONLY` / `IN_BETA_TESTING`。iPhone、Watch、实时活动的签名和 dSYM 均通过校验。Apple 文件与本地 IPA 一致，已回读 flyingrtx 内部组和四种语言的更新说明，正式商店版本未变。
