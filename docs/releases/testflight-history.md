@@ -797,3 +797,10 @@
 - 星澜和绯羽的肘膝弯曲、握持手形和五个训练动作的默认机位更新。组间可坐下、起身，提前开练时立即跟随动作，暂停时安静等待。
 - 发布快照通过 16 项快速检查，每名角色验证 5,568 个姿势与视角组合。iPhone 模拟器通过模型旋转、组间击掌返回训练两项测试。真机联表待验。
 - `BUILD-STATUS: VALID` / `INTERNAL_ONLY` / `IN_BETA_TESTING`。iPhone、Watch 和实时活动的签名与 dSYM 已验证。Apple 文件与本地 IPA 匹配，已回读 flyingrtx 内部组及四种语言的说明，正式商店版本未变。
+
+## 2026-12-21 · 1.1.12 (157) 训练详情与组次选择
+
+- 归档自 `fd135b253cd08b5ecc7ee878d46847de2ccf6eb4`，Delivery UUID `f0fcadd2-933e-4fba-b0de-cc76e758f4fc`，产物在 `build/TestFlight-1.1.12-157/`。
+- 训练详情集中展示动作和训练指标，多组报告在节奏图下方横滑选组，与动作记录时间轴联动。
+- 已核对 1,124 个 Git 文件与 650 个签名目录文件。发布快照通过 16 项快速检查和 2 项模拟器测试，覆盖拆分、选组、合并、重启和节奏图交互。真机待验。
+- `BUILD-STATUS: VALID` / `INTERNAL_ONLY` / `IN_BETA_TESTING`。iPhone、Watch 和实时活动签名、版本与 dSYM 一致。`ARTIFACT_MATCH 69800460 43BAF4CE6BEAF78651138330B2AB5391`。已回读 flyingrtx 内部组和四语说明，正式商店版本与关联构建未变。
