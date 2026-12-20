@@ -1,7 +1,16 @@
 #if GYMCOUNT_SYNC
 import SwiftUI
 
-struct DumbbellTrainingStage<VoiceButton: View>: View {
+extension LiveWorkoutState {
+    var liveExerciseDetail: String {
+        if exercise.equipment == .bodyweight {
+            return exercise.usesManualCounting ? String(localized: "手动计数") : exercise.equipment.title
+        }
+        return weight.formatted(.number.precision(.fractionLength(0...2))) + " " + String(localized: "公斤")
+    }
+}
+
+struct LiveTrainingStage<VoiceButton: View>: View {
     let workout: LiveWorkoutState
     @ObservedObject var live: PhoneLiveTraining
     let active: Bool
@@ -14,7 +23,11 @@ struct DumbbellTrainingStage<VoiceButton: View>: View {
     private var side: CGFloat {
         // The Metal camera is square. Allow room for both hands at maximum reach.
         let width = min(viewport.width, 640)
-        let limit = width * (workout.exercise == .lateralRaise ? 1.09 : 1.16)
+        let limit = switch workout.exercise {
+        case .benchPress, .crunch: width * 1.04
+        case .lateralRaise: width * 1.09
+        default: width * 1.16
+        }
         let controls: CGFloat = typeSize >= .xxLarge || width < 355 ? 430 : 301
         return min(limit, max(224, viewport.height - controls))
     }
@@ -77,13 +90,19 @@ struct DumbbellTrainingStage<VoiceButton: View>: View {
             Text(connected ? workout.phase.title : live.connection.title)
                 .accessibilityIdentifier("live-training-status")
         }
-        let weight = Label(workout.weight.formatted(.number.precision(.fractionLength(0...2))) + " " + String(localized: "公斤"),
-                           systemImage: "dumbbell.fill")
-            .monospacedDigit()
-            .accessibilityIdentifier("live-training-weight")
+        let detail = Group {
+            if workout.exercise.equipment == .bodyweight {
+                Text(workout.liveExerciseDetail)
+                    .accessibilityIdentifier("live-training-bodyweight")
+            } else {
+                Label(workout.liveExerciseDetail, systemImage: "dumbbell.fill")
+                    .monospacedDigit()
+                    .accessibilityIdentifier("live-training-weight")
+            }
+        }
         let stacked = VStack(alignment: .leading, spacing: 6) {
             status
-            weight
+            detail
         }
         if typeSize.isAccessibilitySize {
             stacked
@@ -92,7 +111,7 @@ struct DumbbellTrainingStage<VoiceButton: View>: View {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) {
                     status.fixedSize()
-                    weight.fixedSize()
+                    detail.fixedSize()
                 }
                 stacked
             }
@@ -100,16 +119,27 @@ struct DumbbellTrainingStage<VoiceButton: View>: View {
     }
 }
 
-struct DumbbellTrainingRoom: View {
+struct LiveTrainingRoom: View {
+    let trainingExercise: ExerciseType?
+
+    // The seated and lying poses use a higher floor in the square camera.
+    private var raisedFloor: Bool {
+        switch trainingExercise {
+        case .benchPress, .crunch, .russianTwist: true
+        default: false
+        }
+    }
+
     var body: some View {
         GeometryReader { geometry in
             let width = geometry.size.width
             let height = geometry.size.height
+            let lift = raisedFloor ? height * 0.15 : 0
             ZStack(alignment: .bottom) {
                 Image(decorative: "TrainingRoom")
                     .resizable()
                     .frame(width: width * 1.16, height: height * 0.96)
-                    .frame(width: width, alignment: .trailing)
+                    .frame(width: width, height: height * 0.96 - lift, alignment: .bottomTrailing)
                     .clipped()
                     .overlay {
                         LinearGradient(stops: [
@@ -123,8 +153,9 @@ struct DumbbellTrainingRoom: View {
                 Ellipse()
                     .fill(Studio.accent.opacity(0.08))
                     .overlay(Ellipse().stroke(Studio.accent.opacity(0.25), lineWidth: 1))
-                    .frame(width: min(width * 0.84, height * 0.78), height: height * 0.13)
-                    .padding(.bottom, height * 0.02)
+                    .frame(width: raisedFloor ? min(width * 0.96, height) : min(width * 0.84, height * 0.78),
+                           height: height * (raisedFloor ? 0.19 : 0.13))
+                    .padding(.bottom, height * 0.02 + lift)
             }
         }
         .allowsHitTesting(false)

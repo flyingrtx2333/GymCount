@@ -185,7 +185,8 @@ struct PhoneLiveTrainingView: View {
     }
 
     private var usesStage: Bool {
-        companion.isShown && live.workout?.exercise.equipment == .dumbbell && live.workout?.phase != .finished
+        guard let workout = live.workout else { return false }
+        return companion.isShown && workout.phase != .finished
     }
 
     private func liveContent(_ workout: LiveWorkoutState) -> some View {
@@ -196,8 +197,8 @@ struct PhoneLiveTrainingView: View {
             ScrollView {
                 VStack(spacing: compact ? 10 : 12) {
                     if usesStage {
-                        DumbbellTrainingStage(workout: workout, live: live, active: isSelected,
-                                              viewport: viewport.size) { voiceButton }
+                        LiveTrainingStage(workout: workout, live: live, active: isSelected,
+                                          viewport: viewport.size) { voiceButton }
                             .id(workout.id)
                             .padding(.horizontal, -Studio.inset)
                         let layout = stacked ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 20))
@@ -210,10 +211,6 @@ struct PhoneLiveTrainingView: View {
                     } else {
                         active(workout)
                         LiveHeartRate(samples: live.heartRateSamples, connected: connected, height: compact ? 72 : 84)
-                        if companion.isShown {
-                            FitnessCompanionView(workout: workout, connected: connected, motion: live.motion, active: isSelected)
-                                .id(workout.id)
-                        }
                     }
                     Button { confirmingEnd = workout.id } label: {
                         HStack(spacing: 8) {
@@ -435,9 +432,7 @@ struct PhoneLiveTrainingView: View {
 
     private func exercise(_ workout: LiveWorkoutState) -> some View {
         let name = Text(workout.exercise.recordName).font(Studio.Fonts.section)
-        let detail = workout.exercise.usesManualCounting ? String(localized: "手动计数") : workout.exercise.equipment.title
-        let weight = Text(workout.exercise.equipment == .bodyweight ? detail :
-            workout.weight.formatted(.number.precision(.fractionLength(0...2))) + " " + String(localized: "公斤"))
+        let weight = Text(workout.liveExerciseDetail)
             .font(Studio.Fonts.control).monospacedDigit().foregroundStyle(Studio.muted)
         return HStack(spacing: 10) {
             RecordExerciseIcon(exercise: workout.exercise, size: 44)

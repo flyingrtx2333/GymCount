@@ -19,7 +19,7 @@
 | 历史同步、收件箱、回执 | WatchCaptureLink+WorkoutSync WorkoutMessageInbox WatchCaptureLink+WorkoutReceipts | sync |
 | 整场传感器归档、分片 | WorkoutSensorArchives WatchCaptureLink+ReportSensors | sync |
 | 训练入口、连接 | PhoneContentView PhoneLiveTrainingView PhoneLiveTraining | build sync |
-| 哑铃实时训练、跟练与心率 | DumbbellTrainingStage FitnessCompanionView CompanionPortrait LiveSetMetrics LiveHeartRate | build sync |
+| 实时训练、跟练与心率 | PhoneLiveTrainingView LiveTrainingStage FitnessCompanionView CompanionPortrait LiveSetMetrics LiveHeartRate | build sync |
 | 手机语音播报、鼓励 | TrainingVoice TrainingPromptFactory TrainingEncouragement | voice |
 | 训练计划、提醒 | TrainingPlan TrainingPlanHome PhoneTrainingReminder | fast |
 | 训练详情、动作节奏、逐次时间轴 | RecordDetailView RecordWholeWorkoutReport RecordTempoTimeline RepTempo RecordWorkoutTimeline | charts |

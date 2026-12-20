@@ -4,6 +4,10 @@ import simd
 
 @main enum VerifyCompanionPlayback {
     @MainActor static func main() {
+        for exercise in ExerciseType.liveOptions {
+            precondition(CompanionPose.Move(rawValue: exercise.preferredForNewWorkout.rawValue) != nil,
+                         "Missing live companion pose for \(exercise)")
+        }
         verifyRest()
         let motion = PhoneLiveMotion()
         let id = UUID()

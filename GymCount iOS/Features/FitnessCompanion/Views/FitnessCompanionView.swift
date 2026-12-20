@@ -145,7 +145,9 @@ struct FitnessCompanionView: View {
                         .frame(height: stageSide)
                         .contentShape(Rectangle())
                         .clipped()
-                        .background { DumbbellTrainingRoom() }
+                        .background {
+                            LiveTrainingRoom(trainingExercise: connected && workout.phase == .training ? workout.exercise : nil)
+                        }
                     encouragement.padding(.horizontal, Studio.inset)
                 }
             } else {
