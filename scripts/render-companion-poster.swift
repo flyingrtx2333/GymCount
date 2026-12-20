@@ -17,6 +17,14 @@ import MetalKit
             try renderReactions(device, to: URL(fileURLWithPath: args[2]), full: args[1] == "--reaction-frames")
             return
         }
+        if args.count == 3, ["--social","--social-frames"].contains(args[1]) {
+            try renderSocial(device, to: URL(fileURLWithPath: args[2]), full: args[1] == "--social-frames")
+            return
+        }
+        if args.count == 3, args[1] == "--emotions" {
+            try renderEmotions(device, to: URL(fileURLWithPath: args[2]))
+            return
+        }
         let selection: [CompanionCharacter]
         if args.count == 3, args[1] == "--character", let choice = CompanionCharacter(rawValue: args[2]) {
             selection = [choice]
@@ -109,8 +117,53 @@ import MetalKit
         }
     }
 
-    // Render one-shot greetings outside the asset catalogue. The body and cloth
-    // use the same elapsed time and secondary motion as the training home.
+    // Hold camera, breathing and baseline blink at the same instant.
+    static func renderEmotions(_ device: MTLDevice, to directory: URL) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        for ch in CompanionCharacter.allCases {
+            let renderer = try CompanionRenderer(device: device, artwork: ch.sourceArtwork(), character: ch)
+            for emotion in CompanionEmotion.allCases {
+                let scene = CompanionScene(character: ch, bond: .close, feeling: .init(emotion: emotion))
+                let sample = CompanionPose.Social(action: nil, age: 4, feeling: scene.feeling, time: 4)
+                var pose = CompanionSocialClock.pose(scene, effect: sample, time: 4)
+                pose.frameCloseup()
+                var dynamics = CompanionDynamics()
+                dynamics.apply(to: &pose, at: nil)
+                let file = "\(ch.rawValue)-\(emotion).png"
+                try autoreleasepool { try render(pose, with: renderer, to: directory.appendingPathComponent(file)) }
+            }
+        }
+    }
+
+    // Deterministic side-by-side comparison in the native renderer.
+    static func renderSocial(_ device: MTLDevice, to directory: URL, full: Bool) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        for ch in CompanionCharacter.allCases {
+            var scene = CompanionScene(character: ch, bond: .close, feeling: .init(emotion: .calm))
+            let actions: [CompanionBehavior] = ch == .xinglan
+                ? [.tilt,.hair,.sleeve,.watch,.gesture(.highFive),.notice,.gesture(.wave),.hair]
+                : [.wink,.bounce,.sleeve,.watch,.gesture(.highFive),.hips,.shoulders,.gesture(.victory)]
+            let touches: [CompanionTouch?] = [.head, nil, .outfit, .watch, .palm, nil, nil, .playful]
+            let renderer = try CompanionRenderer(device: device, artwork: ch.sourceArtwork(), character: ch)
+            var dynamics = CompanionDynamics()
+            for (index, action) in actions.enumerated() {
+                scene.touch = touches[index]
+                for frame in 0..<90 {
+                    let age = Float(frame)/30
+                    let t = 4 + Float(index)*3 + age
+                    let sample = CompanionPose.Social(action: action, age: age, feeling: scene.feeling, time: t,
+                                                      response: scene.touch == nil ? nil : scene.response,
+                                                      responseAge: age)
+                    var pose = CompanionSocialClock.pose(scene, effect: sample, time: t)
+                    dynamics.apply(to: &pose, at: Double(t))
+                    guard full || [14,27,39,58].contains(frame) else { continue }
+                    let file = ch.rawValue + String(format:"-%d-%02d.png",index,frame)
+                    try autoreleasepool { try render(pose, with: renderer, to: directory.appendingPathComponent(file)) }
+                }
+            }
+        }
+    }
+
     static func renderReactions(_ device: MTLDevice, to directory: URL, full: Bool) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         for character in CompanionCharacter.allCases {

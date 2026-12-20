@@ -32,6 +32,8 @@ struct TrainingPlanGreeting<Summary: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduced
     @EnvironmentObject private var journey: CompanionMemoryStore
     @State private var request = 0
+    @State private var hitMap = CompanionTouchMap()
+    @State private var contact: CompanionTouch?
     @EnvironmentObject private var plans: TrainingPlanStore
 
     private var cue: CompanionDialogueEngine.Cue {
@@ -46,6 +48,9 @@ struct TrainingPlanGreeting<Summary: View>: View {
     }
 
     private var message: String {
+        if let contact, request > 0, contact != .outfit {
+            return personality.reply(to: contact, turn: request - 1)
+        }
         let turn = cue.scene == .rest ? request : request / 2
         return personality.line(response, turn: journey.dialogue.offset + turn)
     }
@@ -59,7 +64,7 @@ struct TrainingPlanGreeting<Summary: View>: View {
                 HStack(spacing: 0) {
                     messageLabel
                     Spacer(minLength: 0)
-                    greetingButton { figure(width: 104, height: 128) }
+                    figure(width: 104, height: 128)
                 }
                 .padding(.leading, Studio.inset)
                 .background(room.opacity(0.58))
@@ -86,7 +91,7 @@ struct TrainingPlanGreeting<Summary: View>: View {
                 .overlay(alignment: .trailing) {
                     GeometryReader { bounds in
                         let width = bounds.size.width / 2
-                        greetingButton { figure(width: width, height: bounds.size.height) }
+                        figure(width: width, height: bounds.size.height)
                             .frame(maxWidth: .infinity, alignment: .trailing)
                     }
                 }
@@ -94,6 +99,11 @@ struct TrainingPlanGreeting<Summary: View>: View {
         }
         .foregroundStyle(Studio.ink)
         .padding(.horizontal, -Studio.inset)
+        .onChange(of: companion.character) { _, _ in
+            request = 0
+            contact = nil
+            hitMap = CompanionTouchMap()
+        }
         .onChange(of: cue) { _, _ in request = 0 }
         .onChange(of: moment) { _, _ in request = 0 }
         .onDisappear { request = 0 }
@@ -145,28 +155,35 @@ struct TrainingPlanGreeting<Summary: View>: View {
     private func figure(width: CGFloat, height: CGFloat) -> some View {
         let seated = moment == .rest && !cue.celebrates
         let size = min(width * (seated ? 1.5 : 1.88), height * (seated ? 1.06 : 1.68))
+        let scene = CompanionScene(character: companion.character, bond: personality.bond,
+                                   feeling: journey.dialogue.feeling(for: cue),
+                                   greeting: personality.gesture(for: response, tapped: request > 0),
+                                   seated: seated, request: request, touch: request > 0 ? contact : nil)
         return CompanionGreetingModel(character: companion.character, resting: seated, request: request, active: active,
-                                      activity: seated ? .standard : .response(personality.gesture(for: response, tapped: request > 0)))
+                                      social: scene, hitMap: hitMap)
             .id(seated)
             .frame(width: size, height: size)
             .frame(width: width, height: height, alignment: seated ? .bottom : .top)
             .clipped()
             .mask(fade)
+            .contentShape(Rectangle())
+            .onTapGesture { location in
+                let origin = CGPoint(x: (width-size)/2, y: seated ? height-size : 0)
+                respond(hitMap.touch(at: location, side: size, origin: origin))
+            }
+            .accessibilityRepresentation {
+                Button { respond() } label: { Text(companion.character.name()) }
+                    .accessibilityValue(Text(message))
+                    .accessibilityHint(Text(companion.character.greetingHint))
+                    .accessibilityIdentifier(moment.companionID)
+            }
     }
 
-    private func greetingButton<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        Button(action: respond) {
-            content().contentShape(Rectangle())
+    private func respond(_ touch: CompanionTouch? = nil) {
+        withAnimation(RecordMotion.press(reduced: reduced)) {
+            contact = touch
+            request += 1
         }
-        .buttonStyle(StudioRowPressStyle())
-        .accessibilityLabel(Text(companion.character.name()))
-        .accessibilityValue(Text(message))
-        .accessibilityHint(Text(companion.character.greetingHint))
-        .accessibilityIdentifier(moment.companionID)
-    }
-
-    private func respond() {
-        withAnimation(RecordMotion.press(reduced: reduced)) { request += 1 }
     }
 }
 

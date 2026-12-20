@@ -7,6 +7,8 @@ struct CompanionShowcase: View {
     let mode: CompanionPose.Preview
     let orbit: Float
     let replay: Int
+    let social: CompanionScene?
+    let hitMap: CompanionTouchMap
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var renderer: CompanionRenderer?
@@ -25,7 +27,9 @@ struct CompanionShowcase: View {
             if let renderer, renderer.character == character {
                 let stage = CompanionViewport(renderer: renderer,
                                               playing: visible && onScreen && phase == .active && !reduced,
-                                              content: .showcase(orbit: orbit, mode: mode), watchFace: demoDial)
+                                              content: .showcase(orbit: orbit, mode: mode), watchFace: demoDial,
+                                              social: social, hitMap: hitMap)
+                    .id(character)
                     .id(mode)
                     .id(replay)
                 if #available(iOS 18, *) {

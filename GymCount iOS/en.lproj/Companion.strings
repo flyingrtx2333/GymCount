@@ -58,3 +58,14 @@
 "feiyu.origin" = "Our debut was {e}, {n} reps!|Remember our first session? {e}, {n} reps!|First session, {n} reps of {e}!|Found our first page. {e}, {n} total reps!|Our first team effort was {n} reps of {e}!";
 "xinglan.thenAndNow" = "Last set of {e}. Our first was {a} reps, now {b}.|I remember our first {e}. Final set, {a} then, {b} now.|{e} ended at {a} reps our first time. Now it’s {b}.|{e}, final set. We started at {a}, now {b}.|Our first {e} ended at {a} reps. This time, {b}.";
 "feiyu.thenAndNow" = "{e} final set, from our first {a} to {b}!|Our first {e} ended at {a}. Now {b}!|Final set of {e}. We started at {a}, now {b}!|Partner, {e} ended at {a} our first time. Now {b}!|Our first {e} finished at {a} reps. This time, {b}!";
+
+"xinglan.touch.head" = "Hmm? I’m listening.|Is my hair sticking up again?";
+"xinglan.touch.palm" = "A little high five.|That’s our secret handshake.";
+"xinglan.touch.watch" = "Take your time. I’m here.|Watch on. Ready when you are.";
+"xinglan.touch.outfit" = "My cuff was crooked. Thanks.|Let me fix my sleeve.";
+"xinglan.touch.playful" = "Okay, that tickles…|You made me giggle.";
+"feiyu.touch.head" = "Hey, partner!|Staring contest?";
+"feiyu.touch.palm" = "Smack! Perfect timing!|Up high, partner!";
+"feiyu.touch.watch" = "Timekeeper reporting in!|On your mark!";
+"feiyu.touch.outfit" = "Sleeves up, let’s go!|Pretty sharp, right?";
+"feiyu.touch.playful" = "Ha! Got you!|Quick hands! Rematch?";

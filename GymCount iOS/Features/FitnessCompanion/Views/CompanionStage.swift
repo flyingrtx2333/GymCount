@@ -4,6 +4,7 @@ import SwiftUI
 // still be usable when a drag begins on the model, especially at large type.
 struct CompanionRotation: UIViewRepresentable {
     @Binding var angle: Double
+    let tap: (CGPoint, CGSize) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(angle: $angle) }
     func makeUIView(context: Context) -> UIView {
@@ -13,13 +14,26 @@ struct CompanionRotation: UIViewRepresentable {
         pan.delegate = coordinator
         pan.maximumNumberOfTouches = 1
         view.addGestureRecognizer(pan)
+        let touch = UITapGestureRecognizer(target: coordinator, action: #selector(Coordinator.touch(_:)))
+        touch.require(toFail: pan)
+        view.addGestureRecognizer(touch)
         return view
     }
 
-    func updateUIView(_ uiView: UIView, context: Context) { context.coordinator.angle = $angle }
+    func updateUIView(_ uiView: UIView, context: Context) {
+        context.coordinator.angle = $angle
+        context.coordinator.tap = tap
+    }
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var angle: Binding<Double>
+        var tap: ((CGPoint, CGSize) -> Void)?
+
+        @objc func touch(_ sender: UITapGestureRecognizer) {
+            guard let view = sender.view else { return }
+            tap?(sender.location(in: view), view.bounds.size)
+        }
+
         init(angle: Binding<Double>) { self.angle = angle }
 
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {

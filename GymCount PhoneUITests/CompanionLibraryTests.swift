@@ -42,6 +42,37 @@ final class CompanionLibraryTests: XCTestCase {
         app.launch()
     }
 
+    func testTouchAndRotate() {
+        launchLibraryTest()
+        openLibrary()
+        let stage = app.descendants(matching: .any)["companion-showcase"].firstMatch
+        func waitForValue(_ value: String, timeout: TimeInterval) {
+            let check = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: stage)
+            wait(for: [check], timeout: timeout)
+        }
+        for (character, line) in [("xinglan", "嗯？我在听。"), ("feiyu", "嘿，搭档！")] {
+            if character == "feiyu" { tap(app.buttons["companion-option-feiyu"]) }
+            Thread.sleep(forTimeInterval: 2.8)
+            stage.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.16)).tap()
+            waitForValue("0° · " + line, timeout: 2)
+            Thread.sleep(forTimeInterval: 0.55)
+            capture(character + "Head")
+        }
+        waitForValue("0°", timeout: 4)
+        let start = stage.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.28))
+        start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 60, dy: 0)))
+        let angle = stage.value as? String
+        XCTAssertNotEqual(angle, "0°")
+        XCTAssertTrue(angle?.hasSuffix("°") == true)
+        tap(app.buttons["companion-mode-closeup"])
+        Thread.sleep(forTimeInterval: 0.8)
+        stage.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        waitForValue("0° · 嘿，搭档！", timeout: 2)
+        tap(app.buttons["companion-mode-workout"])
+        stage.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertEqual(stage.value as? String, "0°")
+    }
+
     func testBrowseExercisesAndCompareCharacters() {
         launchLibraryTest()
         openLibrary()

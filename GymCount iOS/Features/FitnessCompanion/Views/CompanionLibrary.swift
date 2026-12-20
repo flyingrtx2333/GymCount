@@ -11,6 +11,43 @@ struct CompanionLibrary: View {
     @State private var exercise = CompanionPose.Move.curl
     @State private var rotation = 0.0
     @State private var replay = 0
+    @State private var hitMap = CompanionTouchMap()
+    @State private var contact: CompanionTouch?
+    @State private var request = 0
+    @State private var reply: String?
+
+    private var social: CompanionScene? {
+        guard mode != .workout else { return nil }
+        let engine = journey.dialogue
+        return CompanionScene(character: selected, bond: journey.insights.bond,
+                              feeling: engine.feeling(for: engine.greeting(.daily)),
+                              request: request, touch: contact)
+    }
+
+    private func respond(_ point: CGPoint, _ size: CGSize) {
+        let side = min(size.width, size.height)
+        let origin = CGPoint(x: (size.width - side) / 2, y: (size.height - side) / 2)
+        guard mode != .workout, let hit = hitMap.touch(at: point, side: side, origin: origin) else { return }
+        react(to: hit)
+    }
+
+    private func react(to hit: CompanionTouch) {
+        contact = hit
+        reply = CompanionPersonality(character: selected, bond: journey.insights.bond).reply(to: hit, turn: request)
+        request += 1
+    }
+
+    private func resetInteraction() {
+        contact = nil
+        request = 0
+        reply = nil
+        hitMap = CompanionTouchMap()
+    }
+
+    private var stageValue: String {
+        let angle = "\(Int((rotation * 180 / .pi).rounded()))°"
+        return reply.map { angle + " · " + $0 } ?? angle
+    }
 
     private var selected: CompanionCharacter { preferences.character }
     private var preview: CompanionPose.Preview {
@@ -51,6 +88,13 @@ struct CompanionLibrary: View {
             }
         }
         .background(Studio.background)
+        .onChange(of: selected) { _, _ in resetInteraction() }
+        .onChange(of: mode) { _, _ in resetInteraction() }
+        .task(id: request) {
+            guard reply != nil else { return }
+            try? await Task.sleep(for: .seconds(2.8))
+            if !Task.isCancelled { reply = nil }
+        }
         .navigationTitle("健身伴侣")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
@@ -86,7 +130,8 @@ struct CompanionLibrary: View {
             }
             ZStack {
                 CompanionSky(star: selected == .xinglan)
-                CompanionShowcase(character: selected, mode: preview, orbit: Float(rotation), replay: replay)
+                CompanionShowcase(character: selected, mode: preview, orbit: Float(rotation), replay: replay,
+                                  social: social, hitMap: hitMap)
                     .aspectRatio(1, contentMode: .fit)
                     .mask {
                         if mode == .closeup {
@@ -109,12 +154,17 @@ struct CompanionLibrary: View {
             }
             .frame(height: mode == .workout ? height - 48 : height)
             .contentShape(Rectangle())
-            .overlay { CompanionRotation(angle: $rotation) }
+            .overlay { CompanionRotation(angle: $rotation, tap: respond) }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(selected.name()))
             .accessibilityHint("拖动旋转")
-            .accessibilityValue(Text(verbatim: "\(Int((rotation * 180 / .pi).rounded()))°"))
+            .accessibilityValue(Text(verbatim: stageValue))
             .accessibilityIdentifier("companion-showcase")
+            .accessibilityActions {
+                if mode != .workout {
+                    Button(selected.greetingHint) { react(to: .head) }
+                }
+            }
             .accessibilityAdjustableAction { rotation += $0 == .increment ? .pi/6 : -.pi/6 }
             .overlay(alignment: .topLeading) {
                 if !large {
@@ -128,6 +178,7 @@ struct CompanionLibrary: View {
                 if !reduced || rotation != 0 {
                     Button {
                         rotation = 0
+                        resetInteraction()
                         replay += 1
                     } label: {
                         Image(systemName: "arrow.counterclockwise")
@@ -155,10 +206,22 @@ struct CompanionLibrary: View {
             .background(.black.opacity(0.26), in: RoundedRectangle(cornerRadius: 26))
             .overlay(RoundedRectangle(cornerRadius: 26).strokeBorder(.white.opacity(0.14)))
             .padding(.horizontal, large ? 12 : 20).padding(.bottom, 15)
-            if journey.error == nil {
-                bondSummary
-                    .padding(.horizontal, large ? 16 : 24)
-                    .padding(.bottom, 17)
+            if journey.error == nil || reply != nil {
+                ZStack {
+                    if journey.error == nil {
+                        bondSummary.opacity(reply == nil ? 1 : 0)
+                    }
+                    if let reply {
+                        Text(reply)
+                            .font(Studio.Fonts.section).foregroundStyle(gold)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityHidden(true) // Also read with the stage value.
+                    }
+                }
+                .animation(RecordMotion.press(reduced: reduced), value: reply)
+                .padding(.horizontal, large ? Studio.inset : 24)
+                .padding(.bottom, 17)
             }
         }
         .background(Self.navy)
@@ -262,7 +325,10 @@ struct CompanionLibrary: View {
     private func modeButton(_ choice: Mode, _ title: LocalizedStringKey, _ symbol: String) -> some View {
         let active = choice == mode
         return Button {
-            if mode == choice { replay += 1 }
+            if mode == choice {
+                resetInteraction()
+                replay += 1
+            }
             mode = choice
             rotation = 0
         } label: {

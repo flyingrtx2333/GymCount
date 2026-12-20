@@ -29,6 +29,23 @@ struct CompanionDialogueEngine {
     var calendar = TrainingPlanCalendar.local
     var today: Int { TrainingPlanCalendar.key(now, in: calendar) }
 
+    func feeling(for cue: Cue) -> CompanionFeeling {
+        if let last = insights.journal.first, let end = insights.lastSharedEnd,
+           (0..<300).contains(now.timeIntervalSince(end)) {
+            return CompanionFeeling(emotion: last.progress != nil || last.milestone != nil ? .excited : .happy,
+                                    since: end)
+        }
+        switch cue.scene {
+        case .rest, .pause, .back, .week, .long, .origin: return .init(emotion: .gentle)
+        case .start, .partial: return .init(emotion: .focused)
+        case .hello, .complete, .milestone, .first, .progress, .thenAndNow: return .init(emotion: .happy)
+        case .rhythm: return .init(emotion: .expectant)
+        default:
+            let expecting = insights.journal.first?.day != today && insights.usuallyTrains(at: now, calendar: calendar)
+            return .init(emotion: expecting ? .expectant : .calm)
+        }
+    }
+
     func highlight(_ entry: CompanionTrainingInsights.Entry) -> Cue? {
         if let count = entry.milestone { return Cue(count == 1 ? .first : .milestone, number: count) }
         if let change = entry.progress {

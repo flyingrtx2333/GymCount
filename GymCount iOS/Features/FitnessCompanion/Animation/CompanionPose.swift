@@ -51,14 +51,15 @@ struct CompanionPose {
         let greeting: Greeting
         let glance: Float
         let relaxedStance: Bool
+        let social: Social?
     }
 
     init(_ move: Move, character: CompanionCharacter, progress: Float, time t: Float = 0, tap: Float = 12,
          rep: Float = 12, sway: Float = 0, orbit: Float = 0, tilt: Float = 0,
-         portrait: Portrait = .standard, faceTime: Float? = nil, editAge: Float = 12) {
+         portrait: Portrait = .standard, faceTime: Float? = nil, editAge: Float = 12, social: Social? = nil) {
         self.character = character
         self.move = move
-        let gesture = move == .idle ? portrait.gesture ?? .wave : .wave
+        let gesture = move == .idle || social != nil ? portrait.gesture ?? .wave : .wave
         let portrait: Portrait = portrait.gesture == nil ? portrait : .standard
         let relaxedStance = character == .feiyu && move == .idle && portrait == .standard
         let extraLeg = character.thighLength + character.shinLength - 72
@@ -67,10 +68,11 @@ struct CompanionPose {
         let pulse = Self.pulse
         let p = min(1,max(0,progress))
         let life = faceTime ?? t
-        let breath = 0.5-0.5*cos(t*2.14)
+        let phase = social == nil ? t*2.14 : t*(character == .xinglan ? 1.63 : 2.03)
+        let breath = 0.5-0.5*cos(phase)
         let nod = max(pulse(tap,0,0.18,0.22,0.45),pulse(rep,0,0.14,0.21,0.43))
         let bounce = max(pulse(tap,0.22,0.42,0.55,0.89),pulse(rep,0.22,0.42,0.5,0.82))
-        let greeting = Greeting(move,t,tap,gesture:gesture)
+        let greeting = Greeting(move,t,tap,gesture:gesture,automaticWave:social == nil)
         let floorPose = move == .crunch || move == .twist
         if move == .rest || move == .bench { clothSupport = 35.6 }
         let quiet = floorPose || move == .bench
@@ -79,13 +81,15 @@ struct CompanionPose {
         let mid = 4*p*(1-p)
         let weightShift = pulse(t.truncatingRemainder(dividingBy: 13.6),1.38,3.12,3.69,5.23)
         let glance: Float
-        if move == .idle || move == .rest {
+        if let social {
+            glance = social.glance
+        } else if move == .idle || move == .rest {
             let clock = (t + (move == .rest ? 6.1 : 0)).truncatingRemainder(dividingBy: 13.6)
             glance = pulse(clock,8.84,9.55,10.68,11.39) * (1-greeting.arm)
         } else {
             glance = 0
         }
-        let air = sin(2.14*t - 0.71)
+        let air = sin(phase - 0.71)
         let reach = greeting.arm
         let standingHeight: Float = 78.8 + extraLeg - 0.21*breath
         var pelvis: V = [0.69*sin(1.37*t),standingHeight,-0.36]
@@ -244,6 +248,15 @@ struct CompanionPose {
         express(time: life, portrait: portrait, tap: tap, rep: rep, effort: p,
                 greeting: greeting, lookingUp: lookUp, glance: glance)
         if gesture != .wave { react(to: greeting) }
+        if let social {
+            let attitude = expressSocial(social)
+            headRoll += social.tilt + attitude.x
+            headTurn += social.turn + attitude.y
+            pitch += social.nod + attitude.z
+            lift += social.shrug
+            advance += social.forward
+            if relaxedStance { pelvis.y += social.heel*8.2 }
+        }
         if life > t {
             // Keep the main gesture settled. Only small movements accompany the eyes.
             let idle = life - t
@@ -256,7 +269,7 @@ struct CompanionPose {
         headTurn += (-0.13-headTurn)*glance
         let hipRotation = ry(hipTurn) * rz(hipRoll) * rx(hipPitch)
         if relaxedStance {
-            pelvis.y = supportedHeight(pelvis, rotation: hipRotation)
+            pelvis.y = supportedHeight(pelvis, rotation: hipRotation, heel: social?.heel ?? 0)
         }
         let root = tr(pelvis)
         let hip = root * hipRotation
@@ -302,7 +315,7 @@ struct CompanionPose {
         let bar: V = [0,93-29*p,-34+11*p]
         if move == .bench { joints[CompanionBone.bar.rawValue] = tr(bar) }
         let motion = Motion(move: move, time: t, progress: p, mid: mid, drive: drive, air: air,
-                            editAge: editAge, greeting: greeting, glance: glance, relaxedStance: relaxedStance)
+                            editAge: editAge, greeting: greeting, glance: glance, relaxedStance: relaxedStance, social: social)
         let shrug = lift + (quiet ? 0 : 0.51*air + 0.57*bounce - 0.46*nod)
         let protraction = advance + (quiet ? 0 : 0.29*air)
         for side: Float in [-1,1] {

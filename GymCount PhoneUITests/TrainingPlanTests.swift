@@ -55,6 +55,19 @@ final class TrainingPlanTests: XCTestCase {
         XCTAssertTrue(greeting.waitForExistence(timeout: 5))
     }
 
+    func testTouchCompanionOnToday() {
+        let app = launch(chinese: true)
+        let portrait = app.buttons["plan-companion"]
+        XCTAssertTrue(portrait.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 2.8)
+        portrait.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.22)).tap()
+        XCTAssertEqual(portrait.value as? String, "嗯？我在听。")
+        Thread.sleep(forTimeInterval: 0.35)
+        snapshot(app, "HomeHead")
+        XCTAssertTrue(app.buttons["plan-free"].isHittable)
+        XCTAssertTrue(app.buttons["plan-primary"].isHittable)
+    }
+
     func testFreeTrainingGreetingAndManualEntry() {
         let app = launch(chinese: true)
         app.buttons["plan-free"].tap()

@@ -41,6 +41,20 @@ enum VerifyCompanionJourney {
         precondition(insights([first, mixed, recent]).journal.first?.progress == nil)
         let engine = CompanionDialogueEngine(memory: store.memory, insights: all, now: day(6))
         precondition(engine.greeting(.daily).scene == .milestone)
+        var justFinished = engine
+        justFinished.now = day(6).addingTimeInterval(11)
+        let joy = justFinished.feeling(for: .init(.daily))
+        precondition(joy.emotion == .excited && joy.strength(at: justFinished.now) == 1)
+        precondition(joy.strength(at: day(6).addingTimeInterval(190)) == 0.5)
+        precondition(joy.strength(at: day(6).addingTimeInterval(310)) == 0)
+        var later = engine
+        later.now = day(7)
+        precondition(later.feeling(for: .init(.daily)).emotion == .expectant)
+        precondition(later.feeling(for: .init(.rest)).emotion == .gentle)
+        precondition(later.feeling(for: .init(.partial)).emotion == .focused)
+        later.now = day(7).addingTimeInterval(3600)
+        precondition(later.feeling(for: .init(.daily)).emotion == .calm)
+        precondition(!insights([first, late, late, zero]).usuallyTrains(at: day(7), calendar: calendar))
         for (elapsed, scene) in [(3, CompanionDialogueEngine.Scene.back), (7, .week), (14, .long)] {
             var returning = engine
             returning.now = day(6 + elapsed)
@@ -52,6 +66,11 @@ enum VerifyCompanionJourney {
             let lines = try PropertyListSerialization.propertyList(from: data, format: nil) as! [String: String]
             let bundle = Bundle(path: "GymCount iOS/\(lang).lproj")!
             for actor in CompanionCharacter.allCases {
+                let companion = CompanionPersonality(character: actor, bond: .meeting, bundle: bundle)
+                for touch in CompanionTouch.allCases {
+                    let lines = (0...1).map { companion.reply(to: touch, turn: $0) }
+                    precondition(Set(lines).count == 2 && !lines.contains(""), "Missing \(lang) \(actor) \(touch)")
+                }
                 for stage in CompanionBond.allCases where stage != .meeting {
                     let key = actor.rawValue + ".bond\(stage.rawValue)"
                     let values = lines[key]!.components(separatedBy: "|")

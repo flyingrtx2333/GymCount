@@ -29,6 +29,8 @@ struct CompanionViewport: UIViewRepresentable {
     let content: Content
     var watchFace: CompanionWatchFace?
     var redrawStaticDial = false
+    var social: CompanionScene?
+    var hitMap: CompanionTouchMap?
 
     // The Metal projection uses one span for both axes. Fit a square inside
     // rectangular parents so the live mesh matches the aspect-fit poster.
@@ -74,6 +76,7 @@ struct CompanionViewport: UIViewRepresentable {
     final class Surface: MTKView {
         var input: CompanionViewport?
         var greeting = CompanionGreetingClock()
+        var socialClock = CompanionSocialClock()
         var showcaseStart: CFTimeInterval?
         private var dynamics = CompanionDynamics()
         private var watch = CompanionWatchFace.Cache()
@@ -93,6 +96,7 @@ struct CompanionViewport: UIViewRepresentable {
             if window == nil {
                 watch = CompanionWatchFace.Cache()
                 greeting = CompanionGreetingClock()
+                socialClock = CompanionSocialClock()
                 dynamics = CompanionDynamics()
             }
             refresh(with: input, attached: true)
@@ -115,6 +119,7 @@ struct CompanionViewport: UIViewRepresentable {
             if isPaused != pause { isPaused = pause }
             if enableSetNeedsDisplay != pause { enableSetNeedsDisplay = pause }
             guard let next, window != nil else { return }
+            if let social = next.social { socialClock.update(social, playing: !pause) }
             if pause {
                 // An obscured workout card can still receive Watch packets.
                 // Draw only a new static pose or a reduced-motion camera change.
@@ -134,6 +139,7 @@ struct CompanionViewport: UIViewRepresentable {
                 cadence = frame.move == .idle || frame.move == .rest ? .resting : .moving
             #endif
             }
+            if next.social != nil { cadence = socialClock.cadence }
             updateRate()
         }
 
@@ -148,24 +154,42 @@ struct CompanionViewport: UIViewRepresentable {
             buffer.addCompletedHandler { [slots] _ in slots.signal() }
             var pose: CompanionPose
             let now = CACurrentMediaTime()
-            switch input.content {
-            case .showcase(let orbit, let mode):
-                if input.playing && showcaseStart == nil { showcaseStart = now }
-                let t = showcaseStart.map { Float(now - $0) } ?? 0.96
-                pose = mode.sample(character: input.renderer.character, time: t, orbit: orbit)
-            case .greeting(let resting, _, let activity):
-                pose = greeting.sample(character: input.renderer.character, resting: resting, at: input.playing ? now : nil, portrait: activity)
-            #if GYMCOUNT_SYNC
-            case .workout(let playback, let frame):
-                pose = playback.sample(frame, character: input.renderer.character)
-            #endif
+            if let scene = input.social {
+                var orbit: Float = 0
+                var closeup = false
+                if case let .showcase(angle,mode) = input.content {
+                    orbit = angle
+                    closeup = mode == .closeup
+                }
+                pose = input.playing
+                    ? socialClock.sample(at: now, orbit: orbit)
+                    : CompanionPose(scene.seated ? .rest : .idle, character: scene.character, progress: 0, orbit: orbit)
+                if closeup { pose.frameCloseup() }
+                input.hitMap?.project(pose)
+                if cadence != socialClock.cadence {
+                    cadence = socialClock.cadence
+                    updateRate()
+                }
+            } else {
+                switch input.content {
+                case .showcase(let orbit, let mode):
+                    if input.playing && showcaseStart == nil { showcaseStart = now }
+                    let t = showcaseStart.map { Float(now - $0) } ?? 0.96
+                    pose = mode.sample(character: input.renderer.character, time: t, orbit: orbit)
+                case .greeting(let resting, _, let activity):
+                    pose = greeting.sample(character: input.renderer.character, resting: resting, at: input.playing ? now : nil, portrait: activity)
+                #if GYMCOUNT_SYNC
+                case .workout(let playback, let frame):
+                    pose = playback.sample(frame, character: input.renderer.character)
+                #endif
+                }
             }
             dynamics.apply(to: &pose, at: input.playing ? now : nil)
             let dial = input.watchFace.flatMap { watch.display($0, at: .now, queue: input.renderer.queue) }
             input.renderer.encode(pose, into: buffer, pass: pass, dial: dial)
             buffer.present(drawable)
             buffer.commit()
-            if case .greeting = input.content, cadence != greeting.cadence {
+            if input.social == nil, case .greeting = input.content, cadence != greeting.cadence {
                 cadence = greeting.cadence
                 updateRate()
             }

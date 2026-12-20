@@ -6,9 +6,9 @@ struct CompanionPersonality {
     var bundle: Bundle = .main
 
     // The event stays factual. Personality controls the response, not the record.
-    enum Mood { case calm, attentive, playful, delighted, reunion }
+    private enum GreetingStyle { case calm, attentive, playful, delighted, reunion }
 
-    func mood(_ cue: CompanionDialogueEngine.Cue) -> Mood {
+    private func style(_ cue: CompanionDialogueEngine.Cue) -> GreetingStyle {
         if cue.celebrates { return .delighted }
         switch cue.scene {
         case .back, .week, .long: return .reunion
@@ -19,7 +19,7 @@ struct CompanionPersonality {
     }
 
     func gesture(for cue: CompanionDialogueEngine.Cue, tapped: Bool) -> CompanionGesture {
-        let feeling = mood(cue)
+        let feeling = style(cue)
         if feeling == .calm { return .nod }
         switch character {
         case .xinglan:
@@ -67,6 +67,12 @@ struct CompanionPersonality {
         case .back, .week, .long: return .reunion
         default: return nil
         }
+    }
+
+    func reply(to touch: CompanionTouch, turn: Int) -> String {
+        let key = character.rawValue + ".touch." + touch.rawValue
+        let lines = bundle.localizedString(forKey: key, value: nil, table: "Companion").components(separatedBy: "|")
+        return lines[turn % lines.count]
     }
 
     func line(_ cue: CompanionDialogueEngine.Cue, turn: Int) -> String {

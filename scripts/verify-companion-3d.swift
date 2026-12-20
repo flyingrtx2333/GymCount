@@ -351,6 +351,7 @@ import simd
             verifyGoalPortrait(character)
             verifyRecordPortrait(character)
             verifyWelcome(character)
+            verifySocial(character)
             verifyMotion(character)
             verifyExercisePreviews(character)
             let data = try character.sourceArtwork()

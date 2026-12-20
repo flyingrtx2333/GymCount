@@ -16,11 +16,11 @@ extension CompanionPose {
         let gesture: CompanionGesture
         let age: Float
 
-        init(_ move: Move, _ t: Float, _ tap: Float, gesture: CompanionGesture = .wave) {
+        init(_ move: Move, _ t: Float, _ tap: Float, gesture: CompanionGesture = .wave, automaticWave: Bool = true) {
             self.gesture = gesture
             age = tap
             guard move == .idle || move == .rest else { return }
-            let automatic = move == .idle ? t.truncatingRemainder(dividingBy: 13.6) - 5.22 : -1
+            let automatic = automaticWave && move == .idle ? t.truncatingRemainder(dividingBy: 13.6) - 5.22 : -1
             func beat(_ a: Float, _ b: Float, _ c: Float, _ d: Float) -> Float {
                 max(pulse(tap,a,b,c,d),pulse(automatic,a,b,c,d))
             }

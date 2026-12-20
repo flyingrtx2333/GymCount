@@ -28,6 +28,12 @@ struct CompanionTrainingInsights {
     private(set) var journal: [Entry] = []
     private(set) var days = 0
     private(set) var lastDate: Date?
+    private(set) var lastSharedEnd: Date?
+    private var usualHours = Set<Int>()
+
+    func usuallyTrains(at date: Date, calendar: Calendar) -> Bool {
+        usualHours.contains(calendar.component(.hour, from: date))
+    }
     var bond: CompanionBond { CompanionBond(days: days) }
     private(set) var frequent: ExerciseType?
     private(set) var interval: Int?
@@ -41,6 +47,7 @@ struct CompanionTrainingInsights {
          calendar: Calendar = TrainingPlanCalendar.local) {
         let cutoff = calendar.date(byAdding: .day, value: -27, to: calendar.startOfDay(for: now)) ?? now
         var recent: [Date] = []
+        var hours: [Int: Set<Int>] = [:]
         var frequency: [ExerciseType: Set<Int>] = [:]
         var firstSeen = Set<ExerciseType>()
         var origins: [ExerciseType: SetSummary] = [:]
@@ -59,7 +66,10 @@ struct CompanionTrainingInsights {
             lastExercise = single
             if date >= cutoff {
                 let start = calendar.startOfDay(for: date)
-                if recent.last != start { recent.append(start) }
+                if recent.last != start {
+                    recent.append(start)
+                    hours[calendar.component(.hour, from: date), default: []].insert(day)
+                }
                 if record.canAttributeTotalsToExercises {
                     for exercise in exercises where record.repetitions(for: exercise) > 0 {
                         frequency[exercise, default: []].insert(day)
@@ -88,6 +98,8 @@ struct CompanionTrainingInsights {
             }
             lastDate = date
             guard together else { continue }
+            let end = record.endTime ?? date.addingTimeInterval(record.isSummary ? record.duration : 0)
+            lastSharedEnd = end >= date && end <= now ? end : date
             let first = day != previousDay
             if first { days += 1; previousDay = day }
             journal.append(Entry(id: record.id, day: day, reps: record.totalReps,
@@ -95,6 +107,9 @@ struct CompanionTrainingInsights {
                                  milestone: first && Self.milestones.contains(days) ? days : nil))
         }
         journal.reverse()
+        for (hour, days) in hours where days.count >= 3 && days.count*2 >= recent.count {
+            usualHours.insert(hour)
+        }
         frequent = ExerciseType.allCases.filter { (frequency[$0]?.count ?? 0) >= 3 }
             .max { (frequency[$0]?.count ?? 0) < (frequency[$1]?.count ?? 0) }
         // A pattern describes past sessions. It never creates a calendar event or reminder.

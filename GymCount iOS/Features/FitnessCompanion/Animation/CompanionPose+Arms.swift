@@ -185,6 +185,10 @@ extension CompanionPose {
             }
         }
 
+        if let social = motion.social, var hand = palm, move == .idle {
+            socialArm(social, side:s, shoulder:shoulder, elbow:&elbow, wrist:&wrist, palm:&hand, curl:&curl)
+            palm = hand
+        }
         let upper = Self.link(shoulder,elbow,armLength)
         let lower = Self.link(elbow,wrist,25)
         joints[bone(.leftArm,.rightArm)] = upper
@@ -203,7 +207,7 @@ extension CompanionPose {
             let hanging = move == .idle && portrait == .standard
                 ? (s > 0 ? 1-greeting.open : motion.relaxedStance ? 1-glance : 0) : 0
             openHand(s,palm,curl:curl,fan:fan,time:t,press:touch,victory:victory,
-                     wave:wave,hanging:hanging)
+                     wave:wave,hanging:hanging*(1-(motion.social?.reach ?? 0)))
         } else if let axis = gripAxis {
             let grip = Self.grasp(wrist,direction:gripDirection ?? wrist-elbow,axis:axis)
             let forearm = Self.grasp(elbow,direction:wrist-elbow,axis:axis)

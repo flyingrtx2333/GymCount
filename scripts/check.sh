@@ -133,7 +133,7 @@ run_voice() {
 run_journey() {
   local base="GymCount iOS/Features/FitnessCompanion"
   run_swift_check companion-journey "${WATCH_CORE[@]}" "${PHONE_RECORDS[@]}" \
-    "GymCount iOS/Features/TrainingPlan/TrainingPlan.swift" "$base/Core/CompanionCharacter.swift" "$base/Core/CompanionBond.swift" \
+    "GymCount iOS/Features/TrainingPlan/TrainingPlan.swift" "$base/Core/CompanionCharacter.swift" "$base/Core/CompanionBond.swift" "$base/Core/CompanionEmotion.swift" \
     "$base"/Journey/*.swift scripts/verify-companion-journey.swift
 }
 
@@ -142,7 +142,7 @@ run_companion() {
   local -a model=("$base"/Core/*.swift "$base"/Mesh/*.swift "$base"/Animation/*.swift)
   local failed=0
   run_journey || failed=1
-  run_swift_check companion-3d "${model[@]}" scripts/verify-companion-3d.swift || failed=1
+  run_swift_check companion-3d "${model[@]}" scripts/verify-companion-3d.swift scripts/verify-companion-social.swift || failed=1
   run_swift_check companion-lips "${model[@]}" \
     "$base"/Rendering/{CompanionRenderer,CompanionShaders,CompanionAngleShapes,CompanionPortraitMaterials,CompanionFeiyuMaterials,CompanionWatchFace}.swift \
     scripts/verify-companion-lips.swift || failed=1

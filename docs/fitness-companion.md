@@ -8,6 +8,7 @@
 |---|---|
 | 自动记忆、启用时段、备份 | `Journey/CompanionMemoryStore`、`../Settings/RecordSettingsView` |
 | 训练日、同重量末组对比、节奏和里程碑 | `Journey/CompanionTrainingInsights` |
+| 训练情绪、自然待机和触摸 | `Core/CompanionEmotion`、`Animation/CompanionSocialClock`、`Animation/CompanionPose+Social`、`Animation/CompanionTouchMap` |
 | 问候、回忆、复盘优先级 | `Journey/CompanionDialogueEngine` |
 | 关系阶段、角色口吻、场景反应 | `Core/CompanionBond`、`Journey/CompanionPersonality`、四个 `Companion.strings` |
 | 点头、抚胸、击掌、握拳、胜利手势 | `Animation/CompanionPose+Reaction`、`Animation/CompanionPose+Greeting`、`Animation/CompanionGreetingClock` |
@@ -34,7 +35,7 @@
 - `CompanionDynamics` 与 Metal 的 `Deformation` 使用同样顺序的 16 个四维向量。袖子张力由各自上臂与胸廓的夹角驱动。星澜有 13 个弹簧，泡袖固定两端，右肩带动肩披，长马尾在世界空间避开左臂。绯羽有 9 个弹簧，袖口自由，发梢和运动外套在落下时收拢回弹。两人都只为当前显示的角色计算。阴影、描边和主绘制共用同一形变。
 - `CompanionAssets` 按需建立渲染器。同一 Metal 设备上的角色使用相同模型资源时共享三张纹理和多级缩略图。设定图和验收视频留在应用外。
 - `CompanionRenderer` 将网格开头的 `floorIndices` 单独绘制为半透明接触阴影。人物和描边保持不透明，阴影贴图跳过地面。新增透明材质时需要单独处理，不要对整个角色开启混合。
-- `CompanionCadence` 只限制绘制频率。正常动作为 60 帧，问候收尾与训练休息为 30 帧，问候结束后的表情为 20 帧。低电量模式或系统热状态为 serious 时分别为 30、20、15 帧，critical 时上限为 15 帧。暂停时关闭连续绘制，静态视角改变后仍可重绘。
+- `CompanionCadence` 只限制绘制频率。正常动作为 60 帧，训练休息为 30 帧，自然待机为 20 帧。低电量模式或系统热状态为 serious 时分别为 30、20、15 帧，critical 时上限为 15 帧。暂停时关闭连续绘制，静态视角改变后仍可重绘。
 - 跟练只读 `../LiveTraining/PhoneLiveMotion` 的当前训练帧。卡片和放大视图共享播放时钟。预览独立运行，不触发计数、震动或播报。
 - 设置中的「跟练」从 `CompanionPose.Move` 取除待机和休息外的动作，按动作原始值复用本地化名称。动作和旋转角度仅在当前页面内保留，切换角色时可从同一角度对比。
 - 执行 `./scripts/check.sh companion` 验证网格、姿态和播放。在支持 Metal 的 Mac 上，`scripts/verify-companion-lips.swift` 同时检查唇缘与口腔接缝，详细结果见 `build/logs/fast-companion-lips.log`。更改眼睑或睫毛时，另看斜侧面微笑、半闭眼和闭眼的连续帧，确认眼尾没有分叉。检查界面时使用 `CompanionLibraryTests` 和 `AllPhonePagesTests/testCompanionModelRotationAndReturn`。特写转到左右 52°–64° 检查刘海与眼尾，75°–100° 检查耳廓与后颈。真机另验帧率、发热与手表跟练。
@@ -67,5 +68,21 @@
 
 - 初次、上次和本次的同一动作须有可靠明细、同重量和相同组数，末组次数依次上升，才从初次说到现在。初次明细缺失时不拿后一次替代。补传更早的记录后重新确定初次。
 - 先确定训练事实，再由角色选择话语与动作。每个 `bondN` 有阶段到达、日常、回应、开练、组间、休息日和重逢七句，随情境和普通台词轮换。计划、已选动作和休息日保留各自的优先级。
-- 手势仅在训练问候区域播放。动作途中变更手势时先收手，再播放最后一次回应。实时训练的肢体仍由跟练帧控制。启用减弱动态效果时仅更新文字。
+- 手势在训练首页、自由训练准备页、伴侣库问候和特写中播放。动作途中变更手势时先收手，再播放最后一次回应。实时训练的肢体仍由跟练帧控制。启用减弱动态效果时仅更新文字。
 - `./scripts/check.sh journey` 核对六个阶段、四语台词、首次记录和重算。`./scripts/check.sh companion` 还检查两位角色的逐帧姿态、手腕轨迹和静态回退。按 `scripts/render-companion-poster.swift` 文件头编译后，用 `--reactions <目录>` 看关键帧，或 `--reaction-frames <目录>` 输出每个动作 72 帧的 30 fps 序列。
+
+## V1.2.1 情绪、待机与触摸
+
+训练情绪在本机推导。平时平静，重逢或休息日温柔，继续未完成的计划时专注。过去 28 天中，至少 3 天且不少于一半的训练日都在同一小时开始，当天未一起训练时可表现出期待。共同训练结束后开心，进步或达成里程碑时兴奋。结束后第一分钟保留强度，第五分钟淡出。亲近后触碰星澜的头部或连点会让她害羞。绯羽喜欢眨眼，达到信赖后，偶尔会在眨眼后害羞地移开视线。
+
+| 互动 | 星澜 | 绯羽 |
+|---|---|---|
+| 点头部 | 歪头、轻轻闭眼 | 侧头眨眼、轻耸肩 |
+| 点手掌、腕表 | 轻声回应，击掌或看表 | 主动鼓劲，击掌或看表 |
+| 点衣服 | 理袖口 | 理袖口 |
+| 快速点三次 | 拨开头发 | 比耶 |
+| 自然待机 | 整理头发、理袖口、歪头 | 转肩、叉腰、踮脚 |
+
+- 两人还会挥手、看表、抬眼。每隔 12–30 秒选择动作，避开上一次待机动作。坐姿保持落座。点按后只保留最后一个待响应动作，面部反应淡回当时的训练情绪。
+- 触点来自当前帧骨骼的正交投影，跟随旋转、特写、裁切和手腕移动。相邻有效点击间隔小于 0.65 秒时累计。训练首页点衣服保留训练问答，点文字也能继续原有问候。触摸不产生训练记录、提醒或亲密度。
+- 运行 `./scripts/check.sh companion` 验证情绪衰减、可见性、时钟、投影与骨骼连续性。渲染脚本的 `--emotions <目录>` 输出同一机位的七种情绪，`--social <目录>` 输出关键帧，`--social-frames <目录>` 按每秒 30 帧输出对比序列。界面用例见 `CompanionLibraryTests.testTouchAndRotate` 和 `TrainingPlanTests.testTouchCompanionOnToday`。

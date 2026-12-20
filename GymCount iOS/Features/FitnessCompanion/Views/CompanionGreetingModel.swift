@@ -9,6 +9,8 @@ struct CompanionGreetingModel: View {
     let request: Int
     let active: Bool
     var activity: CompanionPose.Portrait = .standard
+    var social: CompanionScene?
+    var hitMap: CompanionTouchMap?
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var visible = true
@@ -33,7 +35,8 @@ struct CompanionGreetingModel: View {
     @ViewBuilder private var portrait: some View {
         if let renderer, renderer.character == character {
             CompanionViewport(renderer: renderer, playing: canPlay,
-                              content: .greeting(resting: resting, request: request, portrait: activity))
+                              content: .greeting(resting: resting, request: request, portrait: activity),
+                              social: social, hitMap: hitMap)
         } else {
             let poster = switch activity {
             case .goal: "-goal"

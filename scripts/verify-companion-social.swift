@@ -1,0 +1,97 @@
+import Foundation
+import simd
+
+extension VerifyCompanion3D {
+    static func verifySocial(_ character: CompanionCharacter) {
+        var scene = CompanionScene(character: character, bond: .close, feeling: .init(emotion: .expectant))
+        scene.touch = .head
+        precondition(scene.reaction == (character == .xinglan ? .tilt : .wink))
+        precondition(scene.response == (character == .xinglan ? .shy : .happy))
+        let trusted = CompanionScene(character: character, bond: .trusted, feeling: scene.feeling, request: 1, touch: .head)
+        precondition(trusted.response == .shy)
+        var heads: [SIMD4<Float>] = []
+        for mood in CompanionEmotion.allCases {
+            let sample = CompanionPose.Social(action: nil, age: 4, feeling: .init(emotion: mood), time: 4)
+            let pose = CompanionSocialClock.pose(scene, effect: sample, time: 4)
+            let up = pose.joints[CompanionBone.head.rawValue].columns.1
+            precondition(heads.allSatisfy { simd_distance($0, up) > 0.01 }, "Indistinct pose for \(mood)")
+            heads.append(up)
+        }
+        scene.touch = nil
+        var clock = CompanionSocialClock(interval: { 12 })
+        clock.update(scene, playing: true)
+        for i in 0...738 {
+            if i.isMultiple(of: 14) { clock.update(scene, playing: true) }
+            _ = clock.sample(at: Double(i)/60)
+            if (180...710).contains(i) { precondition(clock.cadence == .settled) }
+        }
+        precondition(clock.cadence == .moving && clock.active == .watch)
+        scene.request = 1
+        scene.touch = .palm
+        clock.update(scene, playing: true)
+        scene.request = 2
+        scene.touch = .head
+        clock.update(scene, playing: true)
+        for i in 739...860 { _ = clock.sample(at: Double(i)/60) }
+        precondition(clock.active == scene.reaction)
+        scene.request = 0
+        scene.touch = nil
+        clock.update(scene, playing: false)
+        precondition(clock.cadence == .settled)
+        for seated in [false, true] {
+            scene.seated = seated
+            var actions = scene.choices
+            for touch in CompanionTouch.allCases {
+                scene.touch = touch
+                if !actions.contains(scene.reaction) { actions.append(scene.reaction) }
+            }
+            for action in actions {
+                var last: CompanionPose?
+                for frame in 0...172 {
+                    let age = Float(frame)/60
+                    let effect = CompanionPose.Social(action: action, age: age, feeling: scene.feeling, time: 4+age)
+                    let pose = CompanionSocialClock.pose(scene, effect: effect, time: 4+age)
+                    verifyAttachments(pose)
+                    defer { last = pose }
+                    guard let last else { continue }
+                    for bone in CompanionBone.allCases {
+                        let a = pose.joints[bone.rawValue], b = last.joints[bone.rawValue]
+                        for axis in 0..<3 {
+                            precondition(simd_distance(a[axis], b[axis]) < 0.45,
+                                         "\(character) \(action) \(bone) flipped at \(frame)")
+                        }
+                    }
+                    for toe in [CompanionBone.leftToe, .rightToe] {
+                        let point = SIMD4<Float>(0,-7,12,1)
+                        let a = pose.joints[toe.rawValue], b = last.joints[toe.rawValue]
+                        precondition(simd_distance(a*point, b*point) < 0.001, "\(action) lost foot contact")
+                    }
+                }
+            }
+        }
+        let hit = CompanionTouchMap()
+        precondition(hit.target(at: .zero) == nil)
+        for angle: Float in [0, 0.7, -0.8, .pi] {
+            var pose = CompanionPose(.idle, character: character, progress: 0, time: 3, orbit: angle)
+            hit.project(pose)
+            func projected(_ bone: CompanionBone, _ offset: SIMD3<Float>) -> SIMD2<Float> {
+                let p = pose.view * (pose.joints[bone.rawValue] * SIMD4(offset,1))
+                return SIMD2(0.5,0.5) + SIMD2(p.x,-p.y)/pose.span
+            }
+            precondition(hit.target(at: projected(.head,[0,8,2])) == .head)
+            precondition(hit.target(at: projected(.leftForearm,CompanionBone.dial)) == .watch)
+            precondition(hit.target(at: projected(.rightPalm,[0,-6,0])) == .palm)
+            precondition(hit.target(at: projected(.jacket,[0,24,1])) == .outfit)
+            precondition(hit.target(at: projected(.rightArm,[0,-8,0])) == .outfit)
+            pose.frameCloseup()
+            hit.project(pose)
+            precondition(hit.target(at: [0.5,0.5]) == .head)
+        }
+        let point = CGPoint(x: 200,y: 110), offset = CGPoint(x: 100,y: 10)
+        for (i, action) in [CompanionTouch.head, .head, .playful].enumerated() {
+            precondition(hit.touch(at: point, side: 200, origin: offset, time: Double(i)/4) == action)
+        }
+        precondition(hit.touch(at: point, side: 200, origin: offset, time: 2) == .head)
+        print("PASS social gestures at 60 Hz, idle cadence, rotated targets and multiple taps")
+    }
+}
