@@ -84,6 +84,7 @@ run_sync() {
 
 run_charts() {
   run_swift_check record-charts "${WATCH_CORE[@]}" \
+    "GymCount iOS/Features/Records/RepTempo.swift" \
     "GymCount iOS/Features/Records/WorkoutSensorChannel.swift" \
     "GymCount iOS/Features/Records/WorkoutCurve.swift" \
     "GymCount iOS/Features/Trends/MuscleProjection.swift" \

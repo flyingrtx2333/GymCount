@@ -22,6 +22,7 @@
 | 哑铃实时训练、跟练与心率 | DumbbellTrainingStage FitnessCompanionView CompanionPortrait LiveSetMetrics LiveHeartRate | build sync |
 | 手机语音播报、鼓励 | TrainingVoice TrainingPromptFactory TrainingEncouragement | voice |
 | 训练计划、提醒 | TrainingPlan TrainingPlanHome PhoneTrainingReminder | fast |
+| 训练详情、动作节奏、逐次时间轴 | RecordDetailView RecordWholeWorkoutReport RecordTempoTimeline RepTempo RecordWorkoutTimeline | charts |
 | 记录模型、分组、存储 | PhoneWorkoutModels PhoneWorkoutStore RecordWholeWorkoutReport | records |
 | 记录筛选、时间范围、趋势统计 | RecordFilter RecordTrendMetrics PhoneHistoryPresentation | trends |
 | 编辑草稿、手动训练 | RecordEditorDraft RecordEditorView | records |

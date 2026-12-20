@@ -250,7 +250,7 @@ final class AllPhonePagesTests: XCTestCase {
         let app = launch(storage: "duo-whole-real-audit")
         let row = app.buttons.matching(identifier: "history-record").allElementsBoundByIndex.first(where: { $0.isHittable })
         XCTAssertNotNil(row); row?.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["whole-workout-report"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["record-total-reps"].firstMatch.waitForExistence(timeout: 10))
         shot(app, "whole-report")
         func reveal(_ element: XCUIElement) {
             for _ in 0..<8 {
@@ -264,6 +264,7 @@ final class AllPhonePagesTests: XCTestCase {
             }
             XCTFail("Report control is outside the visible detail column")
         }
+        reveal(app.descendants(matching: .any)["whole-workout-report"].firstMatch)
         let menu = app.buttons["report-set-menu-1"]
         reveal(menu); menu.tap(); app.buttons["report-split-set"].tap()
         XCTAssertTrue(app.buttons["report-split-save"].waitForExistence(timeout: 5))

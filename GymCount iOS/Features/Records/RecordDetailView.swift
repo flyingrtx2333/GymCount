@@ -14,6 +14,7 @@ struct RecordDetailView: View {
     #endif
     @State private var timeline: WorkoutTimeline?
     @State private var showSensors = false
+    @State private var selectedSet: UUID?
     @State private var timelineFailed = false
     @State private var timelineLoading = true
     @State private var timelineLoadID = UUID()
@@ -58,24 +59,15 @@ struct RecordDetailView: View {
                                     .fixedSize(horizontal: false, vertical: true)
                                     .accessibilityIdentifier("companion-highlight")
                             }
-                            if let report = item.workoutReport {
-                                RecordWholeWorkoutReport(report: report, totalReps: item.totalReps,
-                                                         maximumWeight: item.hasKnownWeight && !item.isBodyweightOnly ? item.maxWeight : nil,
-                                                         sourceMatches: item.reportMatchesCorrection, history: store.history,
-                                                         groupingEdited: item.reportGrouping != nil, hasSetEdits: item.setCorrections != nil,
-                                                         restoreValues: { store.restoreReportValues(id: item.id) },
-                                                         saveGrouping: { store.updateReportGrouping(id: item.id, groups: $0) })
-                            } else {
-                                (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16)) : AnyLayout(HStackLayout(spacing: 24))) {
-                                    RecordMetric(title: String(localized: "总次数"), value: String(localized: "\(item.totalReps) 次"))
-                                        .accessibilityElement(children: .ignore).accessibilityLabel(String(localized: "总次数"))
-                                        .accessibilityValue(String(localized: "\(item.totalReps) 次")).accessibilityIdentifier("record-total-reps")
-                                    if groupedDetail, !item.isBodyweightOnly, let volume = item.volume {
-                                        RecordMetric(title: String(localized: "总训练量"), value: String(localized: "\(volume.formatted()) 公斤"))
-                                    }
-                                    if item.hasKnownWeight && !item.isBodyweightOnly {
-                                        RecordMetric(title: String(localized: "最大重量"), value: String(localized: "\(item.maxWeight.formatted()) 公斤"))
-                                    }
+                            (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16)) : AnyLayout(HStackLayout(spacing: 24))) {
+                                RecordMetric(title: String(localized: "总次数"), value: String(localized: "\(item.totalReps) 次"))
+                                    .accessibilityElement(children: .ignore).accessibilityLabel(String(localized: "总次数"))
+                                    .accessibilityValue(String(localized: "\(item.totalReps) 次")).accessibilityIdentifier("record-total-reps")
+                                if groupedDetail, !item.isBodyweightOnly, let volume = item.volume {
+                                    RecordMetric(title: String(localized: "总训练量"), value: String(localized: "\(volume.formatted()) 公斤"))
+                                }
+                                if item.hasKnownWeight && !item.isBodyweightOnly {
+                                    RecordMetric(title: String(localized: "最大重量"), value: String(localized: "\(item.maxWeight.formatted()) 公斤"))
                                 }
                             }
                         }
@@ -96,28 +88,53 @@ struct RecordDetailView: View {
                     #endif
                     if let report = item.workoutReport {
                         Section {
+                            if item.reportMatchesCorrection,
+                               let set = report.sets.first(where: { $0.id == selectedSet }) ?? report.sets.first {
+                                let tempo = RepTempo(set: set, pauses: report.pauses)
+                                if tempo != nil || report.sets.count > 1 {
+                                    RecordTempoTimeline(tempo: tempo, sets: report.sets, selection: $selectedSet)
+                                }
+                            }
                             DisclosureGroup(isExpanded: $showSensors) {
+                                if item.reportMatchesCorrection, let bins = SessionHeatBins(report: report) {
+                                    RecordSessionHeatmap(bins: bins)
+                                }
                                 RecordReportSensors(id: item.id, startedAt: item.startTime, sets: report.sets)
                             } label: {
                                 Label(String(localized: "传感器数据"), systemImage: "waveform.path")
                                     .font(Studio.Fonts.section).frame(minHeight: Studio.controlHeight)
                                     .accessibilityIdentifier("record-sensors-disclosure")
                             }
+                            .overlay(alignment: .top) { Studio.line.frame(height: Studio.hairline) }
+                            .overlay(alignment: .bottom) { Studio.line.frame(height: Studio.hairline) }
                         }.listRowInsets(EdgeInsets(top: 4, leading: Studio.inset, bottom: 12, trailing: Studio.inset))
+                            .listRowBackground(Color.clear).listRowSeparator(.hidden)
+                        Section {
+                            RecordWholeWorkoutReport(report: report, selectedSet: $selectedSet,
+                                                     sourceMatches: item.reportMatchesCorrection, history: store.history,
+                                                     groupingEdited: item.reportGrouping != nil, hasSetEdits: item.setCorrections != nil,
+                                                     restoreValues: { store.restoreReportValues(id: item.id) },
+                                                     saveGrouping: { store.updateReportGrouping(id: item.id, groups: $0) })
+                        }.listRowInsets(EdgeInsets(top: 0, leading: Studio.inset, bottom: 12, trailing: Studio.inset))
                             .listRowBackground(Color.clear).listRowSeparator(.hidden)
                     } else if let timeline, timeline.id == item.id {
                         Section {
-                            if item.reportMatchesCorrection, !timeline.isPartial,
-                               let bins = SessionHeatBins(duration: timeline.duration, completions: timeline.detectedEvents) {
-                                RecordSessionHeatmap(bins: bins)
+                            if item.reportMatchesCorrection, let tempo = RepTempo(timeline: timeline) {
+                                RecordTempoTimeline(tempo: tempo)
                             }
                             DisclosureGroup(isExpanded: $showSensors) {
+                                if item.reportMatchesCorrection, !timeline.isPartial,
+                                   let bins = SessionHeatBins(duration: timeline.duration, completions: timeline.detectedEvents) {
+                                    RecordSessionHeatmap(bins: bins)
+                                }
                                 RecordWorkoutTimeline(timeline: timeline)
                             } label: {
                                 Label(String(localized: "传感器数据"), systemImage: "waveform.path")
                                     .font(Studio.Fonts.section).frame(minHeight: Studio.controlHeight)
                                     .accessibilityIdentifier("record-sensors-disclosure")
                             }
+                            .overlay(alignment: .top) { Studio.line.frame(height: Studio.hairline) }
+                            .overlay(alignment: .bottom) { Studio.line.frame(height: Studio.hairline) }
                         }.listRowInsets(EdgeInsets(top: 4, leading: Studio.inset, bottom: 12, trailing: Studio.inset))
                             .listRowBackground(Color.clear).listRowSeparator(.hidden)
                     } else if timelineLoading && item.isSummary && item.workoutReport == nil {

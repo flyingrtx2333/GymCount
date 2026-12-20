@@ -5,8 +5,56 @@ import CoreGraphics
 @main enum VerifyRecordCharts {
     static func main() {
         checkCurve()
+        checkTempo()
         checkProjection()
-        print("Timeline peaks, gaps, inspection and muscle callout bounds passed")
+        print("Rep tempo, timeline peaks, gaps, inspection and muscle callout bounds passed")
+    }
+
+    static func checkTempo() {
+        let origin = Date(timeIntervalSinceReferenceDate: 800_000_000)
+        func group(_ times: [Double?]) -> WorkoutReport.SetRecord {
+            let reps = times.enumerated().map { i, duration in
+                let end = origin.addingTimeInterval(Double(i + 1) * 3)
+                return WorkoutReport.Repetition(id: UUID(), completedAt: end,
+                    startedAt: duration.map { end.addingTimeInterval(-$0) }, weight: 10)
+            }
+            return .init(id: UUID(), exercise: .bicepCurl, repetitions: reps)
+        }
+        let set = group([0.9, 1, 1, 0.6, 0.6, 1, 1.1, 1.4, 1.6])
+        let tempo = RepTempo(set: set, pauses: [])!
+        precondition(tempo.measure == .lift && tempo.reference == 1)
+        precondition(tempo.seconds.indices.map { tempo.pace(at: $0) } ==
+                     [.steady, .steady, .steady, .fast, .fast, .steady, .steady, .slow, .slow])
+        precondition(tempo.changes == [.init(pace: .fast, indices: 3..<5), .init(pace: .slow, indices: 7..<9)])
+        precondition(tempo.plotPosition(at: 0) == 0.5 && tempo.plotPosition(at: 3)! < 0.35)
+        precondition(tempo.plotPosition(at: 7)! > 0.65 && tempo.plotPosition(at: 8)! > tempo.plotPosition(at: 7)!)
+        let gaps = RepTempo(set: group([1, 1, 0.6, nil, 0.6, 1, 1]), pauses: [])!
+        precondition(gaps.plotPosition(at: 3) == nil && gaps.changes.map(\.indices) == [2..<3, 4..<5])
+        let edges = RepTempo(set: group([0.8, 0.9, 1.1, 1.2]), pauses: [])!
+        precondition(edges.seconds.indices.allSatisfy { edges.pace(at: $0) == .steady })
+        let partial = RepTempo(set: group([1, nil, 1.4, 0]), pauses: [])!
+        precondition(partial.reference == nil && partial.seconds[1] == nil && partial.seconds[3] == nil)
+        precondition(partial.plotPosition(at: 0) == nil && partial.changes.isEmpty)
+        precondition(edges.changes.isEmpty)
+        var edited = set
+        edited.correctedCount = 10
+        precondition(RepTempo(set: edited, pauses: []) == nil)
+        edited = set
+        edited.exercise = .russianTwist
+        precondition(RepTempo(set: edited, pauses: []) == nil)
+        let old = group([nil, nil, nil, nil])
+        let fallback = RepTempo(set: old, pauses: [.init(startedAt: origin.addingTimeInterval(4),
+                                                       endedAt: origin.addingTimeInterval(5))])!
+        precondition(fallback.measure == .interval && fallback.seconds == [nil, nil, 3, 3])
+        let source = WorkoutSync.Record(id: UUID(), date: origin, exercise: "squat", totalReps: 5,
+                                        maxWeight: 10, duration: 25)
+        var timeline = try! WorkoutTimeline(source: source, origin: origin,
+            acceleration: (0...125).map { .init(t: Double($0)/5, x: 0, y: 0, z: 0) },
+            motion: [], detectedEvents: [1, 3, 5, 21, 22], feedbackEvents: nil, algorithmVersion: nil)
+        let intervals = RepTempo(timeline: timeline)!
+        precondition(intervals.seconds == [nil, 2, 2, nil, 1] && intervals.pace(at: 4) == .fast)
+        timeline.isPartial = true
+        precondition(RepTempo(timeline: timeline) == nil)
     }
 
     static func checkCurve() {

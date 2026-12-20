@@ -13,8 +13,7 @@ private func reportTime(_ seconds: TimeInterval) -> String {
 // recorded repetition times, health measurements, or the source set structure.
 struct RecordWholeWorkoutReport: View {
     let report: WorkoutReport
-    let totalReps: Int
-    let maximumWeight: Double?
+    @Binding var selectedSet: UUID?
     let sourceMatches: Bool
     let history: [PhoneTrainingSession]
     let groupingEdited: Bool
@@ -25,7 +24,6 @@ struct RecordWholeWorkoutReport: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reducedMotion
     @ScaledMetric(relativeTo: .caption2) private var setLabelHeight: CGFloat = 24
-    @State private var selectedSet: UUID?
     @State private var expandedSets = true
     @State private var expandedComparison = false
     @State private var splittingSet: WorkoutReport.SetRecord?
@@ -35,24 +33,10 @@ struct RecordWholeWorkoutReport: View {
         ExerciseType.allCases.filter { exercise in report.sets.contains { $0.exercise == exercise } }
     }
     private var selected: WorkoutReport.SetRecord? { report.sets.first { $0.id == selectedSet } }
-    private var columns: [GridItem] {
-        Array(repeating: GridItem(.flexible(), alignment: .leading), count: typeSize.isAccessibilitySize ? 1 : 2)
-    }
-    private var hasSecondarySummary: Bool {
-        maximumWeight != nil || report.pauseDuration > 0 || (sourceMatches && report.estimatedMovementEnergyKcal != nil) ||
-        (sourceMatches && (report.hasKnownWeights || (report.sets.count > 1 && report.intervalDuration != nil)))
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 10) {
-                timeSummary
-                if hasSecondarySummary { secondarySummary }
-            }
+            sessionMetrics
             if sourceMatches, exercises.count > 1 { exerciseTotals }
-            if sourceMatches, let bins = SessionHeatBins(report: report) {
-                RecordSessionHeatmap(bins: bins)
-            }
             VStack(alignment: .leading, spacing: 4) {
                 if hasSetEdits {
                     Text(String(localized: "已修正组数据，时间轴保留原始采样。")).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
@@ -92,39 +76,33 @@ struct RecordWholeWorkoutReport: View {
             }
     }
 
-    private var timeSummary: some View {
-        LazyVGrid(columns: columns, alignment: .leading, spacing: 12) {
-            RecordMetric(title: reportText("Repetitions"), value: String(localized: "\(totalReps) 次"))
-                .accessibilityElement(children: .ignore).accessibilityLabel(String(localized: "总次数"))
-                .accessibilityValue(String(localized: "\(totalReps) 次")).accessibilityIdentifier("record-total-reps")
+    private var sessionMetrics: some View {
+        VStack(alignment: .leading, spacing: 14) {
             let measured = sourceMatches ? report.measuredDuration : nil
             let partial = measured != nil && report.activeDuration == nil
-            RecordMetric(title: partial ? String(localized: "已测时长") : String(localized: "训练时长"),
-                         value: measured.map(reportTime) ?? "—")
+            LabeledContent(partial ? String(localized: "已测时长") : String(localized: "训练时长"),
+                           value: measured.map(reportTime) ?? "—")
                 .accessibilityIdentifier("report-training-duration")
-        }
-    }
-
-    private var secondarySummary: some View {
-        VStack(alignment: .leading, spacing: 8) {
+            if sourceMatches, report.hasKnownWeights, report.sets.contains(where: { $0.exercise.equipment != .bodyweight }) {
+                Divider().overlay(Studio.line)
+                LabeledContent(String(localized: "总训练量"), value: String(localized: "\(report.totalWeight.formatted()) 公斤"))
+            }
             if sourceMatches, report.sets.count > 1, let interval = report.intervalDuration {
-                summaryRow(reportText("Between sets"), value: reportTime(interval))
+                Divider().overlay(Studio.line)
+                LabeledContent(reportText("Between sets"), value: reportTime(interval))
             }
             if report.pauseDuration > 0 {
-                summaryRow(reportText("Paused"), value: reportTime(report.pauseDuration))
-            }
-            if let maximumWeight {
-                summaryRow(reportText("Maximum load"), value: maximumWeight.formatted() + " " + reportText("Kilograms"))
-            }
-            if sourceMatches, report.hasKnownWeights, report.sets.contains(where: { $0.exercise.equipment != .bodyweight }) {
-                summaryRow(String(localized: "总训练量"), value: report.totalWeight.formatted() + " " + reportText("Kilograms"))
+                Divider().overlay(Studio.line)
+                LabeledContent(reportText("Paused"), value: reportTime(report.pauseDuration))
             }
             if sourceMatches, let energy = report.estimatedMovementEnergyKcal {
-                summaryRow(reportText("Movement energy (est.)"),
-                           value: energy.formatted(.number.precision(.fractionLength(0...1))) + " kcal")
+                Divider().overlay(Studio.line)
+                LabeledContent(reportText("Movement energy (est.)"),
+                               value: energy.formatted(.number.precision(.fractionLength(0...1))) + " kcal")
                     .accessibilityIdentifier("report-active-energy")
             }
-        }
+            Divider().overlay(Studio.line)
+        }.font(Studio.Fonts.body).monospacedDigit()
     }
 
     private func summaryRow(_ title: String, value: String) -> some View {

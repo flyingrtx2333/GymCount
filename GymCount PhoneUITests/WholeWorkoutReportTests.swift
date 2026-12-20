@@ -15,7 +15,7 @@ final class WholeWorkoutReportPhoneTests: XCTestCase {
         let row = app.buttons["history-record"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 15), "Install the actual motion-derived report into the isolated store first")
         row.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["whole-workout-report"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["record-total-reps"].firstMatch.waitForExistence(timeout: 5))
         return app
     }
 
@@ -61,6 +61,19 @@ final class WholeWorkoutReportPhoneTests: XCTestCase {
         let row = app.buttons["history-record"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         row.tap()
+        let tempo = app.descendants(matching: .any)["rep-tempo"].firstMatch
+        XCTAssertTrue(tempo.waitForExistence(timeout: 5))
+        let plot = app.descendants(matching: .any)["tempo-plot"].firstMatch
+        reveal(plot, in: app)
+        XCTAssertTrue(plot.isHittable)
+        plot.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue((plot.value as? String)?.contains("秒") == true)
+        saveEvidence(app, "session-rep-tempo")
+        let start = plot.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+        let previousY = plot.frame.minY
+        start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -120)))
+        XCTAssertLessThan(plot.frame.minY, previousY)
+        openSensors(in: app)
         let heatmap = app.descendants(matching: .any)["record-session-heatmap"].firstMatch
         XCTAssertTrue(heatmap.waitForExistence(timeout: 5))
         reveal(heatmap, in: app)
@@ -142,7 +155,9 @@ final class WholeWorkoutReportPhoneTests: XCTestCase {
     @MainActor
     func testRealReportEnglishDark() {
         let app = launch(english: true, dark: true)
-        XCTAssertTrue(app.staticTexts["Training Time"].exists)
+        let duration = app.descendants(matching: .any)["report-training-duration"].firstMatch
+        reveal(duration, in: app)
+        XCTAssertTrue(duration.label.contains("Training Time") || app.staticTexts["Training Time"].exists)
         XCTAssertFalse(app.staticTexts["Session"].exists)
         XCTAssertFalse(app.staticTexts["Movement"].exists)
         XCTAssertFalse(app.staticTexts["0 kg"].exists, "Capture has no recorded load")
