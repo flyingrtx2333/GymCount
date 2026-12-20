@@ -7,54 +7,19 @@ struct RecordTempoTimeline: View {
     var selection: Binding<UUID?> = .constant(nil)
     @Environment(\.dynamicTypeSize) private var typeSize
     private var selectedIndex: Int { sets.firstIndex { $0.id == selection.wrappedValue } ?? 0 }
-    private var stacked: Bool { typeSize >= .xxLarge }
+    @Environment(\.accessibilityReduceMotion) private var reducedMotion
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            (stacked ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())) {
-                Text(String(localized: "动作节奏")).font(.title3.weight(.semibold))
-                    .accessibilityAddTraits(.isHeader).accessibilityIdentifier("rep-tempo")
-                if !stacked { Spacer(minLength: 4) }
-                if sets.count > 1 {
-                    let current = selectedIndex
-                    let mixed = sets.contains { $0.exercise != sets[current].exercise }
-                    Menu {
-                        ForEach(sets.indices, id: \.self) { i in
-                            Button {
-                                selection.wrappedValue = sets[i].id
-                            } label: {
-                                if i == current { Label(setTitle(i, mixed: mixed), systemImage: "checkmark") }
-                                else { Text(setTitle(i, mixed: mixed)) }
-                            }.accessibilityIdentifier("tempo-set-\(i + 1)")
-                        }
-                    } label: {
-                        HStack(spacing: 5) {
-                            Text(setTitle(current, mixed: mixed))
-                            Image(systemName: "chevron.down").font(Studio.Fonts.axis)
-                        }.font(.footnote.weight(.medium)).frame(minHeight: Studio.controlHeight)
-                    }.accessibilityIdentifier("tempo-set-picker")
-                } else if sets.count == 1 {
-                    Text(String(localized: "第 \(1) 组")).font(.footnote.weight(.medium))
-                }
-            }
+        VStack(alignment: .leading, spacing: compact ? 8 : 10) {
+            header
             if let tempo {
                 if let reference = tempo.reference {
                     let changes = tempo.changes
-                    ViewThatFits(in: .horizontal) {
-                        HStack(alignment: .bottom, spacing: 12) {
-                            metric(tempo.measure, reference).fixedSize()
-                            Spacer(minLength: 0)
-                            legend.fixedSize().padding(.bottom, 9)
-                        }
-                        VStack(alignment: .leading, spacing: 8) {
-                            metric(tempo.measure, reference)
-                            legend
-                        }
-                    }
-                    .padding(.top, compact ? 0 : 6)
-                    RepTempoPlot(tempo: tempo, initialIndex: changes.last?.indices.lowerBound, height: compact ? 140 : 184)
+                    metric(tempo.measure, reference)
+                    RepTempoPlot(tempo: tempo, initialIndex: changes.last?.indices.lowerBound,
+                                 height: compact ? 118 : 152)
                         .id(sets.isEmpty ? nil : sets[selectedIndex].id)
-                        .padding(.vertical, compact ? 6 : 15)
+                        .padding(.vertical, compact ? 3 : 5)
                     Text(tempo.summary(changes))
                         .font(.callout).fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("tempo-summary")
@@ -69,9 +34,69 @@ struct RecordTempoTimeline: View {
             } else {
                 Text(String(localized: "暂无逐次计时")).font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
             }
-        }.foregroundStyle(Studio.ink)
-            .padding(.bottom, 12)
-            .onGeometryChange(for: Bool.self) { $0.size.width < 360 } action: { compact = $0 }
+            if sets.count > 1 { setPicker }
+        }
+        .foregroundStyle(Studio.ink)
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Studio.surface, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Studio.line, lineWidth: Studio.hairline))
+        .onGeometryChange(for: Bool.self) { $0.size.width < 360 } action: { compact = $0 }
+    }
+
+    private var header: some View {
+        let stacked = typeSize >= .xxLarge
+        return (stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout())) {
+            Text(String(localized: "动作节奏")).font(.title2.bold())
+                .accessibilityAddTraits(.isHeader).accessibilityIdentifier("rep-tempo")
+            if !stacked { Spacer(minLength: 4) }
+            if !sets.isEmpty {
+                let mixed = sets.contains { $0.exercise != sets[selectedIndex].exercise }
+                Text(setTitle(selectedIndex, mixed: mixed))
+                    .font(.subheadline.weight(.medium)).foregroundStyle(Studio.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("tempo-current-set")
+            }
+        }
+    }
+
+    private var setPicker: some View {
+        let current = selectedIndex
+        return ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 8) {
+                    ForEach(sets.indices, id: \.self) { i in
+                        let set = sets[i]
+                        let selected = i == current
+                        Button {
+                            selection.wrappedValue = set.id
+                        } label: {
+                            Text(setTitle(i, mixed: false))
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(selected ? Studio.onAccent : Studio.ink)
+                                .padding(.horizontal, 15)
+                                .frame(minHeight: 36)
+                                .background(selected ? Studio.accent : Studio.ink.opacity(0.055), in: Capsule())
+                                .frame(minHeight: Studio.controlHeight)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(RecordPressStyle())
+                        .accessibilityLabel(setTitle(i, mixed: true))
+                        .accessibilityValue(String(localized: "\(set.totalReps) 次"))
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                        .accessibilityIdentifier("tempo-set-\(i + 1)")
+                        .id(set.id)
+                    }
+                }
+            }
+            .scrollIndicators(.hidden)
+            .accessibilityIdentifier("tempo-set-picker")
+            .onChange(of: sets[current].id, initial: true) { old, new in
+                withAnimation(old == new ? nil : RecordMotion.animation(reduced: reducedMotion)) {
+                    proxy.scrollTo(new, anchor: .center)
+                }
+            }
+        }
     }
 
     private func setTitle(_ index: Int, mixed: Bool) -> String {
@@ -82,22 +107,14 @@ struct RecordTempoTimeline: View {
     }
 
     private func metric(_ measure: RepTempo.Measure, _ time: TimeInterval) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(measure.medianTitle).font(.footnote).foregroundStyle(Studio.muted)
-            RecordNumberText(value: tempoSeconds(time), numberFont: .title.bold(), unitFont: Studio.Fonts.section)
+        let label = Text(measure.medianTitle).font(.subheadline).foregroundStyle(Studio.muted)
+        let value = RecordNumberText(value: tempoSeconds(time), numberFont: .title3.bold(), unitFont: .subheadline.weight(.semibold))
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) { label; value }.fixedSize()
+            VStack(alignment: .leading, spacing: 3) { label; value }
         }.accessibilityElement(children: .combine)
     }
 
-    private var legend: some View {
-        HStack(spacing: 14) {
-            ForEach([RepTempo.Pace.fast, .steady, .slow], id: \.self) { pace in
-                HStack(spacing: 5) {
-                    Circle().fill(pace.color).frame(width: 9, height: 9)
-                    Text(pace.title).font(.footnote)
-                }
-            }
-        }
-    }
 }
 
 private func tempoSeconds(_ value: Double) -> String {
@@ -106,10 +123,12 @@ private func tempoSeconds(_ value: Double) -> String {
 }
 
 private extension RepTempo {
-    func summary(_ changes: [Change]) -> String {
-        guard !changes.isEmpty else { return String(localized: "本组节奏稳定") }
+    func summary(_ changes: [Change]) -> AttributedString {
+        guard !changes.isEmpty else { return AttributedString(String(localized: "本组节奏稳定")) }
         let parts: [String]
+        let paces: [Pace]
         if changes.count <= 2 {
+            paces = changes.map(\.pace)
             parts = changes.map { change in
                 let fast = change.pace == .fast
                 let first = change.indices.lowerBound + 1
@@ -128,10 +147,19 @@ private extension RepTempo {
         } else {
             let fast = changes.filter { $0.pace == .fast }.reduce(0) { $0 + $1.indices.count }
             let slow = changes.filter { $0.pace == .slow }.reduce(0) { $0 + $1.indices.count }
+            paces = [fast > 0 ? Pace.fast : nil, slow > 0 ? Pace.slow : nil].compactMap { $0 }
             parts = [fast > 0 ? String(localized: "\(fast) 次偏快") : nil,
                      slow > 0 ? String(localized: "\(slow) 次偏慢") : nil].compactMap { $0 }
         }
-        return parts.count == 2 ? String(localized: "\(parts[0])，\(parts[1])") : parts[0]
+        let sentence = parts.count == 2 ? String(localized: "\(parts[0])，\(parts[1])") : parts[0]
+        var result = AttributedString(sentence)
+        for (part, pace) in zip(parts, paces) {
+            if let range = result.range(of: part) {
+                result[range].foregroundColor = pace == .fast
+                    ? Studio.adaptive(0xAE510C, 0xFFAB63) : Studio.adaptive(0x2264AF, 0x91BCFF)
+            }
+        }
+        return result
     }
 }
 
@@ -320,7 +348,7 @@ private struct RepTempoPlot: View {
 
     private func draw(_ context: inout GraphicsContext, _ layout: PlotLayout) {
         let h = height, w = layout.width
-        let band = CGRect(x: 0, y: h * 0.36, width: w, height: h * 0.28)
+        let band = CGRect(x: 0, y: h * 0.38, width: w, height: h * 0.24)
         context.fill(Path(band), with: .color(RepTempo.Pace.steady.color.opacity(0.09)))
         var midline = Path()
         midline.move(to: CGPoint(x: 0, y: h / 2))
@@ -348,12 +376,12 @@ private struct RepTempoPlot: View {
             curve.addCurve(to: b, control1: CGPoint(x: a.x + dx, y: a.y), control2: CGPoint(x: b.x - dx, y: b.y))
             let shading = GraphicsContext.Shading.linearGradient(Gradient(colors: [from.color, to.color]),
                                                                   startPoint: a, endPoint: b)
-            context.stroke(curve, with: shading, style: StrokeStyle(lineWidth: 3.6, lineCap: .round))
+            context.stroke(curve, with: shading, style: StrokeStyle(lineWidth: 3.2, lineCap: .round))
         }
         context.stroke(axes, with: .color(Studio.muted.opacity(0.4)), lineWidth: 0.7)
         for i in layout.range {
             guard let p = layout.point(i, tempo), let pace = tempo.pace(at: i) else { continue }
-            let radius = min(layout.spacing * 0.4, focus == i ? 6.7 : 6)
+            let radius = min(layout.spacing * 0.4, focus == i ? 6.5 : 5)
             let dot = Path(ellipseIn: CGRect(x: p.x - radius, y: p.y - radius, width: radius * 2, height: radius * 2))
             context.fill(dot, with: .color(pace.color))
             context.stroke(dot, with: .color(Studio.surface), lineWidth: 1.25)

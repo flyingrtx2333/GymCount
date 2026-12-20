@@ -108,6 +108,17 @@ final class WholeWorkoutReportPhoneTests: XCTestCase {
         reveal(setChart, in: app)
         XCTAssertTrue((setChart.value as? String ?? "").contains("第 2 组"))
         saveEvidence(app, "group-regions-single-rep-boundary-light")
+        let tempoSet = app.buttons["tempo-set-2"]
+        reveal(tempoSet, in: app)
+        tempoSet.tap()
+        XCTAssertTrue(tempoSet.isSelected)
+        let current = app.descendants(matching: .any)["tempo-current-set"].firstMatch
+        XCTAssertTrue(current.label.contains("第 2 组"))
+        let clear = app.buttons["report-clear-set"]
+        reveal(clear, in: app)
+        clear.tap()
+        reveal(app.buttons["tempo-set-1"], in: app)
+        XCTAssertTrue(app.buttons["tempo-set-1"].isSelected)
         openSensors(in: app)
         let sensors = app.descendants(matching: .any)["workout-sensor-chart"].firstMatch
         reveal(sensors, in: app)

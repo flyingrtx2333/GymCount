@@ -5,7 +5,7 @@ func reportText(_ key: String) -> String {
     NSLocalizedString(key, tableName: "WholeWorkout", comment: "")
 }
 
-private func reportTime(_ seconds: TimeInterval) -> String {
+func reportTime(_ seconds: TimeInterval) -> String {
     Duration.seconds(max(0, seconds)).formatted(.time(pattern: seconds >= 3600 ? .hourMinuteSecond : .minuteSecond))
 }
 
@@ -76,33 +76,25 @@ struct RecordWholeWorkoutReport: View {
             }
     }
 
-    private var sessionMetrics: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            let measured = sourceMatches ? report.measuredDuration : nil
-            let partial = measured != nil && report.activeDuration == nil
-            LabeledContent(partial ? String(localized: "已测时长") : String(localized: "训练时长"),
-                           value: measured.map(reportTime) ?? "—")
-                .accessibilityIdentifier("report-training-duration")
-            if sourceMatches, report.hasKnownWeights, report.sets.contains(where: { $0.exercise.equipment != .bodyweight }) {
+    @ViewBuilder private var sessionMetrics: some View {
+        let interval = sourceMatches && report.sets.count > 1 ? report.intervalDuration : nil
+        let energy = sourceMatches ? report.estimatedMovementEnergyKcal : nil
+        if interval != nil || report.pauseDuration > 0 || energy != nil {
+            VStack(alignment: .leading, spacing: 14) {
+                if let interval {
+                    LabeledContent(reportText("Between sets"), value: reportTime(interval))
+                }
+                if report.pauseDuration > 0 {
+                    LabeledContent(reportText("Paused"), value: reportTime(report.pauseDuration))
+                }
+                if let energy {
+                    LabeledContent(reportText("Movement energy (est.)"),
+                                   value: energy.formatted(.number.precision(.fractionLength(0...1))) + " kcal")
+                        .accessibilityIdentifier("report-active-energy")
+                }
                 Divider().overlay(Studio.line)
-                LabeledContent(String(localized: "总训练量"), value: String(localized: "\(report.totalWeight.formatted()) 公斤"))
-            }
-            if sourceMatches, report.sets.count > 1, let interval = report.intervalDuration {
-                Divider().overlay(Studio.line)
-                LabeledContent(reportText("Between sets"), value: reportTime(interval))
-            }
-            if report.pauseDuration > 0 {
-                Divider().overlay(Studio.line)
-                LabeledContent(reportText("Paused"), value: reportTime(report.pauseDuration))
-            }
-            if sourceMatches, let energy = report.estimatedMovementEnergyKcal {
-                Divider().overlay(Studio.line)
-                LabeledContent(reportText("Movement energy (est.)"),
-                               value: energy.formatted(.number.precision(.fractionLength(0...1))) + " kcal")
-                    .accessibilityIdentifier("report-active-energy")
-            }
-            Divider().overlay(Studio.line)
-        }.font(Studio.Fonts.body).monospacedDigit()
+            }.font(Studio.Fonts.body).monospacedDigit()
+        }
     }
 
     private func summaryRow(_ title: String, value: String) -> some View {

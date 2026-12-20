@@ -19,37 +19,37 @@ struct RecordDetailView: View {
     @State private var timelineLoading = true
     @State private var timelineLoadID = UUID()
     @State private var requestedTimeline = false
-    private let exerciseIconSize: CGFloat = 72
     let id: UUID
     var edit: (PhoneTrainingSession) -> Void
     var delete: (PhoneTrainingSession) -> Void
+
+    private func tempoSection<Sensors: View>(_ tempo: RepTempo?, sets: [WorkoutReport.SetRecord] = [],
+                                             @ViewBuilder sensors: @escaping () -> Sensors) -> some View {
+        Section {
+            if tempo != nil || sets.count > 1 {
+                RecordTempoTimeline(tempo: tempo, sets: sets, selection: $selectedSet)
+                    .listRowInsets(EdgeInsets(top: 4, leading: Studio.inset, bottom: 2, trailing: Studio.inset))
+            }
+            DisclosureGroup(isExpanded: $showSensors, content: sensors) {
+                Label(String(localized: "传感器数据"), systemImage: "waveform.path")
+                    .font(.body.weight(.semibold)).frame(minHeight: 52)
+                    .accessibilityIdentifier("record-sensors-disclosure")
+            }
+            .padding(.horizontal, 4)
+            .overlay(alignment: .bottom) { Studio.line.frame(height: Studio.hairline) }
+        }
+        .listRowInsets(EdgeInsets(top: 4, leading: Studio.inset, bottom: 12, trailing: Studio.inset))
+        .listRowBackground(Color.clear).listRowSeparator(.hidden)
+    }
+
     var body: some View {
         Group {
             if let item = store.history.first(where: { $0.id == id }) {
-                let groupedDetail = !item.isSummary && item.exercises.count > 1
                 List {
                     if let error = store.storageError { Text(error).foregroundStyle(.red) }
                     Section {
-                        VStack(alignment: .leading, spacing: Studio.spacing) {
-                            VStack(alignment: .leading, spacing: 6) {
-                                if !groupedDetail {
-                                    ForEach(item.exercises, id: \.self) { exercise in
-                                        HStack(alignment: .center, spacing: 12) {
-                                            RecordExerciseIcon(exercise: exercise, size: exerciseIconSize)
-                                            VStack(alignment: .leading, spacing: 3) {
-                                                Text(exercise.recordName).font(Studio.Fonts.title)
-                                                Text((exercise.muscles.map(\.title) + [exercise.equipment.title]).joined(separator: " · "))
-                                                    .font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
-                                                    .fixedSize(horizontal: false, vertical: true)
-                                                    .accessibilityIdentifier("exercise-tags-\(exercise.rawValue)")
-                                            }
-                                        }
-                                    }
-                                }
-                                Text(item.startTime.formatted(date: .abbreviated, time: .shortened))
-                                    .font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
-                                    .padding(.leading, groupedDetail || item.exercises.isEmpty || typeSize.isAccessibilitySize ? 0 : exerciseIconSize + 12)
-                            }
+                        VStack(alignment: .leading, spacing: 14) {
+                            RecordDetailHeader(item: item)
                             if companion.isShown,
                                let entry = journey.insights.journal.first(where: { $0.id == item.id }),
                                let cue = journey.dialogue.highlight(entry) {
@@ -59,19 +59,8 @@ struct RecordDetailView: View {
                                     .fixedSize(horizontal: false, vertical: true)
                                     .accessibilityIdentifier("companion-highlight")
                             }
-                            (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16)) : AnyLayout(HStackLayout(spacing: 24))) {
-                                RecordMetric(title: String(localized: "总次数"), value: String(localized: "\(item.totalReps) 次"))
-                                    .accessibilityElement(children: .ignore).accessibilityLabel(String(localized: "总次数"))
-                                    .accessibilityValue(String(localized: "\(item.totalReps) 次")).accessibilityIdentifier("record-total-reps")
-                                if groupedDetail, !item.isBodyweightOnly, let volume = item.volume {
-                                    RecordMetric(title: String(localized: "总训练量"), value: String(localized: "\(volume.formatted()) 公斤"))
-                                }
-                                if item.hasKnownWeight && !item.isBodyweightOnly {
-                                    RecordMetric(title: String(localized: "最大重量"), value: String(localized: "\(item.maxWeight.formatted()) 公斤"))
-                                }
-                            }
                         }
-                    }.listRowInsets(EdgeInsets(top: 12, leading: Studio.inset, bottom: 12, trailing: Studio.inset))
+                    }.listRowInsets(EdgeInsets(top: 0, leading: Studio.inset, bottom: 10, trailing: Studio.inset))
                         .listRowBackground(Color.clear).listRowSeparator(.hidden)
                     #if DEBUG || GYMCOUNT_INTERNAL_LEADERBOARD
                     if leaderboard.enabled, let rank = leaderboard.rank, let week = leaderboard.week,
@@ -87,28 +76,14 @@ struct RecordDetailView: View {
                     }
                     #endif
                     if let report = item.workoutReport {
-                        Section {
-                            if item.reportMatchesCorrection,
-                               let set = report.sets.first(where: { $0.id == selectedSet }) ?? report.sets.first {
-                                let tempo = RepTempo(set: set, pauses: report.pauses)
-                                if tempo != nil || report.sets.count > 1 {
-                                    RecordTempoTimeline(tempo: tempo, sets: report.sets, selection: $selectedSet)
-                                }
+                        let sets = item.reportMatchesCorrection ? report.sets : []
+                        let current = sets.first { $0.id == selectedSet } ?? sets.first
+                        tempoSection(current.flatMap { RepTempo(set: $0, pauses: report.pauses) }, sets: sets) {
+                            if item.reportMatchesCorrection, let bins = SessionHeatBins(report: report) {
+                                RecordSessionHeatmap(bins: bins)
                             }
-                            DisclosureGroup(isExpanded: $showSensors) {
-                                if item.reportMatchesCorrection, let bins = SessionHeatBins(report: report) {
-                                    RecordSessionHeatmap(bins: bins)
-                                }
-                                RecordReportSensors(id: item.id, startedAt: item.startTime, sets: report.sets)
-                            } label: {
-                                Label(String(localized: "传感器数据"), systemImage: "waveform.path")
-                                    .font(Studio.Fonts.section).frame(minHeight: Studio.controlHeight)
-                                    .accessibilityIdentifier("record-sensors-disclosure")
-                            }
-                            .overlay(alignment: .top) { Studio.line.frame(height: Studio.hairline) }
-                            .overlay(alignment: .bottom) { Studio.line.frame(height: Studio.hairline) }
-                        }.listRowInsets(EdgeInsets(top: 4, leading: Studio.inset, bottom: 12, trailing: Studio.inset))
-                            .listRowBackground(Color.clear).listRowSeparator(.hidden)
+                            RecordReportSensors(id: item.id, startedAt: item.startTime, sets: report.sets)
+                        }
                         Section {
                             RecordWholeWorkoutReport(report: report, selectedSet: $selectedSet,
                                                      sourceMatches: item.reportMatchesCorrection, history: store.history,
@@ -118,25 +93,13 @@ struct RecordDetailView: View {
                         }.listRowInsets(EdgeInsets(top: 0, leading: Studio.inset, bottom: 12, trailing: Studio.inset))
                             .listRowBackground(Color.clear).listRowSeparator(.hidden)
                     } else if let timeline, timeline.id == item.id {
-                        Section {
-                            if item.reportMatchesCorrection, let tempo = RepTempo(timeline: timeline) {
-                                RecordTempoTimeline(tempo: tempo)
+                        tempoSection(item.reportMatchesCorrection ? RepTempo(timeline: timeline) : nil) {
+                            if item.reportMatchesCorrection, !timeline.isPartial,
+                               let bins = SessionHeatBins(duration: timeline.duration, completions: timeline.detectedEvents) {
+                                RecordSessionHeatmap(bins: bins)
                             }
-                            DisclosureGroup(isExpanded: $showSensors) {
-                                if item.reportMatchesCorrection, !timeline.isPartial,
-                                   let bins = SessionHeatBins(duration: timeline.duration, completions: timeline.detectedEvents) {
-                                    RecordSessionHeatmap(bins: bins)
-                                }
-                                RecordWorkoutTimeline(timeline: timeline)
-                            } label: {
-                                Label(String(localized: "传感器数据"), systemImage: "waveform.path")
-                                    .font(Studio.Fonts.section).frame(minHeight: Studio.controlHeight)
-                                    .accessibilityIdentifier("record-sensors-disclosure")
-                            }
-                            .overlay(alignment: .top) { Studio.line.frame(height: Studio.hairline) }
-                            .overlay(alignment: .bottom) { Studio.line.frame(height: Studio.hairline) }
-                        }.listRowInsets(EdgeInsets(top: 4, leading: Studio.inset, bottom: 12, trailing: Studio.inset))
-                            .listRowBackground(Color.clear).listRowSeparator(.hidden)
+                            RecordWorkoutTimeline(timeline: timeline)
+                        }
                     } else if timelineLoading && item.isSummary && item.workoutReport == nil {
                         Section { ProgressView(String(localized: "时间轴")).accessibilityIdentifier("timeline-loading") }
                             .listRowBackground(Color.clear)
@@ -154,17 +117,6 @@ struct RecordDetailView: View {
                             missingTimeline
                         }.listRowInsets(EdgeInsets(top: 8, leading: Studio.inset, bottom: 8, trailing: Studio.inset))
                             .listRowBackground(Color.clear).listRowSeparator(.hidden)
-                    }
-                    if item.workoutReport == nil && (item.displayDuration != nil || (!groupedDetail && item.volume != nil)) {
-                        Section {
-                            if let duration = item.displayDuration {
-                                LabeledContent(String(localized: "训练时长"), value: RecordTrendMetric.clock(duration))
-                                    .accessibilityIdentifier("record-training-duration")
-                            }
-                            if !groupedDetail, let volume = item.volume { LabeledContent(String(localized: "总训练量"), value: String(localized: "\(volume.formatted()) 公斤")) }
-                        }.font(Studio.Fonts.body)
-                            .listRowInsets(EdgeInsets(top: 12, leading: Studio.inset, bottom: 12, trailing: Studio.inset))
-                            .listRowBackground(Color.clear)
                     }
                     if !item.isSummary {
                         ForEach(item.exercises, id: \.self) { exercise in
@@ -267,5 +219,141 @@ struct RecordDetailView: View {
             guard !Task.isCancelled else { return }
             timeline = nil; timelineFailed = true; timelineLoading = false
         }
+    }
+}
+
+private struct RecordDetailHeader: View {
+    let item: PhoneTrainingSession
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var compact = false
+
+    var body: some View {
+        let exercises = item.exercises
+        VStack(alignment: .leading, spacing: 12) {
+            if exercises.count == 1, let exercise = exercises.first {
+                HStack(spacing: 2) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(exercise.recordName)
+                            .font(.largeTitle.bold())
+                            .minimumScaleFactor(0.8)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityAddTraits(.isHeader)
+                        Text((exercise.muscles.map(\.title) + [exercise.equipment.title]).joined(separator: " · "))
+                            .font(.subheadline).foregroundStyle(Studio.muted)
+                            .accessibilityIdentifier("exercise-tags-\(exercise.rawValue)")
+                        date
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if !typeSize.isAccessibilitySize {
+                        artwork(exercise)
+                    }
+                }
+            } else {
+                if item.isSummary {
+                    ForEach(exercises, id: \.self) { exercise in
+                        RecordExerciseLabel(exercise: exercise, size: 48)
+                    }
+                }
+                date
+            }
+            let values = metrics
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 14) {
+                    ForEach(values) { value in metric(value) }
+                }
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    row(values)
+                    LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading),
+                                        GridItem(.flexible(), alignment: .leading)], spacing: 14) {
+                        ForEach(values) { value in metric(value) }
+                    }
+                }
+            }
+        }
+        .foregroundStyle(Studio.ink)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: Bool.self) { $0.size.width < 360 } action: { compact = $0 }
+    }
+
+    private func artwork(_ exercise: ExerciseType) -> some View {
+        let width: CGFloat = typeSize >= .xxLarge ? 106 : (compact ? 132 : 156)
+        let height: CGFloat = compact ? 124 : 168
+        // The upright curls have transparent side margins. Crop below the waist.
+        let curl = exercise == .bicepCurl || exercise == .hammerCurl
+        let side = curl ? width * 1.28 : min(width, height)
+        return Image(exercise.icon).renderingMode(.original).resizable().scaledToFit()
+            .frame(width: side, height: side)
+            .frame(width: width, height: min(side, height), alignment: .top)
+            .clipped()
+            .mask(LinearGradient(colors: [.black, .clear], startPoint: UnitPoint(x: 0.5, y: 0.78), endPoint: .bottom))
+            .accessibilityHidden(true)
+    }
+
+    private var date: some View {
+        Text(item.startTime.formatted(date: .abbreviated, time: .shortened))
+            .font(.subheadline).foregroundStyle(Studio.muted)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private struct Metric: Identifiable {
+        let id: String
+        let title: String
+        let value: String
+    }
+
+    private var metrics: [Metric] {
+        let weighted = !item.isBodyweightOnly && item.hasKnownWeight
+        var result = [Metric(id: "record-total-reps", title: String(localized: "总次数"),
+                             value: String(localized: "\(item.totalReps) 次"))]
+        if weighted {
+            result.append(Metric(id: "record-max-weight", title: String(localized: "最大重量"),
+                                 value: String(localized: "\(item.maxWeight.formatted()) 公斤")))
+        }
+        let volume: Double?
+        if let report = item.workoutReport {
+            let measured = item.reportMatchesCorrection ? report.measuredDuration : nil
+            let partial = measured != nil && report.activeDuration == nil
+            result.append(Metric(id: "report-training-duration",
+                                 title: partial ? String(localized: "已测时长") : String(localized: "训练时长"),
+                                 value: measured.map(reportTime) ?? "—"))
+            volume = item.reportMatchesCorrection && report.hasKnownWeights ? report.totalWeight : nil
+        } else {
+            if let duration = item.displayDuration {
+                result.append(Metric(id: "record-training-duration", title: String(localized: "训练时长"),
+                                     value: RecordTrendMetric.clock(duration)))
+            }
+            volume = item.volume
+        }
+        if weighted, let volume {
+            result.append(Metric(id: "record-volume", title: String(localized: "总训练量"),
+                                 value: String(localized: "\(volume.formatted()) 公斤")))
+        }
+        return result
+    }
+
+    private func row(_ values: [Metric]) -> some View {
+        HStack(spacing: 0) {
+            ForEach(values) { value in
+                if value.id != values.first?.id {
+                    Spacer(minLength: 8)
+                    Rectangle().fill(Studio.line).frame(width: Studio.hairline, height: 34)
+                    Spacer(minLength: 8)
+                }
+                metric(value).fixedSize()
+                    .frame(maxWidth: values.count <= 2 ? .infinity : nil, alignment: .leading)
+            }
+        }
+    }
+
+    private func metric(_ value: Metric) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(value.title).font(.footnote).foregroundStyle(Studio.muted)
+            RecordNumberText(value: value.value, numberFont: .title.bold(), unitFont: .subheadline.weight(.medium))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(value.title).accessibilityValue(value.value)
+        .accessibilityIdentifier(value.id)
     }
 }
