@@ -19,6 +19,7 @@
 | 角色名、开关、恢复上次选择 | `Views/CompanionPreferences`，设置入口在 `../Settings/RecordSettingsView` |
 | 切换、预览、拖动 | `Views/CompanionLibrary`、`Views/CompanionStage`、`Animation/CompanionPose+Preview` |
 | 问候、记笔记、看表 | `Views/CompanionGreetingModel`、`Animation/CompanionGreetingClock`、`Animation/CompanionPose` |
+| 组间休息、擦汗、舒展、喝水、举手击掌 | `Playback/CompanionRest`、`Animation/CompanionRestMotion`、`Mesh/CompanionMesh+Equipment`、`Views/FitnessCompanionView` |
 | 跟练卡片、放大、鼓励 | `Views/FitnessCompanionView`、`Views/CompanionPortrait` |
 | 延迟、丢包、动作切换 | `Playback/CompanionMotion`、`Playback/CompanionPlayback` |
 | 两人腕表上的 watchOS 计数屏 | `Rendering/CompanionWatchFace`、`Mesh/CompanionMesh+Arms`、`Rendering/CompanionViewport` 和 `Rendering/CompanionShaders` 的材质 25 |
@@ -121,3 +122,11 @@
 | complete | 今天的计划都完成了。 | 计划全拿下！ |
 | memory | 上次练的，我还记得呢。 | 上次的记录，我可没忘！ |
 | ready | 我在，按你的节奏来。 | 我来帮你数，随时开练！ |
+
+## V1.2.3 组间休息
+
+- iPhone 只在手表已连接、明确进入 `resting`、有休息时钟且本组有次数时开始互动。时间从末次动作后 15 秒算起。心率更新、打开大图和重新进入训练页沿用原时间。暂停、闲置、断连、换动作和继续训练都会结束互动。Watch 计数、休息提醒和保存逻辑保持原样。
+- 星澜会拢头发，绯羽会舒展肩臂。两人按组别轮换擦汗、喝水和放松动作，在准备提醒前看表再抬头。水瓶放在长凳上，拿起和放下时由同一只手握住，饮水时瓶嘴跟随头部。减弱动态效果下沿用静态坐姿，不发起击掌。
+- 休息开始 6.5 秒后，角色用现有气泡回应一次。有上一组同动作的可靠次数、上一组至少 3 次且本组持平或更多时，才比较次数。其他情况沿用角色的休息台词或邀请。中文使用小 Y 和轻柔版 F2，四种界面语言均显示对应文字。自动语音沿用训练语音、休息和鼓励开关，前台可见时才尝试起播，错过时机或遇到报数就跳过。
+- 本组至少 3 次时，星澜从第 2 组起每隔 3 组、绯羽从第 2 组起每隔 2 组邀请一次。举手后约 6.5 秒内可以点手掌或对话气泡，放大时也可以点角色。击掌只回应一次，没回应就收手。互动不改变训练记录、共同天数或亲密度。
+- 内部版可在「开发者工具 → 预览角色 → 训练状态 → 组间休息」查看模拟的第 2 组。默认上组 8 次、本组 10 次。用 `AllPhonePagesTests/testRestHighFiveAndReturnToTraining` 验证点击手掌和切回训练，`./scripts/check.sh companion` 回放两人动作、碰触、时间窗和恢复。原生渲染器脚本 `scripts/render-companion-poster.swift --rest <目录>` 输出关键帧。

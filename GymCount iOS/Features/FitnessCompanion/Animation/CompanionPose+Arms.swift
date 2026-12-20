@@ -132,7 +132,7 @@ extension CompanionPose {
                     start = Self.apply(waist,hip)
                     relaxed = rz(0.36+0.056*air) * ry(1.01) * rx(0.17)
                 } else {
-                    start = [-20.8,55.46,25.5]
+                    start = [-20.8,motion.rest == nil ? 55.46 : 60.2,25.5]
                     relaxed = rx(-1.38+0.052*air) * ry(2.5)
                 }
                 let target = Self.apply(body,[1.7,31.2,32.1])
@@ -187,6 +187,16 @@ extension CompanionPose {
 
         if let social = motion.social, var hand = palm, move == .idle {
             socialArm(social, side:s, shoulder:shoulder, elbow:&elbow, wrist:&wrist, palm:&hand, curl:&curl)
+            palm = hand
+        }
+        if let rest = motion.rest, var hand = palm, move == .rest {
+            if s > 0 {
+                wrist = [21,60.7,29.5]
+                elbow = Self.bend(shoulder,wrist,[0.78,-1,-0.51],armLength,25)
+                hand = tr(wrist) * rx(-1.37) * ry(-2.49)
+                curl = 0.26
+            }
+            restArm(rest, side:s, shoulder:shoulder, elbow:&elbow, wrist:&wrist, palm:&hand, curl:&curl, fan:&fan)
             palm = hand
         }
         let upper = Self.link(shoulder,elbow,armLength)

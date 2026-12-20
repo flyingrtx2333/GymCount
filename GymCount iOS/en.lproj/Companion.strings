@@ -69,3 +69,11 @@
 "feiyu.touch.watch" = "Timekeeper reporting in!|On your mark!";
 "feiyu.touch.outfit" = "Sleeves up, let’s go!|Pretty sharp, right?";
 "feiyu.touch.playful" = "Ha! Got you!|Quick hands! Rematch?";
+"xinglan.break.more" = "More reps than last set. Nicely done.";
+"xinglan.break.same" = "Same reps as last set. Got it.";
+"xinglan.break.moreFive" = "More than last set. High five?";
+"xinglan.break.sameFive" = "You matched the last set. High five?";
+"feiyu.break.more" = "More reps this set, partner!";
+"feiyu.break.same" = "You matched the last set!";
+"feiyu.break.moreFive" = "You beat the last set! Up high!";
+"feiyu.break.sameFive" = "Same reps as last set! Up high!";

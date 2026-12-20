@@ -180,7 +180,6 @@ struct CompanionViewport: UIViewRepresentable {
                     ? socialClock.sample(at: now, orbit: orbit, speech: speech)
                     : CompanionPose(scene.seated ? .rest : .idle, character: scene.character, progress: 0, orbit: orbit)
                 if closeup { pose.frameCloseup() }
-                input.hitMap?.project(pose)
                 let target = speech == nil ? socialClock.cadence : .moving
                 if cadence != target {
                     cadence = target
@@ -202,6 +201,7 @@ struct CompanionViewport: UIViewRepresentable {
             }
             performance.apply(speech, to: &pose, at: input.playing ? now : nil)
             dynamics.apply(to: &pose, at: input.playing ? now : nil)
+            input.hitMap?.project(pose)
             let dial = input.watchFace.flatMap { watch.display($0, at: .now, queue: input.renderer.queue) }
             input.renderer.encode(pose, into: buffer, pass: pass, dial: dial)
             buffer.present(drawable)

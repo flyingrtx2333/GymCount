@@ -52,11 +52,14 @@ struct CompanionPose {
         let glance: Float
         let relaxedStance: Bool
         let social: Social?
+        let rest: CompanionRestMotion?
     }
 
     init(_ move: Move, character: CompanionCharacter, progress: Float, time t: Float = 0, tap: Float = 12,
          rep: Float = 12, sway: Float = 0, orbit: Float = 0, tilt: Float = 0,
-         portrait: Portrait = .standard, faceTime: Float? = nil, editAge: Float = 12, social: Social? = nil) {
+         portrait: Portrait = .standard, faceTime: Float? = nil, editAge: Float = 12, social: Social? = nil,
+         rest: CompanionRestMotion? = nil) {
+        let social = rest?.social ?? social
         self.character = character
         self.move = move
         let gesture = move == .idle || social != nil ? portrait.gesture ?? .wave : .wave
@@ -257,6 +260,7 @@ struct CompanionPose {
             advance += social.forward
             if relaxedStance { pelvis.y += social.heel*8.2 }
         }
+        if let rest { restExpression(rest) }
         if life > t {
             // Keep the main gesture settled. Only small movements accompany the eyes.
             let idle = life - t
@@ -315,7 +319,8 @@ struct CompanionPose {
         let bar: V = [0,93-29*p,-34+11*p]
         if move == .bench { joints[CompanionBone.bar.rawValue] = tr(bar) }
         let motion = Motion(move: move, time: t, progress: p, mid: mid, drive: drive, air: air,
-                            editAge: editAge, greeting: greeting, glance: glance, relaxedStance: relaxedStance, social: social)
+                            editAge: editAge, greeting: greeting, glance: glance, relaxedStance: relaxedStance,
+                            social: social, rest: rest)
         let shrug = lift + (quiet ? 0 : 0.51*air + 0.57*bounce - 0.46*nod)
         let protraction = advance + (quiet ? 0 : 0.29*air)
         for side: Float in [-1,1] {

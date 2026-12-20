@@ -23,7 +23,7 @@ struct DumbbellTrainingStage<VoiceButton: View>: View {
         VStack(spacing: 0) {
             header
             FitnessCompanionView(workout: workout, connected: connected, motion: live.motion,
-                                 stage: .init(side: side, active: active))
+                                 stageSide: side, active: active)
         }
         .padding(.bottom, 8)
         .frame(width: min(viewport.width, 640))

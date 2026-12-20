@@ -41,6 +41,7 @@ private struct CompanionPreview: View {
     @State private var count = 0
     @State private var session = UUID()
     @State private var started = Date.now
+    @State private var lastRep = Date.now
     @Environment(\.locale) private var appLocale
 
     private var strings: Bundle {
@@ -52,10 +53,15 @@ private struct CompanionPreview: View {
     var body: some View {
         List {
             Section {
+                // Isolated, unsaved example for the existing phase picker.
+                let inBreak = phase == .resting
+                let reps = inBreak ? (count == 0 ? 10 : count) : count
                 FitnessCompanionView(workout: LiveWorkoutState(
-                    id: session, startedAt: started, exercise: exercise, weight: exercise.usesManualCounting ? 0 : 5,
-                    group: 1, repetitions: count, total: count, activityAt: started,
-                    phase: phase, liveRepetition: repetition), connected: connected, strings: strings)
+                    id: session, startedAt: inBreak ? lastRep.addingTimeInterval(-90) : started,
+                    exercise: exercise, weight: exercise.usesManualCounting ? 0 : 5,
+                    group: inBreak ? 2 : 1, repetitions: reps, total: reps + (inBreak ? 8 : 0),
+                    activityAt: inBreak ? lastRep : started, phase: phase, liveRepetition: repetition,
+                    previousSetReps: inBreak ? 8 : nil, hasRestClock: inBreak), connected: connected, strings: strings)
                     .environment(\.locale, language.isEmpty ? appLocale : Locale(identifier: language))
                     .id(language + session.uuidString)
             }
@@ -80,6 +86,10 @@ private struct CompanionPreview: View {
                     ForEach([LiveWorkoutState.Phase.training, .resting, .idle, .paused, .review, .saving], id: \.self) {
                         Text($0.title).tag($0)
                     }
+                }
+                .accessibilityIdentifier("preview-training-phase")
+                .onChange(of: phase) {
+                    if phase == .resting { lastRep = .now.addingTimeInterval(-15) }
                 }
                 Toggle("手表已连接", isOn: $connected)
                 Button("模拟一次动作") {

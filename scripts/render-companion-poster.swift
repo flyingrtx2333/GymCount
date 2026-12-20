@@ -17,6 +17,10 @@ import MetalKit
             try renderReactions(device, to: URL(fileURLWithPath: args[2]), full: args[1] == "--reaction-frames")
             return
         }
+        if args.count == 3, args[1] == "--rest" {
+            try renderRest(device, to: URL(fileURLWithPath: args[2]))
+            return
+        }
         if args.count == 3, args[1] == "--speech" {
             try renderSpeech(device, to: URL(fileURLWithPath: args[2]))
             return
@@ -168,6 +172,23 @@ import MetalKit
                 dynamics.apply(to: &pose, at: time)
                 let file = ch.rawValue + String(format: "-%03d.png", i)
                 try autoreleasepool { try render(pose, with: renderer, to: directory.appendingPathComponent(file)) }
+            }
+        }
+    }
+
+    static func renderRest(_ device: MTLDevice, to directory: URL) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        for ch in CompanionCharacter.allCases {
+            let renderer = try CompanionRenderer(device: device, artwork: ch.sourceArtwork(), character: ch)
+            let times: [Float] = [0,1.6,2.3,2.7,6.6,8.13,9,15.7,16.55,17.13,17.61,18.45,19.2,20.06,27.6,29.8]
+            for group in 1...2 {
+                for (i,t) in times.enumerated() {
+                    let sample = CompanionRestMotion(time: t, character: ch, group: group, preparation: 30,
+                                                     invites: group == 2, contact: group == 2 ? 8 : nil)
+                    let pose = CompanionPose(.rest, character: ch, progress: 0, time: t, rest: sample)
+                    let file = ch.rawValue + String(format: "-%d-%02d.png", group,i)
+                    try autoreleasepool { try render(pose, with: renderer, to: directory.appendingPathComponent(file)) }
+                }
             }
         }
     }

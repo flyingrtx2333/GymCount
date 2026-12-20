@@ -2,7 +2,45 @@ import Foundation
 import simd
 
 extension VerifyCompanion3D {
+    static func verifyRestMotion(_ character: CompanionCharacter) {
+        for group in 1...3 {
+            var last: CompanionPose?
+            for i in 0...2070 {
+                let t = Float(i)/60
+                let sample = CompanionRestMotion(time: t, character: character, group: group, preparation: 30,
+                                                 invites: group != 1, contact: group == 2 ? 8 : nil)
+                let pose = CompanionPose(.rest,character: character,progress: 0,time: t,rest: sample)
+                verifyAttachments(pose)
+                func joint(_ bone: CompanionBone) -> simd_float4x4 { pose.joints[bone.rawValue] }
+                for bone in [CompanionBone.leftRadius,.rightRadius,.leftArm,.rightArm] {
+                    precondition(abs(simd_length(joint(bone).columns.1)-1) < 0.001, "Stretched arm at \(t)")
+                }
+                if sample.lift == 1 {
+                    let spout = joint(.bottle) * SIMD4(0,12.5,0,1)
+                    let lips = joint(.head) * SIMD4(0,4.3,11.65,1)
+                    precondition(simd_distance(spout,lips) < 0.01)
+                } else if sample.hasBottle && sample.lift == 0 {
+                    precondition(abs(joint(.bottle).columns.3.y-43.4) < 0.001)
+                }
+                if sample.lift > 0 {
+                    let grip = joint(.rightPalm) * SIMD4(0,-5.2,4.14,1)
+                    precondition(simd_distance(grip,joint(.bottle).columns.3) < 0.02, "Bottle slipped at \(t)")
+                }
+                defer { last = pose }
+                guard let last else { continue }
+                for bone in CompanionBone.allCases {
+                    let a = joint(bone), b = last.joints[bone.rawValue]
+                    for axis in 0..<3 {
+                        precondition(simd_distance(a[axis],b[axis]) < 0.36, "Rest \(character) \(bone) flipped at \(t)")
+                    }
+                }
+            }
+        }
+        print("PASS \(character) bench, bottle, palm and rest transitions")
+    }
+
     static func verifySocial(_ character: CompanionCharacter) {
+        verifyRestMotion(character)
         let bytes = Data([0,0,0, 170,180,0, 200,0,180, 0,0,0])
         let track = CompanionSpeech(bytes)!
         precondition(CompanionSpeech(Data([1,2,3,4])) == nil)

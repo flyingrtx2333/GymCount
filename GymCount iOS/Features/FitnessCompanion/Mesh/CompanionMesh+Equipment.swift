@@ -3,6 +3,15 @@ import Foundation
 
 extension CompanionMeshBuilder {
     mutating func equipment() {
+        joint = .bottle
+        let color = character == .xinglan ? aqua : mint
+        loft([[-8.4,0.1,0.1,0],[-8.3,2.9,2.9,0],[-7.7,3.3,3.3,0],
+              [-5,3.28,3.28,0],[3,2.96,2.96,0],[6,3.3,3.3,0],[7.6,2.85,2.85,0],
+              [8.3,1.82,1.82,0]],color,4,sides:20)
+        rod([0,-7.46,0],[0,-6.72,0],3.36,piping,4)
+        rod([0,7.55,0],[0,9.44,0],2.87,indigo,4)
+        rod([0,9.35,0],[0,10,0],2.68,piping,4)
+        rod([0,9.95,0],[0,12.5,0],1.12,color,4)
         joint = .clipboard
         // A bevelled wooden back, paper on the side facing the writer.
         let bevel: [SIMD2<Float>] = [[0.01,-1],[0.965,-1],[1,-0.6],[1,0.6],[0.965,1],[0.01,1]]

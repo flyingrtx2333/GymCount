@@ -94,6 +94,11 @@ enum VerifyCompanionJourney {
             for actor in CompanionCharacter.allCases {
                 let companion = CompanionPersonality(character: actor, bond: .meeting, bundle: bundle)
                 expectedClips.insert(actor.rawValue + ".welcome")
+                for response in CompanionPersonality.SetResponse.allCases {
+                    let line = companion.setLine(response)
+                    precondition(!line.text.isEmpty && line.text == lines[line.id], "Missing \(lang) \(line.id)")
+                    expectedClips.insert(line.id)
+                }
                 for line in CompanionHomeVoice.Line.allCases {
                     expectedClips.insert(actor.rawValue + ".home." + line.rawValue)
                 }

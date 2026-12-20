@@ -69,3 +69,11 @@
 "feiyu.touch.watch" = "시간은 내가 잴게!|난 언제든 준비 완료!";
 "feiyu.touch.outfit" = "소매 걷고 시작하자!|이 옷 꽤 멋지지?";
 "feiyu.touch.playful" = "하하, 잡았다!|손이 빠른데? 한 판 더?";
+"xinglan.break.more" = "이번엔 지난 세트보다 더 했네요.";
+"xinglan.break.same" = "지난 세트랑 같은 횟수예요. 적어 뒀어요.";
+"xinglan.break.moreFive" = "지난 세트보다 더 했네요. 하이파이브!";
+"xinglan.break.sameFive" = "지난 세트랑 같은 횟수예요. 하이파이브!";
+"feiyu.break.more" = "파트너, 이번 세트에 더 많이 했어!";
+"feiyu.break.same" = "지난 세트랑 동점이야!";
+"feiyu.break.moreFive" = "지난 세트보다 더 했어! 하이파이브!";
+"feiyu.break.sameFive" = "지난 세트 따라잡았어! 하이파이브!";

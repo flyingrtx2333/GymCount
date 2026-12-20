@@ -10,6 +10,8 @@ struct CompanionWorkoutFrame {
     let playing: Bool
     let orbit: Float
     let tilt: Float
+    var rest: CompanionRest?
+    var contact: Date?
 }
 
 // The card and enlarged view share one clock. Neither the animation nor the
@@ -72,6 +74,11 @@ struct CompanionWorkoutFrame {
             velocity = 0
         }
         previous = input.playing ? (date,p) : nil
+        if input.playing, input.move == .rest, let rest = input.rest, rest.character == character {
+            let sample = rest.motion(at: date, contact: input.contact, tap: tap)
+            return CompanionPose(.rest, character: character, progress: 0, time: Float(date.timeIntervalSince(rest.start)),
+                                 orbit: input.orbit, tilt: input.tilt, rest: sample)
+        }
         return CompanionPose(input.move, character: character, progress:p, time:t, tap:tap, rep:rep, sway:angle,
                              orbit:input.orbit, tilt:input.tilt)
     }

@@ -10,10 +10,16 @@ struct CompanionPortrait: View {
     let resting: Bool
     let motion: PhoneLiveMotion?
     let repetition: UUID?
-    @Binding var request: Int
+    let request: Int
     let animating: Bool
     let strings: Bundle
     let side: CGFloat
+    let rest: CompanionRest?
+    let contact: Date?
+    let inviting: Bool
+    let respond: () -> Void
+
+    @State private var cardMap = CompanionTouchMap()
 
     @State private var renderer: CompanionRenderer?
     @State private var playback = CompanionPlayback()
@@ -31,17 +37,24 @@ struct CompanionPortrait: View {
         return resting ? .rest : .idle
     }
 
+    private func open() {
+        angle = .zero
+        expanded = true
+    }
+
     var body: some View {
-        Button {
-            angle = .zero
-            expanded = true
-        } label: {
-            model(playing: animating && !expanded, angle: .zero)
-                .frame(width: side, height: side)
-                .contentShape(Rectangle())
-        }
-        .accessibilityLabel(Text(character.previewTitle(in: strings)))
-        .accessibilityIdentifier("companion-3d-open")
+        model(playing: animating && !expanded, angle: .zero, map: cardMap)
+            .frame(width: side, height: side)
+            .contentShape(Rectangle())
+            .onTapGesture { point in
+                if inviting && cardMap.hitsRaisedPalm(at: point, side: side) { respond() }
+                else { open() }
+            }
+            .accessibilityElement()
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { open() }
+            .accessibilityLabel(Text(character.previewTitle(in: strings)))
+            .accessibilityIdentifier("companion-3d-open")
         .task(id: character) {
             let selected = await CompanionAssets.load(character)
             if !Task.isCancelled { renderer = selected }
@@ -63,7 +76,7 @@ struct CompanionPortrait: View {
                                     .truncatingRemainder(dividingBy: 2 * .pi)
                                 angle.height = max(-0.21, min(0.32, angle.height - gesture.translation.height * scale * 0.32))
                             })
-                        .onTapGesture { request += 1 }
+                        .onTapGesture { respond() }
                         .accessibilityElement()
                         .accessibilityLabel(Text(character.name(in: strings)))
                         .accessibilityValue(Text(verbatim: "\(Int((offset.width * 180 / .pi).rounded()))°"))
@@ -92,13 +105,14 @@ struct CompanionPortrait: View {
         }
     }
 
-    @ViewBuilder private func model(playing: Bool, angle: CGSize) -> some View {
+    @ViewBuilder private func model(playing: Bool, angle: CGSize, map: CompanionTouchMap? = nil) -> some View {
         if let renderer, renderer.character == character {
             let input = CompanionWorkoutFrame(move: move, exercise: exercise, motion: motion, repetition: repetition,
                                      request: request, playing: playing, orbit: Float(angle.width),
-                                     tilt: Float(max(-0.21,min(0.32,angle.height))))
+                                     tilt: Float(max(-0.21,min(0.32,angle.height))), rest: rest, contact: contact)
             CompanionViewport(renderer: renderer, playing: playing, content: .workout(playback, input),
-                              watchFace: dial, redrawStaticDial: reduceMotion && scenePhase == .active)
+                              watchFace: dial, redrawStaticDial: reduceMotion && scenePhase == .active,
+                              hitMap: inviting && playing ? map : nil)
         } else {
             // Also covers devices without an available Metal device.
             Image(character.assetPrefix + (resting ? "-rest" : "-idle")).resizable().scaledToFit()

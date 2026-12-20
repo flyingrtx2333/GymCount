@@ -39,6 +39,7 @@ enum CompanionBone: Int, CaseIterable {
     // One more joint at the last crease of each long finger.
     case leftLittleEnd, leftRingEnd, leftMiddleEnd, leftIndexEnd
     case rightLittleEnd, rightRingEnd, rightMiddleEnd, rightIndexEnd
+    case bottle
 }
 
 // Both the mesh and the pose solver use these rest-space knuckles. The thumb

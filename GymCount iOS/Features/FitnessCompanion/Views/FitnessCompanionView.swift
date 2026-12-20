@@ -6,17 +6,13 @@ import FoundationModels
 
 /// The companion follows the same Watch snapshot as the counter.
 struct FitnessCompanionView: View {
-    struct Stage {
-        let side: CGFloat
-        let active: Bool
-    }
-
     var companion = CompanionPreferences()
     let workout: LiveWorkoutState
     let connected: Bool
     var strings: Bundle = .main
     var motion: PhoneLiveMotion? = nil
-    var stage: Stage? = nil
+    var stageSide: CGFloat?
+    var active = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
     @Environment(\.scenePhase) private var scenePhase
@@ -26,15 +22,86 @@ struct FitnessCompanionView: View {
     @State private var request = 0
     @State private var reply: String?
     @State private var portraitVisible = true
+    @State private var spotlight: CompanionRest?
+    @State private var highFive: (id: CompanionRest.ID, time: Date)?
+    @State private var answered = 0
+    @State private var celebrating = false
+
+    private var rest: CompanionRest? {
+        CompanionRest(workout, character: companion.character, connected: connected, reduceMotion: reduceMotion)
+    }
+
+    private var visibleRest: CompanionRest? {
+        guard scenePhase == .active, portraitVisible, active else { return nil }
+        return rest
+    }
+
+    private var contact: Date? {
+        guard let highFive, highFive.id == rest?.id else { return nil }
+        return highFive.time
+    }
+
+    private var inviting: Bool { spotlight?.invites == true && spotlight == visibleRest && contact == nil }
+
+    private var persona: CompanionPersonality {
+        .init(character: companion.character, bond: journey.insights.bond, bundle: strings)
+    }
+
+    private func restLine(_ plan: CompanionRest) -> CompanionPersonality.Line {
+        switch plan.comparison {
+        case .more: return persona.setLine(plan.invites ? .moreFive : .more)
+        case .same: return persona.setLine(plan.invites ? .sameFive : .same)
+        case nil:
+            if plan.invites { return persona.touchLine(.palm, turn: plan.character == .xinglan ? 0 : 1) }
+            return persona.dialogueLine(.init(.pause), turn: journey.dialogue.offset + plan.id.group)
+        }
+    }
+
+    private func respond() {
+        guard connected else { return }
+        let now = Date()
+        if inviting, let plan = visibleRest, plan.canTap(at: now) {
+            highFive = (plan.id, now)
+            celebrating = true
+            speaker?.respond(persona.touchLine(.palm, turn: plan.character == .xinglan ? 1 : 0).id)
+        } else if contact.map({ now.timeIntervalSince($0) >= 1.5 }) ?? true {
+            celebrating = false
+            spotlight = nil
+            request += 1
+        }
+    }
+
+    private var visibleLine: String {
+        if celebrating, contact != nil, let plan = visibleRest {
+            return persona.touchLine(.palm, turn: plan.character == .xinglan ? 1 : 0).text
+        }
+        if let plan = spotlight, plan == visibleRest, contact == nil {
+            return restLine(plan).text
+        }
+        return reply ?? message
+    }
+
+    // No repeating timer. Only the bubble boundaries need a SwiftUI update.
+    private func showRest(_ plan: CompanionRest?) async {
+        spotlight = nil
+        guard let plan, plan.end > .now, contact == nil else { return }
+        do {
+            try await Task.sleep(for: .seconds(max(0,plan.cue.timeIntervalSinceNow)))
+            guard !Task.isCancelled, plan.end > .now else { return }
+            spotlight = plan
+            if motion != nil { speaker?.offer(restLine(plan).id, during: plan) }
+            try await Task.sleep(for: .seconds(max(0,plan.end.timeIntervalSinceNow)))
+            if !Task.isCancelled { spotlight = nil }
+        } catch { return }
+    }
 
     private var resting: Bool { workout.phase == .resting || workout.phase == .idle }
     private var motionEnabled: Bool {
-        (stage?.active ?? true) && portraitVisible && !reduceMotion && scenePhase == .active
+        active && portraitVisible && !reduceMotion && scenePhase == .active
     }
     private var message: String {
         guard connected else { return String(localized: "我陪你等手表连接。", bundle: strings, locale: locale) }
         if resting || workout.phase == .training {
-            let persona = CompanionPersonality(character: companion.character, bond: journey.insights.bond, bundle: strings)
             return persona.line(.init(resting ? .pause : .start), turn: journey.dialogue.offset + max(0, workout.group - 1))
         }
         return String(localized: "我在，按你的节奏来。", bundle: strings, locale: locale)
@@ -48,7 +115,8 @@ struct FitnessCompanionView: View {
         let model = CompanionPortrait(character: companion.character, exercise: workout.exercise, dial: dial,
                                       training: connected && workout.phase == .training,
                                       resting: connected && resting, motion: motion, repetition: workout.liveRepetition,
-                                      request: $request, animating: motionEnabled, strings: strings, side: stage?.side ?? 120)
+                                      request: request, animating: motionEnabled, strings: strings, side: stageSide ?? 120,
+                                      rest: rest, contact: contact, inviting: inviting, respond: respond)
         if #available(iOS 18, *) {
             model.onScrollVisibilityChange(threshold: 0.01) { portraitVisible = $0 }
         } else {
@@ -70,11 +138,11 @@ struct FitnessCompanionView: View {
         let moment = Moment(phase: workout.phase, connected: connected, exercise: workout.exercise,
                             group: workout.group, request: request, character: companion.character, bond: journey.insights.bond)
         Group {
-            if let stage {
+            if let stageSide {
                 VStack(spacing: 0) {
                     portrait
                         .frame(minWidth: 0, maxWidth: .infinity)
-                        .frame(height: stage.side)
+                        .frame(height: stageSide)
                         .contentShape(Rectangle())
                         .clipped()
                         .background { DumbbellTrainingRoom() }
@@ -94,14 +162,32 @@ struct FitnessCompanionView: View {
             }
         }
         .buttonStyle(.plain)
+        .task(id: visibleRest) { await showRest(visibleRest) }
+        .task(id: contact) {
+            guard let contact else { return }
+            try? await Task.sleep(for: .seconds(max(0,contact.timeIntervalSinceNow + 3.6)))
+            if !Task.isCancelled { celebrating = false }
+        }
+        .onChange(of: visibleRest) { old, new in
+            if old != nil && old != new {
+                celebrating = false
+                speaker?.stop()
+            }
+        }
+        .sensoryFeedback(.impact(weight: .light), trigger: celebrating) { _, new in new && motion != nil }
         .onChange(of: request) {
             guard connected, request > 0 else { return }
+            if let rest, !reduceMotion,
+               !CompanionRestMotion.allowsVoice(group: rest.id.group, elapsed: Float(-rest.start.timeIntervalSinceNow)) {
+                return
+            }
             speaker?.respond(tappedLine.id)
         }
         .onDisappear { speaker?.stop() }
         .task(id: moment) {
             reply = nil
-            guard request > 0, connected else { return }
+            guard request != answered, connected else { return }
+            answered = request
             reply = tappedLine.text
             // Keep the visible reply aligned with the recorded line.
             if speaker?.enabled == true { return }
@@ -126,18 +212,17 @@ struct FitnessCompanionView: View {
     }
 
     private var tappedLine: CompanionPersonality.Line {
-        let persona = CompanionPersonality(character: companion.character, bond: journey.insights.bond, bundle: strings)
         return persona.dialogueLine(.init(resting ? .pause : .reply),
                                      turn: journey.dialogue.offset + request + max(0, workout.group - 1))
     }
 
     private var encouragement: some View {
-        Button { request += 1 } label: {
+        Button(action: respond) {
             let name = Text(companion.character.name(in: strings)).font(Studio.Fonts.control)
-            let text = Text(reply ?? message).fixedSize(horizontal: false, vertical: true)
-            if stage != nil {
+            let text = Text(visibleLine).fixedSize(horizontal: false, vertical: true)
+            if stageSide != nil {
                 HStack(spacing: 8) {
-                    Image(systemName: "bubble.left.and.text.bubble.right.fill")
+                    Image(systemName: inviting ? "hand.raised.fill" : "bubble.left.and.text.bubble.right.fill")
                         .font(Studio.Fonts.body).foregroundStyle(Studio.accent)
                     name.foregroundStyle(Studio.accent)
                     text.font(Studio.Fonts.body).foregroundStyle(Studio.ink)
@@ -154,13 +239,13 @@ struct FitnessCompanionView: View {
                         text.font(Studio.Fonts.caption).foregroundStyle(Studio.muted)
                     }
                     Spacer(minLength: 0)
-                    Image(systemName: "bubble.left").foregroundStyle(Studio.muted)
+                    Image(systemName: inviting ? "hand.raised.fill" : "bubble.left").foregroundStyle(Studio.muted)
                 }
                 .frame(minHeight: typeSize.isAccessibilitySize ? Studio.controlHeight : 120)
                 .contentShape(Rectangle())
             }
         }
-        .accessibilityHint(Text(companion.character.cheerHint, bundle: strings))
+        .accessibilityHint(inviting ? Text("") : Text(companion.character.cheerHint, bundle: strings))
         .accessibilityIdentifier("companion-encourage")
     }
 }

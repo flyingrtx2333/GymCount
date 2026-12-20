@@ -100,6 +100,9 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
 
     func updateWorkout(from previous: LiveWorkoutState?, to current: LiveWorkoutState, freshRep: Bool = true) {
         let sameSet = previous?.id == current.id && previous?.exercise == current.exercise && previous?.group == current.group
+        if previous?.phase == .resting && (!sameSet || current.phase != .resting || previous?.activityAt != current.activityAt) {
+            companionSpeaker.stop()
+        }
         currentExercise = current.exercise
         if !sameSet || current.phase != .training { guidanceForCount = nil }
         // Sampling warnings can coexist with valid reps. A heart-only frame must not erase one.

@@ -69,3 +69,11 @@
 "feiyu.touch.watch" = "计时员就位！|看表？我随时能上场！";
 "feiyu.touch.outfit" = "袖子一卷，准备开练！|这身够利落吧？";
 "feiyu.touch.playful" = "哈哈，抓到你啦！|好快！再来一局？";
+"xinglan.break.more" = "这一组，比上一组多了呢。";
+"xinglan.break.same" = "和上一组一样多，我记下啦。";
+"xinglan.break.moreFive" = "比上一组多了，击个掌吧。";
+"xinglan.break.sameFive" = "和上一组一样多，击个掌吧。";
+"feiyu.break.more" = "搭档，这组次数更多啦！";
+"feiyu.break.same" = "跟上一组打平啦！";
+"feiyu.break.moreFive" = "超过上一组啦，来击掌！";
+"feiyu.break.sameFive" = "追平上一组，来击掌！";

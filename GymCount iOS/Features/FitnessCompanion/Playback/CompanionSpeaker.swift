@@ -16,6 +16,9 @@ final class CompanionSpeaker {
     private var pending: Task<Void, Never>?
     private var lastID: String?
     private var lastStart: ContinuousClock.Instant?
+    #if GYMCOUNT_SYNC
+    private var lastBreak: CompanionRest.ID?
+    #endif
     var isPlaying: Bool { player?.isPlaying == true }
     var canPlay: () -> Bool = { true }
     var counting: () -> Bool = { false }
@@ -65,6 +68,19 @@ final class CompanionSpeaker {
               play(offer.id) else { return }
         offer.didPlay(in: defaults)
     }
+
+    #if GYMCOUNT_SYNC
+    /// Optional, one-shot speech. Never enqueue behind a Watch cue or
+    /// interrupt a touch. A recreated card cannot repeat the offer.
+    func offer(_ line: String, during rest: CompanionRest, at now: Date = .now) {
+        guard rest.canSpeak(at: now), rest.id != lastBreak else { return }
+        lastBreak = rest.id
+        guard defaults.object(forKey: "training.voice.rest") as? Bool ?? true,
+              pending == nil, !isPlaying, canPlay(),
+              lastStart.map({ $0.duration(to: .now) >= .seconds(5) }) ?? true else { return }
+        play(line)
+    }
+    #endif
 
     /// The first touch is immediate. During a burst, wait for the last tap.
     /// Only a short number can defer a reply. A preview, a new cue or leaving

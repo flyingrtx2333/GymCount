@@ -74,6 +74,15 @@ struct CompanionPersonality {
         let text: String
     }
 
+    enum SetResponse: String, CaseIterable {
+        case more, same, moreFive, sameFive
+    }
+
+    func setLine(_ response: SetResponse) -> Line {
+        let key = character.rawValue + ".break." + response.rawValue
+        return Line(id: key, text: bundle.localizedString(forKey: key, value: nil, table: "Companion"))
+    }
+
     private func pick(_ name: String, turn: Int) -> Line {
         let key = character.rawValue + "." + name
         let options = bundle.localizedString(forKey: key, value: nil, table: "Companion").components(separatedBy: "|")

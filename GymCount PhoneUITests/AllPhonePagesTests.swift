@@ -101,6 +101,33 @@ final class AllPhonePagesTests: XCTestCase {
     }
 
     #if DEBUG || GYMCOUNT_INTERNAL_CAPTURE
+    @MainActor func testRestHighFiveAndReturnToTraining() {
+        let app = launch(storage: "companion-rest-" + UUID().uuidString)
+        app.recordTab(2).tap()
+        tap("开发者工具", in: app)
+        tap("预览星澜", in: app)
+        let phase = app.buttons["preview-training-phase"]
+        XCTAssertTrue(phase.waitForExistence(timeout: 6))
+        phase.tap()
+        app.buttons["组间休息"].tap()
+        let reply = app.buttons["companion-encourage"]
+        XCTAssertTrue(reply.waitForExistence(timeout: 3))
+        func containsLine(_ text: String, timeout: TimeInterval) -> Bool {
+            let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", text), object: reply)
+            return XCTWaiter.wait(for: [expectation], timeout: timeout) == .completed
+        }
+        XCTAssertTrue(containsLine("比上一组多了，击个掌吧", timeout: 11))
+        shot(app, "rest-invite")
+        let card = app.buttons["companion-3d-open"]
+        card.coordinate(withNormalizedOffset: CGVector(dx: 0.70, dy: 0.31)).tap()
+        XCTAssertTrue(containsLine("这一下，算我们的暗号", timeout: 2))
+        shot(app, "rest-contact")
+        phase.tap()
+        app.buttons["训练中"].tap()
+        XCTAssertTrue(app.buttons["模拟一次动作"].isEnabled)
+        XCTAssertFalse(reply.label.contains("击个掌") || reply.label.contains("暗号"))
+    }
+
     @MainActor func testCompanionModelRotationAndReturn() {
         let app = launch(storage: "companion-" + UUID().uuidString)
         app.recordTab(2).tap()

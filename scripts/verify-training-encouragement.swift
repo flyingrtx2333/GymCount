@@ -27,6 +27,47 @@ import AVFAudio
         if !expectation { throw Failure(description: reason) }
     }
 
+    @MainActor private func exerciseRest(_ prefs: UserDefaults, role: CompanionCharacter) throws {
+        let voice = TrainingVoice(defaults: prefs)
+        let speaker = voice.companionSpeaker
+        let now = Date(), id = UUID()
+        func state(_ phase: LiveWorkoutState.Phase, group: Int = 2) -> LiveWorkoutState {
+            LiveWorkoutState(id: id, startedAt: now.addingTimeInterval(-180), exercise: .bicepCurl, weight: 10,
+                             group: group, repetitions: 12, total: 22, activityAt: now.addingTimeInterval(-21.5),
+                             phase: phase, previousSetReps: 10, hasRestClock: true)
+        }
+        let resting = state(.resting)
+        let rest = CompanionRest(resting, character: role, connected: true, reduceMotion: false)!
+        let line = CompanionPersonality(character: role).setLine(.moreFive).id
+        voice.updateWorkout(from: nil, to: resting)
+        speaker.offer(line, during: rest, at: rest.end)
+        try check(!speaker.isPlaying, "Stale rest offer")
+        speaker.offer(line, during: rest, at: now)
+        try check(speaker.isPlaying && speaker.frame(for: role, workout: true) != nil, "Missing rest lips")
+        voice.updateWorkout(from: resting, to: resting)
+        try check(speaker.isPlaying, "Rest snapshot interrupted speech")
+        voice.updateWorkout(from: resting, to: state(.training, group: 3))
+        try check(!speaker.isPlaying, "Rest survived the next set")
+        let fresh = TrainingVoice(defaults: prefs)
+        fresh.speak(.count(1), audible: true, duringTraining: true)
+        fresh.companionSpeaker.offer(line, during: rest, at: now)
+        try check(!fresh.companionSpeaker.isPlaying, "Rest interrupted a count")
+        fresh.stop()
+        for key in ["training.voice.rest","training.live.voice","training.voice.encouragement","training.companion.visible"] {
+            prefs.set(false, forKey: key)
+            let quiet = CompanionSpeaker(defaults: prefs)
+            quiet.offer(line, during: rest, at: now)
+            try check(!quiet.isPlaying, "Rest ignored " + key)
+            prefs.removeObject(forKey: key)
+        }
+        let once = CompanionSpeaker(defaults: prefs)
+        once.offer(line, during: rest, at: now)
+        try check(once.isPlaying, "Silent offer")
+        once.stop()
+        once.offer(line, during: rest, at: now)
+        try check(!once.isPlaying, "Duplicate offer")
+    }
+
     @MainActor private func exerciseCompanionSwitch() async throws {
         let suite = "PartnerReplay." + UUID().uuidString
         let prefs = UserDefaults(suiteName: suite)!
@@ -68,6 +109,7 @@ import AVFAudio
         }
         for role in CompanionCharacter.allCases {
             prefs.set(role.rawValue, forKey: CompanionCharacter.selectionKey)
+            try exerciseRest(prefs, role: role)
             let expected: MandarinCoachingVoice = role == .xinglan ? .xiaoY : .feiyu
             try check(speaker.play(role.rawValue + ".welcome"), "Silent welcome \(role)")
             let other: CompanionCharacter = role == .feiyu ? .xinglan : .feiyu

@@ -43,6 +43,12 @@ final class CompanionTouchMap {
         return nil
     }
 
+    func hitsRaisedPalm(at point: CGPoint, side: CGFloat) -> Bool {
+        guard side > 0, scale > 0 else { return false }
+        let tap = Point(Float(point.x / side),Float(point.y / side))
+        return simd_distance(tap,right) < max(22 / Float(side), 12 * scale)
+    }
+
     func touch(at location: CGPoint, side: CGFloat, origin: CGPoint = .zero,
                time: TimeInterval = ProcessInfo.processInfo.systemUptime) -> CompanionTouch? {
         guard side > 0 else { return nil }

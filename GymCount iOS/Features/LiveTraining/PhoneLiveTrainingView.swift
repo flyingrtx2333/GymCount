@@ -211,7 +211,7 @@ struct PhoneLiveTrainingView: View {
                         active(workout)
                         LiveHeartRate(samples: live.heartRateSamples, connected: connected, height: compact ? 72 : 84)
                         if companion.isShown {
-                            FitnessCompanionView(workout: workout, connected: connected, motion: live.motion)
+                            FitnessCompanionView(workout: workout, connected: connected, motion: live.motion, active: isSelected)
                                 .id(workout.id)
                         }
                     }
