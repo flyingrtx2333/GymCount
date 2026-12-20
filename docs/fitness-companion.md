@@ -29,19 +29,20 @@
 | 星澜的脸型、唇部和颈部衔接 | `Rendering/CompanionAngleShapes` 的 `portraitForm`、`jawCurve`，`Rendering/CompanionPortraitMaterials` 的 `closedLip`、`smileLip`、`mouthColor`、`neckTone` 和 `sideThroat` |
 | 星澜口腔、虹膜取色、睫毛权重、鬓发与设定图机位 | `Rendering/CompanionPortraitMaterials`、`Rendering/CompanionShaders`、`design/training-companion/Xinglan/` 的 `export.py`、`face_sculpt.py` 和 `scripts/render-companion-poster.swift --xinglan-reference` |
 | 两位角色的袖口张力、发束和布料惯性 | `Animation/CompanionDynamics`、`Rendering/CompanionViewport` 和 `Rendering/CompanionShaders` |
+| 星澜后摆、腿部避让和凳沿垂坠 | `Mesh/CompanionMesh+XinglanCostume` 的腰带与裙片、`Animation/CompanionDynamics`、`Mesh/CompanionMesh+Equipment` 的凳面尺寸、`Rendering/CompanionShaders` 的 `drape` 和 `onSupport` |
 | 角色资源与骨骼 | `Core/CompanionCharacter`、`Core/CompanionSkeleton` |
 | 星澜装备与共用短裤网格 | `Mesh/CompanionMesh+XinglanCostume`，另见[星澜源模型](../design/training-companion/Xinglan/README.md) |
 | 缓存、帧率、GPU 绘制、材质 | `Rendering/` 下的 `CompanionAssets`、`CompanionViewport`、`CompanionRenderer`、`CompanionShaders` 和 `CompanionPortraitMaterials` |
 
 - `training.companion.character` 和 `training.companion.visible` 独立保存。默认角色为星澜。启动时 `CompanionCharacter.migrateSelection(in:)` 将旧值 `lili` 换成 `xinglan`，保留显示开关以及已选择的星澜或绯羽。
 - 腕表参考 `GymCount Watch App/Views/WholeWorkoutView.swift` 与 [41 毫米界面截图](../design/store-gallery/inputs/native/zh-Hans/watch.png)。跟练时从 `FitnessCompanionView` 传入同一份动作、组号、重量、本组次数、累计次数和暂停状态。各视图单独缓存 176 × 215 纹理，显示内容或分钟变化时才更新，不启动额外的计时器或手表请求。首页、设置和静态首帧采用示例计数。改造型时验证镜像设置页、手指点按和低动态模式。
-- `CompanionDynamics` 与 Metal 的 `Deformation` 使用同样顺序的 16 个四维向量。袖子张力由各自上臂与胸廓的夹角驱动。星澜有 13 个弹簧，泡袖固定两端，右肩带动肩披，长马尾在世界空间避开左臂。绯羽有 9 个弹簧，袖口自由，发梢和运动外套在落下时收拢回弹。两人都只为当前显示的角色计算。阴影、描边和主绘制共用同一形变。
+- `CompanionDynamics` 与 Metal 的 `Deformation` 使用同样顺序的 21 个四维向量。只为当前显示的角色计算。星澜用 18 个弹簧控制三段马尾、脸侧发束、发带、肩披、衣摆、泡袖和腰链。抬腿时同侧腰带让位，马尾避开左臂。绯羽用 14 个弹簧控制短发、发夹羽片、运动外套、耳环和拉链头。后三个金属挂件各用一个四元数绕连接点旋转。阴影、描边和主绘制共用同一形变。
 - `CompanionAssets` 按需建立渲染器。同一 Metal 设备上的角色使用相同模型资源时共享三张纹理和多级缩略图。设定图和验收视频留在应用外。
 - `CompanionRenderer` 将网格开头的 `floorIndices` 单独绘制为半透明接触阴影。人物和描边保持不透明，阴影贴图跳过地面。新增透明材质时需要单独处理，不要对整个角色开启混合。
 - `CompanionCadence` 只限制绘制频率。正常动作为 60 帧，训练休息为 30 帧，自然待机为 20 帧。低电量模式或系统热状态为 serious 时分别为 30、20、15 帧，critical 时上限为 15 帧。暂停时关闭连续绘制，静态视角改变后仍可重绘。
 - 跟练只读 `../LiveTraining/PhoneLiveMotion` 的当前训练帧。卡片和放大视图共享播放时钟。预览独立运行，不触发计数、震动或播报。
 - 设置中的「跟练」从 `CompanionPose.Move` 取除待机和休息外的动作，按动作原始值复用本地化名称。动作和旋转角度仅在当前页面内保留，切换角色时可从同一角度对比。
-- 执行 `./scripts/check.sh companion` 验证网格、姿态和播放。在支持 Metal 的 Mac 上，`scripts/verify-companion-lips.swift` 同时检查唇缘与口腔接缝，详细结果见 `build/logs/fast-companion-lips.log`。更改眼睑或睫毛时，另看斜侧面微笑、半闭眼和闭眼的连续帧，确认眼尾没有分叉。检查界面时使用 `CompanionLibraryTests` 和 `AllPhonePagesTests/testCompanionModelRotationAndReturn`。特写转到左右 52°–64° 检查刘海与眼尾，75°–100° 检查耳廓与后颈。真机另验帧率、发热与手表跟练。
+- 执行 `./scripts/check.sh companion` 验证网格、姿态和播放。在支持 Metal 的 Mac 上，`scripts/verify-companion-lips.swift` 同时检查唇缘与口腔接缝、饰品连接点、腰链与抬腿间距和后摆与训练凳的接触，详细结果见 `build/logs/fast-companion-lips.log`。更改眼睑或睫毛时，另看斜侧面微笑、半闭眼和闭眼的连续帧，确认眼尾没有分叉。检查界面时使用 `CompanionLibraryTests` 和 `AllPhonePagesTests/testCompanionModelRotationAndReturn`。特写转到左右 52°–64° 检查刘海与眼尾，75°–100° 检查耳廓与后颈。真机另验帧率、发热与手表跟练。
 
 ## 自动记忆
 

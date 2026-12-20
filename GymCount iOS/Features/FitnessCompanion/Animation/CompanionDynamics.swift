@@ -8,8 +8,8 @@ struct CompanionDynamics {
     typealias M = simd_float4x4
     typealias F = SIMD4<Float>
 
-    // Kept in sync with the Metal Deformation struct. xyz are rest-space offsets,
-    // w carries the flex of the outer strands and cloth folds.
+    // Kept in sync with Metal. Soft parts use xyz offsets and w for flex.
+    // Feiyu's hoops and zipper tab use rigid rotations about their hinges.
     struct Deformation {
         var fall = F.zero, ends = F.zero
         var leftLock = F.zero, rightLock = F.zero
@@ -18,6 +18,8 @@ struct CompanionDynamics {
         var rightFold = F.zero, rightHem = F.zero
         var leftSleeve = F.zero, rightSleeve = F.zero
         var mantle = F.zero
+        var tips = F.zero, hairpin = F.zero, tab = F.zero
+        var leftCharm = F.zero, rightCharm = F.zero
         var expression = F.zero // cheek lift, lip rounding, asymmetry, concentration
         var viewAxis = F.zero // camera axis in head space
         var turn = F.zero // side, three-quarter sweep, profile, clearance over far eye
@@ -94,6 +96,8 @@ struct CompanionDynamics {
     private var leftFold = Spring(), leftHem = Spring()
     private var rightFold = Spring(), rightHem = Spring()
     private var leftSleeve = Spring(), rightSleeve = Spring()
+    private var tips = Spring(), hairpin = Spring(), tab = Spring()
+    private var leftCharm = Spring(), rightCharm = Spring()
     private var character: CompanionCharacter?
     private var move: CompanionPose.Move?
     private var last: TimeInterval?
@@ -145,48 +149,69 @@ struct CompanionDynamics {
         let tail = pose.joints[CompanionBone.bun.rawValue]
         let head = pose.joints[CompanionBone.head.rawValue]
         let hips = pose.joints[CompanionBone.hips.rawValue]
-        result.mantle = mantle.bend(ribs, root: [7,38,7], end: [15,24,11], frequency: 18,
-                                    damping: 0.61, gravity: 0.27, limit: 2.35, dt: dt)
+        let belt = pose.joints[CompanionBone.lumbar.rawValue]
+        result.mantle = mantle.bend(ribs, root: [-8,38,8], end: [7,31,12], frequency: 17,
+                                    damping: 0.62, gravity: 0.23, limit: 1.94, dt: dt)
+        result.tab = tab.bend(ribs, root: [7,31,12], end: [16,24,11], parent: result.mantle.xyz,
+                              frequency: 12.7, damping: 0.56, gravity: 0.34, limit: 2.3, dt: dt)
         // The clasp follows the left clavicle, the opposite free corner
         // lifts with the right arm and settles after the arm stops.
         result.mantle.w = 0.42*result.mantle.w + max(0,result.rightSleeve.w)
-        let knot = V(-10,-10,-8), bend = V(-18,-25,-7)
-        result.fall = fall.bend(tail, root: knot, end: bend, frequency: 15, damping: 0.53,
-                                gravity: 0.38, limit: 4.8, dt: dt)
+        // Three progressively softer links. Only the outer curls travel the
+        // full last arc, so the lock settles from the tie towards the ends.
+        let knot = V(-10,-10,-8), bend = V(-18,-24,-7), lower = V(-19,-36,-6)
+        result.fall = fall.bend(tail, root: knot, end: bend, frequency: 15.8, damping: 0.58,
+                                gravity: 0.42, limit: 4.5, dt: dt)
         // Keep the inner edge of the fall clear of the ear.
         result.fall.x = min(1.45,result.fall.x)
-        result.ends = ends.bend(tail, root: bend, end: [-18,-43,-4], parent: result.fall.xyz,
-                                frequency: 11.2, damping: 0.47, gravity: 0.55, limit: 7.1, dt: dt)
-        result.ends.x = min(3.1,result.ends.x)
+        result.ends = ends.bend(tail, root: bend, end: lower, parent: result.fall.xyz,
+                                frequency: 11.6, damping: 0.51, gravity: 0.62, limit: 5.7, dt: dt)
+        result.ends.x = min(2.7,result.ends.x)
+        result.tips = tips.bend(tail, root: lower, end: [-18,-46,-4], parent: result.ends.xyz,
+                                frequency: 9.1, damping: 0.53, gravity: 0.75, limit: 4.2, dt: dt)
+        result.tips.x = min(3.6,result.tips.x)
+        result.hairpin = hairpin.bend(head, root: [-11,25,10], end: [-15,6,0],
+                                      frequency: 13.6, damping: 0.5, gravity: 0.5, limit: 3.4, dt: dt)
+        result.hairpin.x = min(0.76,result.hairpin.x)
         for side: Float in [-1,1] {
             let left = side < 0
             var lock = left ? leftLock : rightLock
             var curl = left ? leftCurl : rightCurl
             var fold = left ? leftFold : rightFold
             var hem = left ? leftHem : rightHem
+            var chain = left ? leftCharm : rightCharm
+            let loop = chain.bend(belt, root: [side*5,9,8], end: [side*5,6.5,9.8],
+                                  frequency: 21, damping: 0.46, gravity: 0.78, limit: 1.26, dt: dt)
             let strand = lock.bend(head, root: [side*8.1,15.14,1.24], end: [side*5.1,-5.64,5.74],
                                    frequency: 18+side, damping: 0.51, gravity: 0.37, limit: 2.8, dt: dt)
             // The inner temple lock ends above the collar. Its second
             // spring moves more quickly than the longer outside curl.
             let tip = curl.bend(head, root: [side*8.7,14.12,0.82], end: [side*4.11,-1.98,4.37],
                                 frequency: 22+side, damping: 0.56, gravity: 0.29, limit: 1.93, dt: dt)
-            let waist = V(side*10,8,-6), pleat = V(side*17,-13,-13)
-            let middle = fold.bend(hips, root: waist, end: pleat, frequency: 14+side*0.45,
-                                   damping: 0.6, gravity: 0.39, limit: 5.6, dt: dt)
-            var edge = hem.bend(hips, root: pleat, end: [side*23,-36,-17], parent: middle.xyz,
-                                frequency: 9.4+side*0.38, damping: 0.5, gravity: 0.64, limit: 9, dt: dt)
-            // Spread the free edge around the rising thigh even during
-            // a held lunge. Keep the trailing panel free to swing back.
+            // The sash follows the lower spine. Transfer its travel (including
+            // a seated shift of weight) without rotating the hem with the torso.
+            let waist = V(side*10,8.5,-6), pleat = V(side*14,-13,-10)
+            let travel = CompanionPose.apply(belt,waist) - CompanionPose.apply(hips,waist)
+            let local = (simd_transpose(hips) * F(travel,0)).xyz
+            let pull = local * (0.52 / sqrt(1 + simd_length_squared(local)/16))
+            let middle = fold.bend(hips, root: waist, end: pleat, parent: pull, frequency: 13+side*0.45,
+                                   damping: 0.61, gravity: 0.72, limit: 6, dt: dt)
+            var edge = hem.bend(hips, root: pleat, end: [side*15,-36,-10], parent: middle.xyz,
+                                frequency: 8.3+side*0.38, damping: 0.51, gravity: 1, limit: 9, dt: dt)
+            // Open the pleat locally where the leg lifts. The back seam
+            // remains free to fall even when both thighs are horizontal.
             let thigh = pose.joints[(left ? CompanionBone.leftThigh : .rightThigh).rawValue]
             let lift = Self.lift(thigh,hips)
-            edge.x += side*2.42*lift
-            edge.y += 1.48*lift
+            edge.x += side*1.48*lift
+            edge.y += 0.6*lift
             edge.w += 1.12*lift
             if left {
+                leftCharm = chain; result.leftCharm = loop
                 leftLock = lock; leftCurl = curl; leftFold = fold; leftHem = hem
                 result.leftLock = strand; result.leftCurl = tip
                 result.leftFold = middle; result.leftHem = edge
             } else {
+                rightCharm = chain; result.rightCharm = loop
                 rightLock = lock; rightCurl = curl; rightFold = fold; rightHem = hem
                 result.rightLock = strand; result.rightCurl = tip
                 result.rightFold = middle; result.rightHem = edge
@@ -199,42 +224,66 @@ struct CompanionDynamics {
         max(0,min(1,1-simd_dot(limb.columns.1.xyz,body.columns.1.xyz)))
     }
 
-    // Use the same nine channels for short hair and sportswear. No ponytail,
-    // cloak or two-link skirt is simulated when Feiyu is on screen.
+    // Constrain the free end to the outside of the cheek or collar and
+    // rotate the whole piece, including its inlay, without stretching it.
+    private static func hinge(_ axis: V, _ offset: V, outward: V) -> F {
+        let displacement = offset - outward * min(0,simd_dot(offset,outward))
+        return simd_quatf(from: simd_normalize(axis), to: simd_normalize(axis+displacement)).vector
+    }
+
+    // The outer nape follows the shorter layers. The tuft and the feather
+    // ornament have independent roots, stiffness and recovery times.
     private mutating func trackSuit(_ joints: [M], dt: Float, result: inout Deformation) {
         let head = joints[CompanionBone.head.rawValue]
         let waist = joints[CompanionBone.lumbar.rawValue]
         let ribs = joints[CompanionBone.jacket.rawValue]
         let hips = joints[CompanionBone.hips.rawValue]
         result.ends = ends.bend(head, root: [1,26.53,2], end: [-5.3,30.38,1],
-                                frequency: 14.1, damping: 0.44, gravity: 0.19, limit: 2.2, dt: dt)
+                                frequency: 13.3, damping: 0.45, gravity: 0.21, limit: 2.45, dt: dt)
+        let pin = CompanionBone.featherPin
+        result.hairpin = hairpin.bend(head, root: pin, end: pin + V(-5,4,-3),
+                                      frequency: 28, damping: 0.55, gravity: 0.09, limit: 0.69, dt: dt)
+        let slider = CompanionBone.zipperHinge, axis = V(0,-3.46,0.82)
+        let pull = tab.bend(ribs, root: slider, end: slider+axis, frequency: 20,
+                            damping: 0.46, gravity: 0.88, limit: 1.78, dt: dt)
+        result.tab = Self.hinge(axis,pull.xyz,outward: [0,0,1])
         for s: Float in [-1,1] {
             let left = s < 0
             let arm = joints[(left ? CompanionBone.leftArm : .rightArm).rawValue]
             var nape = left ? leftLock : rightLock
             var fringe = left ? leftCurl : rightCurl
             var edge = left ? leftHem : rightHem
+            var hoop = left ? leftCharm : rightCharm
+            let stud = CompanionBone.hoopHinge * V(s,1,1), drop = V(0,-2.44,0)
+            let swing = hoop.bend(head, root: stud, end: stud+drop, frequency: 21.5,
+                                  damping: 0.39, gravity: 0.95, limit: 1.49, dt: dt)
+            let rotation = Self.hinge(drop,swing.xyz,outward: [s,0,0])
             let back = nape.bend(head, root: [s*6,15,-8], end: [s*8,2.5,-9],
                                  frequency: 15.1+s, damping: 0.49, gravity: 0.24, limit: 2.6, dt: dt)
             let front = fringe.bend(head, root: [s*6,21,6], end: [s*9,10.4,6.5],
                                     frequency: 22+s, damping: 0.58, gravity: 0.16, limit: 1.65, dt: dt)
             var hem = edge.bend(waist, root: [s*10,19,0], end: [s*14,5.3,0],
-                                frequency: 20, damping: 0.61, gravity: 0.11, limit: 1.68, dt: dt)
+                                frequency: 17.2, damping: 0.59, gravity: 0.16, limit: 1.95, dt: dt)
             // Keep the inertial offsets in xyz. Fold tension also depends
             // on how far the shoulder has lifted the fabric on this side.
             let raised = Self.lift(arm, ribs)
             let seam = simd_distance(arm.columns.3.xyz,CompanionPose.apply(hips,[s*13,6,0]))
             hem.w = 0.47*hem.w + max(-0.65,min(1,(seam-32.7)*0.15 + raised*0.24))
             if left {
+                leftCharm = hoop; result.leftCharm = rotation
                 leftLock = nape; leftCurl = fringe; leftHem = edge
                 result.leftLock = back; result.leftCurl = front
                 result.leftHem = hem
             } else {
+                rightCharm = hoop; result.rightCharm = rotation
                 rightLock = nape; rightCurl = fringe; rightHem = edge
                 result.rightLock = back; result.rightCurl = front
                 result.rightHem = hem
             }
         }
+        let nape = (result.leftLock.xyz + result.rightLock.xyz)*0.5
+        result.tips = tips.bend(head, root: [0,9,-12], end: [0,2,-13], parent: nape,
+                                frequency: 12.4, damping: 0.53, gravity: 0.36, limit: 1.6, dt: dt)
     }
 }
 

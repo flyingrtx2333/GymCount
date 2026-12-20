@@ -156,7 +156,7 @@ extension CompanionMeshBuilder {
         plume([[7.21,21.78,6,0.33],[9.03,19.8,7.08,0.51],[10.71,16.91,6,0.35],
                [12.13,15.34,5,0.02]],heat:0.45)
         // Three fluted gold feathers joined at one cabochon.
-        let base = V(-9.12,17.75,9.18)
+        let base = CompanionBone.featherPin
         let axis = V(-0.55,0,0.84)
         for i: Float in [0,1,2] {
             let tip = V(-6.42+1.51*i,0.72+i*3.16,-4.65+i*1.67)
@@ -164,21 +164,32 @@ extension CompanionMeshBuilder {
                 Ring(base+tip*t+V(-0.19,-0.74,0.11)*sin(.pi*t),r)
             }
             let blade = [key(0,0.29),key(0.42,0.93),key(0.74,0.66),key(1,0.02)]
+            let feather = vertices.count
             sweep(blade,gold,16,axis:axis,flat:0.29,sides:10,steps:5)
             sweep(blade.map { r in
                 Ring(V(r.x,r.y,r.z)+axis*r.w*0.29,0.085*r.w)
             },0xffebaf,4,axis:axis,sides:6)
+            // The inlaid vein and the blade bend together. Keep the jewel
+            // at the root fixed, with a little more give on the longer tips.
+            for j in feather..<vertices.count {
+                let p = vertices[j].position
+                let t = simd_dot(V(p.x,p.y,p.z)-base,tip)/simd_length_squared(tip)
+                vertices[j].uv = [i*0.5,simd_smoothstep(0.12,1,t)]
+            }
         }
         oval(base,[1.57,1.61,1.06],gold,16,sides:24)
         oval(base+axis*0.55,[1.16,1.15,0.86],0x006456,8,sides:22)
         oval(base+V(-0.18,0.37,1.28),[0.26,0.22,0.14],0xfffbc2,sides:10)
         for s: Float in [-1,1] {
             oval([s*9.83,8.36,-0.74],[0.31,0.38,0.36],gold,16)
+            let hinge = CompanionBone.hoopHinge * V(s,1,1)
             let hoop = (0...16).map { i -> Ring in
                 let a = Float(i) * .pi/8
-                return [s*(9.83+0.68*sin(a)),7.42+1.22*cos(a),-1.08+0.64*sin(a),0.152]
+                return Ring(hinge + V(s*0.68*sin(a),1.22*(cos(a)-1),0.64*sin(a)),0.152)
             }
+            let ring = vertices.count
             sweep(hoop,gold,16,axis:[1,0,0],steps:1)
+            for i in ring..<vertices.count { vertices[i].uv = [s,-1] }
         }
     }
 }

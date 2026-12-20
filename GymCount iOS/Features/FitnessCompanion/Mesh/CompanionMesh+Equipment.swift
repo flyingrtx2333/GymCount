@@ -2,6 +2,8 @@ import simd
 import Foundation
 
 extension CompanionMeshBuilder {
+    static let benchRadii = SIMD2<Float>(13.8,52)
+
     mutating func equipment() {
         joint = .bottle
         let color = character == .xinglan ? aqua : mint
@@ -44,7 +46,9 @@ extension CompanionMeshBuilder {
             }
         }
         joint = .bench
-        loft([[-4,11.7,51,0],[-3.9,13.3,52,0],[-1,13.8,52,0],[0,12.8,51,0],[0.2,0.1,0.1,0]],0x39374c,sides:22)
+        let rim = Self.benchRadii
+        loft([[-4,11.7,51,0],[-3.9,13.3,rim.y,0],[-1,rim.x,rim.y,0],
+              [0,12.8,51,0],[0.2,0.1,0.1,0]],0x39374c,sides:22)
         for z: Float in [-34,34] {
             rod([0,-4,z],[0,-35,z],2.3,0x41405a,4)
             rod([-16,-34,z],[16,-34,z],2.3,0x41405a,4)

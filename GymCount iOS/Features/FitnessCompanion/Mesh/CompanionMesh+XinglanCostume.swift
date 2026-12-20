@@ -196,7 +196,7 @@ extension CompanionMeshBuilder {
             let badge = V(side*9.87,9.41,6.76)
             bezel(badge,width:0.72,height:1,wire:0.17)
             seaGlass(badge,[0.54,0.9,0.53])
-            // Two loops sit against the sash rather than the moving thigh.
+            // Store the slack per ring, with both ends tied to the sash.
             for offset: Float in [0,0.67] {
                 let cord = (0...14).map { i -> Ring in
                     let t = Float(i)/14
@@ -204,7 +204,12 @@ extension CompanionMeshBuilder {
                     let y = (1.64+offset)*sin(.pi*t)
                     return Ring(sash(a,0.39)+V(0.4*side,-y,0.76+1.09*sin(.pi*t)),0.12)
                 }
+                let loop = vertices.count
                 sweep(cord,gold,4,sides:6,steps:1)
+                for i in loop..<vertices.count {
+                    let t = Float((i-loop)/6)/Float(cord.count-1)
+                    vertices[i].uv = [offset,max(0,sin(.pi*t))]
+                }
             }
         }
         // The two cloth panels use the back of the turnaround. Each column
@@ -218,14 +223,17 @@ extension CompanionMeshBuilder {
                 let u = a/(2 * .pi)
                 let v = side < 0 ? t : 1-t
                 let row = Self.curve(hem,u)
-                let theta = 0.13+u*1.86
-                let reach = sin(min(1,v*1.45)*1.57)
-                let x = sin(theta)*13.48
-                let z = -cos(theta)*8.78
-                let fold = v*(1.36*sin(17*u+1.1*v)-1.1)
-                let flare = min(1,5.2*v)
-                let back = z*(1+v*0.59)+fold-2.5*v-3.3*flare
-                return V(side*(x+(row.x*0.826-x)*reach+1.5*flare*sin(theta)),8.5-v*row.w*1.07,back)
+                let theta = 0.036+u*1.954
+                // Ease out of the sash over the shorts. Below the hips the
+                // fabric hangs in pleats instead of a widening cone.
+                let length = v*row.w*1.07
+                let curve = sin(min(1,length/8.5) * (.pi/2))
+                let hip = curve + 0.22*sin(curve * .pi)
+                let fold = (0.39*hip+1.26*v)*sin(17*u+1.1*v)
+                let width = 13.48+4.1*hip+fold
+                let depth = 8.78+3.1*hip+0.45*v+fold
+                let flare = v*v*(row.x*0.72-17.58*sin(theta))
+                return V(side*(sin(theta)*width+flare),8.5-length,-cos(theta)*depth-1.36*hip)
             }
             for i in start..<vertices.count {
                 let row = (i-start)/36, col = (i-start)%36
@@ -234,6 +242,7 @@ extension CompanionMeshBuilder {
                 let bottom = Self.curve(hem,u)
                 vertices[i].bind(.hips,v*2.4)
                 vertices[i].normal.w = 19
+                vertices[i].tint.y = u // transverse coordinate, independent of the printed artwork
                 // An inside corner may swing across x = 0. Keep testing
                 // against the original thigh even after the spring offset.
                 vertices[i].tint.z = side

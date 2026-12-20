@@ -1,9 +1,30 @@
 extension CompanionRenderer {
+    private static func metalPoint(_ p: SIMD3<Float>) -> String {
+        "float3(\(p.x),\(p.y),\(p.z))"
+    }
+
     static let feiyuMotion = """
     #if FEIYU
+    float3 turnCharm(float3 p, float4 q) {
+        return p + 2.*cross(q.xyz,cross(q.xyz,p)+q.w*p);
+    }
     void animateFeiyu(thread Input &v, constant Deformation &d) {
         float k = v.normal.w;
-        if (k == 21) {
+        bool head = v.position.w == \(CompanionBone.head.rawValue);
+        bool hoop = head && k == 16 && v.uv.y < 0.;
+        bool slider = v.position.w == \(CompanionBone.jacket.rawValue) && (k == 16 || k == 8) && v.uv.y == 1.;
+        if (hoop || slider) {
+            float3 pin = hoop ? \(metalPoint(CompanionBone.hoopHinge))*float3(v.uv.x,1.,1.)
+                              : \(metalPoint(CompanionBone.zipperHinge));
+            float4 q = hoop ? (v.uv.x < 0. ? d.leftCharm : d.rightCharm) : d.tab;
+            v.position.xyz = pin+turnCharm(v.position.xyz-pin,q);
+            v.normal.xyz = turnCharm(v.normal.xyz,q);
+        } else if (head && (k == 16 || k == 4) && v.uv.y > 0.) {
+            float3 flex = d.hairpin.xyz*(.76+.24*v.uv.x)*v.uv.y;
+            flex.z = max(flex.z,-.23*v.uv.y);
+            v.position.xyz += flex;
+            v.normal.x += dot(v.normal.xyz,flex)/7.;
+        } else if (k == 21) {
             float gain = v.tint.w*smoothstep(.17,1.,v.tint.g);
             if (gain == 0.) return;
             float4 back = mix(d.leftLock,d.rightLock,v.uv.x);
@@ -13,9 +34,14 @@ extension CompanionRenderer {
             // Vertical acceleration compresses the short locks. Let the
             // nape fan out while the crown tuft bows across its arc.
             float bow = motion.w*(1.-v.tint.g);
-            if (v.uv.y > 1.) sway.y += .87*bow;
-            else {
-                float curl = (.39*motion.w-.52*bow)*(1.-v.uv.y);
+            if (v.uv.y > 1.) {
+                sway.y += 1.19*bow;
+                sway.z += .34*bow;
+            } else {
+                float free = (1.-v.uv.y)*smoothstep(.46,1.,v.tint.g);
+                float4 flick = d.tips-.5*(d.leftLock+d.rightLock);
+                sway += free*flick.xyz;
+                float curl = (.39*motion.w-.52*bow)*(1.-v.uv.y)+.33*free*flick.w;
                 sway.x += (2.*v.uv.x-1.)*curl;
                 sway.z -= .48*curl;
             }
@@ -43,9 +69,11 @@ extension CompanionRenderer {
             // A shallow compression ridge rolls up from the free edge
             // into the fabric. Its ends vanish at both anchors.
             float ridge = v.uv.y*(1.-v.uv.y);
+            float roll = 7.*v.uv.y-1.2*pull+.38*pressure;
             float pinch = ridge*(pull+.44*abs(pressure));
-            delta += radial*pinch*(cuff ? 1.12 : .83);
-            v.normal.y += pinch*(1.-3.*v.uv.y)*.52;
+            delta += radial*pinch*((cuff ? 1.21 : .92)+.32*sin(roll));
+            delta -= slide*ridge*.51;
+            v.normal.y += pinch*((1.-3.*v.uv.y)*.52+.38*cos(roll));
             if (cuff) v.tint.w *= 1.+pull*v.uv.y;
             else v.tint.w = saturate(6.*v.uv.y)*(.78*pressure + 1.21*lag.w);
             v.position.xz += v.uv.y*delta;

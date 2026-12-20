@@ -18,6 +18,10 @@ enum CompanionBone: Int, CaseIterable {
     static let dial = SIMD3<Float>(-5.38,-21.58,0.23)
     static let crown = SIMD3<Float>(0,37.61,0.69)
     static let earLobe = SIMD3<Float>(9.88,8.003,-0.41)
+    // Feiyu's attachments in the rest space of the head and the jacket.
+    static let hoopHinge = SIMD3<Float>(9.83,8.64,-1.08)
+    static let featherPin = SIMD3<Float>(-9.12,17.75,9.18)
+    static let zipperHinge = SIMD3<Float>(0,46.34,5.28)
     case floor, hips, jacket, head, bob, bun, bench, bar
     case leftThigh, rightThigh, leftCalf, rightCalf, leftShoe, rightShoe
     case leftArm, rightArm, leftForearm, rightForearm, leftHand, rightHand

@@ -17,6 +17,100 @@ import simd
         }
     }
 
+    // Measure the final vertices. An active spring alone cannot catch a
+    // support plane that continues horizontally beyond the end of a bench.
+    static func verifyDrape(_ panel: [Vertex], library: MTLLibrary, queue: MTLCommandQueue) throws {
+        let device = queue.device
+        let state = try device.makeComputePipelineState(function: library.makeFunction(name: "clothPositions")!)
+        let input = device.makeBuffer(bytes: panel, length: panel.count * MemoryLayout<Vertex>.stride)!
+        let output = device.makeBuffer(length: panel.count * MemoryLayout<Point>.stride, options: .storageModeShared)!
+        let points = output.contents().bindMemory(to: Point.self, capacity: panel.count)
+        let rim = CompanionMeshBuilder.benchRadii
+        for move: CompanionPose.Move in [.idle,.rest,.squat,.split,.bench,.twist,.crunch] {
+            var motion = CompanionDynamics()
+            var drop: Float = 0, clearance: Float = .infinity, depth: Float = 0
+            var chainClearance: Float = .infinity
+            for frame in 0...168 {
+                let time = Double(frame)/60
+                var pose = CompanionPose.Preview.workout(move).sample(character: .xinglan, time: Float(time), orbit: 0)
+                motion.apply(to: &pose, at: time)
+                guard frame.isMultiple(of: 14) else { continue }
+                let palette = pose.joints.map { matrix in
+                    let rows = simd_transpose(matrix)
+                    return simd_float3x4(rows.columns.0,rows.columns.1,rows.columns.2)
+                }
+                let command = queue.makeCommandBuffer()!
+                let encoder = command.makeComputeCommandEncoder()!
+                encoder.setComputePipelineState(state)
+                encoder.setBuffer(input,offset: 0,index: 0)
+                encoder.setBuffer(output,offset: 0,index: 1)
+                encoder.setBytes(&pose.dynamics,length: MemoryLayout<CompanionDynamics.Deformation>.stride,index: 2)
+                palette.withUnsafeBytes { encoder.setBytes($0.baseAddress!,length: $0.count,index: 3) }
+                encoder.setBytes(&pose.clothSupport,length: MemoryLayout<Float>.size,index: 4)
+                encoder.dispatchThreads(MTLSize(width: panel.count,height: 1,depth: 1),
+                                        threadsPerThreadgroup: MTLSize(width: state.threadExecutionWidth,height: 1,depth: 1))
+                encoder.endEncoding()
+                command.commit()
+                command.waitUntilCompleted()
+                precondition(command.status == .completed)
+                let seated = move == .rest || move == .bench
+                let bench = seated ? simd_inverse(pose.joints[CompanionBone.bench.rawValue]) : matrix_identity_float4x4
+                let belt = pose.joints[CompanionBone.lumbar.rawValue]
+                let hip = pose.joints[CompanionBone.hips.rawValue].columns.3
+                let knee = pose.joints[CompanionBone.rightCalf.rawValue].columns.3
+                let leg = knee-pose.joints[CompanionBone.rightThigh.rawValue].columns.3
+                let frontLeg = simd_inverse(pose.joints[CompanionBone.leftThigh.rawValue])
+                var tails = SIMD2<Float>.zero
+                for (i,v) in panel.enumerated() {
+                    let p = points[i]
+                    precondition(simd_length(p).isFinite && p.y >= 0, "Invalid \(move) panel")
+                    if v.normal.w == 4 {
+                        // At the bottom of a split squat the forward thigh
+                        // used to swallow the centre of both chains.
+                        let local = frontLeg*p
+                        if local.y < -7 {
+                            chainClearance = min(chainClearance,simd_length(SIMD2(local.x,local.z)))
+                        }
+                        continue
+                    }
+                    if v.tint.w == 0 {
+                        let anchor = belt * Point(v.position.x,v.position.y,v.position.z,1)
+                        precondition(simd_distance(p,anchor) < 0.001,"\(move) sash detached")
+                    }
+                    if move == .idle { depth = max(depth,hip.z-p.z) }
+                    if move == .split && v.tint.z > 0 && v.tint.w > 0.3 {
+                        let t = simd_clamp(simd_dot(knee-p,leg)/simd_length_squared(leg),0,1)
+                        clearance = min(clearance,simd_length(p-knee+t*leg))
+                    }
+                    if seated {
+                        let local = bench*p
+                        if local.y < 0 {
+                            let radius = simd_length(SIMD2(local.x,local.z)/rim)
+                            precondition(radius >= 1,"\(move) cloth inside cushion \(local)")
+                        }
+                        let side = v.tint.z < 0 ? 0 : 1
+                        tails[side] = max(tails[side],-local.y)
+                    }
+                }
+                if seated {
+                    precondition(tails.min() > 9,"\(move) floating hem \(tails)")
+                    drop = max(drop,tails.max())
+                }
+            }
+            if move == .idle {
+                precondition(depth < 17, "Rigid flare behind the hips")
+                print("PASS Metal standing panel depth", depth, "cm")
+            } else if move == .split {
+                precondition(clearance > 6, "Rear leg through the trailing panel")
+                print("Split squat chain distance from thigh axis",chainClearance,"cm")
+                precondition(chainClearance.isFinite && chainClearance > 8, "Chain inside raised thigh")
+                print("PASS Metal split squat thigh clearance from axis", clearance, "cm")
+            } else if drop > 0 {
+                print("PASS Metal", move, "hem below the rim", drop, "cm")
+            }
+        }
+    }
+
     static func verify(_ character: CompanionCharacter, artwork: Data) throws {
         let mesh = try CompanionMesh(character: character, artwork: artwork)
         // The two surfaces have distinct vertices in the same mesh.
@@ -92,6 +186,17 @@ import simd
             float3 p = sculpt(v,params,motion,d);
             out[id] = float4(portraitForm(v,p,d),1);
         }
+        kernel void clothPositions(device const Input *vertices [[buffer(0)]],
+                                   device float4 *out [[buffer(1)]],
+                                   constant Deformation &d [[buffer(2)]],
+                                   constant float3x4 *bones [[buffer(3)]],
+                                   constant float &support [[buffer(4)]],
+                                   uint id [[thread_position_in_grid]]) {
+            Input v = vertices[id];
+            animate(v,d);
+            float3 point = float4(v.position.xyz,1) * skin(v,bones);
+            out[id] = float4(drape(point,v,support,bones),1);
+        }
         """
         let library = try device.makeLibrary(source: source, options: options)
         let pipeline = try device.makeComputePipelineState(function: library.makeFunction(name: "lipPositions")!)
@@ -135,8 +240,15 @@ import simd
         impulse.leftSleeve = push
         impulse.rightSleeve = push
         impulse.mantle = push
-        func check(_ material: Float, _ group: String, pin: (Vertex) -> Bool) {
-            let vertices = mesh.vertices.filter { $0.normal.w == material }
+        impulse.tips = push*2.6
+        impulse.hairpin = push
+        impulse.tab = push*1.7
+        impulse.leftCharm = push
+        impulse.rightCharm = push
+        func check(_ material: Float, _ group: String, bone: CompanionBone? = nil, pin: (Vertex) -> Bool) {
+            let vertices = mesh.vertices.filter { vertex in
+                vertex.normal.w == material && (bone.map { vertex.position.w == Float($0.rawValue) } ?? true)
+            }
             precondition(!vertices.isEmpty)
             let points = deform(vertices,[.init(),impulse])
             var anchors = 0, moving = 0
@@ -157,10 +269,54 @@ import simd
             check(12,"ponytail and fringe") { $0.tint.w > 0.62 }
             check(15,"sleeves and mantle") { $0.tint.w < 0.1 }
             check(19,"panels") { $0.tint.w == 0 }
+            for metal: Float in [11,16] {
+                check(metal,"ribbons and trim",bone:.head) { $0.position.y >= 21.1 || $0.tint.w <= 0.9 }
+            }
+            check(4,"sash chains",bone:.lumbar) { $0.uv.y == 0 }
+            let cloth = mesh.vertices.filter {
+                $0.normal.w == 19 || ($0.normal.w == 4 && $0.position.w == Float(CompanionBone.lumbar.rawValue)
+                                      && $0.position.x < 0 && $0.uv.y > 0.99)
+            }
+            try verifyDrape(cloth, library: library, queue: queue)
         } else {
+            let hoop = simd_quatf(angle:0.31,axis:SIMD3<Float>(1,0,0))
+            let pull = simd_quatf(angle:0.24,axis:SIMD3<Float>(0,0,1))
+            impulse.leftCharm = hoop.vector
+            impulse.rightCharm = hoop.inverse.vector
+            impulse.tab = pull.vector
             check(21,"short hair") { $0.tint.w == 0 || $0.tint.y == 0 }
             check(22,"jacket") { $0.uv.y == 0 }
             check(24,"short sleeves") { $0.uv.y == 0 }
+            check(16,"ear studs and hairpin",bone:.head) { $0.uv.y == 0 }
+            check(16,"zip slider",bone:.jacket) { $0.uv.y == 0 }
+            // Verify the actual pivot and rotation, including the small
+            // enamel insert. Incorrect origins stretch or detach the trim.
+            func rigid(_ pin: SIMD3<Float>, _ q: simd_quatf, _ samples: [Vertex]) {
+                precondition(!samples.isEmpty)
+                let points = deform(samples,[.init(),impulse])
+                for i in samples.indices {
+                    let p = points[i], r = points[i+samples.count]
+                    let expected = pin + q.act(SIMD3(p.x,p.y,p.z)-pin)
+                    precondition(simd_distance(expected,SIMD3(r.x,r.y,r.z)) < 0.0001)
+                }
+            }
+            for side: Float in [-1,1] {
+                rigid(CompanionBone.hoopHinge * SIMD3(side,1,1), side < 0 ? hoop : hoop.inverse,
+                      mesh.vertices.filter { $0.normal.w == 16 && $0.uv == [side,-1] })
+            }
+            for material: Float in [8,16] {
+                rigid(CompanionBone.zipperHinge,pull,mesh.vertices.filter {
+                    $0.position.w == Float(CompanionBone.jacket.rawValue) && $0.normal.w == material && $0.uv.y == 1
+                })
+            }
+            for material: Float in [4,16] {
+                let plumes = mesh.vertices.filter {
+                    $0.position.w == Float(CompanionBone.head.rawValue) && $0.normal.w == material && $0.uv.y > 0.9
+                }
+                precondition(!plumes.isEmpty)
+                let points = deform(plumes,[.init(),impulse])
+                precondition(plumes.indices.allSatisfy { simd_distance(points[$0],points[$0+plumes.count]) > 0.5 })
+            }
         }
 
         var peak: Float = 0, corner: Float = 0, smallest = Float.infinity
@@ -168,7 +324,7 @@ import simd
         var glances = [(simd_float4x4, CompanionDynamics.Deformation, SIMD2<Float>)]()
         var shortestHalf: Float = 1, deepestBow: Float = 0
         // Batch a few degrees at once to bound the size of the constant buffer.
-        let batch = 16
+        let batch = 65536 / (11 * MemoryLayout<CompanionDynamics.Deformation>.stride)
         var views = (-180...180).map { CompanionPose.y(Float($0) * .pi / 180) }
         // Follow the wrist glance from both sides. The tilted jaw must leave
         // the lip seam welded even when the expression opens the mouth.

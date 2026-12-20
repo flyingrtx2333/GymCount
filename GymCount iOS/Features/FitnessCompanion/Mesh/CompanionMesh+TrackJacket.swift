@@ -55,10 +55,13 @@ extension CompanionMeshBuilder {
         // The zip teeth follow the torso in the fabric shader. Only the
         // raised slider and enamel tab sit in front of the cloth.
         oval([0,46.31,5.03],[0.61,0.9,0.54],gold,16,sides:18)
-        sweep([[0,46.34,5.28,0.34],[0,45.53,5.4,0.46],[0,43.14,5.94,0.54],
+        let tab = vertices.count
+        sweep([Ring(CompanionBone.zipperHinge,0.34),[0,45.53,5.4,0.46],[0,43.14,5.94,0.54],
                [0,42.88,6.1,0.25]],gold,16,flat:0.51,sides:12)
         sweep([[0,45.69,5.62,0.21],[0,44.71,5.88,0.35],[0,43.32,6.26,0.33],
                [0,43.06,6.32,0.07]],0x05776b,8,flat:0.39,sides:12)
+        // Flag only the loose metal and enamel, leaving the slider fixed.
+        for i in tab..<vertices.count { vertices[i].uv.y = 1 }
     }
 
     mutating func trackSleeve(_ s: Float) {

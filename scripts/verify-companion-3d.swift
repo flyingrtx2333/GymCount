@@ -354,6 +354,7 @@ import simd
             verifySocial(character)
             verifyMotion(character)
             verifyExercisePreviews(character)
+            verifySecondaryMotion(character)
             let data = try character.sourceArtwork()
             let mesh = try CompanionMesh(character: character, artwork: data)
             verifyNeck(mesh,character:character)
@@ -473,6 +474,61 @@ import simd
         precondition(peaks.allSatisfy { $0 > 0.1 && $0 < 3.5 } && drift < 0.35)
     }
 
+    static func verifySecondaryMotion(_ character: CompanionCharacter) {
+        typealias Pose = CompanionPose
+        func detail(_ p: Pose) -> [SIMD4<Float>] {
+            let d = p.dynamics
+            return [d.tips,d.hairpin,d.tab,d.leftCharm,d.rightCharm]
+        }
+        var peaks = [Float](repeating:0,count:5)
+        var drift: Float = 0, slowDrift: Float = 0
+        for mode in [Pose.Preview.wave,.workout(.squat),.workout(.twist),.workout(.lateral)] {
+            var full = CompanionDynamics(), turned = CompanionDynamics()
+            var half = CompanionDynamics(), low = CompanionDynamics()
+            var still = mode.sample(character:character,time:0,orbit:0)
+            let initial = detail(still)
+            for i in 0...144 {
+                let now = Double(i)/60
+                var pose = mode.sample(character:character,time:Float(now),orbit:0)
+                var other = mode.sample(character:character,time:Float(now),orbit:Float(now)*2)
+                full.apply(to:&pose,at:now)
+                turned.apply(to:&other,at:now)
+                let values = detail(pose)
+                precondition(values == detail(other), "Camera rotation moved a secondary attachment")
+                if i == 0 { still = pose }
+                let reference = detail(still)
+                for j in values.indices {
+                    let value = values[j]
+                    precondition(simd_length(value) < 16)
+                    if character == .feiyu && j >= 2 {
+                        precondition(abs(simd_length(value)-1) < 0.0001, "Invalid rigid rotation")
+                    }
+                    peaks[j] = max(peaks[j],simd_distance(value,reference[j]))
+                }
+                if i.isMultiple(of:2) {
+                    half.apply(to:&other,at:now)
+                    for (a,b) in zip(values,detail(other)) { drift = max(drift,simd_distance(a,b)) }
+                }
+                if i.isMultiple(of:4) {
+                    low.apply(to:&other,at:now)
+                    for (a,b) in zip(values,detail(other)) { slowDrift = max(slowDrift,simd_distance(a,b)) }
+                }
+            }
+            let reference = detail(still)
+            for i in 145...360 { full.apply(to:&still,at:Double(i)/60) }
+            for (a,b) in zip(detail(still),reference) { precondition(simd_distance(a,b) < 0.01) }
+            full.apply(to:&still,at:nil)
+            precondition(detail(still) == initial)
+            full.apply(to:&still,at:8)
+            var alternate = mode.sample(character:character == .xinglan ? .feiyu : .xinglan,time:1,orbit:0)
+            full.apply(to:&alternate,at:8.02)
+            full.apply(to:&still,at:8.04)
+            precondition(detail(still) == reference, "Inherited inertia across character switch")
+        }
+        print("Secondary motion peaks \(peaks), 30/60 Hz difference \(drift), 15/60 Hz \(slowDrift)")
+        precondition(peaks.allSatisfy { $0 > 0.015 } && drift < 0.6 && slowDrift < 2)
+    }
+
     static func verifyExercisePreviews(_ character: CompanionCharacter) {
         let moves = CompanionPose.Preview.exercises
         precondition(moves.count >= 10 && !moves.contains(.idle) && !moves.contains(.rest))
@@ -538,7 +594,7 @@ import simd
         precondition(!curls.isEmpty && curls.allSatisfy {
             $0.position.w == Float(CompanionBone.head.rawValue) && $0.uv.x == ($0.position.x < 0 ? 0 : 1)
         }, "Temple curls must use their own side of the head")
-        precondition(MemoryLayout<CompanionDynamics.Deformation>.stride == 16*16)
+        precondition(MemoryLayout<CompanionDynamics.Deformation>.stride == 21*16)
         verifyPortraitAngles()
         let wave = Pose.Preview.closeup
         let wink = wave.sample(character:.xinglan,time:0.55,orbit:0)
@@ -558,7 +614,7 @@ import simd
         let panels = mesh.vertices.filter { $0.normal.w == 19 }
         precondition(!panels.isEmpty && panels.allSatisfy { $0.tint.z * $0.position.x > 0 })
         var peakHair: Float = 0, peakHem: Float = 0, maxDifference: Float = 0
-        for mode in [wave] + Pose.Preview.exercises.map(Pose.Preview.workout) {
+        for mode in [wave,.workout(.rest)] + Pose.Preview.exercises.map(Pose.Preview.workout) {
             var simulation = CompanionDynamics(), slow = CompanionDynamics(), rotated = CompanionDynamics()
             var powerSaving = CompanionDynamics()
             for i in 0...204 {

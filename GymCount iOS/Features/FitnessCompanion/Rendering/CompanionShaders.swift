@@ -9,7 +9,8 @@ extension CompanionRenderer {
     struct Deformation {
         float4 fall, ends, leftLock, rightLock, leftCurl, rightCurl;
         float4 leftFold, leftHem, rightFold, rightHem, leftSleeve, rightSleeve;
-        float4 mantle, expression, viewAxis, turn;
+        float4 mantle, tips, hairpin, tab, leftCharm, rightCharm;
+        float4 expression, viewAxis, turn;
     };
     \(angleShapes)
     \(feiyuMotion)
@@ -37,22 +38,25 @@ extension CompanionRenderer {
             if (v.tint.w > .38) {
                 // The locks start at different heights. Blend arclength and
                 // flow so the short flyaways stay attached to the tie.
-                float u = saturate((-p.y-10.)/33.);
-                float t = mix(u,v.tint.g,.16*smoothstep(.0,.37,u));
+                float u = saturate((-p.y-10.)/36.);
+                float t = mix(u,v.tint.g,.10*smoothstep(.0,.37,u));
                 float3 distal = d.ends.xyz - d.fall.xyz;
-                float a = smoothstep(.0,.59,t), b = smoothstep(.37,1.,t);
+                float3 flick = d.tips.xyz - d.ends.xyz;
+                float a = smoothstep(.0,.49,t), b = smoothstep(.28,.80,t), c = smoothstep(.57,1.,t);
                 // The outside locks trail the core on reversals. A smooth
                 // field across the bundle preserves the closed cross sections.
                 float outer = smoothstep(14.,23.,-p.x);
-                float trail = b*(.71+.42*outer);
-                offset = a*d.fall.xyz + trail*distal;
+                float3 trail = (.85+.15*outer)*distal;
+                float3 tip = (.72+.28*outer)*flick;
+                offset = a*d.fall.xyz + b*trail + c*tip;
                 float curl = clamp((p.z+6.)*.094,-.52,.52);
-                offset.xz += b*curl*float2(distal.z,-distal.x)*.42;
+                float3 roll = b*trail+c*tip;
+                offset.xz += curl*float2(roll.z,-roll.x)*.34;
                 // Let the loose tips open on landing instead of stretching.
-                float fan = b*(.34*d.ends.w+.13*d.fall.w);
+                float fan = b*(.29*d.ends.w+.12*d.fall.w)+.28*c*d.tips.w;
                 offset.x -= fan*(outer-.38);
                 offset.z += fan*curl;
-                slope = mix(d.fall.xyz,distal*(.71+.42*outer),smoothstep(.25,.74,t))*a/17.;
+                slope = mix(mix(d.fall.xyz,trail,smoothstep(.24,.51,t)),tip,smoothstep(.60,.83,t))*a/15.;
             } else {
                 // The bangs cross the midline. All vertices of a lock
                 // follow the same side, including its narrow tip.
@@ -83,34 +87,55 @@ extension CompanionRenderer {
                 offset.z = max(-.35*gain,offset.z)+.22*abs(offset.x);
                 slope = offset/15.;
             }
+        } else if ((k == 11 || k == 16) && v.position.w == \(CompanionBone.head.rawValue)
+                   && v.tint.w > .9 && p.y < 21.1) {
+            // Both borders of the bow travel with the silk. Leave the knot
+            // and brooch on the head, and stagger the two hanging tails.
+            float free = smoothstep(0.,15.,21.1-p.y);
+            float tail = smoothstep(-2.,8.,p.z);
+            offset = d.hairpin.xyz*free*(1.-.26*tail);
+            offset.y += .21*free*abs(d.hairpin.w);
+            slope = offset/13.;
+        } else if (k == 4 && v.position.w == \(CompanionBone.lumbar.rawValue) && v.uv.y > 0.) {
+            float4 loop = left ? d.leftCharm : d.rightCharm;
+            float slack = v.uv.y*(.73+.37*v.uv.x);
+            offset = slack*loop.xyz;
+            offset.z = max(0.,offset.z);
+            offset.y += slack*.16*loop.w;
         } else if (k == 19) {
             float4 fold = left ? d.leftFold : d.rightFold;
             float4 hem = left ? d.leftHem : d.rightHem;
             float t = v.tint.w;
-            float a = smoothstep(.01,.56,t), b = smoothstep(.31,1.,t);
+            float a = smoothstep(.02,.55,t), b = smoothstep(.32,1.,t);
             float3 distal = hem.xyz - fold.xyz;
-            float reach = saturate((8.5-p.y)/41.);
-            float phase = abs(p.x)*.52 + p.z*.23 - 4.6*t;
-            float ripple = clamp(.13*fold.w + .085*hem.w,-.94,.94);
-            float side = smoothstep(2.,20.,abs(p.x));
-            float trail = b*(.74+.26*side);
-            offset = (a*fold.xyz + trail*distal) * (.58+.42*reach);
-            // Hold the two inside edges together near the back seam.
-            offset.x *= .18+.82*side;
-            float pleat = (.28*a+trail)*ripple;
-            offset.z += sin(phase)*pleat;
-            offset.y += .46*abs(pleat)*side;
+            float u = v.tint.g, side = smoothstep(.0,.56,u);
+            float reach = saturate((8.5-p.y)/48.);
+            float trail = b*(.64+.36*reach);
+            offset = (a*fold.xyz + trail*distal) * (.56+.44*reach);
+            offset.x *= side;
+            // The slack of the upper fold reaches the longer tips later.
+            // Resolve compression across the pleats, never along the seam.
+            float phase = 17.*u-3.8*t;
+            float ripple = clamp(.115*fold.w + .12*hem.w + .055*distal.z,-1.2,1.2);
+            float pleat = (.22*a+trail)*ripple;
+            float2 radial = float2(v.tint.b*side,-1.+.82*side);
+            offset.xz += radial*sin(phase)*pleat;
+            offset.y += .34*abs(pleat)*side;
             slope = mix(fold.xyz,distal,smoothstep(.22,.72,t))*a/21.;
-            v.normal.x -= sign(p.x)*.52*cos(phase)*pleat*v.normal.z;
+            v.normal.xz -= float2(-radial.y,radial.x)*(.46*v.tint.b*cos(phase)*pleat);
             v.tint.r = pleat*cos(phase);
         } else if ((k == 15 || k == 16) && v.position.w == \(CompanionBone.jacket.rawValue) && v.tint.w > .9) {
             // Blue mantle and its gold trim share the same displacement. Pin
             // the brooch, allow the free corner to lift off the tunic.
             float freeEdge = smoothstep(-6.,13.,p.x)*(1.-smoothstep(24.,38.,p.y));
+            float corner = smoothstep(5.,16.,p.x)*(1.-smoothstep(24.,33.,p.y));
             float pull = d.mantle.w*freeEdge;
-            offset = freeEdge*d.mantle.xyz;
+            float3 lag = d.tab.xyz-d.mantle.xyz;
+            offset = freeEdge*(d.mantle.xyz+lag*corner);
             offset.y += 1.38*pull;
-            offset.z = max(-.24*freeEdge,offset.z)+.31*abs(offset.y)+.42*pull;
+            float ridge = freeEdge*(1.-corner)*(.27*abs(lag.x)+.18*abs(d.tab.w));
+            offset.z = max(-.24*freeEdge,offset.z)+.31*abs(offset.y)+.42*pull+ridge;
+            v.normal.x += .25*ridge*(2.*corner-1.);
             slope = offset/14.;
         } else if (k == 15 && (v.position.w == \(CompanionBone.leftArm.rawValue)
                             || v.position.w == \(CompanionBone.rightArm.rawValue))) {
@@ -123,9 +148,10 @@ extension CompanionRenderer {
             float radialLoad = dot(radial,load.xz);
             float outside = (onLeft ? -1. : 1.)*radial.x;
             float gather = load.w*(.56-.44*outside);
-            offset.xz = w*(.39*(load.xz-radial*min(0.,radialLoad))+.34*gather*radial);
-            offset.y = .69*w*gather;
-            v.normal.y += .14*(p.y+5.8)*w*(gather+.37*radialLoad);
+            float fold = sin((p.y+5.8)*1.18-.71*gather);
+            offset.xz = w*(.45*(load.xz-radial*min(0.,radialLoad))+(.41+.15*fold)*gather*radial);
+            offset.y = w*(.87*gather+.16*radialLoad);
+            v.normal.y += w*(.14*(p.y+5.8)*(gather+.37*radialLoad)-.17*gather*cos((p.y+5.8)*1.18-.71*gather));
             v.tint.g = w*(gather+.33*radialLoad);
         }
         v.position.xyz += offset;
@@ -255,23 +281,97 @@ extension CompanionRenderer {
         }
         return p;
     }
-    float3 drape(float3 point, Input v, float support, constant float3x4 *bones) {
+    // A rounded right-angle bend, with no displacement outside the bend.
+    float turnLength(float distance, float radius) {
+        float corner = max(0.,radius-abs(distance));
+        return max(0.,distance) + corner*corner/(4.*radius);
+    }
+    float3 onSupport(float3 point, thread Input &v, float support, constant float3x4 *bones) {
+        // Turn vertical length into fabric resting on the surface. Only
+        // the floor is infinite. On a bench turn the excess down again.
+        float travel = turnLength(support-point.y,5.)*smoothstep(0.,.19,v.tint.w);
+        if (travel == 0.) return point;
+        float u = v.tint.g, side = v.tint.b;
+        float pleat = sin(17.*u+1.1*v.tint.w);
+        float contact = smoothstep(-4.,4.,support-point.y);
+        float3 up = (bones[\(CompanionBone.hips.rawValue)]*float3(0,1,0)).xyz;
+        point.y += travel;
+        if (support < 1.) {
+            point.x += side*travel*.28*u;
+            point.z -= travel*.91;
+            point.y += (.48+.41*pleat)*smoothstep(0.,9.,travel);
+            v.normal.xyz = mix(v.normal.xyz,up,.93*contact);
+            return point;
+        }
+        // The seat is transverse during rest and lengthwise during presses.
+        // Work in bench space so the bend follows the actual elliptical rim.
+        float3x4 bench = bones[\(CompanionBone.bench.rawValue)];
+        float3 centre = float4(0,0,0,1)*bench;
+        float3 local = (bench*(point-centre)).xyz;
+        bool seated = abs(bench[0].z) > .5;
+        float outward = seated ? 1. : side;
+        float along = seated ? 0. : cos(1.57*u);
+        float across = seated ? 1. : sin(1.57*u);
+        float z = local.z - along*travel;
+        float ratio = z / \(CompanionMeshBuilder.benchRadii.y);
+        float rim = \(CompanionMeshBuilder.benchRadii.x)*sqrt(saturate(1.-ratio*ratio));
+        float path = outward*local.x + across*travel;
+        float spill = min(travel,turnLength(path-rim-2.3,4.));
+        float hanging = smoothstep(0.,12.,spill);
+        local.x = outward*(path-spill + hanging*(.84*pleat+.05*spill));
+        local.z = z + along*spill;
+        local.y += (.38+.32*pleat)*smoothstep(0.,7.,travel) - spill;
+        // Light the section supported by the cushion from above. Rotate
+        // back towards the free-hanging normal around the second bend.
+        v.normal.xyz = mix(v.normal.xyz,up,.93*contact*(1.-smoothstep(-2.,5.,path-rim)));
+        return float4(local,1.)*bench;
+    }
+    #if !FEIYU
+    // Measure contact at the lowest part of each chain against the upper
+    // thigh in its local frame. Ignore the back of the joint when standing.
+    float sashPressure(float3x4 belt, float3x4 thigh, float side) {
+        float3 probe = float4(side*7.3,6.1,9.36,1.)*belt;
+        float3 leg = (thigh*(probe-float4(0,0,0,1)*thigh)).xyz;
+        return clamp(9.15-length(leg.xz),0.,5.)*smoothstep(1.,7.,-leg.y);
+    }
+    #endif
+    float3 drape(float3 point, thread Input &v, float support, constant float3x4 *bones) {
+        #if !FEIYU
+        if (v.position.w == \(CompanionBone.lumbar.rawValue) && v.normal.w != 19 && v.position.z > 0.) {
+            // A bent thigh gathers the front of the sash at the hip crease.
+            // Give the rigid clasp a common height, then blend to the load
+            // on each hip. Both ends of a chain stay on their sockets.
+            float3x4 belt = bones[\(CompanionBone.lumbar.rawValue)];
+            float l = sashPressure(belt,bones[\(CompanionBone.leftThigh.rawValue)],-1.);
+            float r = sashPressure(belt,bones[\(CompanionBone.rightThigh.rawValue)],1.);
+            float x = abs(v.position.x);
+            float load = v.position.x < 0. ? l : r;
+            float waist = mix(.5*(l+r),load,smoothstep(2.9,8.9,x))*smoothstep(0.,5.,v.position.z);
+            float loop = v.normal.w == 4 ? load*v.uv.y*smoothstep(2.,5.8,x) : 0.;
+            point += float4(0.,.53*waist+.48*loop,.1*loop,0.)*belt;
+        }
+        #endif
         if (v.normal.w == 19) {
             // Slide cloth along the outer thigh, especially the rear leg of a split squat.
             uint index = v.tint.b < 0 ? \(CompanionBone.leftThigh.rawValue) : \(CompanionBone.rightThigh.rawValue);
             float3 hip = float4(0.,0.,0.,1.) * bones[index];
             float3 leg = float4(0.,-\(CompanionCharacter.xinglan.thighLength),0.,0.) * bones[index];
+            // Guide the panel over a trailing thigh before projecting onto
+            // the capsule. A nearest-point push alone can flip through the
+            // leg when the knee passes behind the free edge.
+            float rear = smoothstep(3.,16.,-leg.z);
+            float reach = saturate((hip.y-point.y)/max(1.,-leg.y));
+            float wrap = rear*reach;
+            float outer = smoothstep(.15,.7,v.tint.g);
+            point.z += leg.z*wrap*(1.04-.66*outer);
+            point.x += v.tint.b*wrap*outer*5.;
+            point.y += wrap*reach*6.;
             float t = saturate(dot(point-hip,leg)/max(1.,dot(leg,leg)));
             float3 radial = point-hip-leg*t;
             float radius = length(radial);
-            float clearance = max(0.,9.6-3.6*t-radius)*smoothstep(.0,.23,v.tint.w);
+            float clearance = max(0.,10.1-4.1*t-radius)*smoothstep(.0,.14,v.tint.w);
             point += radial * (clearance/max(.1,radius));
-        }
-        if (v.normal.w == 19 && point.y < support + 1.5) {
-            float drop = max(0.,support+1.5-point.y);
-            point.x += sign(point.x)*drop*.24;
-            point.z -= drop*.71;
-            point.y = support+1.5/(1+drop*.68);
+            point = onSupport(point,v,support,bones);
         }
         if (v.normal.w == 12 && v.tint.w > .38 && v.tint.w < .62) {
             // Keep the lower ponytail outside the moving puff sleeve.

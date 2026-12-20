@@ -37,6 +37,8 @@
 | 健身伴侣、嘴形同步、自然待机、触摸互动、击掌、看表 | CompanionSpeech CompanionSocialClock CompanionPose+Social CompanionTouchMap CompanionViewport CompanionLibrary CompanionStage | companion |
 | 组间休息、击掌邀请、擦汗、伸展、喝水、看表 | CompanionRest CompanionRestMotion CompanionPlayback CompanionTouchMap CompanionMesh+Equipment FitnessCompanionView CompanionPortrait | companion |
 | 健身伴侣、骨骼、手势、渲染 | CompanionSkeleton CompanionPose+Reaction CompanionRenderer CompanionAngleShapes CompanionCharacter CompanionMesh+Feiyu CompanionFeiyuMaterials CompanionWatchFace | companion |
+| 星澜与绯羽的发梢、袖口、腰链、耳环、发夹及拉链 | CompanionDynamics CompanionSkeleton CompanionShaders CompanionFeiyuMaterials CompanionMesh+Feiyu CompanionMesh+TrackJacket CompanionMesh+XinglanCostume | companion |
+| 星澜裙摆、布料摆动、训练凳接触 | CompanionMesh+XinglanCostume CompanionMesh+Equipment CompanionDynamics CompanionShaders | companion |
 | Siri 快捷指令、语音启动 | ShortCutsManager SiriWorkoutSettingsView RecordHelpView | watch-tests |
 
 新增入口时在表中补一行，优先列最先需要读的文件。运行 `./scripts/check.sh architecture` 校验索引、共享模型编译归属和内部采集界面的条件编译。超过 500 行仅提示。详细行为见[训练数据流](training-data-flow.md)和[架构约束](architecture-invariants.md)。

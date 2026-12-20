@@ -4,6 +4,10 @@
 
 ## 素材和剪辑
 
+2026-12-20 双角色发梢、服装和饰品动态更新。用 GymCount Records Large 上的 FlexQA 隔离包重录星澜实时弯举，使用模拟次数和心率。24 fps 取第 204–216 帧与第 229–246 帧，保留原记录、趋势画面和音轨。本地 411 帧预览在 `evidence/duo-flex/Film/GymCount-Xinglan.mp4`，未部署。另有 `evidence/duo-flex/App.mp4` 组间休息模拟器录屏、`Duo.mp4` 同机位对照和 `Detail.mp4` 半速特写。
+
+2026-12-20 星澜后摆更新。用 GymCount Records Large 模拟器的 DrapeQA 隔离包重录实时训练，使用模拟弯举、次数和心率。24 fps 取 202–214 和 224–241 帧，保留记录、趋势和原音轨。本地 411 帧预览在 `evidence/xinglan-drape/Film/GymCount-Xinglan.mp4`，未部署。另有同机位离线对比 `evidence/xinglan-drape/Xinglan.mp4`。
+
 2026-12-20 伴侣语音同步更新。复用 GymCount Records Large 模拟器的 SpeechQA 隔离包，模拟弯举、次数和心率，使用实际训练播放器驱动星澜嘴形。24 fps 取 203–215 和 224–241 帧，保留记录、趋势镜头与原音轨。本地预览在 `evidence/companion-1.2.2/Film/GymCount-Xinglan.mp4`，共 411 帧，未部署。
 
 2026-12-16 伴侣性格与关系更新。复用 iPhone 17 模拟器和隔离包 `BondWristFace16`，模拟共同训练 15 天、实时动作、次数与心率。重录星澜说「这组也一起」的实时训练镜头。24 fps 取弯举 194–206 和 221–238 帧，记录、趋势镜头与原音轨保留。本地 411 帧预览在 `evidence/CompanionBond-20261216.dt8Qt3Ch/Film/GymCount-Xinglan.mp4`，未部署。
