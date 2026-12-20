@@ -752,3 +752,8 @@
 - 发布工程与 scheme：`GymCountSync.xcodeproj` / `GymCount Capture`；Team：`8BPSC5L74V`；手机 Bundle ID：`com.flyingrtx.GymCount`。
 - ASC 凭据从本机 `~/.appstoreconnect/assettimemachine.env` 读取；只确认必需变量和密钥文件存在，不输出值或提交文件。沿用上一版导出设置，`manageAppVersionAndBuildNumber=false`、`method=app-store-connect`、`testFlightInternalTestingOnly=true`。
 - 本轮真机 UI 测试已尝试，但手机为 unavailable，无法匹配测试目标；未执行交互验收。发布不代表休息通知、重启恢复等真机功能已验收。
+
+## 2026-12-20 · 1.1.12 (150) 实时训练恢复
+
+- **最新已验证内部 TestFlight 基准**为 `1.1.12 (150)`（`2026-12-20`，归档自 `2401fe683bb2ad99113cd9e1bf8158f58da5efff`，`BUILD-STATUS: VALID` / `INTERNAL_ONLY` / `IN_BETA_TESTING`，Delivery UUID `150ca20d-4621-40aa-bce2-59e3dcd680c6`，产物在 `build/TestFlight-1.1.12-150/`）。
+- Apple 文件校验一致，flyingrtx 内部组和四种语言说明已回读。同步、语音回放和 Watch 模拟器 51 项单元测试通过，尚未完成真机配对验收。
