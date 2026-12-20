@@ -23,6 +23,7 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
 
     private let language = Bundle.main.preferredLocalizations.first ?? "en"
     private let defaults: UserDefaults
+    let companionSpeaker: CompanionSpeaker
     private(set) var loadedResource: String?
     private var clips: [String: Data] = [:]
     private var currentExercise: ExerciseType?
@@ -31,7 +32,7 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
 
     private func loadVoiceIfNeeded() {
         let mandarin = language.hasPrefix("zh")
-            ? MandarinCoachingVoice.resolve(defaults.string(forKey: MandarinCoachingVoice.preferenceKey)) : nil
+            ? MandarinCoachingVoice.current(in: defaults) : nil
         let resource = mandarin?.resource ?? (language == "ko" ? "TrainingAudio-ko" : "TrainingAudio-en")
         guard resource != loadedResource else { return }
         loadedResource = resource
@@ -76,7 +77,12 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        companionSpeaker = CompanionSpeaker(defaults: defaults)
         super.init()
+        companionSpeaker.canPlay = { [weak self] in
+            guard let self else { return false }
+            return !self.audioActive && self.playing == nil && self.previewingClip == nil
+        }
         synthesizer.delegate = self
         interruptions = NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)
             .sink { [weak self] notification in
@@ -266,6 +272,7 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
     }
 
     func stop() {
+        companionSpeaker.stop()
         captionExpiry?.cancel()
         onCaption?(nil)
         encouragementDue = false
@@ -294,6 +301,7 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
     }
 
     private func activateAudio() -> Bool {
+        companionSpeaker.stop()
         if audioActive { return true }
         let session = AVAudioSession.sharedInstance()
         do {

@@ -42,6 +42,27 @@ final class CompanionLibraryTests: XCTestCase {
         app.launch()
     }
 
+    func testVoiceFollowsCompanion() {
+        launchLibraryTest()
+        openLibrary()
+        tap(app.buttons["companion-option-feiyu"])
+        app.navigationBars["健身伴侣"].buttons.element(boundBy: 0).tap()
+        let voice = app.buttons["settings-mandarin-voice"]
+        XCTAssertTrue(voice.waitForExistence(timeout: 6))
+        XCTAssertEqual(voice.value as? String, "绯羽")
+        tap(app.buttons["settings-voice-preview"])
+        app.terminate()
+        app.launch()
+        app.recordTab(2).tap()
+        XCTAssertTrue(voice.waitForExistence(timeout: 6))
+        XCTAssertEqual(voice.value as? String, "绯羽")
+        tap(app.buttons["settings-companion-library"])
+        tap(app.buttons["companion-option-xinglan"])
+        app.navigationBars["健身伴侣"].buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(voice.waitForExistence(timeout: 6))
+        XCTAssertEqual(voice.value as? String, "小Y")
+    }
+
     func testTouchAndRotate() {
         launchLibraryTest()
         openLibrary()

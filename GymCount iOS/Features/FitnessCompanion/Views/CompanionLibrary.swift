@@ -4,6 +4,7 @@ struct CompanionLibrary: View {
     private enum Mode: String { case wave, closeup, workout }
 
     var preferences = CompanionPreferences()
+    @Environment(\.companionSpeaker) private var speaker
     @EnvironmentObject private var journey: CompanionMemoryStore
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduced
@@ -33,7 +34,10 @@ struct CompanionLibrary: View {
 
     private func react(to hit: CompanionTouch) {
         contact = hit
-        reply = CompanionPersonality(character: selected, bond: journey.insights.bond).reply(to: hit, turn: request)
+        let line = CompanionPersonality(character: selected, bond: journey.insights.bond)
+            .touchLine(hit, turn: request)
+        reply = line.text
+        speaker?.play(line.id)
         request += 1
     }
 
@@ -89,7 +93,9 @@ struct CompanionLibrary: View {
         }
         .background(Studio.background)
         .onChange(of: selected) { _, _ in resetInteraction() }
-        .onChange(of: mode) { _, _ in resetInteraction() }
+        .onChange(of: mode) { _, _ in resetInteraction(); speaker?.stop() }
+        .onChange(of: preferences.isShown) { _, visible in if !visible { speaker?.stop() } }
+        .onDisappear { speaker?.stop() }
         .task(id: request) {
             guard reply != nil else { return }
             try? await Task.sleep(for: .seconds(2.8))
@@ -371,6 +377,7 @@ struct CompanionLibrary: View {
             if !active && mode != .workout { rotation = 0 }
             preferences.character = character
             preferences.isShown = true
+            speaker?.play(character.rawValue + ".welcome")
         } label: {
             VStack(spacing: 0) {
                 LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)

@@ -60,13 +60,24 @@ enum VerifyCompanionJourney {
             returning.now = day(6 + elapsed)
             precondition(returning.greeting(.plan).scene == scene)
         }
+        let voiceURL = URL(fileURLWithPath: "GymCount iOS/CompanionVoice-zh.json")
+        let recordings = try JSONDecoder().decode([String: Data].self, from: Data(contentsOf: voiceURL))
+        precondition(recordings.values.allSatisfy { $0.count > 256 })
         for lang in ["en","zh-Hans","zh-Hant","ko"] {
+            var expectedClips = Set<String>()
             let path = "GymCount iOS/\(lang).lproj/Companion.strings"
             let data = try Data(contentsOf: URL(fileURLWithPath: path))
             let lines = try PropertyListSerialization.propertyList(from: data, format: nil) as! [String: String]
             let bundle = Bundle(path: "GymCount iOS/\(lang).lproj")!
             for actor in CompanionCharacter.allCases {
                 let companion = CompanionPersonality(character: actor, bond: .meeting, bundle: bundle)
+                expectedClips.insert(actor.rawValue + ".welcome")
+                for touch in CompanionTouch.allCases {
+                    let key = "\(actor.rawValue).touch.\(touch.rawValue)"
+                    for turn in lines[key]!.components(separatedBy: "|").indices {
+                        expectedClips.insert(companion.touchLine(touch, turn: turn).id)
+                    }
+                }
                 for touch in CompanionTouch.allCases {
                     let lines = (0...1).map { companion.reply(to: touch, turn: $0) }
                     precondition(Set(lines).count == 2 && !lines.contains(""), "Missing \(lang) \(actor) \(touch)")
@@ -88,7 +99,9 @@ enum VerifyCompanionJourney {
                         let persona = CompanionPersonality(character: actor, bond: stage, bundle: bundle)
                         let cue = CompanionDialogueEngine.Cue(scene, number: stage == .meeting ? 1 : stage.rawValue)
                         for turn in 0..<15 {
-                            let line = persona.line(cue, turn: turn).lowercased()
+                            let selected = persona.dialogueLine(cue, turn: turn)
+                            if [.reply, .pause, .rest].contains(scene) { expectedClips.insert(selected.id) }
+                            let line = selected.text.lowercased()
                             if ["击掌", "击个掌", "碰掌", "碰个掌", "擊掌", "擊個掌", "碰個掌",
                                 "high five", "high-five", "하이파이브"].contains(where: line.contains) {
                                 precondition(persona.gesture(for: cue, tapped: scene == .reply) == .highFive, line)
@@ -102,6 +115,9 @@ enum VerifyCompanionJourney {
                         precondition(variants.allSatisfy { $0.contains("{a}") && $0.contains("{b}") && $0.contains("{e}") })
                     }
                 }
+            }
+            if lang.hasPrefix("zh") {
+                precondition(expectedClips == Set(recordings.keys), "Unmatched clips in \(lang)")
             }
         }
         // The same saved history feeds both roles. No setup, dates or diary actions.

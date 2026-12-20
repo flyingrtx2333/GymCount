@@ -29,6 +29,7 @@ struct GymCountPhoneApp: App {
     @StateObject private var weeklyBoard: WeeklyLeaderboard
     #endif
     private let trainingDefaults: UserDefaults
+    private let companionSpeaker: CompanionSpeaker
     #if GYMCOUNT_SYNC
     @UIApplicationDelegateAdaptor(GymCountPhoneDelegate.self) private var appDelegate
     @State private var capture: PhoneCaptureStore
@@ -106,9 +107,12 @@ struct GymCountPhoneApp: App {
             let remaining = Double(reminders.goalMinutes * 60) - (day.duration ?? 0)
             return remaining > (previous?.currentMovementDuration ?? 0) && (current.currentMovementDuration ?? 0) >= remaining ? .dailyGoal : nil
         }
+        companionSpeaker = captureStore.liveTraining.companionSpeaker
         _capture = State(initialValue: captureStore)
         AppDependencyManager.shared.add(dependency: captureStore)
         GymCountShortcutsProvider.updateAppShortcutParameters()
+        #else
+        companionSpeaker = CompanionSpeaker(defaults: defaults)
         #endif
     }
 
@@ -132,6 +136,7 @@ struct GymCountPhoneApp: App {
                 #endif
                 .environmentObject(store)
                 .environmentObject(journey)
+                .environment(\.companionSpeaker, companionSpeaker)
                 .environmentObject(trainingPlans)
                 .environmentObject(trainingReminder)
                 .defaultAppStorage(trainingDefaults)
@@ -145,6 +150,7 @@ struct GymCountPhoneApp: App {
                 }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active { refreshCalendar() }
+                    else { companionSpeaker.stop() }
                 }
                 .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
                     refreshCalendar()

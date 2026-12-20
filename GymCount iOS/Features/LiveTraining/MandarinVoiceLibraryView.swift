@@ -84,7 +84,7 @@ struct MandarinRecordingSection: Identifiable {
 
 struct MandarinVoiceLibraryView: View {
     @ObservedObject var live: PhoneLiveTraining
-    @Binding var savedVoice: String
+    private var preference = MandarinVoicePreference()
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var scenePhase
     @State private var search = ""
@@ -93,7 +93,7 @@ struct MandarinVoiceLibraryView: View {
     @State private var loadFailed = false
     @State private var playbackFailed = false
 
-    private var selected: MandarinCoachingVoice { MandarinCoachingVoice.resolve(savedVoice) }
+    private var selected: MandarinCoachingVoice { preference.voice }
 
     private var matchingSections: [MandarinRecordingSection] {
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -177,8 +177,19 @@ struct MandarinVoiceLibraryView: View {
     }
 
     private var picker: some View {
-        Picker(String(localized: "中文播报声线"), selection: Binding(get: { selected }, set: { savedVoice = $0.rawValue })) {
-            ForEach(MandarinCoachingVoice.available, id: \.self) { voice in Text(voice.title).tag(voice) }
+        Picker(String(localized: "中文播报声线"), selection: Binding<MandarinCoachingVoice?>(
+            get: { preference.automatic ? nil : selected },
+            set: { choice in
+                if let choice { preference.manual = choice.rawValue }
+                if preference.companion.isShown { preference.follows = choice == nil }
+            }
+        )) {
+            if preference.companion.isShown {
+                Text("跟随伴侣").tag(MandarinCoachingVoice?.none)
+            }
+            ForEach(MandarinCoachingVoice.available, id: \.self) { voice in
+                Text(voice.title).tag(Optional(voice))
+            }
         }
     }
 

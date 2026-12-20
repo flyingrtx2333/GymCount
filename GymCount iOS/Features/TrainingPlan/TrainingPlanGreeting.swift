@@ -23,6 +23,7 @@ struct TrainingPlanGreeting<Summary: View>: View {
     }
 
     var companion = CompanionPreferences()
+    @Environment(\.companionSpeaker) private var speaker
     let moment: Moment
     let active: Bool
     var exercise: ExerciseType?
@@ -47,12 +48,14 @@ struct TrainingPlanGreeting<Summary: View>: View {
         journey.dialogue.reply(to: cue, exercise: exercise, request: request)
     }
 
-    private var message: String {
+    private var message: String { spokenLine.text }
+
+    private var spokenLine: CompanionPersonality.Line {
         if let contact, request > 0, contact != .outfit {
-            return personality.reply(to: contact, turn: request - 1)
+            return personality.touchLine(contact, turn: request - 1)
         }
         let turn = cue.scene == .rest ? request : request / 2
-        return personality.line(response, turn: journey.dialogue.offset + turn)
+        return personality.dialogueLine(response, turn: journey.dialogue.offset + turn)
     }
 
     var body: some View {
@@ -106,7 +109,7 @@ struct TrainingPlanGreeting<Summary: View>: View {
         }
         .onChange(of: cue) { _, _ in request = 0 }
         .onChange(of: moment) { _, _ in request = 0 }
-        .onDisappear { request = 0 }
+        .onDisappear { request = 0; speaker?.stop() }
     }
 
     private var messageLabel: some View {
@@ -184,6 +187,7 @@ struct TrainingPlanGreeting<Summary: View>: View {
             contact = touch
             request += 1
         }
+        if active { speaker?.play(spokenLine.id) }
     }
 }
 

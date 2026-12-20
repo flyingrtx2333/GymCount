@@ -6,6 +6,7 @@
 
 | 要改的行为 | 先看这里 |
 |---|---|
+| 中文声线、手动选择、互动发声 | `Playback/CompanionSpeaker`、`Journey/CompanionPersonality`、`../LiveTraining/TrainingVoiceLibrary`、`../LiveTraining/TrainingVoice` |
 | 自动记忆、启用时段、备份 | `Journey/CompanionMemoryStore`、`../Settings/RecordSettingsView` |
 | 训练日、同重量末组对比、节奏和里程碑 | `Journey/CompanionTrainingInsights` |
 | 训练情绪、自然待机和触摸 | `Core/CompanionEmotion`、`Animation/CompanionSocialClock`、`Animation/CompanionPose+Social`、`Animation/CompanionTouchMap` |
@@ -86,3 +87,10 @@
 - 两人还会挥手、看表、抬眼。每隔 12–30 秒选择动作，避开上一次待机动作。坐姿保持落座。点按后只保留最后一个待响应动作，面部反应淡回当时的训练情绪。
 - 触点来自当前帧骨骼的正交投影，跟随旋转、特写、裁切和手腕移动。相邻有效点击间隔小于 0.65 秒时累计。训练首页点衣服保留训练问答，点文字也能继续原有问候。触摸不产生训练记录、提醒或亲密度。
 - 运行 `./scripts/check.sh companion` 验证情绪衰减、可见性、时钟、投影与骨骼连续性。渲染脚本的 `--emotions <目录>` 输出同一机位的七种情绪，`--social <目录>` 输出关键帧，`--social-frames <目录>` 按每秒 30 帧输出对比序列。界面用例见 `CompanionLibraryTests.testTouchAndRotate` 和 `TrainingPlanTests.testTouchCompanionOnToday`。
+
+## 中文伴侣声线
+
+- iPhone 配套版默认跟随当前显示的伴侣。星澜用小 Y，绯羽用 F2 轻柔版。训练设置里的固定声线保留在原偏好中，隐藏伴侣时仍可使用。手动选择只影响训练播报。
+- 选择角色、触摸和主动请求回应使用 `CompanionVoice-zh.json`。录音键由角色、场景和台词序号组成。调整简繁中文台词或顺序时，同步更新音频并运行 `./scripts/check.sh companion`。动态历史数据保留文字展示。
+- 互动遵循训练语音总开关、鼓励开关及系统静音，训练播报和手动试听优先。独立版只需互动录音。Watch 的触觉和提示音保持原有行为。
+- 中文训练库每种声线按 `MandarinClipTitles.json` 与 `TrainingCoach.json` 提供相同的播报和指导条目。配套版模拟器验证使用 `scripts/verify-training-encouragement.swift`。该脚本在隔离副本中替代 App 入口，检查解码、切换、静音和队列优先级。

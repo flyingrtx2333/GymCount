@@ -93,14 +93,20 @@ final class PhoneNavigationTests: XCTestCase {
             let entry = app.buttons["settings-mandarin-voice"]
             let sample = app.buttons["settings-voice-preview"]
             XCTAssertTrue(entry.waitForExistence(timeout: 8))
-            XCTAssertEqual(entry.value as? String, original)
-            XCTAssertEqual(sample.value as? String, original)
+            XCTAssertEqual(entry.value as? String, "小Y")
+            XCTAssertEqual(sample.value as? String, "小Y")
             XCTAssertFalse(entry.frame.intersects(sample.frame))
             entry.tap()
             XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 5))
             let total = app.staticTexts["voice-recording-total"]
             XCTAssertTrue(total.waitForExistence(timeout: 5))
             XCTAssertTrue(total.label.contains("442"))
+            let follow = app.buttons[language == "zh-Hans" ? "跟随伴侣" : "跟隨伴侶"]
+            XCTAssertTrue(follow.isSelected)
+            let feiyu = app.buttons[language == "zh-Hans" ? "绯羽" : "緋羽"]
+            feiyu.tap()
+            XCTAssertTrue(feiyu.isSelected)
+            XCTAssertTrue(app.buttons["voice-clip-encourage-tenReps"].waitForExistence(timeout: 5))
             let xiaoY = app.buttons["小Y"]
             xiaoY.tap()
             XCTAssertTrue(xiaoY.isSelected)

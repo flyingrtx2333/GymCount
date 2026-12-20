@@ -27,9 +27,61 @@ import AVFAudio
         if !expectation { throw Failure(description: reason) }
     }
 
+    @MainActor private func exerciseCompanionSwitch() throws {
+        let suite = "PartnerReplay." + UUID().uuidString
+        let prefs = UserDefaults(suiteName: suite)!
+        defer { prefs.removePersistentDomain(forName: suite) }
+        let voice = TrainingVoice(defaults: prefs)
+        let speaker = voice.companionSpeaker
+        defer { voice.stop() }
+        let bank = try TrainingVoice.loadRecordings(named: "CompanionVoice-zh")
+        for (id, data) in bank {
+            let clip = try AVAudioPlayer(data: data)
+            try check(clip.duration > 0.15 && clip.duration < 6, "Invalid interaction \(id)")
+        }
+        for role in CompanionCharacter.allCases {
+            prefs.set(role.rawValue, forKey: CompanionCharacter.selectionKey)
+            let expected: MandarinCoachingVoice = role == .xinglan ? .xiaoY : .feiyu
+            try check(speaker.play(role.rawValue + ".welcome"), "Silent welcome \(role)")
+            let persona = CompanionPersonality(character: role)
+            for touch in CompanionTouch.allCases {
+                for turn in 0...2 {
+                    let line = persona.touchLine(touch, turn: turn)
+                    try check(bank[line.id] != nil, "Missing \(line.id)")
+                }
+            }
+            let head = persona.touchLine(.head, turn: 0).id
+            try check(speaker.play(head) && speaker.isPlaying, "Silent touch \(head)")
+            voice.speak(.count(8), audible: true, duringTraining: true)
+            try check(!speaker.isPlaying && !speaker.play(head), "Count priority lost")
+            try check(voice.loadedResource == expected.resource, "Count voice mismatch \(role)")
+            voice.stop()
+            voice.speak(.restAdvice(.suggest, seconds: 90), audible: true, duringTraining: false)
+            try check(voice.loadedResource == expected.resource, "Rest voice mismatch \(role)")
+            voice.stop()
+        }
+        for key in ["training.live.voice", "training.voice.encouragement", "training.companion.visible"] {
+            prefs.set(false, forKey: key)
+            try check(!speaker.play("feiyu.welcome"), "Expected silence for \(key)")
+            prefs.removeObject(forKey: key)
+        }
+        prefs.set(MandarinCoachingVoice.original.rawValue, forKey: MandarinCoachingVoice.preferenceKey)
+        prefs.set(false, forKey: "training.companion.visible")
+        try check(MandarinCoachingVoice.current(in: prefs) == .original, "Hidden partner overrode coaching")
+        prefs.set(true, forKey: "training.companion.visible")
+        try check(MandarinCoachingVoice.current(in: prefs) == .feiyu, "Voice not restored on show")
+        prefs.set(false, forKey: MandarinCoachingVoice.followKey)
+        try check(MandarinCoachingVoice.current(in: prefs) == .original, "Manual preference lost")
+        for language in ["en", "ko"] {
+            let other = CompanionSpeaker(defaults: prefs, language: language)
+            try check(!other.play("feiyu.welcome"), "Mandarin leaked into \(language)")
+        }
+    }
+
     @MainActor private func replay() async throws -> String {
         let defaults = UserDefaults(suiteName: "VoiceReplay." + UUID().uuidString)!
         defaults.set(false, forKey: "training.live.voice")
+        defaults.set(false, forKey: MandarinCoachingVoice.followKey)
         if let choice = ProcessInfo.processInfo.environment["REPLAY_MANDARIN_VOICE"] {
             try check(MandarinCoachingVoice.resolve(choice).rawValue == choice, "Requested voice is missing")
             defaults.set(choice, forKey: MandarinCoachingVoice.preferenceKey)
@@ -45,6 +97,8 @@ import AVFAudio
             let probe = TrainingVoice(defaults: defaults)
             let saved = defaults.string(forKey: MandarinCoachingVoice.preferenceKey)
             try check(MandarinCoachingVoice.available.contains(.xiaoY), "Missing 小Y")
+            try check(MandarinCoachingVoice.available.contains(.feiyu), "Missing Feiyu")
+            try exerciseCompanionSwitch()
             for voice in MandarinCoachingVoice.available + [.original] {
                 defaults.set(voice.rawValue, forKey: MandarinCoachingVoice.preferenceKey)
                 probe.speak(.restAdvice(.suggest, seconds: 90), audible: true, duringTraining: false)
@@ -85,12 +139,12 @@ import AVFAudio
             }
         }
         let stockCoach = try TrainingVoice.loadRecordings(named: "TrainingCoach-zh")
-        for locale in ["zh", "zh-xiaoy", "en", "ko"] {
+        for locale in ["zh", "zh-xiaoy", "zh-feiyu", "en", "ko"] {
             let audio = try TrainingVoice.loadRecordings(named: "TrainingCoach-" + locale)
             try check(Set(audio.keys) == Set(coaching.lines.keys.map { "coach-" + $0 }), "Incomplete coaching audio")
             for (key, data) in audio {
-                if locale == "zh-xiaoy" {
-                    try check(data != stockCoach[key], "Default recording in 小Y pack: \(key)")
+                if locale == "zh-xiaoy" || locale == "zh-feiyu" {
+                    try check(data != stockCoach[key], "Default recording in \(locale) pack: \(key)")
                 }
                 let clip = try AVAudioPlayer(data: data)
                 try check(clip.duration > 0 && clip.duration < 5, "Invalid clip \(key)")
@@ -119,7 +173,7 @@ import AVFAudio
                 throw Failure(description: "Missing audio resource: \(voice.resource)")
             }
             var bank = try JSONDecoder().decode([String: Data].self, from: Data(contentsOf: url))
-            let expectedTips = try TrainingVoice.loadRecordings(named: voice == .xiaoY ? "TrainingCoach-zh-xiaoy" : "TrainingCoach-zh")
+            let expectedTips = try TrainingVoice.loadRecordings(named: voice.coachingResource)
             bank.merge(expectedTips) { _, tip in tip }
             let sections = try await MandarinRecordingSection.load(voice: voice, traditional: language == "zh-Hant")
             let recordings = sections.flatMap(\.recordings)
@@ -335,22 +389,29 @@ import AVFAudio
         try verifySpacing(audible)
         try check(audible.contains { benchTips.contains($0.1) }, "No exercise guidance between counts")
 
-        // Several counts arrive while "four" is playing. A silent save suppresses coaching.
-        id = UUID()
-        send(.training, reps: 0, total: 0, announce: false)
-        live.toggleVoice()
-        for i in 1...3 { send(.training, reps: i, total: i, marker: UUID()) }
-        live.toggleVoice()
-        let saving = history.count
-        for i in 4...8 { send(.training, reps: i, total: i, marker: UUID()) }
-        send(.saving, reps: 8, total: 8, announce: false)
-        let countsDeadline = ContinuousClock.now + .seconds(8)
-        while history.last != countText(8), ContinuousClock.now < countsDeadline {
-            try await Task.sleep(for: .milliseconds(20))
+        // A burst keeps the current count and the newest pending count. Saving drops
+        // even the newest pending count, so a user never hears reps after the set.
+        var tail: [String] = []
+        for saveImmediately in [false, true] {
+            id = UUID()
+            send(.training, reps: 0, total: 0, announce: false)
+            live.toggleVoice()
+            for i in 1...3 { send(.training, reps: i, total: i, marker: UUID()) }
+            live.toggleVoice()
+            let saving = history.count
+            for i in 4...8 { send(.training, reps: i, total: i, marker: UUID()) }
+            if !saveImmediately {
+                let deadline = ContinuousClock.now + .seconds(3)
+                while history.last != countText(8), ContinuousClock.now < deadline {
+                    try await Task.sleep(for: .milliseconds(20))
+                }
+            }
+            send(.saving, reps: 8, total: 8, announce: false)
+            try await Task.sleep(for: .seconds(1))
+            tail = Array(history.dropFirst(saving))
+            let expected = (saveImmediately ? [4] : [4, 8]).map(countText)
+            try check(tail == expected, "Expected \(expected), heard \(tail) after burst")
         }
-        try await Task.sleep(for: .seconds(1))
-        let tail = Array(history.dropFirst(saving))
-        try check(tail == (4...8).map(countText), "Counts were skipped, repeated or interrupted by coaching: \(tail)")
 
         // Finishing with counts still queued must give the completion report priority.
         id = UUID()

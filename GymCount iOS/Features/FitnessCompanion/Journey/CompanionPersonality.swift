@@ -69,30 +69,41 @@ struct CompanionPersonality {
         }
     }
 
-    func reply(to touch: CompanionTouch, turn: Int) -> String {
-        let key = character.rawValue + ".touch." + touch.rawValue
-        let lines = bundle.localizedString(forKey: key, value: nil, table: "Companion").components(separatedBy: "|")
-        return lines[turn % lines.count]
+    struct Line {
+        let id: String
+        let text: String
     }
 
-    func line(_ cue: CompanionDialogueEngine.Cue, turn: Int) -> String {
-        func lines(_ name: String) -> [String] {
-            let key = character.rawValue + "." + name
-            let value = bundle.localizedString(forKey: key, value: nil, table: "Companion")
-            return value.components(separatedBy: "|")
-        }
-        let raw: String
+    private func pick(_ name: String, turn: Int) -> Line {
+        let key = character.rawValue + "." + name
+        let options = bundle.localizedString(forKey: key, value: nil, table: "Companion").components(separatedBy: "|")
+        let index = turn % options.count
+        return Line(id: "\(key).\(index)", text: options[index])
+    }
+
+    func touchLine(_ touch: CompanionTouch, turn: Int) -> Line {
+        pick("touch." + touch.rawValue, turn: turn)
+    }
+
+    func reply(to touch: CompanionTouch, turn: Int) -> String {
+        touchLine(touch, turn: turn).text
+    }
+
+    func dialogueLine(_ cue: CompanionDialogueEngine.Cue, turn: Int) -> Line {
+        let selected: Line
         if bond != .meeting, let slot = stageLine(for: cue, turn: turn) {
-            let options = lines("bond\(bond.rawValue)")
-            if options.count == StageLine.allCases.count { raw = options[slot.rawValue] }
-            else { raw = lines(cue.scene.rawValue)[0] }
+            selected = pick("bond\(bond.rawValue)", turn: slot.rawValue)
         } else {
-            let options = lines(cue.scene.rawValue)
-            raw = options[turn % options.count]
+            selected = pick(cue.scene.rawValue, turn: turn)
         }
-        return raw.replacingOccurrences(of: "{e}", with: cue.exercise?.recordName ?? "")
+        let text = selected.text.replacingOccurrences(of: "{e}", with: cue.exercise?.recordName ?? "")
             .replacingOccurrences(of: "{n}", with: "\(cue.number)")
             .replacingOccurrences(of: "{a}", with: "\(cue.previous)")
             .replacingOccurrences(of: "{b}", with: "\(cue.current)")
+        return Line(id: selected.id, text: text)
+    }
+
+    func line(_ cue: CompanionDialogueEngine.Cue, turn: Int) -> String {
+        dialogueLine(cue, turn: turn).text
     }
 }

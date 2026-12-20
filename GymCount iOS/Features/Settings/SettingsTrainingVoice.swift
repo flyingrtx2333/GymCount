@@ -70,20 +70,20 @@ struct SettingsTrainingVoice: View {
 
 private struct VoiceSampleRow: View {
     @ObservedObject var live: PhoneLiveTraining
-    @AppStorage(MandarinCoachingVoice.preferenceKey) private var savedVoice = MandarinCoachingVoice.original.rawValue
+    private var preference = MandarinVoicePreference()
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var sample: (voice: MandarinCoachingVoice, audio: Data?)?
     @State private var failed = false
 
-    private var voice: MandarinCoachingVoice { .resolve(savedVoice) }
+    private var voice: MandarinCoachingVoice { preference.voice }
     private var previewID: String { "settings-" + voice.rawValue }
     private var playing: Bool { live.previewingClip == previewID }
 
     var body: some View {
         HStack(spacing: 10) {
             NavigationLink {
-                MandarinVoiceLibraryView(live: live, savedVoice: $savedVoice)
+                MandarinVoiceLibraryView(live: live)
             } label: {
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 5) {
@@ -141,6 +141,9 @@ private struct VoiceSampleRow: View {
             }.value
             guard !Task.isCancelled else { return }
             sample = (selected, audio)
+        }
+        .onChange(of: voice) { old, _ in
+            if live.previewingClip == "settings-" + old.rawValue { live.stopVoicePreview() }
         }
         .onChange(of: scenePhase) { if scenePhase != .active { stopSample() } }
         .onChange(of: live.workout?.id) { stopSample() }

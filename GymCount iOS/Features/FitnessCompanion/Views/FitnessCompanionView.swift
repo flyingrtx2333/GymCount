@@ -22,6 +22,7 @@ struct FitnessCompanionView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize
     @EnvironmentObject private var journey: CompanionMemoryStore
+    @Environment(\.companionSpeaker) private var speaker
     @State private var request = 0
     @State private var reply: String?
     @State private var portraitVisible = true
@@ -93,11 +94,17 @@ struct FitnessCompanionView: View {
             }
         }
         .buttonStyle(.plain)
+        .onChange(of: request) {
+            guard connected, request > 0 else { return }
+            speaker?.play(tappedLine.id)
+        }
+        .onDisappear { speaker?.stop() }
         .task(id: moment) {
             reply = nil
             guard request > 0, connected else { return }
-            let persona = CompanionPersonality(character: companion.character, bond: journey.insights.bond, bundle: strings)
-            reply = persona.line(.init(resting ? .pause : .reply), turn: journey.dialogue.offset + request + max(0, workout.group - 1))
+            reply = tappedLine.text
+            // Keep the visible reply aligned with the recorded line.
+            if speaker?.enabled == true { return }
             #if canImport(FoundationModels)
             if #available(iOS 26, *), SystemLanguageModel.default.availability == .available,
                SystemLanguageModel.default.supportsLocale(locale) {
@@ -116,6 +123,12 @@ struct FitnessCompanionView: View {
             }
             #endif
         }
+    }
+
+    private var tappedLine: CompanionPersonality.Line {
+        let persona = CompanionPersonality(character: companion.character, bond: journey.insights.bond, bundle: strings)
+        return persona.dialogueLine(.init(resting ? .pause : .reply),
+                                     turn: journey.dialogue.offset + request + max(0, workout.group - 1))
     }
 
     private var encouragement: some View {

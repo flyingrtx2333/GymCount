@@ -36,6 +36,7 @@ final class PhoneLiveTraining: ObservableObject {
     let liveActivity: WorkoutLiveActivity
     private let defaults: UserDefaults
     private let voice: TrainingVoice
+    var companionSpeaker: CompanionSpeaker { voice.companionSpeaker }
     private var lastUpdate: TimeInterval = 0
     private var lastAnnouncedRepetition: UUID?
     private var pendingBegin: UUID?
