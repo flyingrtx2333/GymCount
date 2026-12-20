@@ -12,8 +12,19 @@ extension VerifyCompanion3D {
                 let pose = CompanionPose(.rest,character: character,progress: 0,time: t,rest: sample)
                 verifyAttachments(pose)
                 func joint(_ bone: CompanionBone) -> simd_float4x4 { pose.joints[bone.rawValue] }
-                for bone in [CompanionBone.leftRadius,.rightRadius,.leftArm,.rightArm] {
-                    precondition(abs(simd_length(joint(bone).columns.1)-1) < 0.001, "Stretched arm at \(t)")
+                for bone in [CompanionBone.leftRadius,.rightRadius,.leftArm,.rightArm,.leftCalf,.rightCalf] {
+                    precondition(abs(simd_length(joint(bone).columns.1)-1) < 0.001, "Stretched \(bone) at \(t)")
+                }
+                let hip = joint(.hips).columns.3
+                if t == 0 || t >= 32 { precondition(hip.y > 93) }
+                if (1.4...30).contains(t) { precondition(hip.y < 46) }
+                if let last {
+                    precondition(simd_distance(hip,last.joints[CompanionBone.hips.rawValue].columns.3) < 1.7)
+                    for toe in [CompanionBone.leftToe,.rightToe] {
+                        let point = SIMD4<Float>(0,-7,12,1)
+                        let sole = joint(toe)*point
+                        precondition(abs(sole.y) < 0.5 && simd_distance(sole,last.joints[toe.rawValue]*point) < 0.001)
+                    }
                 }
                 if sample.lift == 1 {
                     let spout = joint(.bottle) * SIMD4(0,12.5,0,1)

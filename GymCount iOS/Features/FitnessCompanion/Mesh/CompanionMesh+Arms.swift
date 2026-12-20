@@ -40,12 +40,7 @@ extension CompanionMeshBuilder {
         }
         oval([0,-24.85,0],[2.66,2.87,2.56],skin,6,sides:20)
         joint = s < 0 ? .leftHand : .rightHand
-        oval([0,-1.25,0],[3.4,4.15,3.65],skin,6)
-        oval([0,-3.05,0],[4.1,3.48,3.91],skin,6)
-        for i: Float in [-1.5,-0.5,0.5,1.5] {
-            oval([i*1.84,-4.12,2.61],[1.13,2.42-abs(i)*0.28,1.68],skin,6,sides:12)
-        }
-        oval([-s*3.2,-2.4,2.67],[1.85,2.76,1.95],skin,6)
+        closedGrip(s)
         let palm: CompanionBone = s < 0 ? .leftPalm : .rightPalm
         joint = palm
         // Shape the thumb mound and the arch of the knuckles in the palm
@@ -103,5 +98,30 @@ extension CompanionMeshBuilder {
                 }
             }
         }
+    }
+
+    // Local X is the shaft, centred three centimetres below the wrist.
+    // The heel of the palm sits behind it. Fingers close around the far
+    // side with staggered tips, the thumb opposing the first two fingers.
+    private mutating func closedGrip(_ s: Float) {
+        loft([[-6.1,0.5,0.42,-1.62],[-5.46,3.26,1.12,-1.97],
+              [-4.28,3.65,1.37,-2.43],[-3,3.49,1.26,-2.69],
+              [-1.56,3.18,1.66,-2.05],[-0.4,2.81,2.19,-0.68],
+              [0.92,2.32,1.95,-0.09],[1.6,0.6,0.7,0]],skin,6,sides:24)
+        for i in 0..<4 {
+            let x = (Float(i)-1.5)*1.76*s
+            let r: Float = [0.91,0.95,0.89,0.77][i]
+            let end: Float = [2.15,2.29,2.03,1.72][i]
+            let y = -5.04 + 0.09*Float(i)
+            sweep([[x*0.91,-4.14,-2.56,r*0.82],[x,y,-1.96,r*1.09],
+                   [x,y-0.49,-0.36,r],[x,y-0.27,1.36,r*0.96],
+                   [x,-4.1,2.29,r*0.89],[x*0.96,-3.17,2.4,r*0.83],
+                   [x*0.93,-4.58+end,2.22,r*0.73],[x*0.92,-4.13+end,2.04,0.11]],
+                  skin,6,axis:[1,0,0],sides:12,steps:3)
+        }
+        sweep([[-s*1.46,-0.49,-1,1.52],[-s*2.55,-0.69,0.23,1.37],
+               [-s*3.1,-1.26,1.92,1.13],[-s*2.76,-2.22,3.27,1],
+               [-s*1.55,-2.98,3.84,0.89],[-s*0.96,-3.23,3.81,0.14]],
+              skin,6,axis:[0,1,0],sides:14,steps:3)
     }
 }

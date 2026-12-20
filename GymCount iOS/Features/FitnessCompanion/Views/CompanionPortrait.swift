@@ -110,9 +110,16 @@ struct CompanionPortrait: View {
             let input = CompanionWorkoutFrame(move: move, exercise: exercise, motion: motion, repetition: repetition,
                                      request: request, playing: playing, orbit: Float(angle.width),
                                      tilt: Float(max(-0.21,min(0.32,angle.height))), rest: rest, contact: contact)
-            CompanionViewport(renderer: renderer, playing: playing, content: .workout(playback, input),
-                              watchFace: dial, redrawStaticDial: reduceMotion && scenePhase == .active,
-                              hitMap: inviting && playing ? map : nil)
+            // Dissolve only the model, never the live count.
+            ZStack {
+                CompanionViewport(renderer: renderer, playing: playing, content: .workout(playback, input),
+                                  watchFace: dial, redrawStaticDial: reduceMotion && scenePhase == .active,
+                                  hitMap: inviting && playing ? map : nil)
+                    .id(move)
+                    .transition(.opacity)
+            }
+            .animation(playing && !reduceMotion ? .easeInOut(duration: training ? 0.16 : 0.26) : nil,
+                       value: move)
         } else {
             // Also covers devices without an available Metal device.
             Image(character.assetPrefix + (resting ? "-rest" : "-idle")).resizable().scaledToFit()

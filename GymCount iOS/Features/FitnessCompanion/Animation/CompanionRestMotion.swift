@@ -21,6 +21,9 @@ struct CompanionRestMotion {
     var contactBeat: Float = 0
     var lift: Float = 0
     var sip: Float = 0
+    // A single clock for the whole body, including when a viewer opens
+    // midway through the break. 0 is seated, 1 is standing at the bench.
+    let standing: Float
     let hasBottle: Bool
 
     init(time t: Float, character: CompanionCharacter, group: Int, preparation: Float,
@@ -29,6 +32,13 @@ struct CompanionRestMotion {
         let pulse = CompanionPose.pulse
         let odd = !group.isMultiple(of: 2)
         hasBottle = odd
+        let sit = vivid ? Float(1.06) : 1.32
+        let rise = vivid ? Float(1.18) : 1.52
+        func ramp(_ t: Float) -> Float {
+            let x = max(0,min(1,t))
+            return x*x*(3-2*x)
+        }
+        standing = 1-ramp(t/sit)+ramp((t-preparation-0.32)/rise)
         let cue = Float(Self.cue)
         let finish = Float(Self.end)
         let hit = contact.map { t - $0 } ?? 12
@@ -38,7 +48,7 @@ struct CompanionRestMotion {
         var age = t
         if t < 5.4 {
             action = opener
-            age = t - (vivid ? 0.54 : 0.94)
+            age = t - sit
         } else if t < 15 {
             age = t - cue
             if invites {
@@ -152,6 +162,24 @@ extension CompanionPose {
     mutating func restArm(_ rest: CompanionRestMotion, side s: Float, shoulder: V, elbow: inout V,
                           wrist: inout V, palm: inout M, curl: inout Float, fan: inout Float) {
         let grip = s > 0 && rest.hasBottle ? restBottle(rest) : nil
+        if rest.standing > 0 {
+            // Clear the knees on the way up. Keep the elbow on the same
+            // side of the shoulder and let the palm turn in last.
+            let u = rest.standing
+            let travel = 4*u*(1-u)
+            let target = shoulder + V(s*7.8,-51.4,7.4)
+            let path = wrist + u*(target-wrist) + travel*V(s*4,8,8)
+            let delta = path - shoulder
+            wrist = shoulder + delta*min(1,53.6/max(0.01,simd_length(delta)))
+            let seated = s < 0 ? V(-1,-0.51,-0.37) : V(0.78,-1,-0.51)
+            let pole = seated + (V(s*0.43,-0.17,-0.94)-seated)*u
+            elbow = Self.bend(shoulder,wrist,pole,character.upperArmLength,25)
+            let released = Self.z(s*0.1)*Self.y(-s*1.17)*Self.x(-0.13)
+            let roll = simd_slerp(simd_quatf(palm),simd_quatf(released),u*u*(3-2*u))
+            palm = Self.translation(wrist)*M(roll)
+            curl += (0.32-curl)*u
+            return
+        }
         let f = rest.reach
         guard f > 0, s > 0 || rest.action == .stretch else { return }
         let target: V, aim: M, arc: V, pole: V

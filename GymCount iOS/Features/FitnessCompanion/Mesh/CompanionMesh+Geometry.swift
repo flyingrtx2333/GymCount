@@ -92,8 +92,7 @@ extension CompanionMeshBuilder {
         sweep([Ring(p,r),Ring(q,r)], c, finish, axis: axis, steps: 1)
     }
 
-    // One unbroken surface from shoulder to wrist or hip to ankle. The three
-    // centre rings follow the bend, with normals computed before articulation.
+    // One unbroken surface from shoulder to wrist or hip to ankle.
     mutating func limb(_ rings: [Ring], length: Float, hinge: CompanionBone) {
         let start = vertices.count
         let leg = length == 36
@@ -112,7 +111,18 @@ extension CompanionMeshBuilder {
             point.x -= (lower-length) * max(0,(-h-5)/(length-5))
             return point
         }
-        loft(profile, skin, 6, sides: 24, steps: 1)
+        // Subdivide only around the hinge. Sample the original contour,
+        // preserving the cuff, watch and ankle sections exactly.
+        var sections = [Ring]()
+        for i in profile.indices {
+            sections.append(profile[i])
+            if i+1 < profile.count && abs(profile[i].x + upper) <= 7 {
+                for step in 1...3 {
+                    sections.append(Self.curve(profile,(Float(i)+Float(step)/4)/Float(profile.count-1)))
+                }
+            }
+        }
+        loft(sections, skin, 6, sides: 24, steps: 1)
         for i in start..<vertices.count {
             let h = vertices[i].position.y + upper
             if !leg && vertices[i].position.y > -12 {
@@ -121,10 +131,15 @@ extension CompanionMeshBuilder {
                 vertices[i].position.x *= taper
                 vertices[i].position.z *= taper
             }
-            if h >= 5 { continue }
-            let ring = h > 1 ? 0 : h > -1 ? 1 : h > -5 ? 2 : 3
-            vertices[i].position.y = ring == 3 ? h : 0
-            vertices[i].position.w = Float(hinge.rawValue + ring)
+            let reach: Float = leg ? 5.8 : 4.8
+            if h >= reach { continue }
+            vertices[i].position.y = h
+            if h <= -reach {
+                vertices[i].position.w = Float(hinge.rawValue + 3)
+            } else {
+                vertices[i].position.w = Float(hinge.rawValue + (h > 0 ? 0 : 2))
+                vertices[i].secondary = [Float(hinge.rawValue + 1),1-abs(h)/reach]
+            }
         }
     }
 

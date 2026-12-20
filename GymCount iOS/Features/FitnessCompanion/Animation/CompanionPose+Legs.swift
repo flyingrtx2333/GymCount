@@ -65,7 +65,8 @@ extension CompanionPose {
             ankle = [15.5*s,7.2,move == .bench ? 59 : 41+3*s]
             kneePole = [s*0.22,1,0.38]
             if move == .rest && s > 0 {
-                heel = 0.18*reach + 0.14*pow(0.5+0.5*sin(t*4.17),2)
+                let grounded = 1-min(1,(motion.rest?.standing ?? 0)*5)
+                heel = grounded*(0.18*reach + 0.14*pow(0.5+0.5*sin(t*4.17),2))
             }
         case .squat:
             ankle.x = 24*s

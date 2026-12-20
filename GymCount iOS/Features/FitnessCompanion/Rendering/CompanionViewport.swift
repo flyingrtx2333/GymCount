@@ -150,6 +150,11 @@ struct CompanionViewport: UIViewRepresentable {
         }
 
         override func draw(_ rect: CGRect) {
+            #if GYMCOUNT_SYNC
+            // Keep the outgoing surface on its last frame. Only the new
+            // movement may advance the shared clock during the dissolve.
+            if case .workout(let playback, let frame) = input?.content, playback.move != frame.move { return }
+            #endif
             guard let input, window != nil, !bounds.isEmpty,
                   slots.wait(timeout: .now()) == .success else { return }
             guard let pass = currentRenderPassDescriptor, let drawable = currentDrawable,

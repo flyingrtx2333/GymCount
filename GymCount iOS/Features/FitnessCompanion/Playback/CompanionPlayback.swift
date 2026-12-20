@@ -17,7 +17,7 @@ struct CompanionWorkoutFrame {
 // The card and enlarged view share one clock. Neither the animation nor the
 // camera gesture writes to the live workout, even when there is no sensor.
 @MainActor final class CompanionPlayback {
-    private var move: CompanionPose.Move?
+    private(set) var move: CompanionPose.Move?
     private var started = Date()
     private var tapped: Date?
     private var counted: Date?
@@ -29,11 +29,13 @@ struct CompanionWorkoutFrame {
 
     func accept(_ input: CompanionWorkoutFrame, at now: Date = .now) {
         if move != input.move {
+            let returning = move == .rest
             move = input.move
             started = now
             previous = nil
             tapped = nil
-            counted = nil
+            // A Watch update can end the break and carry the first rep.
+            counted = returning && input.move != .idle && input.repetition != nil && input.repetition != lastRep ? now : nil
         } else {
             let cooldown: TimeInterval = input.move == .idle || input.move == .rest ? 2.18 : 1.88
             if input.request != lastRequest && (tapped.map { now.timeIntervalSince($0) > cooldown } ?? true) {
@@ -78,6 +80,13 @@ struct CompanionWorkoutFrame {
             let sample = rest.motion(at: date, contact: input.contact, tap: tap)
             return CompanionPose(.rest, character: character, progress: 0, time: Float(date.timeIntervalSince(rest.start)),
                                  orbit: input.orbit, tilt: input.tilt, rest: sample)
+        }
+        if input.playing, input.move == .idle {
+            // A paused workout waits quietly instead of restarting the
+            // automatic greeting. Explicit taps still get a response.
+            let calm = CompanionPose.Social(action:nil, age:t, feeling:.init(emotion:.gentle), time:t)
+            return CompanionPose(.idle,character:character,progress:0,time:t,tap:tap,
+                                 orbit:input.orbit,tilt:input.tilt,social:calm)
         }
         return CompanionPose(input.move, character: character, progress:p, time:t, tap:tap, rep:rep, sway:angle,
                              orbit:input.orbit, tilt:input.tilt)

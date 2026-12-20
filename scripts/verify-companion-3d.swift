@@ -63,6 +63,12 @@ import simd
                         }
                     }
                     if [.curl,.hammer,.press,.lateral,.front,.bench].contains(move) {
+                        if move == .bench && p < 0.001 {
+                            for (arm,radius) in [(CompanionBone.leftArm,CompanionBone.leftRadius),(.rightArm,.rightRadius)] {
+                                let extensionAngle = simd_dot(frame(arm).columns.1,frame(radius).columns.1)
+                                precondition(extensionAngle > 0.7 && extensionAngle < 0.9999, "Bench lockout")
+                            }
+                        }
                         for (hand,bell) in [(CompanionBone.leftHand,CompanionBone.leftBell),(.rightHand,.rightBell)] {
                             let grip = frame(hand)*SIMD4(0,-3,0,1)
                             let handle = move == .bench
@@ -1150,18 +1156,31 @@ import simd
             parts[Int(point.w)].append(vertex)
         }
         print("\(mesh.vertices.count) vertices, \(mesh.indices.count / 3) triangles including shadow plane")
+        for hinge in [CompanionBone.leftKnee,.rightKnee,.leftElbow,.rightElbow] {
+            for side in [-1,1] {
+                let band = parts[hinge.rawValue+side].filter {
+                    $0.secondary.x == Float(hinge.rawValue) && $0.secondary.y > 0 && $0.secondary.y < 1
+                }
+                precondition(Set(band.map { $0.position.y }).count >= 2, "Missing blend rings at \(hinge)")
+            }
+        }
         var cases = 0
         for move in CompanionPose.Move.allCases {
             var largest: Float = 0
-            for step in 0...8 {
-                let progress = Float(step) / 8
+            // Additional breaks cover the moving camera and the far end of the bench.
+            let transitions: [Float] = move == .rest ? [0,0.32,0.65,1.04,30.5,31,31.5,33] : []
+            for step in 0...(8+transitions.count) {
+                let progress = Float(min(step,8)) / 8
+                let time = step <= 8 ? Float(step)*0.91 : transitions[step-9]
+                let rest = step > 8 ? CompanionRestMotion(time: time, character: character, group: 1,
+                                                         preparation: 30, invites: false) : nil
                 let swing: Float = move == .squat || move == .split ? 0.34 : 0.125
                 for direction in 0..<16 {
                     for tilt: Float in [-0.21, 0, 0.32] {
                         let pose = CompanionPose(
-                            move, character: character, progress: progress, time: Float(step) * 0.91,
+                            move, character: character, progress: progress, time: time,
                             tap: step == 3 ? 0.72 : 12, rep: step == 4 ? 0.43 : 12,
-                            sway: swing * sin(2 * .pi * progress), orbit: Float(direction) * .pi / 8, tilt: tilt
+                            sway: swing * sin(2 * .pi * progress), orbit: Float(direction) * .pi / 8, tilt: tilt, rest: rest
                         )
                         verifyAttachments(pose)
                         // Match poseVertex's orthographic projection, ignoring the faded shadow plane.

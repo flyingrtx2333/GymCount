@@ -178,6 +178,21 @@ struct CompanionPose {
             headRoll = 0.046*reach
             focus = [0,71,0]; span = 184; yaw = 0.60
             joints[CompanionBone.bench.rawValue] = tr([0,35,-12]) * ry(.pi/2)
+            if let u = rest?.standing, u > 0 {
+                // Transfer weight over the planted feet before extending
+                // the knees. The bench and bottle stay in world space.
+                let brace = 4*u*(1-u)
+                pelvis.y += u*(49.4+0.24*air)
+                pelvis.z += 41*u+3.5*brace
+                lean += 0.36*brace + (0.054-lean)*u
+                flex *= 1-u
+                pitch += 0.12*brace-0.07*u
+                headTurn += 0.14*u
+                focus += V(0,20,41)*u
+                // Keep the far end of the bench in view on a steep orbit.
+                span += (20 + abs(tilt)*130)*u
+                yaw -= 0.20*u
+            }
         case .curl, .hammer:
             pelvis.z -= 1.5*mid
             lean = 0.061 - 0.087*p
@@ -192,7 +207,8 @@ struct CompanionPose {
             lift = (side ? 2.19 : 1.44)*p + 0.25*drive
             advance = side ? -0.8*p : 2.12*p
             pitch = side ? 0.055*mid : 0.088*mid
-            yaw = side ? 0.22 : 0.89
+            yaw = side ? 0.22 : 0.82
+            if !side { elevation = 0.23 }
             if side { span = 201 }
         case .press:
             lift = 0.8 + 2.94*p
@@ -205,7 +221,10 @@ struct CompanionPose {
             turn = 0; headTurn = 0; chestRoll = 0
             flex = -0.042*mid
             advance = 2.1 - 3.1*p
-            focus = [0,51,-17]; span = 208; yaw = 1.35; elevation = 0.34
+            // Look down the shaft just enough to separate the near plate
+            // from the wrist without losing the feet or the top of the lift.
+            focus = [0,51,-17]; span = 208 + max(0,tilt)*27
+            yaw = 0.76; elevation = 0.70
             joints[CompanionBone.bench.rawValue] = tr([0,35,-23])
         case .crunch:
             pelvis = [0,10,0]; lean = -1.435 + 0.335*p
@@ -214,7 +233,7 @@ struct CompanionPose {
             flex = 0.073 + 0.407*p + 0.046*mid
             pitch = lean + flex + 0.24 + 0.12*p + 0.064*mid
             advance = 1.3*p
-            focus = [0,41,-19]; span = 206; yaw = 1.03; elevation = 0.24
+            focus = [0,41,-19]; span = 206; yaw = 0.73; elevation = 0.28
         case .twist:
             pelvis = [0,10,0]; lean = -0.71 + 0.068*mid
             hipPitch = -0.32
@@ -223,7 +242,7 @@ struct CompanionPose {
             chestRoll = -turn*0.13
             headTurn = turn*0.91 + drive*0.085
             pitch = -0.14 + 0.14*abs(turn)
-            focus = [0,48,3]; span = 195; yaw = 0.73; elevation = 0.17
+            focus = [0,48,3]; span = 195; yaw = 0.14; elevation = 0.32
         case .squat:
             pelvis = [0,77.3+extraLeg-43.2*p,-22.8*p-4*mid]
             hipPitch = 0.32*p + 0.098*mid
@@ -242,7 +261,7 @@ struct CompanionPose {
             lean = 0.101 + 0.26*p + 0.067*mid
             chestRoll = -0.048*p
             pitch = 0.107*p
-            yaw = 0.90
+            yaw = 1.27
             focus = [0,85,-12]; span = 212 + max(0,tilt)*55
             joints[CompanionBone.bench.rawValue] = tr([0,35,-55]) * ry(.pi/2)
         }
@@ -316,7 +335,8 @@ struct CompanionPose {
         view = rx(elevation+tilt) * ry(yaw+orbit) * tr(-focus)
         // Face the goal controls on the leading side of the settings page.
         if portrait == .goal { view = M(diagonal: [-1,1,1,1]) * view }
-        let bar: V = [0,93-29*p,-34+11*p]
+        // The wrists follow the same bar. Leave a soft bend at the top.
+        let bar: V = [0,100-36*p,-34+11*p]
         if move == .bench { joints[CompanionBone.bar.rawValue] = tr(bar) }
         let motion = Motion(move: move, time: t, progress: p, mid: mid, drive: drive, air: air,
                             editAge: editAge, greeting: greeting, glance: glance, relaxedStance: relaxedStance,

@@ -45,11 +45,16 @@ extension CompanionPose {
         let bend = simd_quatf(from: simd_normalize(u), to: simd_normalize(v))
         let base = first.rawValue
         let straight = simd_quatf(angle: 0, axis: [0,0,1])
-        for (i, weight): (Int, Float) in [Float(0.11),0.5,0.89,1].enumerated() {
+        // All sections rotate about one pivot. Keep the skin's midpoint
+        // full across the bend without changing wrist or ankle locations.
+        let flex = max(0,1-bend.real*bend.real)
+        for (i, weight): (Int, Float) in [Float(0),0.5,1,1].enumerated() {
             var frame = M(simd_slerp(straight, bend, weight)) * upper
             frame.columns.3 = lower.columns.3
-            if i == 0 { frame.columns.3 += upper.columns.1 * 3 }
-            if i == 2 { frame.columns.3 -= lower.columns.1 * 3 }
+            if i == 1 {
+                frame.columns.0 *= 1 + 0.075*flex
+                frame.columns.2 *= 1 + 0.045*flex
+            }
             if i == 3 { frame.columns.1 = lower.columns.1 }
             joints[base+i] = frame
         }
