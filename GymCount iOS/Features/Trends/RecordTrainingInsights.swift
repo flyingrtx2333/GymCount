@@ -147,3 +147,44 @@ struct RecordTrainingInsights {
         ExerciseType.allCases.firstIndex(of: exercise) ?? 0
     }
 }
+
+// Compare against earlier sessions, including those outside the visible date range.
+// A maximum alone can establish a load record, never a per-set count.
+enum RecordBest: Equatable {
+    case weight, repetitions
+
+    static func milestones(in history: [PhoneTrainingSession], now: Date) -> [UUID: [ExerciseType: Self]] {
+        var loads = [ExerciseType: Double]()
+        var counts = [ExerciseType: [Double: Int]]()
+        var result = [UUID: [ExerciseType: Self]]()
+        let ordered = history.sorted { $0.startTime < $1.startTime }
+        for item in ordered where item.startTime <= now && item.totalReps > 0 && item.canAttributeTotalsToExercises {
+            if Task.isCancelled { return [:] }
+            let known = item.hasKnownWeight
+            var sets = [ExerciseType: [Double: Int]]()
+            for set in item.measuredSets where set.reps > 0 {
+                let body = set.exercise.equipment == .bodyweight
+                guard body || (known && set.weight.isFinite && set.weight > 0) else { continue }
+                let load = body ? 0 : set.weight
+                sets[set.exercise, default: [:]][load] = max(set.reps, sets[set.exercise]?[load] ?? 0)
+            }
+            for (exercise, group) in sets {
+                for (load, reps) in group {
+                    let previous = counts[exercise]?[load]
+                    if let previous, reps > previous { result[item.id, default: [:]][exercise] = .repetitions }
+                    counts[exercise, default: [:]][load] = max(previous ?? 0, reps)
+                }
+            }
+            guard known else { continue }
+            for exercise in item.exercises where exercise.equipment != .bodyweight && item.repetitions(for: exercise) > 0 {
+                let load = item.maximumWeight(for: exercise)
+                guard load.isFinite && load > 0 else { continue }
+                if let previous = loads[exercise], load > previous {
+                    result[item.id, default: [:]][exercise] = .weight
+                }
+                loads[exercise] = max(loads[exercise] ?? 0, load)
+            }
+        }
+        return result
+    }
+}

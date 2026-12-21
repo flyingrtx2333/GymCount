@@ -325,6 +325,10 @@ final class M2RecordsTests: XCTestCase {
         app.buttons["save-record"].tap()
         XCTAssertTrue(recordCount(1, in: app).waitForExistence(timeout: 5))
         XCTAssertEqual(today.value as? String, "8 次")
+        let heading = app.descendants(matching: .any)["history-day-total"].firstMatch
+        XCTAssertTrue(heading.waitForExistence(timeout: 5))
+        XCTAssertTrue(heading.label.contains("8 次"), heading.label)
+        XCTAssertFalse(app.buttons["history-record"].firstMatch.label.contains("重量新高"))
         today.tap()
         let back = app.buttons["record-return-range"]
         XCTAssertTrue(back.waitForExistence(timeout: 5))

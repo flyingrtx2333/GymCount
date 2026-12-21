@@ -1,16 +1,18 @@
 import SwiftUI
 
-// All three root pages share the same title metrics and action alignment.
+// Root pages share action alignment and accessibility layout.
 // Only constrained widths and accessibility text sizes add a second row.
 struct RecordPageHeader<Actions: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     let title: String
     let identifier: String
+    private let titleFont: Font
     private let actions: Actions
 
-    init(title: String, identifier: String, @ViewBuilder actions: () -> Actions) {
+    init(title: String, identifier: String, titleFont: Font = Studio.Fonts.title, @ViewBuilder actions: () -> Actions) {
         self.title = title
         self.identifier = identifier
+        self.titleFont = titleFont
         self.actions = actions()
     }
 
@@ -43,7 +45,7 @@ struct RecordPageHeader<Actions: View>: View {
     }
 
     private var heading: some View {
-        Text(title).font(Studio.Fonts.title)
+        Text(title).font(titleFont)
             .fixedSize(horizontal: false, vertical: true).frame(minHeight: Studio.controlHeight, alignment: .leading)
             .accessibilityAddTraits(.isHeader).accessibilityIdentifier(identifier)
     }

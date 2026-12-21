@@ -58,6 +58,7 @@ private struct RecordsWorkspace: View {
         HistoryRequest(revision: store.historyRevision, filter: filter, refresh: refresh, locale: locale)
     }
     @State private var presentation: HistoryPresentation?
+    @State private var compactJournal = false
     private var filtered: [PhoneTrainingSession] { presentation?.records ?? [] }
 
     var body: some View {
@@ -317,6 +318,7 @@ private struct RecordsWorkspace: View {
                     .padding(.horizontal, Studio.inset).padding(.vertical, 8)
             } else {
                 RecordWeekOverview(week: presentation.week, streak: presentation.currentStreak,
+                                   best: presentation.todayBest, compact: compactJournal,
                                    active: tab == 1 && editor == nil && dateRequest == nil) { date in
                     guard let interval = Calendar.current.dateInterval(of: .day, for: date) else { return }
                     openRange(interval, source: filter)
@@ -343,12 +345,11 @@ private struct RecordsWorkspace: View {
                     Section {
                         historyNotices
                         ForEach(presentation?.days ?? []) { day in
-                            Text(recordDate(day.id)).font(.body.weight(.semibold)).foregroundStyle(Studio.ink)
-                                .frame(minHeight: 42).accessibilityAddTraits(.isHeader)
-                                .listRowInsets(EdgeInsets(top: 0, leading: Studio.inset, bottom: 0, trailing: Studio.inset))
+                            RecordDayHeading(day: day)
+                                .listRowInsets(EdgeInsets(top: 2, leading: Studio.inset, bottom: 0, trailing: Studio.inset))
                                 .listRowSeparator(.hidden).listRowBackground(Studio.background)
                             ForEach(day.records) { item in
-                                historyRow(item, filter: presentation?.filter ?? filter)
+                                historyRow(item, day: day, filter: presentation?.filter ?? filter)
                             }
                         }
                     } header: {
@@ -369,29 +370,48 @@ private struct RecordsWorkspace: View {
                     .refreshable { capture.requestWorkoutHistory(force: true) }
                     #endif
             }
-        }.recordCanvasSpacing(sidebar: true, wide: widthClass == .regular).background(Studio.background)
+        }
+        .onGeometryChange(for: Bool.self) { $0.size.height < 680 || $0.size.width < 390 } action: { compactJournal = $0 }
+        .recordCanvasSpacing(sidebar: true, wide: widthClass == .regular).background(Studio.background)
         .navigationTitle(String(localized: "记录"))
         .toolbar(.hidden, for: .navigationBar)
     }
-    private func historyRow(_ item: PhoneTrainingSession, filter: RecordFilter) -> some View {
-        VStack(spacing: 0) {
+    private func historyRow(_ item: PhoneTrainingSession, day: HistoryDay, filter: RecordFilter) -> some View {
+        let first = item.id == day.records.first?.id
+        let last = item.id == day.records.last?.id
+        let shape = UnevenRoundedRectangle(topLeadingRadius: first ? 18 : 0, bottomLeadingRadius: last ? 18 : 0,
+                                           bottomTrailingRadius: last ? 18 : 0, topTrailingRadius: first ? 18 : 0)
+        let row = RecordRow(item: item, filter: filter, awards: presentation?.bests[item.id] ?? [:], compact: compactJournal)
+        return VStack(spacing: 0) {
             if editMode.isEditing {
-                RecordRow(item: item, filter: filter)
+                row
             } else {
                 Button {
                     selectedRecordID = item.id; preferredHistoryColumn = .detail
                 } label: {
                     HStack(spacing: 8) {
-                        RecordRow(item: item, filter: filter).frame(maxWidth: .infinity)
+                        row.frame(maxWidth: .infinity)
                         Image(systemName: "chevron.right").font(Studio.Fonts.axis).foregroundStyle(Studio.muted).accessibilityHidden(true)
                     }.contentShape(Rectangle())
                 }.buttonStyle(.plain)
                     .accessibilityIdentifier("history-record")
             }
         }
+        .overlay(alignment: .bottom) {
+            if !last { Studio.line.frame(height: Studio.hairline).padding(.leading, 8) }
+        }
         .tag(item.id)
-        .listRowInsets(EdgeInsets(top: 0, leading: Studio.inset, bottom: 0, trailing: Studio.inset))
-        .listRowBackground(widthClass == .regular && selectedRecordID == item.id && !editMode.isEditing ? Studio.accent.opacity(0.10) : Studio.surface)
+        .listRowInsets(EdgeInsets(top: 0, leading: Studio.inset + 4, bottom: 0, trailing: Studio.inset + 8))
+        .listRowSeparator(.hidden)
+        .listRowBackground(
+            shape.fill(Studio.surface)
+                .overlay {
+                    if widthClass == .regular && selectedRecordID == item.id && !editMode.isEditing {
+                        shape.fill(Studio.accent.opacity(0.10))
+                    }
+                }
+                .padding(.horizontal, 10)
+        )
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button(String(localized: "删除"), role: .destructive) { askDelete([item.id]) }
             Button(String(localized: "编辑")) { openEditor(item) }.tint(Studio.accent)
@@ -399,10 +419,16 @@ private struct RecordsWorkspace: View {
     }
 
     private var historyHeader: some View {
-        RecordPageHeader(title: String(localized: "训练记录"), identifier: "records-heading") {
-            HStack(spacing: 8) {
+        RecordPageHeader(title: String(localized: "训练记录"), identifier: "records-heading", titleFont: .title.bold()) {
+            HStack(spacing: 0) {
                 if editMode.isEditing { historyActions }
                 if !editMode.isEditing {
+                    Button { openEditor() } label: {
+                        Image(systemName: "plus").font(.body.weight(.medium)).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                            .frame(width: Studio.controlHeight, height: Studio.controlHeight)
+                    }.accessibilityLabel(String(localized: "补记训练")).accessibilityIdentifier("add-record")
+                        .disabled(store.requiresRecovery)
+                    Studio.line.frame(width: Studio.hairline, height: 18)
                     Menu {
                         historyActions
                         #if GYMCOUNT_SYNC
@@ -411,18 +437,13 @@ private struct RecordsWorkspace: View {
                         }.accessibilityIdentifier("history-sync-workouts")
                         #endif
                     } label: {
-                        Image(systemName: "ellipsis").font(.body.weight(.medium)).foregroundStyle(Studio.muted)
+                        Image(systemName: "ellipsis").font(.body.weight(.medium)).dynamicTypeSize(...DynamicTypeSize.xxxLarge).foregroundStyle(Studio.ink)
                             .frame(width: Studio.controlHeight, height: Studio.controlHeight)
                     }.accessibilityLabel("更多").accessibilityIdentifier("record-more-menu")
                     .accessibilityValue(String(localized: "\(filtered.count) 条记录"))
-                    Button { openEditor() } label: {
-                        Label(String(localized: "补记"), systemImage: "plus.circle.fill").font(Studio.Fonts.body.weight(.semibold))
-                            .foregroundStyle(Studio.accent)
-                            .frame(minWidth: Studio.controlHeight, minHeight: Studio.controlHeight)
-                    }.accessibilityLabel(String(localized: "补记训练")).accessibilityIdentifier("add-record")
-                        .disabled(store.requiresRecovery)
                 }
             }
+            .background(editMode.isEditing ? .clear : Studio.surface, in: Capsule())
         }
     }
     @ViewBuilder private var historyActions: some View {
@@ -468,24 +489,22 @@ private struct RecordsWorkspace: View {
             } else {
                 let layout = typeSize >= .xxLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 16))
                 layout {
-                    RecordExerciseFilterButton(filter: $filter, showRange: true)
-                        .accessibilityIdentifier("record-exercise-filter")
-                    if typeSize < .xxLarge { Spacer(minLength: 0) }
                     RecordDateFilterMenu(filter: $filter) {
                         dateRequest = RecordDateRequest(singleDay: false, start: filter.start, end: filter.end)
                     }
                     .accessibilityIdentifier("record-period-filter")
-                    if typeSize < .xxLarge { Rectangle().fill(Studio.line).frame(width: Studio.hairline, height: 20) }
+                    if typeSize < .xxLarge { Spacer(minLength: 0) }
                     Button {
                         dateRequest = RecordDateRequest(singleDay: true, start: filter.start, end: filter.end)
                     } label: {
                         Image(systemName: "calendar").font(.body).foregroundStyle(Studio.ink)
                             .frame(width: Studio.controlHeight, height: Studio.controlHeight)
                     }.accessibilityLabel(String(localized: "选择日期"))
+                    RecordExerciseFilterButton(filter: $filter)
+                        .accessibilityIdentifier("record-exercise-filter")
                 }.padding(.horizontal, Studio.inset)
             }
-        }.buttonStyle(RecordPressStyle()).padding(.vertical, 2).background(Studio.background)
-            .overlay(alignment: .bottom) { Rectangle().fill(Studio.line).frame(height: Studio.hairline) }
+        }.buttonStyle(RecordPressStyle()).background(Studio.background)
     }
     private func askDelete(_ ids: Set<UUID>) { deletionIDs = ids; confirmingDelete = !ids.isEmpty }
     private func openRange(_ interval: DateInterval, source: RecordFilter) {

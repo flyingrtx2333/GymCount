@@ -2,6 +2,7 @@ import Foundation
 
 @main enum VerifyEquipmentWeights {
     @MainActor static func main() throws {
+        checkJournalBests()
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let suite = "GymCount.EquipmentWeights." + UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!
@@ -153,4 +154,35 @@ import Foundation
         precondition(!RecordFilter(exercise: .squat).includes(core))
         print("PASS: legacy settings and checkpoint, load precision and bounds, mixed report import, history suggestions, filters, CSV, backup, corrections and manual entry")
     }
+    private static func checkJournalBests() {
+        let now = Date()
+        func session(_ offset: Double, _ exercise: ExerciseType, _ kg: Double, _ counts: [Int]) -> PhoneTrainingSession {
+            let sets = counts.map { PhoneTrainingSet(exercise: exercise, weight: kg, reps: $0) }
+            return PhoneTrainingSession(startTime: now.addingTimeInterval(offset), sets: sets,
+                                        exercise: exercise, weight: kg, reps: counts.reduce(0, +), manualEntry: true)
+        }
+        let first = session(-80, .squat, 50, [8, 8])
+        let tie = session(-70, .squat, 50, [8, 8, 8])
+        let more = session(-60, .squat, 50, [9])
+        let heavier = session(-50, .squat, 70, [5])
+        let lighter = session(-40, .squat, 40, [12])
+        let other = session(-30, .benchPress, 80, [6])
+        let crunch = session(-20, .crunch, 0, [10])
+        let bodyBest = session(-10, .crunch, 0, [11])
+        let future = session(10, .squat, 90, [10])
+        let records = [heavier, tie, first, more, other, lighter, future, bodyBest, crunch]
+        let bests = RecordBest.milestones(in: records, now: now)
+        precondition(bests == [more.id: [.squat: .repetitions], heavier.id: [.squat: .weight],
+                               bodyBest.id: [.crunch: .repetitions]])
+        precondition(RecordBest.milestones(in: [tie, lighter], now: now).isEmpty)
+
+        var mixed = heavier
+        mixed.sets.append(PhoneTrainingSet(exercise: .benchPress, weight: 40, reps: 12))
+        let filtered = RecordFilter(exercise: .squat)
+        precondition(filtered.reps(mixed) == 5 && filtered.weight(mixed) == 70)
+        precondition(RecordBest.milestones(in: [first, mixed], now: now) == [mixed.id: [.squat: .weight]])
+        mixed.sets.removeFirst()
+        precondition(RecordBest.milestones(in: [first, mixed], now: now).isEmpty)
+    }
+
 }

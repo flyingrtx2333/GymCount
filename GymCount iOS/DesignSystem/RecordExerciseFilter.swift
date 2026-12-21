@@ -47,8 +47,6 @@ extension RecordFilter {
 
 struct RecordExerciseFilterButton: View {
     @Binding var filter: RecordFilter
-    var expand = false
-    var showRange = false
     @State private var presented = false
 
     private var title: String {
@@ -61,16 +59,14 @@ struct RecordExerciseFilterButton: View {
 
     var body: some View {
         Button { presented = true } label: {
-            Group {
-                if showRange { RecordFilterLabel(title: filter.exerciseSelectionTitle, font: .subheadline.weight(.medium)) }
-                else { Label(title, systemImage: "line.3.horizontal.decrease") }
+            HStack(spacing: 6) {
+                Image(systemName: "slider.horizontal.3")
+                Text(title).fixedSize(horizontal: false, vertical: true)
             }
-                .font(Studio.Fonts.control)
-                .foregroundStyle(filter.hasExerciseSelection ? Studio.accent : Studio.ink)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(minHeight: Studio.controlHeight)
-                .frame(maxWidth: expand ? .infinity : nil, alignment: .leading)
-                .contentShape(Rectangle())
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(filter.hasExerciseSelection ? Studio.accent : Studio.ink)
+            .frame(minHeight: Studio.controlHeight)
+            .contentShape(Rectangle())
         }
         .buttonStyle(RecordPressStyle())
         .accessibilityLabel(String(localized: "筛选") + (filter.hasExerciseSelection ? " · " + title : ""))
