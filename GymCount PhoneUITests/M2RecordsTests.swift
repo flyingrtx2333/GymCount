@@ -120,7 +120,8 @@ final class VisualRefinementPhoneTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         for (language, settings, title) in [("en", "Settings", "Privacy Policy"), ("zh-Hans", "设置", "隐私政策"),
-                                            ("zh-Hant", "設定", "隱私權政策"), ("ko", "설정", "개인정보 처리방침")] {
+                                            ("zh-Hant", "設定", "隱私權政策"), ("ko", "설정", "개인정보 처리방침"),
+                                            ("ja", "設定", "プライバシーポリシー")] {
             app.launchArguments = ["--isolated-ui-test", "--ui-test-storage-id=privacy",
                                    "-AppleLanguages", "(\(language))"]
             app.launch()
