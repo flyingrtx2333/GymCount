@@ -141,9 +141,14 @@ extension CompanionPose {
                 let target = Self.apply(body,[1.7,31.2,32.1])
                 let arc: V = motion.relaxedStance ? [-11,0,16] : [0,0,9.58]
                 wrist = start + (target-start)*glance + arc*glance*(1-glance)
-                let pole = motion.relaxedStance
+                var pole = motion.relaxedStance
                     ? V(-0.33,-0.22,-0.86) + glance*V(-0.08,-0.78,1)
                     : V(-1+0.54*glance,-0.51-0.49*glance,-0.37+0.51*glance)
+                // As she reaches forward, tuck the supporting elbow beside
+                // the ribs. Keep the watch hand planted on the same knee.
+                if let rest = motion.rest, rest.action == .invite {
+                    pole += V(0.77,-0.42,-0.16)*rest.closeUp
+                }
                 elbow = Self.bend(shoulder,wrist,pole,armLength,25)
                 let up = Self.grasp(elbow,direction:wrist-elbow,axis:[0,-1,0.22])
                 watch = up

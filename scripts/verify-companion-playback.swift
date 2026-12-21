@@ -188,6 +188,43 @@ import simd
         frame.contact = rest.cue
         let hit = clock.sample(frame, character: .xinglan, at: rest.cue.addingTimeInterval(0.13))
         precondition(hit.blink.y > 0.9 && hit.joints[CompanionBone.rightPalm.rawValue].columns.3.z < palm.columns.3.z-3)
+        for character in CompanionCharacter.allCases {
+            let plan = plan(.resting, character)!
+            frame.rest = plan
+            frame.contact = nil
+            func pose(_ time: TimeInterval) -> CompanionPose {
+                clock.sample(frame, character: character, at: plan.cue.addingTimeInterval(time))
+            }
+            let wide = pose(-1.2)
+            precondition(wide.palmCue == nil && pose(6.5).palmCue == nil)
+            for t in stride(from: 0.0, to: 6.5, by: 0.1) {
+                let raised = pose(t)
+                guard case .offer = raised.palmCue else { preconditionFailure("Missing invitation") }
+                precondition(raised.span < wide.span/2)
+                let hand = CompanionTouchMap.raisedPalm(in: raised)
+                precondition((0.65...0.75).contains(hand.x) && (0.35...0.49).contains(hand.y))
+                let head = raised.view * raised.joints[CompanionBone.head.rawValue] * SIMD4<Float>(0,9,0,1)
+                map.project(raised)
+                for side in [CGFloat(224), 320, 510] {
+                    let target = CGPoint(x: CGFloat(hand.x)*side, y: CGFloat(hand.y)*side)
+                    let face = CGPoint(x: CGFloat(0.5+head.x/raised.span)*side, y: CGFloat(0.5-head.y/raised.span)*side)
+                    precondition(map.hitsRaisedPalm(at: target, side: side))
+                    precondition(map.hitsRaisedPalm(at: CGPoint(x: target.x, y: target.y-22), side: side))
+                    precondition(!map.hitsRaisedPalm(at: face, side: side))
+                }
+            }
+            frame.expanded = true
+            precondition(pose(1).span == wide.span && pose(1).palmCue == nil)
+            frame.expanded = false
+            for time in [0.0, 6.49] {
+                frame.contact = plan.cue.addingTimeInterval(time)
+                let beat = pose(time+0.13)
+                guard case .impact = beat.palmCue else { preconditionFailure("Missing high five") }
+                precondition(beat.blink.x > 0.9)
+                precondition(pose(time+0.65).palmCue == nil)
+                precondition(pose(time+1.95).span == wide.span)
+            }
+        }
         frame = .init(move: .rest, exercise: .crunch, motion: nil, repetition: nil, request: 0,
                       playing: false, orbit: 0, tilt: 0, rest: rest)
         let still = clock.sample(frame, character: .xinglan, at: rest.cue)

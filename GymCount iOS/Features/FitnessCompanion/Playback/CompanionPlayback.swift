@@ -13,6 +13,7 @@ struct CompanionWorkoutFrame {
     var rest: CompanionRest?
     var contact: Date?
     var beat: CompanionTraining.Beat?
+    var expanded = false
 }
 
 // The card and enlarged view share one clock. Neither the animation nor the
@@ -80,8 +81,9 @@ struct CompanionWorkoutFrame {
         previous = input.playing ? (date,p) : nil
         if input.playing, input.move == .rest, let rest = input.rest, rest.character == character {
             let sample = rest.motion(at: date, contact: input.contact, tap: tap)
+            // Do not move a camera that the user can rotate.
             return CompanionPose(.rest, character: character, progress: 0, time: Float(date.timeIntervalSince(rest.start)),
-                                 orbit: input.orbit, tilt: input.tilt, rest: sample)
+                                 orbit: input.orbit, tilt: input.tilt, rest: sample, framePalm: !input.expanded)
         }
         if input.playing, input.move == .idle {
             // A paused workout waits quietly instead of restarting the

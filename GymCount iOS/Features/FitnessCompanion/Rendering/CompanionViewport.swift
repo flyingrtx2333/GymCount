@@ -82,6 +82,9 @@ struct CompanionViewport: UIViewRepresentable {
         var showcaseStart: CFTimeInterval?
         private var dynamics = CompanionDynamics()
         private var performance = CompanionSpeech.Performance()
+        #if GYMCOUNT_SYNC
+        private var palmLight: CompanionPalmLight?
+        #endif
         private var watch = CompanionWatchFace.Cache()
         private let slots = DispatchSemaphore(value: 2)
 
@@ -122,6 +125,12 @@ struct CompanionViewport: UIViewRepresentable {
             }
             input = next
             let pause = window == nil || next?.playing != true
+            #if GYMCOUNT_SYNC
+            if pause || previous?.renderer !== next?.renderer {
+                palmLight?.remove()
+                palmLight = nil
+            }
+            #endif
             if isPaused != pause { isPaused = pause }
             if enableSetNeedsDisplay != pause { enableSetNeedsDisplay = pause }
             guard let next, window != nil else { return }
@@ -207,6 +216,15 @@ struct CompanionViewport: UIViewRepresentable {
             performance.apply(speech, to: &pose, at: input.playing ? now : nil)
             dynamics.apply(to: &pose, at: input.playing ? now : nil)
             input.hitMap?.project(pose)
+            #if GYMCOUNT_SYNC
+            if pose.palmFocus > 0 {
+                if palmLight == nil { palmLight = CompanionPalmLight(on: layer, character: pose.character) }
+                palmLight?.update(pose, bounds: bounds)
+            } else if let light = palmLight {
+                light.remove()
+                palmLight = nil
+            }
+            #endif
             let dial = input.watchFace.flatMap { watch.display($0, at: .now, queue: input.renderer.queue) }
             input.renderer.encode(pose, into: buffer, pass: pass, dial: dial)
             buffer.present(drawable)

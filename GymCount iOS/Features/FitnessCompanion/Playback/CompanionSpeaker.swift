@@ -18,6 +18,7 @@ final class CompanionSpeaker {
     private var lastStart: ContinuousClock.Instant?
     #if GYMCOUNT_SYNC
     private var lastBreak: CompanionRest.ID?
+    private var palmSound: AVAudioPlayer?
     #endif
     var isPlaying: Bool { player?.isPlaying == true }
     var canPlay: () -> Bool = { true }
@@ -42,8 +43,9 @@ final class CompanionSpeaker {
         Task.detached(priority: .utility) { _ = CompanionSpeaker.tracks }
     }
 
-    var enabled: Bool {
-        language.hasPrefix("zh") &&
+    var enabled: Bool { language.hasPrefix("zh") && feedbackEnabled }
+
+    private var feedbackEnabled: Bool {
         (defaults.object(forKey: "training.live.voice") as? Bool ?? true) &&
         (defaults.object(forKey: "training.voice.encouragement") as? Bool ?? true) &&
         (defaults.object(forKey: "training.companion.visible") as? Bool ?? true)
@@ -72,6 +74,24 @@ final class CompanionSpeaker {
     #if GYMCOUNT_SYNC
     static func trainingClip(_ key: String) -> Data? {
         key.contains(".live.") ? recordings[key] : nil
+    }
+
+    /// A tap is never queued behind a count. Keep the short impact separate
+    /// from speech so it cannot replace the reply or drive the mouth.
+    func highFive(_ reply: String, character: CompanionCharacter) {
+        respond(reply)
+        guard feedbackEnabled, canPlay(),
+              defaults.object(forKey: "training.voice.rest") as? Bool ?? true else { return }
+        if palmSound == nil, let url = Bundle.main.url(forResource: "CompanionPalm", withExtension: "wav") {
+            palmSound = try? AVAudioPlayer(contentsOf: url)
+        }
+        guard let palmSound else { return }
+        do {
+            try AVAudioSession.sharedInstance().setCategory(.ambient, mode: .default)
+        } catch { return }
+        palmSound.volume = character == .feiyu ? 0.78 : 0.56
+        palmSound.currentTime = 0
+        palmSound.play()
     }
 
     /// Optional, one-shot speech. Never enqueue behind a Watch cue or
@@ -129,6 +149,9 @@ final class CompanionSpeaker {
     }
 
     func stop() {
+        #if GYMCOUNT_SYNC
+        palmSound?.stop()
+        #endif
         pending?.cancel()
         pending = nil
         player?.stop()

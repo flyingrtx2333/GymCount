@@ -22,6 +22,10 @@ extension CompanionCharacter {
         }
     }
 
+    func highFiveTitle(in bundle: Bundle) -> String {
+        String(format: String(localized: "和%@击掌", bundle: bundle), name(in: bundle))
+    }
+
     var greetingHint: LocalizedStringKey {
         switch self {
         case .xinglan: "和星澜打个招呼"

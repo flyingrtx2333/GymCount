@@ -14,6 +14,11 @@ struct CompanionRestMotion {
     }
 
     enum Action { case hair, wipe, stretch, water, invite }
+    enum PalmCue {
+        case offer(Float), impact(Float)
+    }
+    var palmCue: PalmCue?
+    var closeUp: Float = 0
     var social: CompanionPose.Social
     var action: Action?
     var reach: Float = 0
@@ -71,9 +76,17 @@ struct CompanionRestMotion {
             age = t - cue
             if invites {
                 action = .invite
-                let release = contact.map { $0 + 0.34 } ?? finish
-                reach = pulse(t, cue - 0.84, cue, release, release + 0.88)
-                contactBeat = pulse(hit,0,0.105,0.16,0.45)
+                // Let the hand settle before offering it, then keep the face
+                // in frame long enough to see the response, even on a late tap.
+                let release = contact.map { $0 + (vivid ? 0.45 : 0.56) } ?? finish
+                reach = pulse(t, cue - (vivid ? 0.86 : 1.04), cue, release, release + 0.85)
+                closeUp = pulse(t, cue - 1.08, cue, release + 0.23, release + 1.30)
+                contactBeat = pulse(hit, 0, 0.10, 0.145, vivid ? 0.39 : 0.48)
+                if contact != nil {
+                    if (0..<0.62).contains(hit) { palmCue = .impact(hit) }
+                } else if t >= cue && t < finish {
+                    palmCue = .offer(age)
+                }
             } else {
                 behavior = vivid ? .wink : .notice
             }
@@ -126,10 +139,11 @@ struct CompanionRestMotion {
             social.nod = 0.42*(reach-lift) - 0.15*lift - 0.15*sip
             social.tilt = 0.09*(reach-lift)
         case .invite:
-            social.turn = -0.23*reach
-            social.tilt = (vivid ? -0.14 : 0.085)*reach
-            social.nod = -0.08*reach + 0.19*pulse(hit,0.08,0.29,0.38,0.71)
-            social.forward = 2.3*reach - 1.85*contactBeat
+            let answer = pulse(hit,0.08,0.29,0.38,0.82)
+            social.turn = -0.16*reach
+            social.tilt = (vivid ? -0.105 : 0.065)*reach + (vivid ? -0.11 : 0.055)*answer
+            social.nod = -0.10*reach + (vivid ? 0.14 : 0.22)*answer
+            social.forward = (vivid ? 4.6 : 3.5)*reach - (vivid ? 3.4 : 2.3)*contactBeat
             social.shrug = (vivid ? 2.15 : 1.13)*reach
         case nil: break
         }
@@ -152,7 +166,7 @@ extension CompanionPose {
         features.x *= 1-f
         switch rest.action {
         case .invite:
-            smile = max(smile,0.88*f)
+            smile = max(smile,0.75*f + 0.25*rest.contactBeat)
             blink.x = max(blink.x, rest.contactBeat)
             if character == .xinglan { blink.y = max(blink.y,rest.contactBeat) }
         case .water:
@@ -246,13 +260,18 @@ extension CompanionPose {
             pole = [1,-0.78,-0.38]
             closing = 0.16+0.99*Self.pulse(rest.social.age,0.72,1.04,4.6,4.98)
         case .invite:
+            let vivid = character == .feiyu
             let hit = rest.contactBeat
-            target = V(18,99+2*sin(1.9*rest.social.age),36) + V(2,-2,-6)*hit
-            aim = Self.y(-0.54) * Self.z(-0.11+0.17*hit) * Self.x(-.pi+0.14) * Self.y(-.pi)
-            arc = [16,0,15]
-            pole = [0.79,-1,-0.13]
-            closing = 0.052 + 0.09*hit
-            fan = 0.74*f
+            // Present the palm to the viewer. The elbow absorbs the push
+            // first, then the wrist folds slightly as the fingers relax.
+            let drift = sin(2.1*rest.social.age)
+            let push = vivid ? V(3,-3.8,-12) : V(2.1,-2.9,-9)
+            target = V(17, (vivid ? 96 : 94) + 0.72*drift, vivid ? 45 : 42) + push*hit
+            aim = Self.y(-0.4) * Self.z(-0.10+0.14*hit) * Self.x(-.pi+0.1+0.23*hit) * Self.y(-.pi)
+            arc = [25,2,19]
+            pole = [0.52,-1,-0.23]
+            closing = 0.07 + 0.21*hit
+            fan = (0.87 - 0.21*hit)*f
         case nil: return
         }
         let delta = wrist + (target-wrist)*f + arc*f*(1-f) - shoulder

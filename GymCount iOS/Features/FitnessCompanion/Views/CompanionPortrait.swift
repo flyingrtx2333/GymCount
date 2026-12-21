@@ -48,13 +48,16 @@ struct CompanionPortrait: View {
             .frame(width: side, height: side)
             .contentShape(Rectangle())
             .onTapGesture { point in
-                if inviting && cardMap.hitsRaisedPalm(at: point, side: side) { respond() }
-                else { open() }
+                if inviting {
+                    if cardMap.hitsRaisedPalm(at: point, side: side) { respond() }
+                } else if contact.map({ -$0.timeIntervalSinceNow >= 1.5 }) ?? true {
+                    open()
+                }
             }
             .accessibilityElement()
             .accessibilityAddTraits(.isButton)
-            .accessibilityAction { open() }
-            .accessibilityLabel(Text(character.previewTitle(in: strings)))
+            .accessibilityAction { if inviting { respond() } else { open() } }
+            .accessibilityLabel(Text(inviting ? character.highFiveTitle(in: strings) : character.previewTitle(in: strings)))
             .accessibilityIdentifier("companion-3d-open")
         .task(id: character) {
             let selected = await CompanionAssets.load(character)
@@ -110,7 +113,8 @@ struct CompanionPortrait: View {
         if let renderer, renderer.character == character {
             let input = CompanionWorkoutFrame(move: move, exercise: exercise, motion: motion, repetition: repetition,
                                      request: request, playing: playing, orbit: Float(angle.width),
-                                     tilt: Float(max(-0.21,min(0.32,angle.height))), rest: rest, contact: contact, beat: beat)
+                                     tilt: Float(max(-0.21,min(0.32,angle.height))), rest: rest, contact: contact, beat: beat,
+                                     expanded: map == nil)
             // Dissolve only the model, never the live count.
             ZStack {
                 CompanionViewport(renderer: renderer, playing: playing, content: .workout(playback, input),

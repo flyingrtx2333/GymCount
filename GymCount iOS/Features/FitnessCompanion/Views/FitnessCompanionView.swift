@@ -66,7 +66,8 @@ struct FitnessCompanionView: View {
         if inviting, let plan = visibleRest, plan.canTap(at: now) {
             highFive = (plan.id, now)
             celebrating = true
-            speaker?.respond(persona.touchLine(.palm, turn: plan.character == .xinglan ? 1 : 0).id)
+            let reply = persona.touchLine(.palm, turn: plan.character == .xinglan ? 1 : 0)
+            speaker?.highFive(reply.id, character: plan.character)
         } else if contact.map({ now.timeIntervalSince($0) >= 1.5 }) ?? true {
             celebrating = false
             spotlight = nil
@@ -191,7 +192,8 @@ struct FitnessCompanionView: View {
                 speaker?.stop()
             }
         }
-        .sensoryFeedback(.impact(weight: .light), trigger: celebrating) { _, new in new && motion != nil }
+        .sensoryFeedback(.impact(weight: companion.character == .feiyu ? .medium : .light),
+                         trigger: celebrating) { _, new in new && motion != nil }
         .onChange(of: request) {
             guard connected, request > 0 else { return }
             if let rest, !reduceMotion,

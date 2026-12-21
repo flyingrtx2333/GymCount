@@ -17,6 +17,12 @@ final class CompanionTouchMap {
     private var taps = 0
     private var previous: TimeInterval?
 
+    static func raisedPalm(in pose: CompanionPose) -> Point {
+        let hand = pose.joints[CompanionBone.rightPalm.rawValue]
+        let p = pose.view * (hand * SIMD4(0,-6,0,1))
+        return Point(0.5+p.x/pose.span,0.5-p.y/pose.span)
+    }
+
     func project(_ pose: CompanionPose) {
         scale = 1/pose.span
         func point(_ bone: CompanionBone, _ local: SIMD3<Float>) -> Point {
@@ -26,7 +32,7 @@ final class CompanionTouchMap {
         head = point(.head,[0,8,2])
         dial = point(.leftForearm, CompanionBone.dial)
         left = point(.leftPalm,[0,-6,0])
-        right = point(.rightPalm,[0,-6,0])
+        right = Self.raisedPalm(in: pose)
         jacket = point(.jacket,[0,24,1])
         leftSleeve = point(.leftArm,[0,-8,0])
         rightSleeve = point(.rightArm,[0,-8,0])
@@ -46,7 +52,7 @@ final class CompanionTouchMap {
     func hitsRaisedPalm(at point: CGPoint, side: CGFloat) -> Bool {
         guard side > 0, scale > 0 else { return false }
         let tap = Point(Float(point.x / side),Float(point.y / side))
-        return simd_distance(tap,right) < max(22 / Float(side), 12 * scale)
+        return simd_distance(tap,right) < max(26 / Float(side), 13 * scale)
     }
 
     func touch(at location: CGPoint, side: CGFloat, origin: CGPoint = .zero,

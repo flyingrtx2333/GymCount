@@ -118,8 +118,15 @@ final class AllPhonePagesTests: XCTestCase {
         }
         XCTAssertTrue(containsLine("比上一组多了，击个掌吧", timeout: 11))
         shot(app, "rest-invite")
-        let card = app.buttons["companion-3d-open"]
-        card.coordinate(withNormalizedOffset: CGVector(dx: 0.70, dy: 0.31)).tap()
+        let stage = app.buttons["companion-3d-open"]
+        // The square camera is centered in a row that can be wider than the model.
+        let side = stage.frame.height
+        let center = stage.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        // Missing the hand must not open the model over the invitation.
+        center.withOffset(CGVector(dx: -side * 0.17, dy: -side * 0.09)).tap()
+        XCTAssertFalse(app.descendants(matching: .any)["companion-3d-model"].firstMatch.exists)
+        XCTAssertTrue(reply.label.contains("击个掌"))
+        center.withOffset(CGVector(dx: side * 0.20, dy: -side * 0.07)).tap()
         XCTAssertTrue(containsLine("这一下，算我们的暗号", timeout: 2))
         shot(app, "rest-contact")
         phase.tap()
