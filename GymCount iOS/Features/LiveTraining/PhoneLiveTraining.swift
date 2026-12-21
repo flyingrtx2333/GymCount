@@ -30,6 +30,8 @@ final class PhoneLiveTraining: ObservableObject {
     @Published private(set) var caption: String?
     @Published private(set) var previewingClip: String?
     var planMilestone: ((LiveWorkoutState?, LiveWorkoutState, Date) -> LiveWorkoutCue?)?
+    var companionContext: ((LiveWorkoutState, Date) -> CompanionTraining.Context)?
+    private(set) var companion = CompanionTraining()
     let started = PassthroughSubject<Void, Never>()
     let finished = PassthroughSubject<UUID, Never>()
     let motion = PhoneLiveMotion()
@@ -90,6 +92,7 @@ final class PhoneLiveTraining: ObservableObject {
         guard self.connection != connection else { return }
         self.connection = connection
         if connection != .connected {
+            companion = CompanionTraining()
             updateRestClock(nil, now: .now)
             voice.stopWorkoutAudio(preservingCompletion: true)
         }
@@ -98,6 +101,7 @@ final class PhoneLiveTraining: ObservableObject {
     }
 
     func reset() {
+        companion = CompanionTraining()
         updateRestClock(nil, now: .now)
         lastUpdate = 0
         pendingBegin = nil
@@ -155,6 +159,9 @@ final class PhoneLiveTraining: ObservableObject {
         let freshRep = current.liveRepetition != nil && freshUpdate
             && TrainingPromptFactory.Prompt.timelyCount(at: current.activityAt, now: now)
         voice.updateWorkout(from: previous, to: current, freshRep: freshRep)
+        let context = companionContext
+        let beat = companion.update(from: previous, to: current, fresh: freshRep && wasConnected,
+                                    rhythm: voice.rhythm, context: { context?(current,now) ?? .init() }, now: now)
         motion.selectWorkout(current.id)
         if let rep = current.liveRepetition, previous?.liveRepetition != rep {
             let latency = now.timeIntervalSince(current.activityAt) * 1_000
@@ -212,7 +219,8 @@ final class PhoneLiveTraining: ObservableObject {
         guard let message = cue ?? milestone else { return }
         if isCount { lastAnnouncedRepetition = current.liveRepetition }
         voice.speak(message, audible: voiceEnabled, duringTraining: current.phase == .training,
-                    milestone: cue == nil ? nil : milestone, repetitionAt: isCount ? current.activityAt : nil)
+                    milestone: cue == nil ? nil : milestone, repetitionAt: isCount ? current.activityAt : nil,
+                    beat: isCount && milestone == nil ? beat : nil)
     }
 
     private func recordHeartRate(_ workout: LiveWorkoutState, now: Date) {

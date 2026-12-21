@@ -375,6 +375,7 @@ import simd
     }
 
     static func verifyFeiyu(_ mesh: CompanionMesh) {
+        precondition(CompanionBone.allCases.count * MemoryLayout<simd_float3x4>.stride < 4096)
         let finishes = Set(mesh.vertices.map { Int($0.normal.w) })
         precondition(finishes.isSuperset(of: [10,11,13,14,20,21,22,23,24]))
         precondition(finishes.isDisjoint(with: [12,15,18,19]), "Unexpected ponytail or cloak")
@@ -389,40 +390,63 @@ import simd
                              "Face crosses a material boundary")
             }
         }
-        // Cover a complete idle loop, including the automatic wave and watch glance.
-        for i in 0...816 {
+        // Sample a full loop at 60 Hz, then vary the relative phases of
+        // breathing, weight transfer and the return from waving.
+        for i in Array(0...816) + Array(stride(from: 822, through: 816*50, by: 6)) {
             let time = Float(i)/60
+            let phase = Float(i % 816)/60
             let pose = CompanionPose(.idle,character:.feiyu,progress:0,time:time)
             func origin(_ bone: CompanionBone) -> SIMD4<Float> { pose.joints[bone.rawValue].columns.3 }
             for (thigh,shoe) in [(CompanionBone.leftThigh,CompanionBone.leftShoe),(.rightThigh,.rightShoe)] {
                 let reach = simd_distance(origin(thigh),origin(shoe))
                 let slack = pose.character.thighLength + pose.character.shinLength - reach
                 precondition(slack > 0.08, "Locked knee at \(time)")
-                if time < 5.2 || time > 7.5 {
+                if phase < 5.2 || phase > 7.5 {
                     precondition(slack < 0.8, "Crouched idle stance at \(time)")
                 }
             }
             // Approximate the thigh under the shorts with an elliptical section.
-            let local = pose.joints[CompanionBone.leftThigh.rawValue].inverse
-            for j in 0..<5 {
-                let digit = CompanionDigit(-1,j)
-                let pad = local * pose.joints[digit.end.rawValue] * SIMD4(digit.pad,1)
-                if (-25...(-3)).contains(pad.y) {
-                    let radius: Float = pad.y < -11 ? 7.45 : 8.02
-                    precondition(simd_length(SIMD2(pad.x,0.85*pad.z)) > radius+digit.padRadius,
-                                 "Watch hand intersects thigh at \(time)")
+            for side: Float in [-1,1] {
+                let thigh: CompanionBone = side < 0 ? .leftThigh : .rightThigh
+                let local = pose.joints[thigh.rawValue].inverse
+                for j in 0..<5 {
+                    let digit = CompanionDigit(side,j)
+                    let pad = local * pose.joints[digit.end.rawValue] * SIMD4(digit.pad,1)
+                    if (-25...(-3)).contains(pad.y) {
+                        let radius: Float = pad.y < -11 ? 7.45 : 8.02
+                        precondition(simd_length(SIMD2(pad.x,0.85*pad.z)) > radius+digit.padRadius,
+                                     "Finger \(j) intersects \(thigh) at \(time)")
+                    }
                 }
             }
             if i == 270 {
                 precondition(origin(.leftPalm).y < origin(.hips).y-10, "Watch arm no longer hangs at rest")
             }
         }
-        print("PASS relaxed stance, watch hand clearance and knee flexion")
+        print("PASS relaxed stance, both hands clear of thighs and knee flexion")
         verifyFeiyuMotion(mesh)
         print("PASS Feiyu shared portrait, independent locks, jacket and shorts")
     }
 
     static func verifyFeiyuMotion(_ mesh: CompanionMesh) {
+        for (arm, cap) in [(CompanionBone.leftArm,CompanionBone.leftSleeveHead),(.rightArm,.rightSleeveHead)] {
+            let sleeve = mesh.vertices.filter { $0.normal.w == 24 && $0.position.w == Float(arm.rawValue) }
+            precondition(sleeve.contains { $0.secondary.y == 1 })
+            for v in sleeve {
+                precondition(v.secondary.x == Float(cap.rawValue))
+                if v.position.y < -9 { precondition(v.secondary.y == 0, "Loose sleeve cuff") }
+            }
+            for move in [CompanionPose.Move.press,.lateral,.front,.bench] {
+                var last: SIMD4<Float>?
+                for frame in 0...60 {
+                    let pose = CompanionPose(move,character:.feiyu,progress:Float(frame)/60)
+                    let offset = pose.joints[cap.rawValue].columns.3 - pose.joints[arm.rawValue].columns.3
+                    precondition(simd_length(offset) < 2.5)
+                    if let last { precondition(simd_distance(last,offset) < 0.15) }
+                    last = offset
+                }
+            }
+        }
         for v in mesh.vertices where v.normal.w == 22 || v.normal.w == 24 {
             let p = v.position
             let pinned = v.normal.w == 22 ? p.y >= 21 || (p.z > 0 && abs(p.x) < 0.55) : p.y >= -4

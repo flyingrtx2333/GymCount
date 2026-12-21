@@ -12,6 +12,7 @@ struct CompanionWorkoutFrame {
     let tilt: Float
     var rest: CompanionRest?
     var contact: Date?
+    var beat: CompanionTraining.Beat?
 }
 
 // The card and enlarged view share one clock. Neither the animation nor the
@@ -22,6 +23,7 @@ struct CompanionWorkoutFrame {
     private var tapped: Date?
     private var counted: Date?
     private var lastRep: UUID?
+    private var skippedOpening: Date?
     private var lastRequest = 0
     private var previous: (date: Date, progress: Float)?
     private var angle: Float = 0
@@ -88,8 +90,20 @@ struct CompanionWorkoutFrame {
             return CompanionPose(.idle,character:character,progress:0,time:t,tap:tap,
                                  orbit:input.orbit,tilt:input.tilt,social:calm)
         }
+        let reaction = input.playing ? input.beat.map {
+            CompanionTrainingMotion(kind: $0.kind, age: Float(date.timeIntervalSince($0.date)))
+        } : nil
+        // The first live frame always wins. Never restart the pump on the
+        // downstroke, or when a late status packet repeats the start.
+        if let reaction, reaction.kind == .start, character == .feiyu, let start = input.beat?.date {
+            if p > 0.01 || input.repetition != nil { skippedOpening = start }
+            if skippedOpening != start, (0..<1.92).contains(reaction.age) {
+                return CompanionPose(.idle, character: character, progress: 0, time: reaction.age, tap: reaction.age,
+                                     orbit: input.orbit, tilt: input.tilt, portrait: .response(.fistPump))
+            }
+        }
         return CompanionPose(input.move, character: character, progress:p, time:t, tap:tap, rep:rep, sway:angle,
-                             orbit:input.orbit, tilt:input.tilt)
+                             orbit:input.orbit, tilt:input.tilt, training: input.playing, reaction: reaction)
     }
 }
 #endif

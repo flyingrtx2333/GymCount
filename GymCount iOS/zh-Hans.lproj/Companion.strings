@@ -77,3 +77,14 @@
 "feiyu.break.same" = "跟上一组打平啦！";
 "feiyu.break.moreFive" = "超过上一组啦，来击掌！";
 "feiyu.break.sameFive" = "追平上一组，来击掌！";
+
+"xinglan.live.steady" = "嗯，节奏很稳。";
+"feiyu.live.steady" = "嘿，合拍了！";
+"xinglan.live.slower" = "慢慢来，我陪你。";
+"feiyu.live.slower" = "搭档，慢点也行！";
+"xinglan.live.two" = "还差两次，慢慢来。";
+"feiyu.live.two" = "最后两下，一起！";
+"xinglan.live.more" = "比上组多了一次呢。";
+"feiyu.live.more" = "超过上一组了，漂亮！";
+"xinglan.live.best" = "新纪录，我记下啦。";
+"feiyu.live.best" = "破纪录啦，搭档！";

@@ -17,10 +17,12 @@ struct CompanionRest: Equatable {
     let prepare: Date
     let comparison: Comparison?
     let invites: Bool
+    let record: Bool
 
     enum Comparison { case more, same }
 
-    init?(_ state: LiveWorkoutState, character: CompanionCharacter, connected: Bool, reduceMotion: Bool) {
+    init?(_ state: LiveWorkoutState, character: CompanionCharacter, connected: Bool, reduceMotion: Bool,
+          record: Bool = false) {
         guard connected, state.phase == .resting, state.repetitions > 0, state.hasRestClock == true else { return nil }
         id = ID(workout: state.id, exercise: state.exercise, group: state.group, lastRep: state.activityAt)
         self.character = character
@@ -34,7 +36,9 @@ struct CompanionRest: Equatable {
         }
         // Give the first set a chance to breathe. Feiyu leads more often.
         let interval = character == .feiyu ? 2 : 3
-        invites = !reduceMotion && state.repetitions >= 3 && state.group >= 2 && (state.group - 2).isMultiple(of: interval)
+        self.record = record && !reduceMotion
+        invites = (self.record && character == .feiyu) ||
+            (!reduceMotion && state.repetitions >= 3 && state.group >= 2 && (state.group - 2).isMultiple(of: interval))
     }
 
     var cue: Date { start.addingTimeInterval(CompanionRestMotion.cue) }
@@ -45,7 +49,7 @@ struct CompanionRest: Equatable {
     func motion(at date: Date, contact: Date?, tap: Float = 12) -> CompanionRestMotion {
         CompanionRestMotion(time: Float(date.timeIntervalSince(start)), character: character, group: id.group,
                             preparation: Float(prepare.timeIntervalSince(start)), invites: invites,
-                            contact: contact.map { Float($0.timeIntervalSince(start)) }, tap: tap)
+                            contact: contact.map { Float($0.timeIntervalSince(start)) }, tap: tap, record: record)
     }
 }
 #endif

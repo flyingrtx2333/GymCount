@@ -17,6 +17,7 @@ struct CompanionPortrait: View {
     let rest: CompanionRest?
     let contact: Date?
     let inviting: Bool
+    var beat: CompanionTraining.Beat?
     let respond: () -> Void
 
     @State private var cardMap = CompanionTouchMap()
@@ -109,7 +110,7 @@ struct CompanionPortrait: View {
         if let renderer, renderer.character == character {
             let input = CompanionWorkoutFrame(move: move, exercise: exercise, motion: motion, repetition: repetition,
                                      request: request, playing: playing, orbit: Float(angle.width),
-                                     tilt: Float(max(-0.21,min(0.32,angle.height))), rest: rest, contact: contact)
+                                     tilt: Float(max(-0.21,min(0.32,angle.height))), rest: rest, contact: contact, beat: beat)
             // Dissolve only the model, never the live count.
             ZStack {
                 CompanionViewport(renderer: renderer, playing: playing, content: .workout(playback, input),

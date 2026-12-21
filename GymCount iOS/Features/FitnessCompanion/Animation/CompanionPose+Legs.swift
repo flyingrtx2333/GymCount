@@ -63,6 +63,7 @@ extension CompanionPose {
             }
         case .rest, .bench:
             ankle = [15.5*s,7.2,move == .bench ? 59 : 41+3*s]
+            ankle.y += motion.rest?.flight ?? 0
             kneePole = [s*0.22,1,0.38]
             if move == .rest && s > 0 {
                 let grounded = 1-min(1,(motion.rest?.standing ?? 0)*5)
@@ -88,7 +89,7 @@ extension CompanionPose {
         let seam = bone(.leftWaist,.rightWaist)
         let turnLeg = simd_quatf(from: V(0,-1,0), to: simd_normalize(knee-h))
         let neutral = simd_quatf(hip)
-        for i in 0..<4 {
+        for i in 0..<3 {
             joints[seam+i] = tr(h) * M(simd_slerp(neutral, turnLeg, Float(i)*0.25))
         }
         joints[bone(.leftCalf,.rightCalf)] = Self.link(knee,ankle,character.shinLength)

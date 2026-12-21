@@ -25,9 +25,14 @@ struct CompanionRestMotion {
     // midway through the break. 0 is seated, 1 is standing at the bench.
     let standing: Float
     let hasBottle: Bool
+    var applause: Float = 0
+    var clap: Float = 0
+    var flight: Float = 0
+    var crouch: Float = 0
+    var pump: Float = 0
 
     init(time t: Float, character: CompanionCharacter, group: Int, preparation: Float,
-         invites: Bool, contact: Float? = nil, tap: Float = 12) {
+         invites: Bool, contact: Float? = nil, tap: Float = 12, record: Bool = false) {
         let vivid = character == .feiyu
         let pulse = CompanionPose.pulse
         let odd = !group.isMultiple(of: 2)
@@ -38,7 +43,20 @@ struct CompanionRestMotion {
             let x = max(0,min(1,t))
             return x*x*(3-2*x)
         }
-        standing = 1-ramp(t/sit)+ramp((t-preparation-0.32)/rise)
+        let delay: Float = record ? 2.05 : 0
+        standing = 1-ramp((t-delay)/sit)+ramp((t-preparation-0.32)/rise)
+        if record, t < delay {
+            if vivid {
+                // Ballistic hop between a preparatory dip and a soft landing.
+                let air = max(0,min(0.25,t-0.42))
+                flight = 490*air*(0.25-air)
+                crouch = 6*pulse(t,0,0.23,0.25,0.42) + 5*pulse(t,0.67,0.82,0.85,1.12)
+                pump = pulse(t,0.08,0.49,1.2,1.92)
+            } else {
+                applause = pulse(t,0,0.56,1.39,2)
+                clap = max(pulse(t,0.56,0.72,0.75,0.94),pulse(t,0.94,1.11,1.15,1.38))
+            }
+        }
         let cue = Float(Self.cue)
         let finish = Float(Self.end)
         let hit = contact.map { t - $0 } ?? 12
@@ -47,7 +65,7 @@ struct CompanionRestMotion {
         var behavior: CompanionBehavior?
         var age = t
         if t < 5.4 {
-            action = opener
+            action = record ? nil : opener
             age = t - sit
         } else if t < 15 {
             age = t - cue
@@ -117,11 +135,18 @@ struct CompanionRestMotion {
         }
         // A tap acknowledges the partner without interrupting a drink.
         social.nod += 0.14*pulse(tap,0,0.27,0.34,0.72)*(1-reach)
+        social.nod += 0.09*clap - 0.065*pump
+        social.tilt += 0.09*pump - 0.06*applause
     }
 }
 
 extension CompanionPose {
     mutating func restExpression(_ rest: CompanionRestMotion) {
+        let joy = max(rest.pump,rest.applause)
+        smile += (1-smile)*joy
+        features.z += (0.72-features.z)*joy
+        features.w = max(features.w,0.64*rest.pump + 0.32*rest.clap)
+        blink = simd_max(blink,SIMD2(repeating:0.55*rest.clap))
         let f = rest.reach
         guard f > 0 else { return }
         features.x *= 1-f
@@ -167,17 +192,27 @@ extension CompanionPose {
             // side of the shoulder and let the palm turn in last.
             let u = rest.standing
             let travel = 4*u*(1-u)
-            let target = shoulder + V(s*7.8,-51.4,7.4)
+            var target = shoulder + V(s*7.8,-51.4,7.4)
+            let cheer = max(rest.applause,rest.pump)
+            let clapping = character == .xinglan
+            let hands = clapping ? V(s*(12-9.75*rest.clap),-7,32)
+                : V(s*22,s > 0 ? 18 : -5,24)
+            let ready = V(0,shoulder.y,shoulder.z) + hands
+            target += (ready-target)*cheer + V(s*7,0,9)*(4*cheer*(1-cheer))
             let path = wrist + u*(target-wrist) + travel*V(s*4,8,8)
             let delta = path - shoulder
             wrist = shoulder + delta*min(1,53.6/max(0.01,simd_length(delta)))
             let seated = s < 0 ? V(-1,-0.51,-0.37) : V(0.78,-1,-0.51)
-            let pole = seated + (V(s*0.43,-0.17,-0.94)-seated)*u
+            var pole = seated + (V(s*0.43,-0.17,-0.94)-seated)*u
+            pole += (V(s*0.43,-1,-0.26)-pole)*cheer
             elbow = Self.bend(shoulder,wrist,pole,character.upperArmLength,25)
             let released = Self.z(s*0.1)*Self.y(-s*1.17)*Self.x(-0.13)
             let roll = simd_slerp(simd_quatf(palm),simd_quatf(released),u*u*(3-2*u))
-            palm = Self.translation(wrist)*M(roll)
+            let upright = Self.x(-2.81)*Self.y(-s*1.57)
+            let fist = Self.z(s*0.32)*Self.x(-2.64)*Self.y(-s*1.16)
+            palm = Self.translation(wrist)*M(simd_slerp(roll,simd_quatf(clapping ? upright : fist),cheer))
             curl += (0.32-curl)*u
+            curl += ((clapping ? 0.08 : 1.58)-curl)*cheer
             return
         }
         let f = rest.reach

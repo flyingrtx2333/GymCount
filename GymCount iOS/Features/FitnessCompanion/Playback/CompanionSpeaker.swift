@@ -70,6 +70,10 @@ final class CompanionSpeaker {
     }
 
     #if GYMCOUNT_SYNC
+    static func trainingClip(_ key: String) -> Data? {
+        key.contains(".live.") ? recordings[key] : nil
+    }
+
     /// Optional, one-shot speech. Never enqueue behind a Watch cue or
     /// interrupt a touch. A recreated card cannot repeat the offer.
     func offer(_ line: String, during rest: CompanionRest, at now: Date = .now) {

@@ -3,6 +3,8 @@ import simd
 
 extension VerifyCompanion3D {
     static func verifyRestMotion(_ character: CompanionCharacter) {
+        verifyLiveReactions(character)
+        verifyRecordCelebration(character)
         for group in 1...3 {
             var last: CompanionPose?
             for i in 0...2070 {
@@ -48,6 +50,58 @@ extension VerifyCompanion3D {
             }
         }
         print("PASS \(character) bench, bottle, palm and rest transitions")
+    }
+
+    static func verifyLiveReactions(_ character: CompanionCharacter) {
+        for move in [CompanionPose.Move.curl,.hammer,.press,.bench,.front,.lateral,.split,.squat,.crunch,.twist] {
+            for kind in [CompanionBeat.start,.steady,.slower,.two,.more,.best] {
+                for i in 0...32 {
+                    let age = Float(i)/10
+                    let pose = CompanionPose(move, character: character, progress: Float(i%10)/10,
+                        time: age, rep: age, training: true, reaction: .init(kind: kind, age: age))
+                    verifyAttachments(pose)
+                    if i == 5 && kind == .slower {
+                        precondition(character == .xinglan ? pose.features.z > 0 : pose.features.z < 0)
+                    }
+                    if i == 7 && kind == .best {
+                        precondition(pose.smile > 0.9)
+                        precondition(character == .xinglan ? pose.blink.x == pose.blink.y : pose.blink.x > 0.9)
+                    }
+                }
+            }
+        }
+    }
+
+    static func verifyRecordCelebration(_ character: CompanionCharacter) {
+        var previous: CompanionPose?
+        for i in 0...450 {
+            let t = Float(i)/60
+            let sample = CompanionRestMotion(time:t,character:character,group:1,preparation:30,
+                                             invites:character == .feiyu,record:true)
+            let pose = CompanionPose(.rest,character:character,progress:0,time:t,rest:sample)
+            verifyAttachments(pose)
+            for bone in [CompanionBone.leftRadius,.rightRadius,.leftCalf,.rightCalf] {
+                precondition(abs(simd_length(pose.joints[bone.rawValue].columns.1)-1) < 0.001)
+            }
+            for toe in [CompanionBone.leftToe,.rightToe] {
+                let sole = pose.joints[toe.rawValue]*SIMD4<Float>(0,-7,12,1)
+                precondition(abs(sole.y-0.2-sample.flight) < 0.001)
+            }
+            if character == .xinglan && i == 44 {
+                let palms = [CompanionBone.leftPalm,.rightPalm].map { pose.joints[$0.rawValue].columns.3 }
+                precondition((4...5).contains(simd_distance(palms[0],palms[1])))
+            }
+            if character == .feiyu && i == 33 { precondition(sample.flight > 7) }
+            if let previous {
+                for bone in [CompanionBone.leftPalm,.rightPalm,.leftRadius,.rightRadius] {
+                    for axis in 0...2 {
+                        let a = pose.joints[bone.rawValue][axis], b = previous.joints[bone.rawValue][axis]
+                        precondition(simd_distance(a,b) < 0.36, "Discontinuous celebration \(character) \(bone) \(t)")
+                    }
+                }
+            }
+            previous = pose
+        }
     }
 
     static func verifySocial(_ character: CompanionCharacter) {

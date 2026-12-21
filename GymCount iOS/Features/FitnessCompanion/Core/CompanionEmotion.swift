@@ -1,5 +1,9 @@
 import Foundation
 
+enum CompanionBeat: String, CaseIterable {
+    case start, steady, slower, two, more, best
+}
+
 enum CompanionEmotion: CaseIterable {
     case calm, happy, expectant, focused, excited, gentle, shy
 }

@@ -95,6 +95,18 @@ struct GymCountPhoneApp: App {
         let captureStore = PhoneCaptureStore(workoutStore: workoutStore, defaults: defaults,
             activateConnectivity: !ProcessInfo.processInfo.arguments.contains("--isolated-ui-test"))
         reminders.shareExclusions = { [weak captureStore] in captureStore?.shareReminderExclusions($0) }
+        captureStore.liveTraining.companionContext = { [weak partner] current, now in
+            let calendar = TrainingPlanCalendar.local
+            var context = CompanionTraining.Context(best: partner?.insights.bestSets[current.exercise]?[current.weight])
+            guard calendar.isDate(current.startedAt, inSameDayAs: now),
+                  let plan = plans.schedule.day(on: now, in: calendar),
+                  plan.exercises.contains(where: { $0.exercise == current.exercise && $0.reps == current.repetitions+2 })
+            else { return context }
+            let records = workoutStore.history.filter { $0.id != current.id && calendar.isDate($0.startTime, inSameDayAs: now) }
+            let day = TrainingPlanActivity(records: records, now: now, calendar: calendar).day(on: now, in: calendar)
+            context.target = day.remainingTarget(plan, current: current)
+            return context
+        }
         captureStore.liveTraining.planMilestone = { previous, current, now in
             let calendar = TrainingPlanCalendar.local
             guard calendar.isDate(current.startedAt, inSameDayAs: now) else { return nil }

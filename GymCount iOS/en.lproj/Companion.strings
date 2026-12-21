@@ -77,3 +77,14 @@
 "feiyu.break.same" = "You matched the last set!";
 "feiyu.break.moreFive" = "You beat the last set! Up high!";
 "feiyu.break.sameFive" = "Same reps as last set! Up high!";
+
+"xinglan.live.steady" = "Nice, steady rhythm.";
+"feiyu.live.steady" = "Hey, we’re in sync!";
+"xinglan.live.slower" = "Take your time. I’m here.";
+"feiyu.live.slower" = "Slower works too, partner!";
+"xinglan.live.two" = "Two to go. Take your time.";
+"feiyu.live.two" = "Last two, together!";
+"xinglan.live.more" = "That’s one more than your last set.";
+"feiyu.live.more" = "You beat your last set. Nice!";
+"xinglan.live.best" = "A new best. I’ll remember that.";
+"feiyu.live.best" = "New record, partner!";

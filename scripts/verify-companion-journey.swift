@@ -38,6 +38,10 @@ enum VerifyCompanionJourney {
         precondition(insights([first, record(1, 12, weight: 5)]).journal.first?.progress == nil)
         var mixed = late
         mixed.sets.append(PhoneTrainingSet(exercise: .bicepCurl, weight: 11, reps: 12))
+        precondition(insights([first, mixed, recent]).bestSets[.bicepCurl] == [10:10,11:12])
+        var imported = recent
+        imported.sets[0].imported = true
+        precondition(insights([imported]).bestSets.isEmpty)
         precondition(insights([first, mixed, recent]).journal.first?.progress == nil)
         let engine = CompanionDialogueEngine(memory: store.memory, insights: all, now: day(6))
         precondition(engine.greeting(.daily).scene == .milestone)
@@ -94,6 +98,11 @@ enum VerifyCompanionJourney {
             for actor in CompanionCharacter.allCases {
                 let companion = CompanionPersonality(character: actor, bond: .meeting, bundle: bundle)
                 expectedClips.insert(actor.rawValue + ".welcome")
+                for beat in CompanionBeat.allCases where beat != .start {
+                    let key = actor.rawValue + ".live." + beat.rawValue
+                    precondition(lines[key]?.isEmpty == false)
+                    expectedClips.insert(key)
+                }
                 for response in CompanionPersonality.SetResponse.allCases {
                     let line = companion.setLine(response)
                     precondition(!line.text.isEmpty && line.text == lines[line.id], "Missing \(lang) \(line.id)")

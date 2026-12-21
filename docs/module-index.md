@@ -35,6 +35,7 @@
 | 伴侣记忆、训练节奏、情绪、性格、亲密度、关系阶段、情境对话 | CompanionEmotion CompanionMemoryStore CompanionTrainingInsights CompanionBond CompanionPersonality CompanionDialogueEngine TrainingPlanGreeting RecordDetailView | journey |
 | 伴侣配音、跟随伴侣、中文播报声线、主动问候 | CompanionHomeVoice CompanionSpeaker CompanionPersonality TrainingVoiceLibrary TrainingVoice SettingsTrainingVoice MandarinVoiceLibraryView | voice |
 | 健身伴侣、嘴形同步、自然待机、触摸互动、击掌、看表 | CompanionSpeech CompanionSocialClock CompanionPose+Social CompanionTouchMap CompanionViewport CompanionLibrary CompanionStage | companion |
+| 跟练表情、节奏放慢、剩余两次、超过上组、破纪录庆祝 | CompanionTraining CompanionTrainingMotion CompanionTrainingInsights CompanionRestMotion PhoneLiveTraining TrainingVoice | companion |
 | 组间休息、击掌邀请、擦汗、伸展、喝水、看表 | CompanionRest CompanionRestMotion CompanionPlayback CompanionTouchMap CompanionMesh+Equipment FitnessCompanionView CompanionPortrait | companion |
 | 健身伴侣、骨骼、手势、渲染 | CompanionSkeleton CompanionPose+Reaction CompanionRenderer CompanionAngleShapes CompanionCharacter CompanionMesh+Feiyu CompanionFeiyuMaterials CompanionWatchFace | companion |
 | 星澜与绯羽的发梢、袖口、腰链、耳环、发夹及拉链 | CompanionDynamics CompanionSkeleton CompanionShaders CompanionFeiyuMaterials CompanionMesh+Feiyu CompanionMesh+TrackJacket CompanionMesh+XinglanCostume | companion |

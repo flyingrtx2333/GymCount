@@ -58,7 +58,7 @@ struct CompanionPose {
     init(_ move: Move, character: CompanionCharacter, progress: Float, time t: Float = 0, tap: Float = 12,
          rep: Float = 12, sway: Float = 0, orbit: Float = 0, tilt: Float = 0,
          portrait: Portrait = .standard, faceTime: Float? = nil, editAge: Float = 12, social: Social? = nil,
-         rest: CompanionRestMotion? = nil) {
+         rest: CompanionRestMotion? = nil, training: Bool = false, reaction: CompanionTrainingMotion? = nil) {
         let social = rest?.social ?? social
         self.character = character
         self.move = move
@@ -92,7 +92,7 @@ struct CompanionPose {
         } else {
             glance = 0
         }
-        let air = sin(phase - 0.71)
+        let air = sin(phase - 0.71)*(1 + (reaction?.breath ?? 0))
         let reach = greeting.arm
         let standingHeight: Float = 78.8 + extraLeg - 0.21*breath
         var pelvis: V = [0.69*sin(1.37*t),standingHeight,-0.36]
@@ -182,7 +182,7 @@ struct CompanionPose {
                 // Transfer weight over the planted feet before extending
                 // the knees. The bench and bottle stay in world space.
                 let brace = 4*u*(1-u)
-                pelvis.y += u*(49.4+0.24*air)
+                pelvis.y += u*(49.4+0.24*air) + (rest?.flight ?? 0) - (rest?.crouch ?? 0)
                 pelvis.z += 41*u+3.5*brace
                 lean += 0.36*brace + (0.054-lean)*u
                 flex *= 1-u
@@ -280,6 +280,9 @@ struct CompanionPose {
             if relaxedStance { pelvis.y += social.heel*8.2 }
         }
         if let rest { restExpression(rest) }
+        if training {
+            train(reaction, effort: p, rep: rep, pitch: &pitch, headTurn: &headTurn, roll: &headRoll)
+        }
         if life > t {
             // Keep the main gesture settled. Only small movements accompany the eyes.
             let idle = life - t

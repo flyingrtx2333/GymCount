@@ -4,6 +4,8 @@
 
 ## 素材和剪辑
 
+2026-12-21 跟练表情与视线更新。用 GymCount Records Large 模拟器的 Training125QA 隔离包重录星澜弯举，使用模拟次数和心率。24 fps 取第 203–215 帧和第 221–238 帧。保留记录、趋势及原音轨，411 帧本地预览在 `evidence/companion-1.2.5/Film/GymCount-Xinglan.mp4`，未部署。
+
 2026-12-21 双角色关节和握持更新。用 GymCount Records Large 模拟器的 MotionQA 隔离包重录实时弯举，次数和心率使用模拟数据。24 fps 取 203–215、221–238 帧，保留记录、趋势和原音轨。本地 411 帧预览在 `evidence/companion-1.2.4/Film/GymCount-Xinglan.mp4`，未部署。同目录上一级的 `Compare.mp4` 对比构建 155 与新版的默认训练视角和局部特写，`App.mp4` 并排展示两位角色从训练到休息再开练的模拟器画面，省略中间约 54 秒的休息。
 
 2026-12-20 双角色发梢、服装和饰品动态更新。用 GymCount Records Large 上的 FlexQA 隔离包重录星澜实时弯举，使用模拟次数和心率。24 fps 取第 204–216 帧与第 229–246 帧，保留原记录、趋势画面和音轨。本地 411 帧预览在 `evidence/duo-flex/Film/GymCount-Xinglan.mp4`，未部署。另有 `evidence/duo-flex/App.mp4` 组间休息模拟器录屏、`Duo.mp4` 同机位对照和 `Detail.mp4` 半速特写。

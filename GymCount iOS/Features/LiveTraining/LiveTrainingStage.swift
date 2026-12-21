@@ -36,7 +36,7 @@ struct LiveTrainingStage<VoiceButton: View>: View {
         VStack(spacing: 0) {
             header
             FitnessCompanionView(workout: workout, connected: connected, motion: live.motion,
-                                 stageSide: side, active: active)
+                                 stageSide: side, active: active, training: live.companion)
         }
         .padding(.bottom, 8)
         .frame(width: min(viewport.width, 640))

@@ -79,6 +79,12 @@ enum VerifyTrainingPlan {
                              closedPlanSets: ["bicep_curl": [1]])
         }
         precondition(prior.planMilestone(plan, previous: live(8), current: live(9)) == nil)
+        precondition(prior.remainingTarget(plan, current: live(8)) == 10)
+        var closed = live(8)
+        closed.closedPlanSets = ["bicep_curl": [10]]
+        precondition(prior.remainingTarget(plan, current: closed) == nil)
+        closed.closedPlanSets = nil
+        precondition(prior.remainingTarget(plan, current: closed) == nil)
         precondition(prior.planMilestone(plan, previous: live(9), current: live(10)) == .dailyGoal)
         precondition(prior.planMilestone(plan, previous: live(10), current: live(11)) == nil)
         precondition(TrainingPlanActivity.Day().planMilestone(plan, previous: live(9), current: live(10)) == .plannedSet)

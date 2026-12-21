@@ -13,6 +13,8 @@ struct FitnessCompanionView: View {
     var motion: PhoneLiveMotion? = nil
     var stageSide: CGFloat?
     var active = true
+    var training = CompanionTraining()
+    @State private var visibleBeat: CompanionTraining.Beat?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
     @Environment(\.scenePhase) private var scenePhase
@@ -28,7 +30,8 @@ struct FitnessCompanionView: View {
     @State private var celebrating = false
 
     private var rest: CompanionRest? {
-        CompanionRest(workout, character: companion.character, connected: connected, reduceMotion: reduceMotion)
+        CompanionRest(workout, character: companion.character, connected: connected, reduceMotion: reduceMotion,
+                      record: training.celebrate)
     }
 
     private var visibleRest: CompanionRest? {
@@ -78,6 +81,10 @@ struct FitnessCompanionView: View {
         if let plan = spotlight, plan == visibleRest, contact == nil {
             return restLine(plan).text
         }
+        if connected, workout.phase == .training, let visibleBeat, visibleBeat == training.beat,
+           visibleBeat.kind != .start {
+            return strings.localizedString(forKey: visibleBeat.key(companion.character), value: nil, table: "Companion")
+        }
         return reply ?? message
     }
 
@@ -116,7 +123,7 @@ struct FitnessCompanionView: View {
                                       training: connected && workout.phase == .training,
                                       resting: connected && resting, motion: motion, repetition: workout.liveRepetition,
                                       request: request, animating: motionEnabled, strings: strings, side: stageSide ?? 120,
-                                      rest: rest, contact: contact, inviting: inviting, respond: respond)
+                                      rest: rest, contact: contact, inviting: inviting, beat: training.beat, respond: respond)
         if #available(iOS 18, *) {
             model.onScrollVisibilityChange(threshold: 0.01) { portraitVisible = $0 }
         } else {
@@ -165,6 +172,14 @@ struct FitnessCompanionView: View {
         }
         .buttonStyle(.plain)
         .task(id: visibleRest) { await showRest(visibleRest) }
+        .task(id: training.beat) {
+            visibleBeat = nil
+            guard let beat = training.beat, beat.end > .now else { return }
+            visibleBeat = beat
+            do { try await Task.sleep(for: .seconds(max(0,beat.end.timeIntervalSinceNow))) }
+            catch { return }
+            if !Task.isCancelled { visibleBeat = nil }
+        }
         .task(id: contact) {
             guard let contact else { return }
             try? await Task.sleep(for: .seconds(max(0,contact.timeIntervalSinceNow + 3.6)))

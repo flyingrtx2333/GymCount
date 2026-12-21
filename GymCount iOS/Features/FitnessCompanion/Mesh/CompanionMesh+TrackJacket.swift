@@ -13,7 +13,7 @@ extension CompanionMeshBuilder {
             [19.2,9.97,6.14,7.18], [22.5,10.61,6.72,7.89], [25.7,11.73,7.83,9.52],
             [28.4,12.34,8.55,11.64], [30.7,12.66,8.91,12.03], [32.7,12.56,9.03,11.41],
             [35.3,12.72,8.82,9.56], [38.2,13.87,8.01,7.7], [40.61,14.46,7.03,6.64],
-            [42.32,13.52,5.94,5.92], [43.14,9.24,5.1,5.4], [44.14,5.49,4.3,4.92],
+            [42.16,13.12,5.94,5.92], [43.12,9.35,5.1,5.4], [44.14,5.49,4.3,4.92],
             [45.61,4.47,3.69,4.74], [47.58,4.27,3.32,4.88], [48.64,4.28,3.24,5.02],
             [48.68,3.95,2.95,4.73]
         ]
@@ -21,7 +21,10 @@ extension CompanionMeshBuilder {
         let start = vertices.count
         surface(56,(sections.count-1)*3,0xfff2de,22) { angle, t in
             let r = Self.curve(sections,t)
-            let x = sin(angle)*r.y, facing = cos(angle)
+            // Ease the waist and lower ribs out into the side panels,
+            // preserving the fitted hem and the width at the collar.
+            let ease = max(0,1-pow((r.x-24)/17,2))
+            let x = sin(angle)*r.y*(1+0.075*ease), facing = cos(angle)
             // The front panel spans the chest. Keep the zipper on centre and
             // carry the volume towards the side seams before the armholes.
             let chest = max(0,1 - pow((r.x-30.6)/7.8,2))
@@ -68,10 +71,12 @@ extension CompanionMeshBuilder {
         let start = vertices.count
         loft([[-14.55,4.24,4.67,0],[-14.6,4.85,5.32,0],[-13.32,4.97,5.43,0],
               [-12.37,4.81,5.21,0],[-9.12,5.22,5.65,0],[-5.61,5.43,5.75,0],
-              [-1.11,5.66,5.88,0],[1.66,5.34,5.72,0],[3.58,4.13,4.62,0],
-              [4.55,2.29,3.01,0],[4.87,0.1,0.13,0]],0xfff3e2,24,sides:32,steps:3)
+              [-1.11,5.37,5.69,0],[1.66,4.99,5.4,0],[3.58,3.27,4.01,0],
+              [4.38,1.78,2.52,0],[4.65,0.1,0.13,0]],0xfff3e2,24,sides:32,steps:3)
+        let cap: CompanionBone = s < 0 ? .leftSleeveHead : .rightSleeveHead
         for i in start..<vertices.count {
             let p = vertices[i].position
+            vertices[i].bind(cap,(p.y+8.5)/11)
             vertices[i].tint = SIMD4(V(simd_normalize(SIMD2(p.x,p.z)),0),s)
             let free = min(1,max(0,(-vertices[i].position.y-4)/10))
             vertices[i].uv = [s < 0 ? 0 : 1, free*free*(3-2*free)]

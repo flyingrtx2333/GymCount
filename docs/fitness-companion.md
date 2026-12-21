@@ -19,11 +19,13 @@
 | 角色名、开关、恢复上次选择 | `Views/CompanionPreferences`，设置入口在 `../Settings/RecordSettingsView` |
 | 切换、预览、拖动 | `Views/CompanionLibrary`、`Views/CompanionStage`、`Animation/CompanionPose+Preview` |
 | 问候、记笔记、看表 | `Views/CompanionGreetingModel`、`Animation/CompanionGreetingClock`、`Animation/CompanionPose` |
+| 跟练表情、节奏、计划进度和单组纪录 | `Playback/CompanionTraining`、`Animation/CompanionTrainingMotion`、`Journey/CompanionTrainingInsights`、`../LiveTraining/TrainingVoice` |
 | 组间休息、擦汗、舒展、喝水、举手击掌 | `Playback/CompanionRest`、`Animation/CompanionRestMotion`、`Mesh/CompanionMesh+Equipment`、`Views/FitnessCompanionView` |
 | 跟练卡片、放大、鼓励 | `Views/FitnessCompanionView`、`Views/CompanionPortrait` |
 | 延迟、丢包、动作切换 | `Playback/CompanionMotion`、`Playback/CompanionPlayback` |
 | 两人腕表上的 watchOS 计数屏 | `Rendering/CompanionWatchFace`、`Mesh/CompanionMesh+Arms`、`Rendering/CompanionViewport` 和 `Rendering/CompanionShaders` 的材质 25 |
 | 表情、手指、四肢 | `Animation/CompanionPose+` 后接 `Expression`、`Hands`、`Arms` 或 `Legs` |
+| 绯羽自然垂手、肩线和抬臂时的袖根 | `Animation/CompanionPose+Arms`、`Mesh/CompanionMesh+Arms`、`Mesh/CompanionMesh+TrackJacket`、`Core/CompanionSkeleton` |
 | 绯羽的羽状短发、发夹、夹克与配色 | [绯羽设定与重建](../design/training-companion/Feiyu/README.md)、`Mesh/CompanionMesh+Feiyu`、`Mesh/CompanionMesh+TrackJacket`、`Rendering/CompanionFeiyuMaterials` |
 | 星澜转头时的刘海、鬓发、眼窝、眼睑、耳廓与下颌 | `Rendering/CompanionAngleShapes`、`Rendering/CompanionRenderer`、`Animation/CompanionDynamics.Deformation.orient` |
 | 星澜的脸型、唇部和颈部衔接 | `Rendering/CompanionAngleShapes` 的 `portraitForm`、`jawCurve`，`Rendering/CompanionPortraitMaterials` 的 `closedLip`、`smileLip`、`mouthColor`、`neckTone` 和 `sideThroat` |
@@ -139,3 +141,14 @@
 - 以手表的休息时钟为准。星澜用 1.32 秒坐下、1.52 秒起身，绯羽分别用 1.06 秒和 1.18 秒。准备提醒后 0.32 秒开始起身。中途进入直接显示当时的动作。暂停时安静站立，减弱动态效果时不播放过渡。
 - 训练和休息切换时只淡化模型。下一组立即接收实时动作，计数和存档沿用原逻辑。开发预览缺少传感器时，同一条消息中的新次数可触发一次示范，重复消息不会再触发。
 - `./scripts/check.sh companion` 检查双脚着地、肢体长度、握持位置、卧推伸展和多角度构图，同时回放暂停、首个动作和重复消息。
+
+## V1.2.5 跟练中的性格与反馈
+
+- 绯羽保留原来的上臂、前臂长度和握把位置。收臂时，戴表的手随转身避开大腿，另一只手在挥手结束时留出回落空间。短袖从袖口向肩部逐渐跟随袖根，抬臂角度相对胸腔计算，卧推时也适用。
+- 每侧服装占用三个髋部位置和一个袖根位置，保持渲染器的骨骼数据小于 4 KB。双手指尖与腿部的间隙检查覆盖 50 轮待机，包含不同呼吸相位下的挥手和收手。精修前后同机位对比在 `evidence/feiyu-proportions/Feiyu.mp4`。
+
+- 开练时星澜轻轻点头，绯羽握拳。手表首次传来动作后立即跟练。举起器械时视线跟随动作，报数后看向用户。两人用不同的眉眼、点头幅度、呼吸和声音回应节奏变化。节奏放慢只描述速度变化，不判断身体状态。
+- 根据最近三个有效间隔判断节奏，同组每类事件只触发一次。只有当天未完成的计划组有明确目标时才提示还差两次。超过上一组和刷新纪录分别判断，纪录优先。用同动作、同重量的有效历史单组作比较，当前训练先前各组次数也必须超过。没有基准、组内换重、跳号或中途重连时保守处理。
+- 刷新纪录时只改变神态，放下器械进入休息后再庆祝。星澜轻拍两次手，绯羽屈膝小跳、落地，坐下后主动邀请击掌。减弱动态效果时跳过庆祝。没有新增页面、通知或需要确认的操作。
+- 两人各有五条中文短句。沿用训练语音、鼓励、伴侣显示开关，占用报数后的鼓励时段，使用实际播放时钟同步嘴形。遇到计划里程碑、连续快速报数或前一句角色鼓励间隔过短时跳过。新计数可打断鼓励。
+- `./scripts/check.sh companion` 检查两人十种跟练动作的关节连接、表情差异、重复消息、重连、换重量和庆祝连续性。预览位于 `evidence/companion-1.2.5/`，`Voices.mp4` 将两人的录音错开以便试听，`App.mp4` 为同一模拟训练数据在两次独立运行中的并排录屏。

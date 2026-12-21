@@ -9,6 +9,7 @@ import simd
                          "Missing live companion pose for \(exercise)")
         }
         verifyRest()
+        verifyTraining()
         for character in CompanionCharacter.allCases { verifyTransition(character) }
         let motion = PhoneLiveMotion()
         let id = UUID()
@@ -41,7 +42,7 @@ import simd
         func verify(_ frame: CompanionWorkoutFrame, at offset: Double, time: Float, progress: Float) {
             for character in CompanionCharacter.allCases {
                 let pose = clock.sample(frame, character: character, at: start.addingTimeInterval(offset))
-                let expected = CompanionPose(frame.move, character: character, progress: progress, time: time)
+                let expected = CompanionPose(frame.move, character: character, progress: progress, time: time, training: frame.playing)
                 for (actual, target) in zip(pose.joints, expected.joints) {
                     for column in 0..<4 {
                         precondition(simd_length(actual[column] - target[column]) < 0.001)
@@ -70,6 +71,55 @@ import simd
         precondition(motion.frames.isEmpty)
         check(0.7, 0)
         print("Companion playback passed: interpolation, gaps, pause, motion, manual mode and workout isolation")
+    }
+
+    static func verifyTraining() {
+        precondition(CompanionTraining.rhythm([1.8,2,2.1]) == .steady)
+        precondition(CompanionTraining.rhythm([1.8,2,3.1]) == .slower)
+        precondition(CompanionTraining.rhythm([1,3,5]) == nil)
+        precondition(CompanionTraining.rhythm([2,2]) == nil)
+        let id = UUID(), start = Date()
+        var live = CompanionTraining(), previous: LiveWorkoutState?
+        @discardableResult func send(_ n: Int, group: Int = 1, weight: Double = 12, fresh: Bool = true,
+                                     marker: UUID? = UUID(), phase: LiveWorkoutState.Phase = .training,
+                                     rhythm: CompanionBeat? = nil) -> CompanionBeat? {
+            let now = start.addingTimeInterval(Double(n)*3)
+            let state = LiveWorkoutState(id: id, startedAt: start, exercise: .bicepCurl, weight: weight, group: group,
+                                         repetitions: n, total: n + (group-1)*4, activityAt: now, phase: phase,
+                                         liveRepetition: marker, previousSetReps: group > 1 ? 4 : nil)
+            defer { previous = state }
+            return live.update(from: previous, to: state, fresh: fresh, rhythm: rhythm,
+                               context: { .init(target: 8, best: 8) }, now: now)?.kind
+        }
+        send(0,marker:nil)
+        precondition(live.beat?.kind == .start)
+        for n in 1...3 { send(n) }
+        let marker = UUID()
+        precondition(send(4,marker:marker,rhythm:.steady) == .steady)
+        precondition(send(4,marker:marker,rhythm:.slower) == nil)
+        precondition(send(5,rhythm:.steady) == nil)
+        precondition(send(6,rhythm:.steady) == .two)
+        precondition(send(7,rhythm:.slower) == .slower)
+        send(8)
+        precondition(send(9) == .best && live.celebrate)
+        send(10)
+        send(10,phase:.resting)
+        precondition(live.celebrate && live.beat == nil)
+        for n in 1...4 { send(n,group:2) }
+        precondition(!live.celebrate && send(5,group:2) == .more)
+        precondition(send(6,group:2,fresh:false) == nil)
+        send(7,group:2,weight:14)
+        send(8,group:2)
+        precondition(send(9,group:2) == nil && !live.celebrate)
+        send(8,group:3)
+        precondition(send(9,group:3) == nil)
+        for n in 1...8 { send(n,group:4) }
+        precondition(send(9,group:4,fresh:false) == nil && !live.celebrate)
+        for n in 1...7 { send(n,group:5) }
+        live = CompanionTraining()
+        send(8,group:5,fresh:false)
+        precondition(send(9,group:5) == nil && !live.celebrate)
+        print("PASS live timing, goals, duplicate markers, weight changes and conservative record comparison")
     }
 
     @MainActor static func verifyTransition(_ character: CompanionCharacter) {
@@ -146,7 +196,7 @@ import simd
                       playing: true, orbit: 0, tilt: 0)
         clock.accept(frame, at: rest.end)
         let resumed = clock.sample(frame, character: .xinglan, at: rest.end)
-        precondition(resumed.joints == CompanionPose(.crunch, character: .xinglan, progress: 0).joints)
+        precondition(resumed.joints == CompanionPose(.crunch, character: .xinglan, progress: 0, training: true).joints)
         print("PASS rest eligibility, voice window, palm hit, clock, reduced motion and return to lifting")
     }
 }

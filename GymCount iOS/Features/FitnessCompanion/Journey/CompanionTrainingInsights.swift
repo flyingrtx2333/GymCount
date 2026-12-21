@@ -40,6 +40,7 @@ struct CompanionTrainingInsights {
     private(set) var lastExercise: ExerciseType?
     private(set) var lastTotals: [ExerciseType: Int] = [:]
     private(set) var latest: [ExerciseType: SetSummary] = [:]
+    private(set) var bestSets: [ExerciseType: [Double: Int]] = [:]
 
     init() {}
 
@@ -78,7 +79,12 @@ struct CompanionTrainingInsights {
             }
             // Do not silently drop a mixed-load set, a corrected summary or an
             // intervening session when comparing two last sets.
-            let summaries = Self.summaries(record)
+            let sets = Self.measuredSets(record)
+            for set in sets where set.reps > 0 && set.weight.isFinite &&
+                (set.weight > 0 || set.exercise.equipment == .bodyweight) {
+                bestSets[set.exercise, default: [:]][set.weight] = max(set.reps, bestSets[set.exercise]?[set.weight] ?? 0)
+            }
+            let summaries = Self.summaries(sets)
             var progress: Progress?
             for exercise in exercises {
                 let prior = latest[exercise]
@@ -120,17 +126,17 @@ struct CompanionTrainingInsights {
         }
     }
 
-    private static func summaries(_ record: PhoneTrainingSession) -> [ExerciseType: SetSummary] {
-        let sets: [PhoneTrainingSet]
+    private static func measuredSets(_ record: PhoneTrainingSession) -> [PhoneTrainingSet] {
         if record.isSummary {
             guard let report = record.workoutReport, record.reportMatchesCorrection, report.hasKnownWeights,
-                  report.totalReps == record.totalReps else { return [:] }
-            sets = report.sets.compactMap(PhoneTrainingSet.init(uniformSet:))
-            guard sets.count == report.sets.count else { return [:] }
-        } else {
-            guard !record.sets.contains(where: \.imported) else { return [:] }
-            sets = record.sets
+                  report.totalReps == record.totalReps else { return [] }
+            let sets = report.sets.compactMap(PhoneTrainingSet.init(uniformSet:))
+            return sets.count == report.sets.count ? sets : []
         }
+        return record.sets.contains(where: \.imported) ? [] : record.sets
+    }
+
+    private static func summaries(_ sets: [PhoneTrainingSet]) -> [ExerciseType: SetSummary] {
         return Dictionary(grouping: sets, by: \.exercise).compactMapValues { group in
             guard let first = group.first, first.weight.isFinite,
                   first.weight > 0 || first.exercise.equipment == .bodyweight,

@@ -73,6 +73,9 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
     private var repsUntilEncouragement = Int.random(in: 3...4)
     private var encouragementDue = false
     private var intervals: [TimeInterval] = []
+    var rhythm: CompanionBeat? { CompanionTraining.rhythm(intervals) }
+    private var liveBeat: CompanionTraining.Beat?
+    private var lastLiveLine: Date?
     private var contextualLine: Encouragement?
     private var lastRepTime: Date?
     private var encouragementDeck: [Encouragement] = []
@@ -119,6 +122,7 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
             repsUntilEncouragement = Int.random(in: 3...4)
         }
         if !sameSet || current.phase != .training {
+            liveBeat = nil
             contextualLine = nil
             encouragementDue = false
             intervals.removeAll()
@@ -135,6 +139,7 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
             return
         }
         contextualLine = nil
+        liveBeat = nil
         guidanceForCount = nil
         guard freshRep else {
             lastRepTime = nil
@@ -151,9 +156,8 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
                 intervals.append(dt)
                 intervals = Array(intervals.suffix(3))
                 if intervals.count == 3 {
-                    let baseline = (intervals[0] + intervals[1]) / 2
-                    if max(intervals[0], intervals[1]) <= min(intervals[0], intervals[1]) * 1.4, dt > baseline * 1.5 { contextualLine = .slower }
-                    else if intervals.max()! <= intervals.min()! * 1.25 {
+                    if rhythm == .slower { contextualLine = .slower }
+                    else if rhythm == .steady {
                         switch current.exercise {
                         case .benchPress: contextualLine = lastEncouragement == .benchBeat ? .pressSteady : .benchBeat
                         case .squat: contextualLine = lastEncouragement == .squatBeat ? .squatSteady : .squatBeat
@@ -196,6 +200,17 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
         guard encouragementDue else { return nil }
         encouragementDue = false
         repsUntilEncouragement = Int.random(in: 5...8)
+        if let event = liveBeat {
+            liveBeat = nil
+            guard event.end > .now, companionSpeaker.enabled else { return nil }
+            let actor = defaults.string(forKey: CompanionCharacter.selectionKey)
+                .flatMap(CompanionCharacter.init(rawValue:)) ?? .defaultCharacter
+            let key = event.key(actor)
+            if CompanionSpeaker.trainingClip(key) != nil {
+                lastLiveLine = .now
+                return Prompt(key, Bundle.main.localizedString(forKey: key, value: nil, table: "Companion"), kind: .encouragement)
+            }
+        }
         if enabled("form"), let exercise = guidanceForCount,
            !enabled("encouragement") || ![.matchedSet, .surpassedSet, .slower, .backAgain].contains(contextualLine),
            let hint = promptFactory.formPrompt(for: exercise) {
@@ -223,7 +238,8 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
     }
 
     func speak(_ cue: LiveWorkoutCue, audible: Bool, duringTraining: Bool,
-               milestone: LiveWorkoutCue? = nil, repetitionAt: Date? = nil) {
+               milestone: LiveWorkoutCue? = nil, repetitionAt: Date? = nil,
+               beat: CompanionTraining.Beat? = nil) {
         switch cue {
         case .restAdvice, .rest, .rest60, .rest90, .rest120, .continueAfterRest:
             guard enabled("rest"), playing != .count, playing != .completion else { return }
@@ -252,6 +268,14 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
         if first.kind == .count && duringTraining {
             repsUntilEncouragement = max(0, repsUntilEncouragement - 1)
             encouragementDue = repsUntilEncouragement == 0 || contextualLine == .matchedSet || contextualLine == .tenReps || contextualLine == .twentyReps
+            // Reuse the interruptible encouragement slot after the number.
+            // Avoid queuing a second voice, even when counting is disabled.
+            if let beat, audible, companionSpeaker.enabled, previewingClip == nil,
+               !(intervals.count >= 2 && intervals.suffix(2).allSatisfy({ $0 < 1 })),
+               lastLiveLine.map({ beat.date.timeIntervalSince($0) >= 5 }) ?? true {
+                liveBeat = beat
+                encouragementDue = true
+            }
         } else {
             encouragementDue = false
         }
@@ -330,6 +354,12 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
         }
         showCaption(prompt.caption)
         playing = prompt.kind
+        if prompt.kind == .encouragement, let data = CompanionSpeaker.trainingClip(prompt.clip) {
+            if !playClip(Recording(key: prompt.clip, resource: "CompanionVoice-zh", data: data)) {
+                playPendingOrRelease(completed: false)
+            }
+            return
+        }
         let keys: [String]
         if clips[prompt.clip] != nil {
             keys = [prompt.clip]

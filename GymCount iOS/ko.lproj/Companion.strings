@@ -77,3 +77,14 @@
 "feiyu.break.same" = "지난 세트랑 동점이야!";
 "feiyu.break.moreFive" = "지난 세트보다 더 했어! 하이파이브!";
 "feiyu.break.sameFive" = "지난 세트 따라잡았어! 하이파이브!";
+
+"xinglan.live.steady" = "응, 리듬이 안정적이야.";
+"feiyu.live.steady" = "우리 호흡이 딱 맞아!";
+"xinglan.live.slower" = "천천히 해. 옆에 있을게.";
+"feiyu.live.slower" = "파트너, 천천히 해도 돼!";
+"xinglan.live.two" = "두 번 남았어. 천천히 해.";
+"feiyu.live.two" = "마지막 두 번, 같이 하자!";
+"xinglan.live.more" = "지난 세트보다 한 번 더 했네.";
+"feiyu.live.more" = "지난 세트 돌파! 멋져!";
+"xinglan.live.best" = "새 기록이네. 기억해 둘게.";
+"feiyu.live.best" = "신기록이야, 파트너!";

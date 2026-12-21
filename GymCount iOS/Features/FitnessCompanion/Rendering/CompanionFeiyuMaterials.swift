@@ -137,7 +137,7 @@ extension CompanionRenderer {
             fabric *= 1.-pinch*(.13+.13*gather)*(1.-smoothstep(.02,.72+aa,abs(crease)));
             fabric *= .88+.12*smoothstep(.02,.56+aa,abs(y+12.91));
         } else {
-            float seam = x-6.88-.149*abs(y-17.)-.013*max(0.,17.-y)*(17.-y);
+            float seam = x-7.45-.149*abs(y-17.)-.013*max(0.,17.-y)*(17.-y);
             float panel = (1.-smoothstep(34.,38.,y))*smoothstep(-aa,aa,seam);
             fabric = mix(fabric,dark,panel);
             fabric *= 1.-.162*(1.-smoothstep(.0,.15+aa,abs(seam+.35)))*(1.-smoothstep(34.,38.,y));

@@ -126,7 +126,10 @@ extension CompanionPose {
                 let start: V
                 let relaxed: M
                 if motion.relaxedStance {
-                    start = shoulder + V(-8.25-0.61*reach,-52.48,4.7)
+                    // As the torso turns to wave, the other hand needs to
+                    // pass outside the planted leg rather than follow the hip.
+                    let space = 1.83*reach + 1.02*greeting.prepare + 0.94*greeting.settle
+                    start = shoulder + V(-7.08-space,-52.71+0.15*space,5.25)
                     relaxed = rz(-0.081+0.024*air) * ry(0.88+0.04*air) * rx(-0.08)
                 } else if move == .idle {
                     start = Self.apply(waist,hip)
@@ -139,7 +142,7 @@ extension CompanionPose {
                 let arc: V = motion.relaxedStance ? [-11,0,16] : [0,0,9.58]
                 wrist = start + (target-start)*glance + arc*glance*(1-glance)
                 let pole = motion.relaxedStance
-                    ? V(-0.38,-0.22,-0.86) + glance*V(-0.08,-0.78,1)
+                    ? V(-0.33,-0.22,-0.86) + glance*V(-0.08,-0.78,1)
                     : V(-1+0.54*glance,-0.51-0.49*glance,-0.37+0.51*glance)
                 elbow = Self.bend(shoulder,wrist,pole,armLength,25)
                 let up = Self.grasp(elbow,direction:wrist-elbow,axis:[0,-1,0.22])
@@ -161,18 +164,23 @@ extension CompanionPose {
             } else {
                 let sitting = move == .rest
                 let lift = greeting.wave
-                let clearance = motion.relaxedStance ? (0.021 + 0.03*greeting.prepare)*(1-reach) : 0
+                // Keep the wrist near the thigh with a soft elbow. Fade to
+                // the original greeting as the arm leads the hand upward.
+                let recovery = 0.03*greeting.prepare + 0.022*greeting.settle
+                let clearance = motion.relaxedStance ? (-0.028 - 0.017*air + recovery)*(1-reach) : 0
                 let target = greeting.target
                 let arm = 0.223 + 0.027*air + (target.raise-0.223)*reach + 0.082*greeting.sweep + clearance
                 let swingPhase = sin(t*2.04)
-                let restAngle = motion.relaxedStance ? 0.021 + 0.048*swingPhase
+                let restAngle = motion.relaxedStance ? -0.04 + 0.038*swingPhase
                     : (sitting ? 0.32 : -0.043 + 0.073*swingPhase)
                 let swing = restAngle + (target.push-restAngle)*reach - 0.12*greeting.prepare
                 let upper = V(sin(arm),-cos(arm),swing)
                 elbow = shoulder + armLength*simd_normalize(upper)
-                let start = sitting ? 1.38 : 0.213 + 0.061*sin(2.04*t-0.39)
+                let flexion: Float = motion.relaxedStance ? 0.26 : 0.213
+                let start = sitting ? 1.38 : flexion + 0.061*sin(2.04*t-0.39)
                 let angle = start + (target.angle-start)*lift - 0.063*greeting.settle
-                let sweep = 0.041 + (target.sweep-0.041)*lift + 0.251*greeting.sweep
+                let outward: Float = motion.relaxedStance ? 0.067 : 0.041
+                let sweep = outward + (target.sweep-outward)*lift + 0.251*greeting.sweep
                 let lower = rz(sweep) * rx(-angle)
                 wrist = elbow + Self.apply(lower,[0,-25,0])
                 let twist: Float = sitting ? -2.49 : -1.23 + 0.045*air
@@ -202,6 +210,16 @@ extension CompanionPose {
         let upper = Self.link(shoulder,elbow,armLength)
         let lower = Self.link(elbow,wrist,25)
         joints[bone(.leftArm,.rightArm)] = upper
+        if character == .feiyu {
+            // Measure elevation relative to the rib cage, including on the
+            // bench. Tuck the underside of a raised sleeve into the jacket.
+            let down = simd_dot(body.columns.1,upper.columns.1)
+            let raised = max(0,min(1,(0.94-down)/1.65))
+            var cap = upper
+            cap.columns.3 -= body.columns.0 * (s*(0.32 + 1.68*raised))
+            cap.columns.3 += body.columns.1 * (0.24 + 1.12*raised*raised)
+            joints[bone(.leftSleeveHead,.rightSleeveHead)] = cap
+        }
         hinge(s < 0 ? .leftElbowTop : .rightElbowTop,upper,lower)
         if let palm {
             var forearm = joints[bone(.leftRadius,.rightRadius)]

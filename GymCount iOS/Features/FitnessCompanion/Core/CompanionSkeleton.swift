@@ -31,8 +31,9 @@ enum CompanionBone: Int, CaseIterable {
     case rightKneeTop, rightKnee, rightKneeBase, rightShin
     case leftElbowTop, leftElbow, leftElbowBase, leftRadius
     case rightElbowTop, rightElbow, rightElbowBase, rightRadius
-    case leftWaist, leftYoke, leftPanel, leftFold
-    case rightWaist, rightYoke, rightPanel, rightFold
+    // Three hip frames and one sleeve head per side, within the 4 KB palette.
+    case leftWaist, leftYoke, leftPanel, leftSleeveHead
+    case rightWaist, rightYoke, rightPanel, rightSleeveHead
     case lumbar, neck, leftClavicle, rightClavicle, leftToe, rightToe
     // Each open hand has five knuckles followed by the five distal links.
     case leftLittle, leftRing, leftMiddle, leftIndex, leftThumb

@@ -226,6 +226,13 @@ struct TrainingPlanActivity {
             return qualifying.prefix(item.sets).count
         }
         #if GYMCOUNT_SYNC
+        func remainingTarget(_ plan: PlannedTrainingDay, current: LiveWorkoutState) -> Int? {
+            guard !plan.isRest, let closed = current.closedPlanSets,
+                  let item = plan.exercises.first(where: { $0.exercise == current.exercise }) else { return nil }
+            let done = (closed[item.exercise.rawValue] ?? []).filter { $0 >= item.reps }.count
+            return completed(item) + done < item.sets ? item.reps : nil
+        }
+
         func planMilestone(_ plan: PlannedTrainingDay, previous: LiveWorkoutState?, current: LiveWorkoutState) -> LiveWorkoutCue? {
             guard let closed = current.closedPlanSets, !plan.isRest else { return nil }
             var progress = self
