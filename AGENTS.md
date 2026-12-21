@@ -9,7 +9,7 @@
 - **文档总索引**：[docs/INDEX.md](docs/INDEX.md)
 - **各模块行为不变量**（同步、算法、反馈、整场报告、Duo/Watch 布局、Siri、提醒）：[docs/architecture-invariants.md](docs/architecture-invariants.md)
 - **历史 TestFlight / App Store 发布归档**（Build 27–148）见 [docs/releases/testflight-history.md](docs/releases/testflight-history.md)
-- **最新已验证正式候选及 TestFlight 基准**为 `1.1.12 (160)`（`2026-12-21`，归档自 `472c59478ff6a2275a3aa181ed22a594862666a0`，`BUILD-STATUS: VALID` / `APP_STORE_ELIGIBLE` / `IN_BETA_TESTING`，Delivery UUID `380eb818-6ed4-4d92-bd65-392b29c17e20`，产物在 `build/TestFlight-1.1.12-160/`）。新发布记录追加到 `docs/releases/testflight-history.md`，此处仅更新一行基准。
+- **最新已验证内部 TestFlight** 为 `1.1.12 (161)`（2026-12-21，`52ad0cf`，`BUILD-STATUS: VALID` / `INTERNAL_ONLY` / `IN_BETA_TESTING`，Delivery UUID `f06166fa-e98a-45ce-b745-fc641b23ecec`，产物在 `build/TestFlight-1.1.12-161/`）。正式候选仍为 `1.1.12 (160)`（`472c594`，`APP_STORE_ELIGIBLE`）。新发布记录追加到 `docs/releases/testflight-history.md`，此处仅更新一行基准。
 
 ## 代码拓扑地图
 

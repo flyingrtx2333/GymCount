@@ -825,3 +825,9 @@
 - `BUILD-STATUS: VALID` / `APP_STORE_ELIGIBLE` / `IN_BETA_TESTING`。Delivery UUID `380eb818-6ed4-4d92-bd65-392b29c17e20`。签名、三包版本及 dSYM 匹配，`ARTIFACT_MATCH 69891585 C8BD79B61A928C6D300C726403F92DB0`。已回读 flyingrtx 内部组及五语说明。
 - 1.1.12 草稿已关联 160，状态为 `PREPARE_FOR_SUBMISSION`。未提交审核。1.1.11 仍在售。五语简介、宣传文本、关键词、版本说明和 78 张截图已复核。官网 `4fc0464be12b0185c7450ec5db9a4f9fd32fb2c5`，15 个产品、支持及隐私网址通过两种宽度的线上检查。
 - 日语界面、Siri 短语和系统语音报数已打包。韩文主名称统一为 운동 카운터。每语种核对 iPhone 793 个和 Watch 291 个编译提取键，实时活动含五语资源。16 项快速检查、独立及采集工程编译、3 项手机模拟器回归通过，其中五语隐私入口测试含新增的日语断言。真机听感、Siri 识别、手表计次及双端同步待验。
+
+## 2026-12-21 · 1.1.12 (161) 组间击掌精修
+
+- 签名源码 `52ad0cff7669a854097af121a2577ad224d1f672`，核对 1,139 个 Git 文件及 665 个签名源文件。产物在 `build/TestFlight-1.1.12-161/`。
+- `BUILD-STATUS: VALID` / `INTERNAL_ONLY` / `IN_BETA_TESTING`。Delivery UUID `f06166fa-e98a-45ce-b745-fc641b23ecec`。三包签名、版本、dSYM 匹配，`ARTIFACT_MATCH 70928918 2D74E529A6BF652C1F001CBFF3A1E08B`。已核实 flyingrtx 内部组和五语测试说明，商店草稿仍关联 160。
+- 星澜与绯羽的近景邀请、掌心提示、碰掌回弹、短音效与触感。16 项快速检查及模型旋转、击掌后继续训练两项模拟器测试通过。已核对安装包音效及五语辅助功能标签，真机听感与触感待验。
