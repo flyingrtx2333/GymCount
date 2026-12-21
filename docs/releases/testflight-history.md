@@ -831,3 +831,9 @@
 - 签名源码 `52ad0cff7669a854097af121a2577ad224d1f672`，核对 1,139 个 Git 文件及 665 个签名源文件。产物在 `build/TestFlight-1.1.12-161/`。
 - `BUILD-STATUS: VALID` / `INTERNAL_ONLY` / `IN_BETA_TESTING`。Delivery UUID `f06166fa-e98a-45ce-b745-fc641b23ecec`。三包签名、版本、dSYM 匹配，`ARTIFACT_MATCH 70928918 2D74E529A6BF652C1F001CBFF3A1E08B`。已核实 flyingrtx 内部组和五语测试说明，商店草稿仍关联 160。
 - 星澜与绯羽的近景邀请、掌心提示、碰掌回弹、短音效与触感。16 项快速检查及模型旋转、击掌后继续训练两项模拟器测试通过。已核对安装包音效及五语辅助功能标签，真机听感与触感待验。
+
+## App Store 正式候选 2026-12-22（162）
+
+- 1.1.12（162）归档自 `6a0af73372cc1a273543c6b9c31fb5e06fcd22e1`。161 仅限内部测试，162 保留其击掌优化，仅递增构建号。核验 1,139 个 Git 文件、665 个签名目录文件、16 项快速检查及 iPhone、Watch、实时活动签名和版本。
+- Delivery UUID `41536286-2d0e-474d-b7fa-6d67f6305c50`，`BUILD-STATUS: VALID`，`APP_STORE_ELIGIBLE`，`ARTIFACT_MATCH 69921325 BA8E72B69AD22E08C7A1281CC75D78D3`。产物在 `build/TestFlight-1.1.12-162/`。
+- 已关联 162 并回读审核备注、78 张截图和五语预览，保留手动发布。添加版本时 Apple 返回 `ICP_NUMBER_MIIT_PROVIDER_NAME_MISMATCH`，版本仍为 `PREPARE_FOR_SUBMISSION`。审核草稿 `c68ec177-407a-41f9-a931-6656c9311745` 有 0 项，尚未送审。确认备案后复用该草稿。
