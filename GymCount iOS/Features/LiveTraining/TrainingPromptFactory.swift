@@ -40,7 +40,15 @@ final class TrainingPromptFactory {
     }
 
     private func count(_ reps: Int) -> Prompt {
-        Prompt("count-\(reps)", reps.formatted(.number.grouping(.never)), kind: .count, caption: String(localized: "\(reps) 次"))
+        // Keep fast Japanese counts short and avoid ambiguous standalone readings (4, 7, 9).
+        let spoken: String
+        if language == "ja" {
+            let kana = ["ゼロ", "いち", "に", "さん", "よん", "ご", "ろく", "なな", "はち", "きゅう", "じゅう"]
+            spoken = kana.indices.contains(reps) ? kana[reps] : String(reps)
+        } else {
+            spoken = reps.formatted(.number.grouping(.never))
+        }
+        return Prompt("count-\(reps)", spoken, kind: .count, caption: String(localized: "\(reps) 次"))
     }
 
     func prompts(for cue: LiveWorkoutCue, clips: [String: Data]) -> [Prompt] {

@@ -89,7 +89,7 @@ enum VerifyCompanionJourney {
         let voiceURL = URL(fileURLWithPath: "GymCount iOS/CompanionVoice-zh.json")
         let recordings = try JSONDecoder().decode([String: Data].self, from: Data(contentsOf: voiceURL))
         precondition(recordings.values.allSatisfy { $0.count > 256 })
-        for lang in ["en","zh-Hans","zh-Hant","ko"] {
+        for lang in ["en","zh-Hans","zh-Hant","ko","ja"] {
             var expectedClips = Set<String>()
             let path = "GymCount iOS/\(lang).lproj/Companion.strings"
             let data = try Data(contentsOf: URL(fileURLWithPath: path))
@@ -142,7 +142,7 @@ enum VerifyCompanionJourney {
                             if [.reply, .pause, .rest].contains(scene) { expectedClips.insert(selected.id) }
                             let line = selected.text.lowercased()
                             if ["击掌", "击个掌", "碰掌", "碰个掌", "擊掌", "擊個掌", "碰個掌",
-                                "high five", "high-five", "하이파이브"].contains(where: line.contains) {
+                                "high five", "high-five", "하이파이브", "ハイタッチ"].contains(where: line.contains) {
                                 precondition(persona.gesture(for: cue, tapped: scene == .reply) == .highFive, line)
                             }
                         }

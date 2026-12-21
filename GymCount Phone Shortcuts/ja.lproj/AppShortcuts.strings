@@ -1,0 +1,7 @@
+"Begin ${exerciseType} in ${applicationName}" = "${applicationName}で${exerciseType}を始める";
+"Begin workout using ${applicationName}" = "${applicationName}で筋トレを始める";
+"Start ${applicationName}" = "${applicationName}を開始";
+"Start ${exerciseType} with ${applicationName}" = "${applicationName}で${exerciseType}を開始";
+"Start a ${exerciseType} workout with ${applicationName}" = "${applicationName}で${exerciseType}の記録を開始";
+"Start counting with ${applicationName}" = "${applicationName}でカウントを開始";
+"Start recording workout with ${applicationName}" = "${applicationName}でトレーニングの記録を開始";

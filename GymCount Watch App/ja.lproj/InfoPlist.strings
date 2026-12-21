@@ -1,0 +1,6 @@
+"CFBundleDisplayName" = "筋トレカウンター";
+"NSHealthShareUsageDescription" = "Apple Watchのワークアウトと心拍数を読み取り、トレーニングの記録と表示に使用します。";
+"NSHealthUpdateUsageDescription" = "Apple Watchでワークアウトを開始し、動作を計測して時間や消費カロリーをヘルスケアに記録します。";
+"NSSiriUsageDescription" = "Siriでトレーニングを開始、終了します。";
+"NSUserNotificationsUsageDescription" = "トレーニングのリマインダーや達成状況をお知らせします。";
+"Power Reps" = "筋トレカウンター";

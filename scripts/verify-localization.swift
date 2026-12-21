@@ -32,16 +32,16 @@ struct VerifyLocalization {
         precondition(!(keys["iPhone"] ?? []).isEmpty && !(keys["Watch"] ?? []).isEmpty,
                      "No compiler-extracted UI strings were found")
         var result: [String: Any] = [:]
-        let names = ["en": "PowerReps", "zh-Hans": "健身计数器", "zh-Hant": "健身計數器", "ko": "운동 카운터"]
+        let names = ["en": "PowerReps", "zh-Hans": "健身计数器", "zh-Hant": "健身計數器", "ko": "운동 카운터", "ja": "筋トレカウンター"]
         for (target, app) in [("iPhone", phone), ("Watch", watch)] {
             let bundle = Bundle(url: app)!
             let languages = bundle.localizations
             precondition(Set(languages).isSuperset(of: names.keys))
             for (preference, expected) in [("en-US", "en"), ("zh-Hans-CN", "zh-Hans"),
-                                           ("zh-TW", "zh-Hant"), ("zh-HK", "zh-Hant"), ("ko-KR", "ko")] {
+                                           ("zh-TW", "zh-Hant"), ("zh-HK", "zh-Hant"), ("ko-KR", "ko"), ("ja-JP", "ja")] {
                 precondition(Bundle.preferredLocalizations(from: languages, forPreferences: [preference]).first == expected)
             }
-            let tables = ["Localizable", "InfoPlist", "AppShortcuts"] + (target == "iPhone" ? ["WholeWorkout"] : [])
+            let tables = ["Localizable", "InfoPlist", "AppShortcuts"] + (target == "iPhone" ? ["WholeWorkout", "Companion"] : [])
             for (language, expectedName) in names {
                 let resources = app.appendingPathComponent(language + ".lproj")
                 let localized = Bundle(url: resources)!
@@ -58,6 +58,9 @@ struct VerifyLocalization {
                     }
                     precondition(Set(table.keys) == Set(reference.keys), "Keys differ for \(target)/\(language)/\(tableName)")
                     if tableName == "Localizable" {
+                        if target == "Watch" {
+                            precondition(table["app_name"] == expectedName, "Watch app name mismatch for \(language)")
+                        }
                         let missing = keys[target]!.subtracting(table.keys)
                         precondition(missing.isEmpty, "Missing \(target)/\(language): \(missing.sorted())")
                     }
@@ -84,6 +87,20 @@ struct VerifyLocalization {
                 }
                 result[target + "/" + language] = summary
             }
+        }
+        let activity = phone.appendingPathComponent("PlugIns/GymCountWorkoutActivity.appex")
+        if FileManager.default.fileExists(atPath: activity.path) {
+            // The widget shares the phone table, but its build phase also copies exercise icons.
+            let icons = activity.appendingPathComponent("ExerciseIcons")
+            let assets = try FileManager.default.contentsOfDirectory(atPath: icons.path)
+            precondition(assets.contains { $0.hasSuffix(".png") }, "Missing Live Activity exercise icons")
+            for language in names.keys {
+                let folder = language + ".lproj"
+                let widget = try readTable("Localizable", in: activity.appendingPathComponent(folder))
+                let app = try readTable("Localizable", in: phone.appendingPathComponent(folder))
+                precondition(widget == app, "Live Activity strings differ for \(language)")
+            }
+            result["liveActivityLocalizations"] = names.keys.sorted()
         }
         result["physicalDeviceUIValidated"] = false
         let json = try JSONSerialization.data(withJSONObject: result, options: [.prettyPrinted, .sortedKeys])

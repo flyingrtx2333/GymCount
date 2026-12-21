@@ -1206,3 +1206,8 @@
 "%@单组破纪录啦！" = "New rep record on %@!";
 "%@单组次数创新高了。" = "Your most reps in a set of %@.";
 "今天又练了，击个掌！" = "Another workout! High five!";
+
+"Minimum" = "Minimum";
+"%lld–%lld / %lld" = "%lld–%lld / %lld";
+"当前已记录 %lld 次，结束后将保存本次训练。" = "%lld reps recorded. Ending this workout will save it.";
+"结束后将停止本次手表计数。" = "Ending this workout will stop counting on your watch.";

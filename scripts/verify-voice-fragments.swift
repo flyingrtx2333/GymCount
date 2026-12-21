@@ -6,6 +6,17 @@ enum VerifyVoiceFragments {
         let prompts = TrainingPromptFactory(language: "zh-Hans")
         precondition(prompts.prompt(for: .group(3, 1)).clip == "count-1")
         precondition(prompts.prompt(for: .group(3, nil)).clip == "group-3")
+        let japanese = TrainingPromptFactory(language: "ja")
+        for (rep, reading) in [(1, "いち"), (4, "よん"), (7, "なな"), (9, "きゅう"), (10, "じゅう"), (11, "11"), (1000, "1000")] {
+            let cue = japanese.prompt(for: .count(rep))
+            precondition(cue.fallback == reading && cue.kind == .count)
+            precondition(japanese.prompt(for: .group(2, rep)).fallback == reading)
+        }
+        let coachCatalog = try! JSONDecoder().decode(TrainingCoach.Catalog.self,
+            from: Data(contentsOf: URL(fileURLWithPath: "GymCount iOS/TrainingCoach.json")))
+        for (id, line) in coachCatalog.lines {
+            precondition(line["ja"]?.isEmpty == false && coachCatalog.text(id, language: "ja") == line["ja"])
+        }
         let now = Date(timeIntervalSince1970: 100)
         var queue: ArraySlice<TrainingPromptFactory.Prompt> = []
         var count = prompts.prompt(for: .count(11))

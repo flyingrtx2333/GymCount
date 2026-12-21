@@ -162,7 +162,7 @@ import AVFAudio
         try check(MandarinCoachingVoice.current(in: prefs) == .feiyu, "Voice not restored on show")
         prefs.set(false, forKey: MandarinCoachingVoice.followKey)
         try check(MandarinCoachingVoice.current(in: prefs) == .original, "Manual preference lost")
-        for language in ["en", "ko"] {
+        for language in ["en", "ko", "ja"] {
             let other = CompanionSpeaker(defaults: prefs, language: language)
             try check(!other.play("feiyu.welcome"), "Mandarin leaked into \(language)")
         }
@@ -241,7 +241,7 @@ import AVFAudio
             }
         }
         let benchTips = Set((coaching.exercises["bench_press"] ?? []).compactMap { coaching.text($0, language: language) })
-        let expectedResource = language.hasPrefix("zh")
+        let expectedResource: String? = language == "ja" ? nil : language.hasPrefix("zh")
             ? MandarinCoachingVoice.resolve(defaults.string(forKey: MandarinCoachingVoice.preferenceKey)).resource
             : (language == "ko" ? "TrainingAudio-ko" : "TrainingAudio-en")
         probe.speak(.count(1), audible: true, duringTraining: true)

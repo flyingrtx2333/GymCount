@@ -1,0 +1,5 @@
+"CFBundleDisplayName" = "筋トレカウンター";
+"NSCameraUsageDescription" = "回数を確認するため、Apple Watchのモーションデータと同時に動画を撮影します。";
+"NSHealthShareUsageDescription" = "Apple Watchのワークアウトと心拍数を読み取り、トレーニングの記録と表示に使用します。";
+"NSHealthUpdateUsageDescription" = "Apple Watchでワークアウトを開始し、動作を計測して時間や消費カロリーをヘルスケアに記録します。";
+"Power Reps" = "筋トレカウンター";

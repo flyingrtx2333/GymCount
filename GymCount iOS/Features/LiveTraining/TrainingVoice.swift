@@ -31,6 +31,8 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
     @Published private(set) var previewingClip: String?
 
     private func loadVoiceIfNeeded() {
+        // Japanese uses on-device speech for the entire cue, including counts and tips.
+        guard language != "ja" else { return }
         let mandarin = language.hasPrefix("zh")
             ? MandarinCoachingVoice.current(in: defaults) : nil
         let resource = mandarin?.resource ?? (language == "ko" ? "TrainingAudio-ko" : "TrainingAudio-en")
@@ -48,6 +50,7 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
     private lazy var fallbackVoice: AVSpeechSynthesisVoice? = {
         let locale = switch language {
         case "ko": "ko-KR"
+        case "ja": "ja-JP"
         case "zh-Hant": "zh-TW"
         case "zh-Hans": "zh-CN"
         default: "en-US"
@@ -354,14 +357,16 @@ final class TrainingVoice: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerD
         }
         showCaption(prompt.caption)
         playing = prompt.kind
-        if prompt.kind == .encouragement, let data = CompanionSpeaker.trainingClip(prompt.clip) {
+        if language.hasPrefix("zh"), prompt.kind == .encouragement, let data = CompanionSpeaker.trainingClip(prompt.clip) {
             if !playClip(Recording(key: prompt.clip, resource: "CompanionVoice-zh", data: data)) {
                 playPendingOrRelease(completed: false)
             }
             return
         }
         let keys: [String]
-        if clips[prompt.clip] != nil {
+        if clips.isEmpty {
+            keys = []
+        } else if clips[prompt.clip] != nil {
             keys = [prompt.clip]
         } else {
             keys = language.hasPrefix("zh") ? TrainingSpeechFragments.mandarinFragments(for: prompt.clip, in: clips)
