@@ -843,3 +843,8 @@
 - `81106b6` 支持训练和组间休息原地旋转，复用 Metal 视图，优化临时附件、缓存和不可见时的绘制。16 项 fast 和 3 项模拟器 UI 测试通过。真机耗电与帧率待测。
 - 商店 `1.1.12 (162)` 已上架，旧审核阻塞记录已过时。Apple 关闭 1.1.12 上传通道后，`8305f74` 仅将 18 处版本号升至 1.1.13。复核 1139 个文件和 665 个签名输入，重新归档验证三组件签名、符号和五语资源。
 - `1.1.13 (163)`，Delivery UUID `23514dd8-2a38-46e7-9e16-bafba4a71564`，`BUILD-STATUS: VALID`，`ARTIFACT_MATCH 70898554 F7928CAAC2A7859C9580F425F6799113`。确认 `INTERNAL_ONLY`、`flyingrtx`、`IN_BETA_TESTING`、五语说明一致，商店关联未变。产物在 `build/TestFlight-1.1.13-163/`。
+
+## 内部 TestFlight 2026-12-23（164）
+
+- `1.1.13 (164)` 归档自 `e2ea21f`。卧推统一使用实时 V4，结束时保留已完成动作。8 组真实录制的 43 个结束点回放一致，发布快照的 53 项 Watch 测试通过，真机佩戴待验。
+- Delivery UUID `d92887e7-c7c8-4796-9c75-f59eb43057fa`，`BUILD-STATUS: VALID`，`ARTIFACT_MATCH 70764972 BC25E1FAA8C22DC223AE322E0FA27ACD`。已核验三组件签名、符号、双端 V4、`INTERNAL_ONLY`、flyingrtx 组、`IN_BETA_TESTING` 和五语说明，商店版本未变。凭证在 `build/TestFlight-1.1.13-164/`。
