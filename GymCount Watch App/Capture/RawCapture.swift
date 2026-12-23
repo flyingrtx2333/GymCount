@@ -141,12 +141,6 @@ final class RawCapture {
         lock.lock(); defer { lock.unlock() }
         return feedbackEvents
     }
-    func setBenchAnalysis(_ analysis: BenchAnalysis) {
-        lock.lock(); defer { lock.unlock() }
-        guard let origin else { return }
-        events = analysis.cycles.map { $0.end - origin }.filter { $0 >= 0 }
-        if events.count > 500 { events = Array(events.prefix(500)); eventsTruncated = true }
-    }
     func snapshot() -> (points: [CaptureSample], gyro: [CaptureSample], motion: [CaptureMotion], magnetic: [CaptureSample], events: [Double], invalid: Bool, eventsTruncated: Bool) {
         lock.lock(); defer { lock.unlock() }
         let available = availability

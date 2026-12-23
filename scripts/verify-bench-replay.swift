@@ -33,50 +33,38 @@ enum BenchReplay {
             let started = Date()
             let batch = BenchPressAnalysis.analyze(samples)
             let stream = BenchPressStream()
-            let feedback = BenchPressFeedback()
-            var feedbackEvents: [Double] = []
             var feedbackCycles: [BenchCycle] = []
-            var history: [[String: Any]] = [], previous = -1
+            var history: [[String: Any]] = []
             for (index, sample) in samples.enumerated() {
-                if !frames[index].isFresh { feedback.reset() }
-                if frames[index].isFresh, let t = feedback.append(sample) {
-                    feedbackEvents.append(t)
-                    guard let cycle = feedback.lastCycle, cycle.end == t,
-                          cycle.start < cycle.turn, cycle.turn < cycle.end else { fatalError("Invalid live completion") }
-                    feedbackCycles.append(cycle)
-                }
-                if let result = stream.append(sample), result.cycles.count != previous {
-                    history.append(["sensor_t": sample.t, "count": result.cycles.count])
-                    previous = result.cycles.count
-                }
+                guard let cycle = stream.append(sample) else { continue }
+                precondition(cycle.start < cycle.turn && cycle.turn < cycle.end && cycle.end == sample.t)
+                if frames[index].isFresh { feedbackCycles.append(cycle) }
+                history.append(["sensor_t": sample.t, "count": stream.cycles.count])
             }
-            let final = stream.finish()
+            let final = stream.snapshot()
+            precondition(batch.cycles == final.cycles && batch.status == final.status)
+            let feedbackEvents = feedbackCycles.map(\.end)
             // Crown reversal rotates sensor X/Y together; a real trace must keep
             // its feedback timeline. This checks coordinates, not wearable accuracy.
-            let reversed = BenchPressFeedback()
+            let reversed = BenchPressStream()
             var reversedEvents: [Double] = []
             for (index, sample) in samples.enumerated() {
-                if !frames[index].isFresh { reversed.reset(); continue }
                 func reverse(_ v: BenchVector) -> BenchVector { BenchVector(x: -v.x, y: -v.y, z: v.z) }
                 let rotated = BenchMotionSample(t: sample.t, gravity: reverse(sample.gravity),
                     user_acceleration: reverse(sample.user_acceleration), rotation_rate: reverse(sample.rotation_rate))
-                if let t = reversed.append(rotated) { reversedEvents.append(t) }
+                if let cycle = reversed.append(rotated), frames[index].isFresh { reversedEvents.append(cycle.end) }
             }
             precondition(reversedEvents == feedbackEvents, "Feedback changed with crown coordinates")
-            feedback.reset()
-            precondition(feedback.lastCycle == nil, "Reset retained a previous live completion")
-
-            let reset = BenchPressStream()
-            for sample in samples { _ = reset.append(sample) }
-            reset.reset()
-            guard reset.finish().cycles.isEmpty else { fatalError("Reset retained a previous set") }
+            precondition(reversed.cycles == final.cycles, "Count changed with crown coordinates")
+            stream.reset()
+            precondition(stream.snapshot().cycles.isEmpty && !stream.interrupted, "Reset retained a previous set")
             output.append(["id": record.id, "status": batch.status,
                            "stream_status": final.status,
                            "events": batch.cycles.map(\.end), "turns": batch.cycles.map(\.turn),
                            "stream_events": final.cycles.map(\.end), "history": history,
-                           "feedback_events": feedbackEvents, "feedback_version": BenchPressFeedback.version,
+                           "feedback_events": feedbackEvents, "feedback_version": BenchAnalysis.version,
                            "feedback_cycles": feedbackCycles.map { ["start": $0.start, "turn": $0.turn, "end": $0.end] },
-                           "interrupted": stream.interrupted, "seconds": Date().timeIntervalSince(started)])
+                           "interrupted": reversed.interrupted, "seconds": Date().timeIntervalSince(started)])
         }
         let encoded = try JSONSerialization.data(withJSONObject: output, options: [.prettyPrinted, .sortedKeys])
         FileHandle.standardOutput.write(encoded)

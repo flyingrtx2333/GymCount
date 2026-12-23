@@ -49,7 +49,6 @@ class MotionDetector: ObservableObject {
     var onRawAcceleration: ((CMAccelerometerData) -> Void)?
     var onRawRepDetected: ((Double?) -> Void)?
     var onRawDeviceMotion: ((CMDeviceMotion) -> Void)?
-    var onRawBenchAnalysis: ((BenchAnalysis) -> Void)?
     
     // 运动检测器
     private var benchPressDetector: BenchPressDetector?
@@ -79,10 +78,8 @@ class MotionDetector: ObservableObject {
     // 检测参数
     private let sampleRate = 40.0 // 采样率
     
-    var onBenchAnalysis: ((BenchAnalysis) -> Void)?
     var onSamplingInterruption: ((String) -> Void)?
     var onCountingError: ((String) -> Void)?
-    var onActiveDuration: ((TimeInterval?) -> Void)?
     var onRepDetected: ((DetectedRepetition, Bool) -> Void)?
     
     init() {
@@ -102,11 +99,9 @@ class MotionDetector: ObservableObject {
     private func setupDetectors() {
         // 初始化卧推检测器
         benchPressDetector = BenchPressDetector()
-        benchPressDetector?.onAnalysis = { [weak self] result in
-            self?.publishBenchAnalysis(result)
-        }
-        
+        benchPressDetector?.onInterruption = { [weak self] in self?.publishSamplingInterruption() }
         benchPressDetector?.onCompletion = { [weak self] cycle in
+            self?.onRawRepDetected?(cycle.end)
             self?.publishRepetition(.benchPress(cycle), sensorTime: cycle.end)
         }
 
@@ -255,8 +250,7 @@ class MotionDetector: ObservableObject {
         generation = UUID() // Discard queued UI updates from the previous run.
         if wasDetecting && countsRepetitions && currentExerciseType == .benchPress,
            let result = final.bench {
-            onRawBenchAnalysis?(result)
-            applyBenchAnalysis(result)
+            applyBenchStop(result)
         } else if wasDetecting && countsRepetitions {
             let finalCount: Int
             switch currentExerciseType {
@@ -314,21 +308,10 @@ class MotionDetector: ObservableObject {
             onRawRepDetected?(cycle.end)
             publishRepetition(.upperBody(currentExerciseType, cycle), sensorTime: cycle.end, count: detector.repCount)
         }
-        if !wasInterrupted && detector.interrupted {
-            let token = generation
-            DispatchQueue.main.async { [weak self] in
-                guard let self, self.generation == token, self.isDetecting else { return }
-                (self.onSamplingInterruption ?? self.onCountingError)?(String(localized: "运动采样中断，请手动核对"))
-            }
-        }
+        if !wasInterrupted && detector.interrupted { publishSamplingInterruption() }
     }
-    
-    private func publishBenchAnalysis(_ result: BenchAnalysis) {
-        onRawBenchAnalysis?(result)
-        // Prefix V8 results use future context and can confirm several old reps
-        // together. Keep them in the diagnostic stream, not in the live counter.
-        // applyStop() alone reconciles the finished set without completion feedback.
-        guard result.status == "insufficient_data" else { return }
+
+    private func publishSamplingInterruption() {
         let token = generation
         DispatchQueue.main.async { [weak self] in
             guard let self, self.generation == token, self.isDetecting else { return }
@@ -343,9 +326,7 @@ class MotionDetector: ObservableObject {
             guard let self, self.generation == token, self.isDetecting, !self.isStopping,
                   self.currentExerciseType == repetition.exercise else { return }
             let isLive = (0...0.25).contains(ProcessInfo.processInfo.systemUptime - completedAt)
-            // Never turn delayed bench completions into live increments. Squat
-            // and deadlift may reconcile their counts, but do so silently.
-            if case .benchPress = repetition, !isLive { return }
+            // Late sensor events still count, but never trigger duplicate or stale feedback.
             let next = count ?? (self.repCount + 1)
             guard next > self.repCount,
                   self.lastDeliveredRepTime.map({ completedAt > $0 }) ?? true else { return }
@@ -357,16 +338,17 @@ class MotionDetector: ObservableObject {
         }
     }
 
-    private func applyBenchAnalysis(_ result: BenchAnalysis) {
-        if let count = result.count {
-            repCount = count
-            let anchor = Date().timeIntervalSince1970 - ProcessInfo.processInfo.systemUptime
-            lastRepTime = result.cycles.last.map { Date(timeIntervalSince1970: anchor + $0.end) }
+    // The sensor queue may have finished a press just before stop invalidated
+    // its main-queue delivery. Drain only those events, independent of edits.
+    func applyBenchStop(_ snapshot: BenchAnalysis) {
+        if snapshot.status == "insufficient_data" {
+            (onSamplingInterruption ?? onCountingError)?(String(localized: "采样中断，请手动核对"))
         }
-        onBenchAnalysis?(result)
-        onActiveDuration?(result.status == "estimated" ? ActionTiming.total(result.cycles.map {
-            ActionTiming.Interval(start: $0.start, end: $0.end)
-        }) : nil)
+        for cycle in snapshot.cycles.dropFirst(repCount) {
+            repCount += 1
+            lastRepTime = Date(timeIntervalSince1970: Date().timeIntervalSince1970 - ProcessInfo.processInfo.systemUptime + cycle.end)
+            onRepDetected?(.benchPress(cycle), false)
+        }
     }
 
     private func handleRepDetected(sensorTime: Double? = nil) {

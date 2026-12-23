@@ -59,7 +59,13 @@
 - 记录使用 NavigationSplitView，窄屏进入详情，宽屏并排；详情按记录 UUID 管理身份，折叠不清空当前选择。趋势按可用宽度与字体大小调整列数，表单保持阅读宽度，焦点输入随窗口尺寸变化重新定位。
 - Xcode 27.1 与用户已有 Duo 模拟器用于实际折叠／展开检查；不再用 iPad 预览充当 Duo 验收。复用现有小屏 iPhone，验证副本用独立 Bundle ID 与真实历史隔离存储。实现、截图、构建和边界见 [Duo 适配](ios-duo-20261103.md)。
 
-## 卧推实时计数与反馈：2026-10-31（TestFlight 54）
+## 卧推实时计数与反馈
+
+- 2026-12-23 更新。卧推统一到 `bench-live-top-return-20261214-v4`。Watch 训练、采集、iPhone 复核和时长回放使用同一个 `BenchPressStream`。云端 `gymcount_bench_analysis.py` 使用对应的逐帧规则。新鲜度只控制振动和语音，动作判定只看传感器时间。
+- 结束、暂停、换组和切换动作时，不重新识别。只静默送达同一检测器已经完成、主线程尚未处理的事件。去重依据是已投递的自动次数，保留手动增减以及每次动作的时间和重量。断流不跨缺口判定，保留已完成动作并提示核对。
+- 验证见 `WholeWorkoutIdleTests`、`scripts/verify-bench-replay.swift` 和 `scripts/verify-bench-completion-sync.swift`。8 组真实卧推共 43 次，按每个完成点截断检查，实时、停止快照、手机回放和云端次数一致。历史 V9 结果不能作为新算法的基准。
+
+### 历史行为（2026-10-31，TestFlight 54）
 
 - 随后统一三种动作的 `DetectedRepetition` 事件、实时性／去重检查及 `RepCompletionFeedback` 组件，完成触觉调用 5 处收为 1 处；检测器仅输出完成事件，补算传非实时标记，不直接播放反馈。普通／整场训练和采集共用该入口；后续动作不要另加检测器内的振动或独立的计数反馈回调。六条真实卧推回放及配套 iPhone/Watch Release 构建通过，已纳入 TestFlight 54，未新增佩戴验收；见 [反馈组件整理](rep-feedback-refactor-20261031.md)。
 

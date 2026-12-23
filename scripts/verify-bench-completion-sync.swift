@@ -28,34 +28,29 @@ enum BenchCompletionReplay {
             let detector = BenchPressDetector()
             var completions: [BenchCycle] = []
             detector.onCompletion = { completions.append($0) }
-            for frame in frames { detector.process(frame.motion, receivedAt: frame.receivedAt) }
+            var freshEvents: [Double] = []
+            for (index, frame) in frames.enumerated() {
+                let prior = completions.count
+                detector.process(frame.motion)
+                guard completions.count != prior else { continue }
+                if (0...0.25).contains(frame.receivedAt - frame.t) { freshEvents.append(frame.t) }
+                let stop = detector.finish(receivedAt: frame.receivedAt)
+                let review = BenchPressAnalysis.analyze(frames.prefix(index + 1).map(\.motion))
+                precondition(stop.cycles == completions && review.cycles == completions,
+                             "Stopping at a completed rep changed the record")
+            }
             let live = completions
             let final = detector.finish(receivedAt: last.receivedAt)
             _ = detector.finish(receivedAt: last.receivedAt)
-            precondition(completions == live, "Finish emitted a late completion")
-            precondition(live.map(\.end) == expected.feedback_events, "Completion timing changed")
-            precondition(final.cycles.map(\.end) == expected.stream_events, "Final V8 events changed")
-
-            var firstRepPreserved: Bool?
-            if let first = live.first {
-                let prefix = BenchPressDetector()
-                var liveCount = 0
-                prefix.onCompletion = { _ in liveCount += 1 }
-                let beforeSecond = frames.filter { $0.t <= first.end + 0.05 }
-                for frame in beforeSecond { prefix.process(frame.motion, receivedAt: frame.receivedAt) }
-                let result = prefix.finish(receivedAt: beforeSecond.last!.receivedAt)
-                // Consumers reconcile a qualified count only, never nil -> 0.
-                if let count = result.count { liveCount = count }
-                firstRepPreserved = liveCount == 1
-                precondition(firstRepPreserved == true, "A single completed rep disappeared at finish")
-            }
+            precondition(completions == live && final.cycles == live, "Finish changed completed reps")
+            precondition(freshEvents == expected.feedback_events, "Feedback timing changed")
+            precondition(live.map(\.end) == expected.stream_events, "Live and replay events differ")
             detector.resetCount()
             precondition(detector.finish(receivedAt: last.receivedAt).cycles.isEmpty, "Reset retained old cycles")
             precondition(completions == live, "Reset emitted completion feedback")
             summary.append(["id": record.id, "liveCompletionCount": live.count,
-                            "finalV8Count": final.cycles.count, "status": final.status,
-                            "noFinishOrResetFeedback": true, "firstRepPreserved": firstRepPreserved.map { $0 as Any } ?? NSNull(),
-                            "feedbackTimesUnchanged": true, "finalV8TimesUnchanged": true])
+                            "finalCount": final.cycles.count, "status": final.status,
+                            "verifiedStops": live.count, "version": BenchAnalysis.version])
         }
         FileHandle.standardOutput.write(try JSONSerialization.data(withJSONObject: summary, options: [.prettyPrinted, .sortedKeys]))
     }

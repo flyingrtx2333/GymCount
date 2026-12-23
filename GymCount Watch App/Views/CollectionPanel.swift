@@ -87,7 +87,7 @@ struct CollectionPanel: View {
                     }
                     if recording {
                     VStack(spacing: 2) {
-                        Text(exercise == "bench_press" ? String(localized: "估计 · 结束核准") : String(localized: "手表计数"))
+                        Text(String(localized: "手表计数"))
                             .font(GymStyle.detail)
                             .foregroundStyle(GymStyle.accent)
                         Text("\(detected)")

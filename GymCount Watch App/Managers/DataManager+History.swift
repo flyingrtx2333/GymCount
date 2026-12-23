@@ -75,7 +75,7 @@ extension DataManager {
         }
         self.diagnostics = nil
         motionDetector.onRawAcceleration = nil; motionDetector.onRawDeviceMotion = nil
-        motionDetector.onRawBenchAnalysis = nil; motionDetector.onRawRepDetected = nil
+        motionDetector.onRawRepDetected = nil
         clearSessionAfterSave()
         try? draftStore.clear()
         completedWorkout = history

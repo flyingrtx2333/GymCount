@@ -8,7 +8,7 @@ import os
 extension ExerciseType {
     var initialCountingMessage: String {
         if usesManualCounting { return String(localized: "手动计数") }
-        return self == .benchPress ? String(localized: "估计中 · 结束时核准") : String(localized: "检测中")
+        return String(localized: "检测中")
     }
 }
 
@@ -262,10 +262,10 @@ extension DataManager {
         session.wholeDraft = draft; session.repRecords = []; session.activeDuration = nil
         guard checkpoint(session) else { reportCountingFailure(String(localized: "保存失败，计数已暂停，请重试")); return nil }
         publishActiveSession(session)
-        automaticBenchCycles = [:]; automaticSquatCycles = [:]; removedBenchIDs = []
+        automaticSquatCycles = [:]
         diagnostics = nil
         motionDetector.onRawAcceleration = nil; motionDetector.onRawDeviceMotion = nil
-        motionDetector.onRawBenchAnalysis = nil; motionDetector.onRawRepDetected = nil
+        motionDetector.onRawRepDetected = nil
         return end
     }
 
@@ -274,7 +274,6 @@ extension DataManager {
         let diagnostics = WorkoutDiagnostics(prepareTimeline: true); self.diagnostics = diagnostics
         motionDetector.onRawAcceleration = { diagnostics.raw.append($0) }
         motionDetector.onRawDeviceMotion = { diagnostics.raw.appendMotion($0) }
-        motionDetector.onRawBenchAnalysis = { diagnostics.raw.setBenchAnalysis($0) }
         motionDetector.onRawRepDetected = { diagnostics.raw.markRep(at: $0) }
         samplingInterrupted = false
         countingFailed = false

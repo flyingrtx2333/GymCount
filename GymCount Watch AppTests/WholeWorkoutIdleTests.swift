@@ -5,6 +5,100 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct WholeWorkoutIdleTests {
+    @Test(arguments: [true, false])
+    func benchFinishKeepsFifthLiveCompletion(whole: Bool) async throws {
+        let store = DataManager.shared
+        try #require(store.currentSession == nil && !store.requiresDraftRecovery)
+        let health = store.settings.healthKitSyncEnabled
+        store.settings.healthKitSyncEnabled = false
+        let start = Date().addingTimeInterval(-33)
+        var session = WorkoutSession(exerciseType: .benchPress, startTime: start, weight: 50)
+        if whole { session.wholeDraft = WholeWorkoutDraft(id: session.id, startedAt: start) }
+        let anchor = store.sensorWallAnchor
+        let motion = store.motionDetector
+        let oldCount = motion.repCount
+        motion.repCount = 0
+        store.sensorWallAnchor = start.timeIntervalSince1970
+        store.publishActiveSession(session)
+        defer {
+            store.resetCurrentWorkout()
+            if let saved = store.workoutHistory.first(where: { $0.id == session.id }) { store.deleteHistoryItem(saved) }
+            store.completedWholeWorkout = nil
+            store.completedWorkout = nil
+            store.sensorWallAnchor = anchor
+            motion.repCount = oldCount
+            store.settings.healthKitSyncEnabled = health
+        }
+
+        // Rounded sensor times from a five-rep replay stopped at the fifth top hold.
+        let live = [
+            BenchCycle(start: 12.35, turn: 13.34, end: 15.11),
+            BenchCycle(start: 15.97, turn: 16.81, end: 18.40),
+            BenchCycle(start: 19.62, turn: 20.49, end: 22.55),
+            BenchCycle(start: 23.87, turn: 25.01, end: 27.37),
+            BenchCycle(start: 28.35, turn: 29.37, end: 31.61)
+        ]
+        for cycle in live {
+            motion.repCount += 1
+            motion.onRepDetected?(.benchPress(cycle), true)
+        }
+        let state = try #require(store.liveWorkout(at: .now)?.state)
+        #expect(state.repetitions == 5 && state.liveRepetition != nil)
+        motion.applyBenchStop(BenchAnalysis(cycles: live, status: "estimated"))
+        #expect(store.currentGroupReps == 5)
+        try #require(await store.endWorkout())
+        let history = try JSONDecoder().decode([WorkoutHistory].self, from: Data(contentsOf: store.historyURL))
+        let saved = try #require(history.first { $0.id == session.id })
+        #expect(saved.totalReps == 5)
+        #expect(saved.totalWeight == 250)
+        let duration = try #require(saved.activeDuration)
+        let liveDuration = try #require(state.currentMovementDuration)
+        #expect(abs(duration - liveDuration) < 0.001)
+        let finished = state.finishing(with: saved)
+        #expect(finished.repetitions == 5 && finished.total == 5)
+        if whole {
+            let report = try #require(saved.workoutReport)
+            try report.validate()
+            #expect(report.sets.map(\.totalReps) == [5])
+            #expect(report.sets.last?.repetitions.last?.id == state.liveRepetition)
+        }
+    }
+
+    @Test func benchStopDrainsOnlyUndeliveredEventsAndRespectsCorrections() async throws {
+        let store = DataManager.shared
+        try #require(store.currentSession == nil && !store.requiresDraftRecovery)
+        let health = store.settings.healthKitSyncEnabled
+        store.settings.healthKitSyncEnabled = false
+        defer {
+            store.resetCurrentWorkout()
+            store.settings.healthKitSyncEnabled = health
+        }
+        try #require(await store.startWholeWorkout(exerciseType: .benchPress, weight: 50))
+        let motion = store.motionDetector
+        let oldCount = motion.repCount
+        let oldTime = motion.lastRepTime
+        defer { motion.repCount = oldCount; motion.lastRepTime = oldTime }
+        let t = ProcessInfo.processInfo.systemUptime
+        let cycles = [BenchCycle(start: t, turn: t+1, end: t+2), BenchCycle(start: t+3, turn: t+4, end: t+5)]
+        let final = BenchAnalysis(cycles: cycles, status: "estimated")
+        motion.repCount = 1
+        motion.onRepDetected?(.benchPress(cycles[0]), true)
+        store.removeRep()
+        motion.applyBenchStop(final)
+        motion.applyBenchStop(final)
+        #expect(store.currentGroupReps == 1 && motion.repCount == 2)
+        #expect(store.liveWorkout(at: .now)?.state.liveRepetition == nil)
+        store.removeRep()
+        motion.applyBenchStop(final)
+        #expect(store.currentGroupReps == 0)
+        store.addRep()
+        let manualID = try #require(store.currentSession?.repRecords.last?.id)
+        motion.applyBenchStop(BenchAnalysis(cycles: cycles, status: "insufficient_data"))
+        #expect(store.countingFailed)
+        #expect(store.currentSession?.repRecords.map(\.id) == [manualID])
+        #expect(store.currentSession?.activeDuration == nil)
+    }
+
     @Test func onlyLiveSensorCountsClearRecoverableInterruptions() async throws {
         let store = DataManager.shared
         try #require(store.currentSession == nil && !store.requiresDraftRecovery)

@@ -8,15 +8,24 @@ import HealthKit
 struct GymCount_Watch_AppTests {
     @Test func benchLockoutToleratesOnlyBriefWristRollAfterFullPress() {
         func simulate(rollFrames: Int, complete: Bool = true, shallow: Bool = false) -> [Double] {
-            let detector = BenchPressFeedback()
+            let detector = BenchPressDetector()
             var t = 0.0, hits = [Double]()
+            var samples: [BenchMotionSample] = []
+            detector.onCompletion = { hits.append($0.end) }
             func push(_ angle: Double, _ acceleration: Double, _ rate: Double) {
                 t += 0.025
                 let g = BenchVector(x: cos(angle), y: sin(angle), z: 0)
                 let sample = BenchMotionSample(t: t, gravity: g,
                     user_acceleration: .init(x: g.x * acceleration, y: g.y * acceleration, z: 0),
                     rotation_rate: .init(x: 0, y: 0, z: rate))
-                if let hit = detector.append(sample) { hits.append(hit) }
+                samples.append(sample)
+                let prior = hits.count
+                detector.process(sample)
+                if hits.count != prior {
+                    let stop = detector.finish(receivedAt: t)
+                    #expect(stop.cycles.map(\.end) == hits)
+                    #expect(BenchPressAnalysis.analyze(samples).cycles == stop.cycles)
+                }
             }
             for _ in 0..<32 { push(0, 0, 0) }
             let depth = shallow ? 0.12 : 0.38
@@ -25,8 +34,18 @@ struct GymCount_Watch_AppTests {
             for i in 1...36 { push(depth - (depth - endpoint)*Double(i)/36, i <= 18 ? 0.17 : -0.17, 0.5) }
             for _ in 0..<rollFrames { push(endpoint, 0, 1.9) }
             for _ in 0..<30 { push(max(endpoint, 0.12), 0, 0.4) }
+            let stop = detector.finish(receivedAt: t)
+            #expect(stop.cycles.map(\.end) == hits)
+            #expect(stop.count == hits.count)
+            #expect(detector.finish(receivedAt: t + 2).count == nil)
+            #expect(detector.finish(receivedAt: t).cycles == stop.cycles)
+            detector.markInterrupted()
+            #expect(detector.finish(receivedAt: t).cycles == stop.cycles)
+            detector.resetCount()
+            #expect(detector.finish(receivedAt: t).cycles.isEmpty)
             return hits
         }
+        #expect(ExerciseType.benchPress.countingAlgorithmVersion == ExerciseType.benchPress.completionFeedbackVersion)
         let completed = simulate(rollFrames: 2)
         #expect(completed.count == 1)
         #expect((completed.first ?? 0) > 2.65)

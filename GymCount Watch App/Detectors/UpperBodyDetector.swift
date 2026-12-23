@@ -25,7 +25,6 @@ extension ExerciseType {
     }
     var completionFeedbackVersion: String? {
         switch self {
-        case .benchPress: BenchPressFeedback.version
         case .deadlift, .russianTwist: nil
         default: countingAlgorithmVersion
         }

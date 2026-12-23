@@ -19,7 +19,6 @@ final class CollectionStore: ObservableObject {
     private var exercise = "squat"
     private var pace = "normal"
     private var captureNotes = ""
-    private var benchNeedsReview = false
     private var start = Date()
     private var sessionID = UUID()
     var sampleOriginWallTime: Double? { capture?.originWallTime }
@@ -52,23 +51,16 @@ final class CollectionStore: ObservableObject {
         continuityWarningShown = false
         let raw = RawCapture(); capture = raw; exercise = kind; self.pace = pace; captureNotes = String(notes.prefix(1000)); start = Date(); detected = 0; message = ""
         self.sessionID = sessionID
-        benchNeedsReview = false
         let countedExercise = ExerciseType(rawValue: kind)
         let hasWatchCounter = countedExercise?.usesManualCounting == false
         if let countedExercise { detector.configureForExercise(countedExercise) }
         detector.onRawAcceleration = { raw.append($0) }
         detector.onRawDeviceMotion = { raw.appendMotion($0) }
-        detector.onRawBenchAnalysis = { raw.setBenchAnalysis($0) }
-        detector.onRawRepDetected = { time in if hasWatchCounter && kind != "bench_press" { raw.markRep(at: time) } }
+        detector.onRawRepDetected = { time in if hasWatchCounter { raw.markRep(at: time) } }
         detector.onRepDetected = { [weak self] _, isLive in
             guard let self, self.recording else { return }
             self.detected = hasWatchCounter ? self.detector.repCount : 0
             RepCompletionFeedback.play(isLive: isLive) { raw.markFeedback(at: $0) }
-        }
-        detector.onBenchAnalysis = { [weak self] analysis in
-            if let count = analysis.count { self?.detected = count }
-            self?.benchNeedsReview = analysis.count == nil
-            if analysis.status == "insufficient_data" { self?.message = String(localized: "采样中断，请手动核对次数") }
         }
         detector.onCountingError = { [weak self] in self?.message = $0 }
         // Bench counting and capture share the very same fused motion stream.
@@ -115,9 +107,6 @@ final class CollectionStore: ObservableObject {
             message = String(localized: "采样中断，数据已保留")
         }
         let points = result.points, events = result.events
-        if exercise == "bench_press", benchNeedsReview {
-            captureNotes = String(captureNotes.prefix(850)) + "\n卧推自动计数证据不足，请结合视频核对；手表次数仅作采集对照。"
-        }
         guard points.count >= 2, !result.invalid, events.count <= 500 else {
             message = String(localized: "记录不完整或超出采集上限，请重新采集"); WKInterfaceDevice.current().play(.failure); return
         }

@@ -90,9 +90,7 @@ class DataManager: ObservableObject {
     let feedbackArchive = WorkoutFeedbackArchive(folder: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("WorkoutFeedback"))
     let timelineArchive = WorkoutTimelineArchive(folder: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("WorkoutTimelines"))
     let reportSensorArchive = WorkoutReportSensorArchive(folder: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("WatchHistory/WholeWorkoutSamples"))
-    var automaticBenchCycles: [UUID: BenchCycle] = [:]
     var automaticSquatCycles: [UUID: SquatCycle] = [:]
-    var removedBenchIDs: Set<UUID> = []
     
     let motionDetector = MotionDetector()
     let healthKitManager = HealthKitManager.shared
@@ -222,7 +220,7 @@ class DataManager: ObservableObject {
         samplingInterrupted = false
         countingFailed = false
         countingMessage = session.exerciseType.initialCountingMessage
-        automaticBenchCycles = [:]; automaticSquatCycles = [:]; removedBenchIDs = []
+        automaticSquatCycles = [:]
         // Previous raw samples are unavailable after a restart. A resumed set
         // must not offer a partial recording as feedback for the full workout.
         diagnostics = nil
@@ -264,7 +262,7 @@ class DataManager: ObservableObject {
         guard WorkoutWeight.range.contains(weight) else { return }
         wholeWorkoutEndedAfterIdle = false
         completedWorkout = nil; saveError = nil; countingFailed = false; samplingInterrupted = false
-        automaticBenchCycles = [:]; automaticSquatCycles = [:]; removedBenchIDs = []
+        automaticSquatCycles = [:]
         countingMessage = exerciseType.initialCountingMessage
         if exerciseType == .deadlift { WKInterfaceDevice.current().play(.click) }
         var session = WorkoutSession(
@@ -280,7 +278,6 @@ class DataManager: ObservableObject {
         self.diagnostics = diagnostics
         motionDetector.onRawAcceleration = { diagnostics.raw.append($0) }
         motionDetector.onRawDeviceMotion = { diagnostics.raw.appendMotion($0) }
-        motionDetector.onRawBenchAnalysis = { diagnostics.raw.setBenchAnalysis($0) }
         motionDetector.onRawRepDetected = { diagnostics.raw.markRep(at: $0) }
 
         // 创建 HealthKit 运动会话
@@ -316,7 +313,7 @@ class DataManager: ObservableObject {
         Task { @MainActor in if let discardedID { healthKitManager.liveWorkout.discard(id: discardedID) } }
         diagnostics = nil
         motionDetector.onRawAcceleration = nil; motionDetector.onRawDeviceMotion = nil
-        motionDetector.onRawBenchAnalysis = nil; motionDetector.onRawRepDetected = nil
+        motionDetector.onRawRepDetected = nil
         currentSession = nil
         checkpointedSession = nil
         requiresWorkoutRecovery = false
