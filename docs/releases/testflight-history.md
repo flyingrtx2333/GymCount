@@ -837,3 +837,9 @@
 - 1.1.12（162）归档自 `6a0af73372cc1a273543c6b9c31fb5e06fcd22e1`。161 仅限内部测试，162 保留其击掌优化，仅递增构建号。核验 1,139 个 Git 文件、665 个签名目录文件、16 项快速检查及 iPhone、Watch、实时活动签名和版本。
 - Delivery UUID `41536286-2d0e-474d-b7fa-6d67f6305c50`，`BUILD-STATUS: VALID`，`APP_STORE_ELIGIBLE`，`ARTIFACT_MATCH 69921325 BA8E72B69AD22E08C7A1281CC75D78D3`。产物在 `build/TestFlight-1.1.12-162/`。
 - 已关联 162 并回读审核备注、78 张截图和五语预览，保留手动发布。添加版本时 Apple 返回 `ICP_NUMBER_MIIT_PROVIDER_NAME_MISMATCH`，版本仍为 `PREPARE_FOR_SUBMISSION`。审核草稿 `c68ec177-407a-41f9-a931-6656c9311745` 有 0 项，尚未送审。确认备案后复用该草稿。
+
+## 内部 TestFlight 2026-12-23（163）
+
+- `81106b6` 支持训练和组间休息原地旋转，复用 Metal 视图，优化临时附件、缓存和不可见时的绘制。16 项 fast 和 3 项模拟器 UI 测试通过。真机耗电与帧率待测。
+- 商店 `1.1.12 (162)` 已上架，旧审核阻塞记录已过时。Apple 关闭 1.1.12 上传通道后，`8305f74` 仅将 18 处版本号升至 1.1.13。复核 1139 个文件和 665 个签名输入，重新归档验证三组件签名、符号和五语资源。
+- `1.1.13 (163)`，Delivery UUID `23514dd8-2a38-46e7-9e16-bafba4a71564`，`BUILD-STATUS: VALID`，`ARTIFACT_MATCH 70898554 F7928CAAC2A7859C9580F425F6799113`。确认 `INTERNAL_ONLY`、`flyingrtx`、`IN_BETA_TESTING`、五语说明一致，商店关联未变。产物在 `build/TestFlight-1.1.13-163/`。
