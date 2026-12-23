@@ -81,11 +81,15 @@ struct CompanionViewport: UIViewRepresentable {
         private var dynamics = CompanionDynamics()
         private var performance = CompanionSpeech.Performance()
         #if GYMCOUNT_SYNC
+        private var displayedMove: CompanionPose.Move?
         private var palmLight: CompanionPalmLight?
         #endif
         private var targets = CompanionRenderTargets()
         private var watch = CompanionWatchFace.Cache()
-        private let slots = DispatchSemaphore(value: 2)
+        // Match the three drawable slots. Completion callbacks may arrive two
+        // refreshes after GPU work ends, even when a drawable is already free.
+        // All frames still reuse one set of targets on the serial Metal queue.
+        private let slots = DispatchSemaphore(value: 3)
 
         private var cadence: CompanionCadence = .moving
 
@@ -124,20 +128,8 @@ struct CompanionViewport: UIViewRepresentable {
             input = next
             let pause = window == nil || next?.playing != true
             #if GYMCOUNT_SYNC
-            // Keep the drawable pool and dial texture across set boundaries.
-            // Only the springs depend on the previous skeleton's joint positions.
-            if case .workout(_, let old) = previous?.content,
-               case .workout(_, let frame) = next?.content, old.move != frame.move {
-                dynamics = CompanionDynamics()
-                if !pause && previous?.playing == true {
-                    let fade = CATransition()
-                    fade.type = .fade
-                    fade.duration = frame.move == .rest ? 0.26 : 0.16
-                    fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-                    layer.add(fade, forKey: "workoutMove")
-                }
-            }
             if pause || previous?.renderer !== next?.renderer {
+                displayedMove = nil
                 palmLight?.remove()
                 palmLight = nil
             }
@@ -226,6 +218,24 @@ struct CompanionViewport: UIViewRepresentable {
                 #endif
                 }
             }
+            if input.playing, case .showcase(let orbit, _) = input.content {
+                pose.followViewer(orbit: orbit)
+            }
+            #if GYMCOUNT_SYNC
+            // The visible pose can still be standing up after the Watch
+            // changes phase. Dissolve only when the skeleton actually changes.
+            if input.playing, case .workout = input.content {
+                if let previous = displayedMove, previous != pose.move {
+                    dynamics = CompanionDynamics()
+                    let fade = CATransition()
+                    fade.type = .fade
+                    fade.duration = pose.move == .rest ? 0.26 : 0.16
+                    fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                    layer.add(fade, forKey: "workoutMove")
+                }
+                displayedMove = pose.move
+            }
+            #endif
             performance.apply(speech, to: &pose, at: input.playing ? now : nil)
             dynamics.apply(to: &pose, at: input.playing ? now : nil)
             input.hitMap?.project(pose)

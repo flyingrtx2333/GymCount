@@ -22,12 +22,14 @@ struct CompanionMesh {
     // Always the first two triangles, drawn separately for alpha blending.
     static let floorIndices: [UInt32] = [0,1,2, 1,2,3]
     let vertices: [Vertex]
+    let equipmentStarts: [(bone: CompanionBone, index: Int)]
     let indices: [UInt32]
     let textures: [Data]
 
     init(character: CompanionCharacter, artwork: Data) throws {
         let builder = try CompanionMeshBuilder(character: character, artwork: artwork)
         vertices = builder.vertices
+        equipmentStarts = builder.equipmentStarts
         indices = builder.indices
         textures = builder.textures
     }
@@ -40,6 +42,7 @@ struct CompanionMeshBuilder {
     typealias V = SIMD3<Float>
     typealias Ring = SIMD4<Float>
     var vertices = [Vertex]()
+    var equipmentStarts: [(bone: CompanionBone, index: Int)] = []
     var indices = [UInt32]()
     var joint = CompanionBone.hips
     let character: CompanionCharacter
@@ -53,8 +56,9 @@ struct CompanionMeshBuilder {
         mint = character == .feiyu ? 0xff9531 : 0xeffaff
         piping = character == .feiyu ? 0xfff2dc : 0xf3f7ff
         sole = character == .feiyu ? 0xdb3d28 : 0x393760
-        vertices.reserveCapacity(56000)
-        indices.reserveCapacity(300000)
+        // Include procedural clothing and equipment in the initial allocation.
+        vertices.reserveCapacity(character == .feiyu ? 76_000 : 97_000)
+        indices.reserveCapacity(character == .feiyu ? 435_000 : 540_000)
         // The floor fades to fully transparent beyond the contact areas.
         joint = .floor
         for i: Float in [-1,1] {

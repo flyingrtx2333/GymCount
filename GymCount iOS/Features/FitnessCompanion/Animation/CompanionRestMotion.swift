@@ -28,7 +28,7 @@ struct CompanionRestMotion {
     var sip: Float = 0
     // A single clock for the whole body, including when a viewer opens
     // midway through the break. 0 is seated, 1 is standing at the bench.
-    let standing: Float
+    var standing: Float
     let hasBottle: Bool
     var applause: Float = 0
     var clap: Float = 0

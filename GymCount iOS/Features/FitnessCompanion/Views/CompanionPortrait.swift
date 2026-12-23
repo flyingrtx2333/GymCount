@@ -18,7 +18,8 @@ struct CompanionPortrait: View {
     let contact: Date?
     let inviting: Bool
     var beat: CompanionTraining.Beat?
-    let respond: () -> Void
+    let touch: CompanionTouch?
+    let respond: (CompanionTouch?) -> Void
 
     @State private var cardMap = CompanionTouchMap()
 
@@ -45,14 +46,16 @@ struct CompanionPortrait: View {
             .frame(width: side, height: side)
             .overlay {
                 CompanionRotation(angle: $angle, preview: animating ? previewRotation : nil) { point, size in
-                    if !inviting || cardMap.hitsRaisedPalm(at: point, side: size.width) {
-                        respond()
+                    if inviting {
+                        if cardMap.hitsRaisedPalm(at: point, side: size.width) { respond(.palm) }
+                    } else if let target = cardMap.touch(at: point, side: size.width) {
+                        respond(target)
                     }
                 }
             }
             .accessibilityElement()
             .accessibilityAddTraits(.isButton)
-            .accessibilityAction { respond() }
+            .accessibilityAction { respond(nil) }
             .accessibilityLabel(Text(inviting ? character.highFiveTitle(in: strings) : character.name(in: strings)))
             .accessibilityIdentifier("companion-3d-model")
             .accessibilityValue(Text(verbatim: "\(Int((angle * 180 / .pi).rounded()))°"))
@@ -72,10 +75,10 @@ struct CompanionPortrait: View {
         if let renderer, renderer.character == character {
             let input = CompanionWorkoutFrame(move: move, exercise: exercise, motion: motion, repetition: repetition,
                                      request: request, playing: playing, orbit: Float(angle),
-                                     tilt: 0, rest: rest, contact: contact, beat: beat)
+                                     tilt: 0, rest: rest, contact: contact, beat: beat, touch: touch)
             CompanionViewport(renderer: renderer, playing: playing, content: .workout(playback, input),
                               visible: visible, watchFace: dial,
-                              hitMap: inviting && playing ? cardMap : nil)
+                              hitMap: cardMap)
         } else {
             // Also covers devices without an available Metal device.
             Image(character.assetPrefix + (resting ? "-rest" : "-idle")).resizable().scaledToFit()

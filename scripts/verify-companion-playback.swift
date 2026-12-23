@@ -242,6 +242,45 @@ import simd
                 precondition(pose(time+1.95).span == wide.span)
             }
         }
+        for actor in CompanionCharacter.allCases {
+            let breakPlan = plan(.resting, actor)!
+            let date = breakPlan.start.addingTimeInterval(4)
+            let waiting = CompanionWorkoutFrame(move: .rest, exercise: .crunch, motion: nil, repetition: nil,
+                                                request: 0, playing: true, orbit: 0, tilt: 0, rest: breakPlan)
+            let lifting = CompanionWorkoutFrame(move: .crunch, exercise: .crunch, motion: nil, repetition: nil,
+                                                request: 0, playing: true, orbit: 0, tilt: 0)
+            let playback = CompanionPlayback()
+            playback.accept(waiting, at: date)
+            let initial = playback.sample(waiting, character: actor, at: date)
+            playback.accept(lifting, at: date)
+            let hip = CompanionBone.hips.rawValue
+            var last = initial.joints[hip].columns.3.y
+            for step in 0...36 {
+                let rising = playback.sample(lifting, character: actor, at: date+Double(step)/60)
+                let height = rising.joints[hip].columns.3.y
+                precondition(rising.move == .rest && rising.palmCue == nil && height >= last-0.01 && height-last < 2.2)
+                last = height
+            }
+            precondition(last > 80)
+            precondition(playback.sample(lifting, character: actor, at: date+1).move == .crunch)
+            playback.accept(waiting, at: date+2)
+            _ = playback.sample(waiting, character: actor, at: date+2)
+            let rep = CompanionWorkoutFrame(move: .crunch, exercise: .crunch, motion: nil, repetition: UUID(),
+                                            request: 0, playing: true, orbit: 0, tilt: 0)
+            playback.accept(rep, at: date+2)
+            precondition(playback.sample(rep, character: actor, at: date+2).move == .crunch)
+            var turned = CompanionPose(.rest, character: actor, progress: 0, time: 4, orbit: 0.5)
+            turned.followViewer(orbit: 0.5)
+            precondition(turned.features.x < 0)
+            for target in CompanionTouch.allCases {
+                var reaction = initial
+                reaction.acknowledge(target, age: 0.25)
+                precondition(reaction.joints == initial.joints && reaction.features != initial.features)
+                if target == .watch { precondition(reaction.features.y < -0.6) }
+                if target == .head { precondition(reaction.blink.x > 0.9) }
+            }
+        }
+        print("PASS early rise, first rep priority, gaze and touch reactions")
         frame = .init(move: .rest, exercise: .crunch, motion: nil, repetition: nil, request: 0,
                       playing: false, orbit: 0, tilt: 0, rest: rest)
         let still = clock.sample(frame, character: .xinglan, at: rest.cue)

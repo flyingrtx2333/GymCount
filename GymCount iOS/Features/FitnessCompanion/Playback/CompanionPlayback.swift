@@ -1,5 +1,6 @@
 #if GYMCOUNT_SYNC
 import Foundation
+import simd
 
 struct CompanionWorkoutFrame {
     let move: CompanionPose.Move
@@ -13,6 +14,7 @@ struct CompanionWorkoutFrame {
     var rest: CompanionRest?
     var contact: Date?
     var beat: CompanionTraining.Beat?
+    var touch: CompanionTouch?
 
     // Rest includes full-body movement, palm contact and camera rotation.
     var cadence: CompanionCadence { move == .idle ? .resting : .moving }
@@ -24,6 +26,8 @@ struct CompanionWorkoutFrame {
     private(set) var move: CompanionPose.Move?
     private var started = Date()
     private var tapped: Date?
+    private var target: CompanionTouch?
+    private var seated: (plan: CompanionRest, sample: CompanionRestMotion, date: Date)?
     private var counted: Date?
     private var lastRep: UUID?
     private var skippedOpening: Date?
@@ -35,6 +39,9 @@ struct CompanionWorkoutFrame {
     func accept(_ input: CompanionWorkoutFrame, at now: Date = .now) {
         if move != input.move {
             let returning = move == .rest
+            if !returning || input.move == .idle || input.exercise != seated?.plan.id.exercise {
+                seated = nil
+            }
             move = input.move
             started = now
             previous = nil
@@ -45,15 +52,28 @@ struct CompanionWorkoutFrame {
             let cooldown: TimeInterval = input.move == .idle || input.move == .rest ? 2.18 : 1.88
             if input.request != lastRequest && (tapped.map { now.timeIntervalSince($0) > cooldown } ?? true) {
                 tapped = now
+                target = input.touch
             }
             if input.repetition != lastRep { counted = input.repetition == nil ? nil : now }
         }
+        if !input.playing { seated = nil; tapped = nil }
         lastRep = input.repetition
         lastRequest = input.request
     }
 
     func sample(_ input: CompanionWorkoutFrame, character: CompanionCharacter, at date: Date = .now) -> CompanionPose {
         let orbit = dragOrbit ?? input.orbit
+        var pose = body(input, character: character, at: date, orbit: orbit)
+        guard input.playing, pose.palmFocus == 0 else { return pose }
+        pose.followViewer(orbit: orbit)
+        if let target, let tapped {
+            pose.acknowledge(target, age: Float(date.timeIntervalSince(tapped)))
+        }
+        return pose
+    }
+
+    private func body(_ input: CompanionWorkoutFrame, character: CompanionCharacter,
+                      at date: Date, orbit: Float) -> CompanionPose {
         let t = input.playing ? Float(date.timeIntervalSince(started)) : 0
         let tap = input.playing ? tapped.map { Float(date.timeIntervalSince($0)) } ?? 12 : 12
         let rep = input.playing ? counted.map { Float(date.timeIntervalSince($0)) } ?? 12 : 12
@@ -83,9 +103,36 @@ struct CompanionWorkoutFrame {
         }
         previous = input.playing ? (date,p) : nil
         if input.playing, input.move == .rest, let rest = input.rest, rest.character == character {
-            let sample = rest.motion(at: date, contact: input.contact, tap: tap)
+            var sample = rest.motion(at: date, contact: input.contact, tap: tap)
+            if target == .head, sample.closeUp == 0, sample.lift == 0 {
+                let beat = CompanionPose.pulse(tap,0.07,0.31,0.43,0.85)
+                sample.social.tilt += (character == .xinglan ? 0.14 : -0.08)*beat
+                sample.social.nod += (character == .xinglan ? 0.04 : 0.12)*beat
+            }
+            seated = (rest, sample, date)
             return CompanionPose(.rest, character: character, progress: 0, time: Float(date.timeIntervalSince(rest.start)),
                                  orbit: orbit, tilt: input.tilt, rest: sample)
+        }
+        // A short break may end before the scheduled stand-up. Reuse the
+        // planted-foot rig only while waiting for the first live movement.
+        if var source = seated, input.move != .rest {
+            let duration: Float = character == .xinglan ? 0.86 : 0.67
+            let age = started.timeIntervalSince(source.date)
+            if input.playing, source.plan.character == character, age >= 0, age < 0.2,
+               source.sample.standing < 0.98, t >= 0, t < duration, counted == nil,
+               p < 0.01, input.motion?.frames.last.map({ $0.time >= started.timeIntervalSince1970 }) != true {
+                let u = t/duration
+                let rise = u*u*(3-2*u)
+                source.sample.standing += (1-source.sample.standing)*rise
+                source.sample.closeUp *= 1-rise
+                source.sample.palmCue = nil
+                source.sample.lift *= 1-rise
+                source.sample.sip *= 1-rise
+                return CompanionPose(.rest, character: character, progress: 0,
+                                     time: Float(date.timeIntervalSince(source.plan.start)),
+                                     orbit: orbit, tilt: input.tilt, rest: source.sample)
+            }
+            seated = nil
         }
         if input.playing, input.move == .idle {
             // A paused workout waits quietly instead of restarting the

@@ -164,6 +164,16 @@ import simd
 
     static func verify(_ character: CompanionCharacter, artwork: Data) throws {
         let mesh = try CompanionMesh(character: character, artwork: artwork)
+        // Omitted prop ranges must be rigid and bound to their own single joint.
+        for (i, prop) in mesh.equipmentStarts.enumerated() {
+            let end = i+1 < mesh.equipmentStarts.count ? mesh.equipmentStarts[i+1].index : mesh.indices.count
+            precondition(prop.index % 3 == 0 && end > prop.index)
+            for index in mesh.indices[prop.index..<end] {
+                let vertex = mesh.vertices[Int(index)]
+                precondition(vertex.position.w == Float(prop.bone.rawValue) && vertex.secondary.y == 0)
+            }
+        }
+        print("PASS rigid prop triangles", (mesh.indices.count - mesh.equipmentStarts[0].index)/3)
         // The two surfaces have distinct vertices in the same mesh.
         // Match by rest position and row so an upper corner never matches a lower one.
         let lips = mesh.vertices.filter { $0.normal.w == 10 && $0.tint.y == 1 }

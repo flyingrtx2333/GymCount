@@ -4,8 +4,13 @@ import Foundation
 extension CompanionMeshBuilder {
     static let benchRadii = SIMD2<Float>(13.8,52)
 
+    private mutating func beginProp(_ bone: CompanionBone) {
+        equipmentStarts.append((bone, indices.count))
+        joint = bone
+    }
+
     mutating func equipment() {
-        joint = .bottle
+        beginProp(.bottle)
         let color = character == .xinglan ? aqua : mint
         loft([[-8.4,0.1,0.1,0],[-8.3,2.9,2.9,0],[-7.7,3.3,3.3,0],
               [-5,3.28,3.28,0],[3,2.96,2.96,0],[6,3.3,3.3,0],[7.6,2.85,2.85,0],
@@ -14,7 +19,7 @@ extension CompanionMeshBuilder {
         rod([0,7.55,0],[0,9.44,0],2.87,indigo,4)
         rod([0,9.35,0],[0,10,0],2.68,piping,4)
         rod([0,9.95,0],[0,12.5,0],1.12,color,4)
-        joint = .clipboard
+        beginProp(.clipboard)
         // A bevelled wooden back, paper on the side facing the writer.
         let bevel: [SIMD2<Float>] = [[0.01,-1],[0.965,-1],[1,-0.6],[1,0.6],[0.965,1],[0.01,1]]
         for paper in [false,true] {
@@ -27,12 +32,12 @@ extension CompanionMeshBuilder {
         }
         rod([-4,13.8,0],[4,13.8,0],1.1,0xd7af76,4)
         for s: Float in [-1,1] { rod([s*4,13.8,0],[s*4,12.2,0.76],0.54,0xc39156,4) }
-        joint = .pen
+        beginProp(.pen)
         loft([[0,0.07,0.07,0],[2,0.8,0.8,0],[2.6,0.8,0.8,0]],0xe3b668,4)
         rod([0,2.5,0],[0,19,0],0.8,0x332937,4)
         rod([0,17.6,0],[0,18.35,0],0.86,0xedca8b,4)
         for part in [CompanionBone.leftBell, .rightBell, .bar] {
-            joint = part
+            beginProp(part)
             let bar = part == .bar
             let half: Float = bar ? 52 : 12.55
             let r: Float = bar ? 14.5 : 6.79
@@ -45,7 +50,7 @@ extension CompanionMeshBuilder {
                 oval([x+s*3.73,0,0],[0.86,r*0.665,r*0.665],0xa4c799,sides:24)
             }
         }
-        joint = .bench
+        beginProp(.bench)
         let rim = Self.benchRadii
         loft([[-4,11.7,51,0],[-3.9,13.3,rim.y,0],[-1,rim.x,rim.y,0],
               [0,12.8,51,0],[0.2,0.1,0.1,0]],0x39374c,sides:22)

@@ -8,12 +8,14 @@ final class CompanionRenderer: @unchecked Sendable {
     let samples: Int
     let queue: MTLCommandQueue
     private let vertices, indices: MTLBuffer
-    private let figureCount: Int
+    private let props: [(bone: CompanionBone, index: Int)]
+    private let indexCount: Int
     private let depth: MTLDepthStencilState
     private let pipeline, caster: MTLRenderPipelineState
     private let contour, ground: MTLRenderPipelineState
     private let artwork: [MTLTexture]
     private let shadow: MTLTexture
+    private let lightPass: MTLRenderPassDescriptor
     private let previewDial: MTLTexture
 
     enum Failure: Error { case allocation }
@@ -35,8 +37,15 @@ final class CompanionRenderer: @unchecked Sendable {
             self.artwork = source.artwork
         } else {
             let loader = MTKTextureLoader(device: device)
-            let options: [MTKTextureLoader.Option: Any] = [.SRGB: false, .generateMipmaps: true]
-            self.artwork = try mesh.textures.map { try loader.newTexture(data: $0, options: options) }
+            let options: [MTKTextureLoader.Option: Any] = [
+                .SRGB: false, .generateMipmaps: true,
+                .textureUsage: NSNumber(value: MTLTextureUsage.shaderRead.rawValue),
+                .textureStorageMode: NSNumber(value: MTLStorageMode.private.rawValue)
+            ]
+            // Release each decoder's staging objects before loading the next atlas.
+            self.artwork = try mesh.textures.map { data in
+                try autoreleasepool { try loader.newTexture(data: data, options: options) }
+            }
         }
         let options3D = MTLCompileOptions()
         options3D.preprocessorMacros = Self.shaderMacros(character)
@@ -75,6 +84,12 @@ final class CompanionRenderer: @unchecked Sendable {
         map.usage = [.shaderRead, .renderTarget]
         guard let texture = device.makeTexture(descriptor: map) else { throw Failure.allocation }
         shadow = texture
+        let lightPass = MTLRenderPassDescriptor()
+        lightPass.depthAttachment.texture = texture
+        lightPass.depthAttachment.loadAction = .clear
+        lightPass.depthAttachment.clearDepth = 1
+        lightPass.depthAttachment.storeAction = .store
+        self.lightPass = lightPass
         let depthInfo = MTLDepthStencilDescriptor()
         depthInfo.depthCompareFunction = .less
         depthInfo.isDepthWriteEnabled = true
@@ -91,7 +106,8 @@ final class CompanionRenderer: @unchecked Sendable {
         self.depth = depth
         vertices = vb
         indices = ib
-        figureCount = mesh.indices.count - CompanionMesh.floorIndices.count
+        props = mesh.equipmentStarts
+        indexCount = mesh.indices.count
     }
 
     func encode(_ pose: CompanionPose, into buffer: MTLCommandBuffer, pass: MTLRenderPassDescriptor,
@@ -109,11 +125,6 @@ final class CompanionRenderer: @unchecked Sendable {
 
     private func encode(_ pose: CompanionPose, into buffer: MTLCommandBuffer, pass: MTLRenderPassDescriptor,
                         dial: MTLTexture?, palette: UnsafeRawBufferPointer) {
-        let lightPass = MTLRenderPassDescriptor()
-        lightPass.depthAttachment.texture = shadow
-        lightPass.depthAttachment.loadAction = .clear
-        lightPass.depthAttachment.clearDepth = 1
-        lightPass.depthAttachment.storeAction = .store
         var view = pose.view
         var performance = pose.features
         var dynamics = pose.dynamics
@@ -122,7 +133,24 @@ final class CompanionRenderer: @unchecked Sendable {
         var support = pose.clothSupport
         var parameters = SIMD4<Float>(pose.span, pose.blink.x, pose.blink.y, pose.smile)
         let floorCount = CompanionMesh.floorIndices.count
-        let figureOffset = floorCount * MemoryLayout<UInt32>.stride
+        // Inactive props have a zero linear transform. Skip their triangles
+        // before skinning in all three passes, preserving the original order.
+        func drawFigure(_ encoder: MTLRenderCommandEncoder) {
+            var start = floorCount
+            func draw(until end: Int) {
+                guard end > start else { return }
+                encoder.drawIndexedPrimitives(type: .triangle, indexCount: end-start, indexType: .uint32,
+                                              indexBuffer: indices, indexBufferOffset: start * MemoryLayout<UInt32>.stride)
+            }
+            for i in props.indices {
+                let joint = pose.joints[props[i].bone.rawValue]
+                if joint.columns.0 == .zero && joint.columns.1 == .zero && joint.columns.2 == .zero {
+                    draw(until: props[i].index)
+                    start = i+1 < props.count ? props[i+1].index : indexCount
+                }
+            }
+            draw(until: indexCount)
+        }
         for lighting in [true, false] {
             guard let encoder = buffer.makeRenderCommandEncoder(descriptor: lighting ? lightPass : pass) else { return }
             encoder.setDepthStencilState(depth)
@@ -158,16 +186,14 @@ final class CompanionRenderer: @unchecked Sendable {
                 encoder.setFragmentBytes(&parameters, length: MemoryLayout.size(ofValue: parameters), index: 0)
             }
             encoder.setRenderPipelineState(lighting ? caster : pipeline)
-            encoder.drawIndexedPrimitives(type: .triangle, indexCount: figureCount, indexType: .uint32,
-                                          indexBuffer: indices, indexBufferOffset: figureOffset)
+            drawFigure(encoder)
             // A subpixel shell vanishes in small training cards. Keep those
             // on the original draw budget and use their material rim shading.
             if !lighting, let width = pass.colorAttachments[0].texture?.width, width >= 400 {
                 var stroke = min(0.25,pose.span*(0.00095 + 0.52/Float(width)))
                 encoder.setRenderPipelineState(contour)
                 encoder.setVertexBytes(&stroke, length: MemoryLayout<Float>.stride, index: 6)
-                encoder.drawIndexedPrimitives(type: .triangle, indexCount: figureCount, indexType: .uint32,
-                                              indexBuffer: indices, indexBufferOffset: figureOffset)
+                drawFigure(encoder)
             }
             encoder.endEncoding()
         }

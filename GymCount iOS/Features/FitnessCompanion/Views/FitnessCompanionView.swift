@@ -21,6 +21,7 @@ struct FitnessCompanionView: View {
     @EnvironmentObject private var journey: CompanionMemoryStore
     @Environment(\.companionSpeaker) private var speaker
     @State private var request = 0
+    @State private var touch: CompanionTouch?
     @State private var reply: String?
     @State private var portraitVisible = true
     @State private var spotlight: CompanionRest?
@@ -59,7 +60,7 @@ struct FitnessCompanionView: View {
         }
     }
 
-    private func respond() {
+    private func respond(_ target: CompanionTouch?) {
         guard connected else { return }
         let now = Date()
         if inviting, let plan = visibleRest, plan.canTap(at: now) {
@@ -70,6 +71,7 @@ struct FitnessCompanionView: View {
         } else if contact.map({ now.timeIntervalSince($0) >= 1.5 }) ?? true {
             celebrating = false
             spotlight = nil
+            touch = target
             request += 1
         }
     }
@@ -123,7 +125,7 @@ struct FitnessCompanionView: View {
                                       training: connected && workout.phase == .training,
                                       resting: connected && resting, motion: motion, repetition: workout.liveRepetition,
                                       request: request, visible: modelVisible, strings: strings, side: stageSide,
-                                      rest: rest, contact: contact, inviting: inviting, beat: training.beat, respond: respond)
+                                      rest: rest, contact: contact, inviting: inviting, beat: training.beat, touch: touch, respond: respond)
         if #available(iOS 18, *) {
             model.onScrollVisibilityChange(threshold: 0.01) { portraitVisible = $0 }
         } else {
@@ -194,7 +196,7 @@ struct FitnessCompanionView: View {
             answered = request
             reply = tappedLine.text
             // Keep the visible reply aligned with the recorded line.
-            if speaker?.enabled == true { return }
+            if touch != nil || speaker?.enabled == true { return }
             #if canImport(FoundationModels)
             if #available(iOS 26, *), SystemLanguageModel.default.availability == .available,
                SystemLanguageModel.default.supportsLocale(locale) {
@@ -216,12 +218,13 @@ struct FitnessCompanionView: View {
     }
 
     private var tappedLine: CompanionPersonality.Line {
+        if let touch { return persona.touchLine(touch, turn: request) }
         return persona.dialogueLine(.init(resting ? .pause : .reply),
                                      turn: journey.dialogue.offset + request + max(0, workout.group - 1))
     }
 
     private var encouragement: some View {
-        Button(action: respond) {
+        Button(action: { respond(nil) }) {
             let name = Text(companion.character.name(in: strings)).font(Studio.Fonts.control)
             let text = Text(visibleLine).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {

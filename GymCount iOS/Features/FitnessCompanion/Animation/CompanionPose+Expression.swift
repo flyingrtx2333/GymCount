@@ -79,3 +79,40 @@ extension CompanionPose {
         features.w = min(1,max(features.w,0.6*exhale,0.88*answer))
     }
 }
+
+extension CompanionPose {
+    // Camera direction in head space. Fade out at profile and defer to
+    // authored downward glances (watch, water bottle and focused effort).
+    mutating func followViewer(orbit: Float) {
+        let head = view * joints[CompanionBone.head.rawValue]
+        let scale = character.headScale
+        let front = max(0, min(1, (head.columns.2.z / scale - 0.18) / 0.55))
+        let attention = max(0, min(1, (features.y + 0.55) * 3))
+        let weight = front * attention * min(1, abs(sin(orbit))*4)
+        let look = max(-0.88, min(0.88, head.columns.0.z / scale * 1.65))
+        features.x += (look - features.x) * weight * (character == .xinglan ? 0.74 : 0.9)
+    }
+
+    mutating func acknowledge(_ target: CompanionTouch, age: Float) {
+        let vivid = character == .feiyu
+        let strength = Self.pulse(age,0,vivid ? 0.13 : 0.22,0.42,vivid ? 0.74 : 1.04)
+        guard strength > 0 else { return }
+        switch target {
+        case .head, .playful:
+            let shut = Self.pulse(age,0.04,0.18,0.29,0.51)
+            blink.x = max(blink.x, shut)
+            blink.y = max(blink.y, vivid ? 0.12*shut : shut)
+            features.y += (0.32-features.y)*strength
+        case .watch:
+            features.y += (-0.74-features.y)*strength
+            features.x += (-0.28-features.x)*strength
+        case .outfit:
+            features.y += (-0.4-features.y)*strength
+            features.z += (0.45-features.z)*strength
+        case .palm:
+            features.z += (0.84-features.z)*strength
+            features.y += (0.14-features.y)*strength
+        }
+        smile += ((vivid ? 0.97 : 0.78)-smile)*strength
+    }
+}

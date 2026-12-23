@@ -22,8 +22,6 @@ extension CompanionMeshBuilder {
             guard (1...65535).contains(nv), ni > 0, ni.isMultiple(of: 3),
                   sizes.allSatisfy({ $0 > 0 }), imageOffset + sizes.reduce(0,+) == bytes.count
             else { throw ArtworkError.malformed }
-            vertices.reserveCapacity(nv+42000)
-            indices.reserveCapacity(ni+240000)
             // Only retain the shared head and neck for Feiyu.
             // Remap indices while unpacking, before allocating the new locks.
             var remap = [UInt32](repeating: .max, count: character == .feiyu ? nv : 0)
@@ -77,7 +75,8 @@ extension CompanionMeshBuilder {
             }
             guard vertices.count > start, indices.count > indexStart else { throw ArtworkError.malformed }
             for size in sizes {
-                textures.append(data.subdata(in: imageOffset..<(imageOffset+size)))
+                let begin = data.startIndex + imageOffset
+                textures.append(data[begin..<(begin + size)])
                 imageOffset += size
             }
         }
