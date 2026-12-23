@@ -96,6 +96,19 @@ final class CompanionRenderer: @unchecked Sendable {
 
     func encode(_ pose: CompanionPose, into buffer: MTLCommandBuffer, pass: MTLRenderPassDescriptor,
                 dial: MTLTexture? = nil) {
+        // setVertexBytes copies the palette before returning. No heap array or
+        // shared mutable scratch space is needed by concurrent viewports.
+        withUnsafeTemporaryAllocation(of: simd_float3x4.self, capacity: pose.joints.count) { palette in
+            for i in pose.joints.indices {
+                let rows = simd_transpose(pose.joints[i])
+                palette.initializeElement(at: i, to: simd_float3x4(rows.columns.0, rows.columns.1, rows.columns.2))
+            }
+            encode(pose, into: buffer, pass: pass, dial: dial, palette: UnsafeRawBufferPointer(palette))
+        }
+    }
+
+    private func encode(_ pose: CompanionPose, into buffer: MTLCommandBuffer, pass: MTLRenderPassDescriptor,
+                        dial: MTLTexture?, palette: UnsafeRawBufferPointer) {
         let lightPass = MTLRenderPassDescriptor()
         lightPass.depthAttachment.texture = shadow
         lightPass.depthAttachment.loadAction = .clear
@@ -108,21 +121,13 @@ final class CompanionRenderer: @unchecked Sendable {
         dynamics.orient(facing)
         var support = pose.clothSupport
         var parameters = SIMD4<Float>(pose.span, pose.blink.x, pose.blink.y, pose.smile)
-        // Store the three affine rows. Both passes share the same skinning
-        // calculation and the entire palette still fits inline in 4 KiB.
-        let palette = pose.joints.map { transform in
-            let rows = simd_transpose(transform)
-            return simd_float3x4(rows.columns.0, rows.columns.1, rows.columns.2)
-        }
         let floorCount = CompanionMesh.floorIndices.count
         let figureOffset = floorCount * MemoryLayout<UInt32>.stride
         for lighting in [true, false] {
             guard let encoder = buffer.makeRenderCommandEncoder(descriptor: lighting ? lightPass : pass) else { return }
             encoder.setDepthStencilState(depth)
             encoder.setVertexBuffer(vertices, offset: 0, index: 0)
-            palette.withUnsafeBytes { bytes in
-                encoder.setVertexBytes(bytes.baseAddress!, length: bytes.count, index: 1)
-            }
+            encoder.setVertexBytes(palette.baseAddress!, length: palette.count, index: 1)
             encoder.setVertexBytes(&view, length: MemoryLayout.size(ofValue: view), index: 2)
             encoder.setVertexBytes(&parameters, length: MemoryLayout.size(ofValue: parameters), index: 3)
             encoder.setVertexBytes(&performance, length: MemoryLayout.size(ofValue: performance), index: 4)
@@ -166,5 +171,54 @@ final class CompanionRenderer: @unchecked Sendable {
             }
             encoder.endEncoding()
         }
+    }
+}
+
+// Only the resolved drawable survives this pass. Keep the 4x color samples
+// and depth on the GPU tile, never the shadow map (sampled in a later pass).
+struct CompanionRenderTargets {
+    private var depth: MTLTexture?
+    private var color: MTLTexture?
+
+    mutating func pass(for output: MTLTexture, samples: Int) -> MTLRenderPassDescriptor? {
+        if depth?.width != output.width || depth?.height != output.height ||
+            depth?.sampleCount != samples || depth?.device !== output.device {
+            self = Self()
+            let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+                pixelFormat: .depth32Float, width: output.width, height: output.height, mipmapped: false)
+            descriptor.usage = .renderTarget
+            descriptor.sampleCount = samples
+            descriptor.textureType = samples > 1 ? .type2DMultisample : .type2D
+            func texture(_ format: MTLPixelFormat) -> MTLTexture? {
+                descriptor.pixelFormat = format
+                #if !targetEnvironment(simulator)
+                if output.device.supportsFamily(.apple1) {
+                    descriptor.storageMode = .memoryless
+                    if let texture = output.device.makeTexture(descriptor: descriptor) { return texture }
+                }
+                #endif
+                descriptor.storageMode = .private
+                return output.device.makeTexture(descriptor: descriptor)
+            }
+            if samples > 1 {
+                guard let multisample = texture(output.pixelFormat) else { return nil }
+                color = multisample
+            }
+            guard let attachment = texture(.depth32Float) else { return nil }
+            depth = attachment
+        }
+
+        let pass = MTLRenderPassDescriptor()
+        let target = pass.colorAttachments[0]!
+        target.loadAction = .clear
+        target.clearColor = MTLClearColorMake(0, 0, 0, 0)
+        target.texture = color ?? output
+        target.resolveTexture = color == nil ? nil : output
+        target.storeAction = color == nil ? .store : .multisampleResolve
+        pass.depthAttachment.texture = depth
+        pass.depthAttachment.loadAction = .clear
+        pass.depthAttachment.clearDepth = 1
+        pass.depthAttachment.storeAction = .dontCare
+        return pass
     }
 }

@@ -13,12 +13,14 @@ struct CompanionWorkoutFrame {
     var rest: CompanionRest?
     var contact: Date?
     var beat: CompanionTraining.Beat?
-    var expanded = false
+
+    // Rest includes full-body movement, palm contact and camera rotation.
+    var cadence: CompanionCadence { move == .idle ? .resting : .moving }
 }
 
-// The card and enlarged view share one clock. Neither the animation nor the
-// camera gesture writes to the live workout, even when there is no sensor.
+// Camera and animation state stay local to this workout view.
 @MainActor final class CompanionPlayback {
+    var dragOrbit: Float?
     private(set) var move: CompanionPose.Move?
     private var started = Date()
     private var tapped: Date?
@@ -51,6 +53,7 @@ struct CompanionWorkoutFrame {
     }
 
     func sample(_ input: CompanionWorkoutFrame, character: CompanionCharacter, at date: Date = .now) -> CompanionPose {
+        let orbit = dragOrbit ?? input.orbit
         let t = input.playing ? Float(date.timeIntervalSince(started)) : 0
         let tap = input.playing ? tapped.map { Float(date.timeIntervalSince($0)) } ?? 12 : 12
         let rep = input.playing ? counted.map { Float(date.timeIntervalSince($0)) } ?? 12 : 12
@@ -81,16 +84,15 @@ struct CompanionWorkoutFrame {
         previous = input.playing ? (date,p) : nil
         if input.playing, input.move == .rest, let rest = input.rest, rest.character == character {
             let sample = rest.motion(at: date, contact: input.contact, tap: tap)
-            // Do not move a camera that the user can rotate.
             return CompanionPose(.rest, character: character, progress: 0, time: Float(date.timeIntervalSince(rest.start)),
-                                 orbit: input.orbit, tilt: input.tilt, rest: sample, framePalm: !input.expanded)
+                                 orbit: orbit, tilt: input.tilt, rest: sample)
         }
         if input.playing, input.move == .idle {
             // A paused workout waits quietly instead of restarting the
             // automatic greeting. Explicit taps still get a response.
             let calm = CompanionPose.Social(action:nil, age:t, feeling:.init(emotion:.gentle), time:t)
             return CompanionPose(.idle,character:character,progress:0,time:t,tap:tap,
-                                 orbit:input.orbit,tilt:input.tilt,social:calm)
+                                 orbit:orbit,tilt:input.tilt,social:calm)
         }
         let reaction = input.playing ? input.beat.map {
             CompanionTrainingMotion(kind: $0.kind, age: Float(date.timeIntervalSince($0.date)))
@@ -101,11 +103,11 @@ struct CompanionWorkoutFrame {
             if p > 0.01 || input.repetition != nil { skippedOpening = start }
             if skippedOpening != start, (0..<1.92).contains(reaction.age) {
                 return CompanionPose(.idle, character: character, progress: 0, time: reaction.age, tap: reaction.age,
-                                     orbit: input.orbit, tilt: input.tilt, portrait: .response(.fistPump))
+                                     orbit: orbit, tilt: input.tilt, portrait: .response(.fistPump))
             }
         }
         return CompanionPose(input.move, character: character, progress:p, time:t, tap:tap, rep:rep, sway:angle,
-                             orbit:input.orbit, tilt:input.tilt, training: input.playing, reaction: reaction)
+                             orbit:orbit, tilt:input.tilt, training: input.playing, reaction: reaction)
     }
 }
 #endif

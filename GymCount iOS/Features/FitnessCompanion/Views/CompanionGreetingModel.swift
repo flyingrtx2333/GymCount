@@ -48,7 +48,7 @@ struct CompanionGreetingModel: View {
         if let renderer, renderer.character == character {
             CompanionViewport(renderer: renderer, playing: canPlay,
                               content: .greeting(resting: resting, request: request, portrait: activity),
-                              social: social, hitMap: hitMap)
+                              visible: onScreen, social: social, hitMap: hitMap)
         } else {
             let poster = switch activity {
             case .goal: "-goal"

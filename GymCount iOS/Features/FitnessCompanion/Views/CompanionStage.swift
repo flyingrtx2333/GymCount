@@ -4,6 +4,7 @@ import SwiftUI
 // still be usable when a drag begins on the model, especially at large type.
 struct CompanionRotation: UIViewRepresentable {
     @Binding var angle: Double
+    var preview: ((Double?) -> Void)? = nil
     let tap: (CGPoint, CGSize) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(angle: $angle) }
@@ -23,11 +24,19 @@ struct CompanionRotation: UIViewRepresentable {
     func updateUIView(_ uiView: UIView, context: Context) {
         context.coordinator.angle = $angle
         context.coordinator.tap = tap
+        context.coordinator.preview = preview
+    }
+
+    static func dismantleUIView(_ view: UIView, coordinator: Coordinator) {
+        coordinator.preview?(nil)
     }
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var angle: Binding<Double>
         var tap: ((CGPoint, CGSize) -> Void)?
+        var preview: ((Double?) -> Void)? {
+            willSet { if newValue == nil { preview?(nil) } }
+        }
 
         @objc func touch(_ sender: UITapGestureRecognizer) {
             guard let view = sender.view else { return }
@@ -44,7 +53,22 @@ struct CompanionRotation: UIViewRepresentable {
 
         @objc func turn(_ pan: UIPanGestureRecognizer) {
             let dx = pan.translation(in: pan.view).x
-            angle.wrappedValue = (angle.wrappedValue + Double(dx)/84).truncatingRemainder(dividingBy: 2 * .pi)
+            let next = (angle.wrappedValue + Double(dx)/84).truncatingRemainder(dividingBy: 2 * .pi)
+            // Continuous Metal playback samples the absolute drag directly.
+            // Static views still need a binding update to request each redraw.
+            if let preview {
+                switch pan.state {
+                case .began, .changed:
+                    preview(next)
+                    return
+                case .ended:
+                    preview(nil)
+                default:
+                    preview(nil)
+                    return
+                }
+            }
+            angle.wrappedValue = next
             pan.setTranslation(.zero, in: pan.view)
         }
     }

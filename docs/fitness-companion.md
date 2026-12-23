@@ -21,7 +21,7 @@
 | 问候、记笔记、看表 | `Views/CompanionGreetingModel`、`Animation/CompanionGreetingClock`、`Animation/CompanionPose` |
 | 跟练表情、节奏、计划进度和单组纪录 | `Playback/CompanionTraining`、`Animation/CompanionTrainingMotion`、`Journey/CompanionTrainingInsights`、`../LiveTraining/TrainingVoice` |
 | 组间休息、擦汗、舒展、喝水、举手击掌 | `Playback/CompanionRest`、`Animation/CompanionRestMotion`、`Rendering/CompanionPalmLight`、`Mesh/CompanionMesh+Equipment`、`Views/FitnessCompanionView` |
-| 跟练卡片、放大、鼓励 | `Views/FitnessCompanionView`、`Views/CompanionPortrait` |
+| 跟练卡片、旋转、鼓励 | `Views/FitnessCompanionView`、`Views/CompanionPortrait` |
 | 延迟、丢包、动作切换 | `Playback/CompanionMotion`、`Playback/CompanionPlayback` |
 | 两人腕表上的 watchOS 计数屏 | `Rendering/CompanionWatchFace`、`Mesh/CompanionMesh+Arms`、`Rendering/CompanionViewport` 和 `Rendering/CompanionShaders` 的材质 25 |
 | 表情、手指、四肢 | `Animation/CompanionPose+` 后接 `Expression`、`Hands`、`Arms` 或 `Legs` |
@@ -39,10 +39,11 @@
 - `training.companion.character` 和 `training.companion.visible` 独立保存。默认角色为星澜。启动时 `CompanionCharacter.migrateSelection(in:)` 将旧值 `lili` 换成 `xinglan`，保留显示开关以及已选择的星澜或绯羽。
 - 腕表参考 `GymCount Watch App/Views/WholeWorkoutView.swift` 与 [41 毫米界面截图](../design/store-gallery/inputs/native/zh-Hans/watch.png)。跟练时从 `FitnessCompanionView` 传入同一份动作、组号、重量、本组次数、累计次数和暂停状态。各视图单独缓存 176 × 215 纹理，显示内容或分钟变化时才更新，不启动额外的计时器或手表请求。首页、设置和静态首帧采用示例计数。改造型时验证镜像设置页、手指点按和低动态模式。
 - `CompanionDynamics` 与 Metal 的 `Deformation` 使用同样顺序的 21 个四维向量。只为当前显示的角色计算。星澜用 18 个弹簧控制三段马尾、脸侧发束、发带、肩披、衣摆、泡袖和腰链。抬腿时同侧腰带让位，马尾避开左臂。绯羽用 14 个弹簧控制短发、发夹羽片、运动外套、耳环和拉链头。后三个金属挂件各用一个四元数绕连接点旋转。阴影、描边和主绘制共用同一形变。
-- `CompanionAssets` 按需建立渲染器。同一 Metal 设备上的角色使用相同模型资源时共享三张纹理和多级缩略图。设定图和验收视频留在应用外。
+- `CompanionAssets` 按需建立渲染器。缓存只保留最近使用的一套，其他正在显示的渲染器按弱引用查找。系统可在内存紧张时清理缓存。同一 Metal 设备上的角色使用相同模型资源时共享三张纹理和多级缩略图。设定图和验收视频留在应用外。
+- `CompanionRenderTargets` 以实际 drawable 尺寸创建深度和多重采样颜色附件，尺寸和采样数不变时复用。Apple GPU 优先使用 memoryless，模拟器及不支持时使用 private。保持原有 4× MSAA 和 32 位深度。阴影贴图需要跨 pass 采样，保留 private。页面不可见时暂停绘制并释放临时附件和表盘缓存。减弱动态效果时仍按需更新视角和计数。
 - `CompanionRenderer` 将网格开头的 `floorIndices` 单独绘制为半透明接触阴影。人物和描边保持不透明，阴影贴图跳过地面。新增透明材质时需要单独处理，不要对整个角色开启混合。
-- `CompanionCadence` 只限制绘制频率。正常动作为 60 帧，训练休息为 30 帧，自然待机为 20 帧。低电量模式或系统热状态为 serious 时分别为 30、20、15 帧，critical 时上限为 15 帧。暂停时关闭连续绘制，静态视角改变后仍可重绘。
-- 跟练只读 `../LiveTraining/PhoneLiveMotion` 的当前训练帧。卡片和放大视图共享播放时钟。预览独立运行，不触发计数、震动或播报。
+- `CompanionCadence` 只限制绘制频率。正常训练和组间休息的目标均为 60 帧，等待连接为 30 帧，自然待机为 20 帧。低电量模式或系统热状态为 serious 时分别为 30、20、15 帧，critical 时上限为 15 帧。暂停时关闭连续绘制，静态视角改变后仍可重绘。
+- 跟练只读 `../LiveTraining/PhoneLiveMotion` 的当前训练帧。训练和组间休息时可直接横拖旋转，竖滑滚动页面，轻触原地互动。连续播放时，渲染器逐帧读取拖动角度，松手时才写回 SwiftUI。减弱动态效果下按手势请求静态重绘。切换训练和休息时复用同一个 Metal 视图和表盘缓存，重置衣物和头发的弹簧状态。预览独立运行，不触发计数、震动或播报。
 - 设置中的「跟练」从 `CompanionPose.Move` 取除待机和休息外的动作，按动作原始值复用本地化名称。动作和旋转角度仅在当前页面内保留，切换角色时可从同一角度对比。
 - 执行 `./scripts/check.sh companion` 验证网格、姿态和播放。在支持 Metal 的 Mac 上，`scripts/verify-companion-lips.swift` 同时检查唇缘与口腔接缝、饰品连接点、腰链与抬腿间距和后摆与训练凳的接触，详细结果见 `build/logs/fast-companion-lips.log`。更改眼睑或睫毛时，另看斜侧面微笑、半闭眼和闭眼的连续帧，确认眼尾没有分叉。检查界面时使用 `CompanionLibraryTests` 和 `AllPhonePagesTests/testCompanionModelRotationAndReturn`。特写转到左右 52°–64° 检查刘海与眼尾，75°–100° 检查耳廓与后颈。真机另验帧率、发热与手表跟练。
 
@@ -128,17 +129,17 @@
 
 ## V1.2.3 组间休息
 
-- iPhone 只在手表已连接、明确进入 `resting`、有休息时钟且本组有次数时开始互动。时间从末次动作后 15 秒算起。心率更新、打开大图和重新进入训练页沿用原时间。暂停、闲置、断连、换动作和继续训练都会结束互动。Watch 计数、休息提醒和保存逻辑保持原样。
+- iPhone 只在手表已连接、明确进入 `resting`、有休息时钟且本组有次数时开始互动。时间从末次动作后 15 秒算起。心率更新、拖动模型和重新进入训练页沿用原时间。暂停、闲置、断连、换动作和继续训练都会结束互动。Watch 计数、休息提醒和保存逻辑保持原样。
 - 星澜会拢头发，绯羽会舒展肩臂。两人按组别轮换擦汗、喝水和放松动作，在准备提醒前看表再抬头。水瓶放在长凳上，拿起和放下时由同一只手握住，饮水时瓶嘴跟随头部。减弱动态效果下沿用静态坐姿，不发起击掌。
 - 休息开始 6.5 秒后，角色用现有气泡回应一次。有上一组同动作的可靠次数、上一组至少 3 次且本组持平或更多时，才比较次数。其他情况沿用角色的休息台词或邀请。中文使用小 Y 和轻柔版 F2，五种界面语言均显示对应文字。自动语音沿用训练语音、休息和鼓励开关，前台可见时才尝试起播，错过时机或遇到报数就跳过。
-- 邀请时训练页的镜头靠近脸和手掌，光弧与点击区域共用手掌投影。点偏时保留邀请。轻触后星澜闭眼点头，绯羽眨眼回弹，闪光停在碰掌处。短音效 `CompanionPalm.wav` 遵循语音、鼓励和休息开关，遇到训练播报时跳过。可旋转的大图保持原机位。
-- 本组至少 3 次时，星澜从第 2 组起每隔 3 组、绯羽从第 2 组起每隔 2 组邀请一次。举手后约 6.5 秒内可以点手掌或对话气泡，放大时也可以点角色。击掌只回应一次，没回应就收手。互动不改变训练记录、共同天数或亲密度。
+- 邀请时训练页的镜头靠近脸和手掌，光弧与点击区域共用手掌投影。点偏时保留邀请。轻触后星澜闭眼点头，绯羽眨眼回弹，闪光停在碰掌处。短音效 `CompanionPalm.wav` 遵循语音、鼓励和休息开关，遇到训练播报时跳过。
+- 本组至少 3 次时，星澜从第 2 组起每隔 3 组、绯羽从第 2 组起每隔 2 组邀请一次。举手后约 6.5 秒内可以点手掌或对话气泡。击掌只回应一次，没回应就收手。互动不改变训练记录、共同天数或亲密度。
 - 内部版可在「开发者工具 → 预览角色 → 训练状态 → 组间休息」查看模拟的第 2 组。默认上组 8 次、本组 10 次。用 `AllPhonePagesTests/testRestHighFiveAndReturnToTraining` 验证点击手掌和切回训练，`./scripts/check.sh companion` 回放两人动作、碰触、时间窗和恢复。原生渲染器脚本 `scripts/render-companion-poster.swift --rest <目录>` 输出关键帧。
 
 ## V1.2.4 训练动作与衔接
 
 - 两位角色在肘膝附近增加截面，随弯曲角度调整轮廓。持械手的四指沿握把收拢，拇指对握。自然垂手、挥手、看表、喝水和击掌仍使用原有分指动作。
-- 卧推提高机位和推起高度，前平举保留斜侧面，分腿蹲偏向侧面，卷腹和俄罗斯转体更容易看清躯干动作。放大后仍可拖动和重置。
+- 卧推提高机位和推起高度，前平举保留斜侧面，分腿蹲偏向侧面，卷腹和俄罗斯转体更容易看清躯干动作。
 - 以手表的休息时钟为准。星澜用 1.32 秒坐下、1.52 秒起身，绯羽分别用 1.06 秒和 1.18 秒。准备提醒后 0.32 秒开始起身。中途进入直接显示当时的动作。暂停时安静站立，减弱动态效果时不播放过渡。
 - 训练和休息切换时只淡化模型。下一组立即接收实时动作，计数和存档沿用原逻辑。开发预览缺少传感器时，同一条消息中的新次数可触发一次示范，重复消息不会再触发。
 - `./scripts/check.sh companion` 检查双脚着地、肢体长度、握持位置、卧推伸展和多角度构图，同时回放暂停、首个动作和重复消息。

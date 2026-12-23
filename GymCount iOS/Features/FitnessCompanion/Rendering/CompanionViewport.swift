@@ -27,8 +27,8 @@ struct CompanionViewport: UIViewRepresentable {
     let renderer: CompanionRenderer
     let playing: Bool
     let content: Content
+    let visible: Bool
     var watchFace: CompanionWatchFace?
-    var redrawStaticDial = false
     var social: CompanionScene?
     var hitMap: CompanionTouchMap?
 
@@ -46,10 +46,8 @@ struct CompanionViewport: UIViewRepresentable {
         view.isPaused = true
         view.isOpaque = false
         view.backgroundColor = .clear
-        view.clearColor = MTLClearColorMake(0,0,0,0)
-        view.sampleCount = renderer.samples
+        // MTKView supplies only the drawable. CompanionRenderTargets owns MSAA and depth.
         view.colorPixelFormat = CompanionRenderer.format
-        view.depthStencilPixelFormat = .depth32Float
         view.isUserInteractionEnabled = false
         return view
     }
@@ -85,6 +83,7 @@ struct CompanionViewport: UIViewRepresentable {
         #if GYMCOUNT_SYNC
         private var palmLight: CompanionPalmLight?
         #endif
+        private var targets = CompanionRenderTargets()
         private var watch = CompanionWatchFace.Cache()
         private let slots = DispatchSemaphore(value: 2)
 
@@ -100,7 +99,6 @@ struct CompanionViewport: UIViewRepresentable {
                 }
             }
             if window == nil {
-                watch = CompanionWatchFace.Cache()
                 greeting = CompanionGreetingClock()
                 socialClock = CompanionSocialClock()
                 dynamics = CompanionDynamics()
@@ -126,6 +124,19 @@ struct CompanionViewport: UIViewRepresentable {
             input = next
             let pause = window == nil || next?.playing != true
             #if GYMCOUNT_SYNC
+            // Keep the drawable pool and dial texture across set boundaries.
+            // Only the springs depend on the previous skeleton's joint positions.
+            if case .workout(_, let old) = previous?.content,
+               case .workout(_, let frame) = next?.content, old.move != frame.move {
+                dynamics = CompanionDynamics()
+                if !pause && previous?.playing == true {
+                    let fade = CATransition()
+                    fade.type = .fade
+                    fade.duration = frame.move == .rest ? 0.26 : 0.16
+                    fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                    layer.add(fade, forKey: "workoutMove")
+                }
+            }
             if pause || previous?.renderer !== next?.renderer {
                 palmLight?.remove()
                 palmLight = nil
@@ -133,40 +144,42 @@ struct CompanionViewport: UIViewRepresentable {
             #endif
             if isPaused != pause { isPaused = pause }
             if enableSetNeedsDisplay != pause { enableSetNeedsDisplay = pause }
-            guard let next, window != nil else { return }
+            guard let next, next.visible, window != nil else {
+                // Background and offscreen views need no final static frame.
+                targets = CompanionRenderTargets()
+                watch = CompanionWatchFace.Cache()
+                dynamics = CompanionDynamics()
+                return
+            }
             if let social = next.social { socialClock.update(social, playing: !pause) }
             if pause {
-                // An obscured workout card can still receive Watch packets.
-                // Draw only a new static pose or a reduced-motion camera change.
+                // Reduced motion still needs camera and dial changes.
                 dynamics = CompanionDynamics()
-                if attached || previous?.playing != false || previous?.renderer !== next.renderer ||
+                if attached || previous?.visible != true || previous?.playing != false || previous?.renderer !== next.renderer ||
                     next.content.staticPoseChanged(from: previous?.content) ||
-                    (next.redrawStaticDial && next.watchFace != previous?.watchFace) {
+                    next.watchFace != previous?.watchFace {
                     setNeedsDisplay()
                 }
                 return
             }
+            let previousCadence = cadence
             switch next.content {
             case .showcase: cadence = .moving
             case .greeting: cadence = greeting.cadence
             #if GYMCOUNT_SYNC
             case .workout(_, let frame):
-                cadence = frame.move == .idle || frame.move == .rest ? .resting : .moving
+                cadence = frame.cadence
             #endif
             }
             if next.social != nil { cadence = socialClock.cadence }
-            updateRate()
+            if attached || previous?.playing != true || previousCadence != cadence { updateRate() }
         }
 
         override func draw(_ rect: CGRect) {
-            #if GYMCOUNT_SYNC
-            // Keep the outgoing surface on its last frame. Only the new
-            // movement may advance the shared clock during the dissolve.
-            if case .workout(let playback, let frame) = input?.content, playback.move != frame.move { return }
-            #endif
-            guard let input, window != nil, !bounds.isEmpty,
+            guard let input, input.visible, window != nil, !bounds.isEmpty,
                   slots.wait(timeout: .now()) == .success else { return }
-            guard let pass = currentRenderPassDescriptor, let drawable = currentDrawable,
+            guard let drawable = currentDrawable,
+                  let pass = targets.pass(for: drawable.texture, samples: input.renderer.samples),
                   let buffer = input.renderer.queue.makeCommandBuffer() else {
                 slots.signal()
                 return

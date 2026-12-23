@@ -25,9 +25,10 @@ struct CompanionShowcase: View {
     var body: some View {
         Group {
             if let renderer, renderer.character == character {
+                let active = visible && onScreen && phase == .active
                 let stage = CompanionViewport(renderer: renderer,
-                                              playing: visible && onScreen && phase == .active && !reduced,
-                                              content: .showcase(orbit: orbit, mode: mode), watchFace: demoDial,
+                                              playing: active && !reduced,
+                                              content: .showcase(orbit: orbit, mode: mode), visible: active, watchFace: demoDial,
                                               social: social, hitMap: hitMap)
                     .id(character)
                     .id(mode)

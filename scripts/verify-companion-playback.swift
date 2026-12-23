@@ -177,8 +177,18 @@ import simd
         let clock = CompanionPlayback()
         var frame = CompanionWorkoutFrame(move: .rest, exercise: .crunch, motion: nil, repetition: nil,
                                           request: 0, playing: true, orbit: 0, tilt: 0, rest: rest)
+        precondition(frame.cadence.fps(lowPower: false, thermal: .nominal) == 60)
+        precondition(frame.cadence.fps(lowPower: true, thermal: .nominal) == 30)
+        precondition(frame.cadence.fps(lowPower: false, thermal: .serious) == 30)
+        precondition(frame.cadence.fps(lowPower: false, thermal: .critical) == 15)
         clock.accept(frame, at: rest.cue)
         let raised = clock.sample(frame, character: .xinglan, at: rest.cue)
+        clock.dragOrbit = 0.8
+        let dragged = clock.sample(frame, character: .xinglan, at: rest.cue)
+        precondition(dragged.view.columns.0 != raised.view.columns.0)
+        clock.dragOrbit = nil
+        let restored = clock.sample(frame, character: .xinglan, at: rest.cue)
+        precondition(restored.view.columns.0 == raised.view.columns.0)
         let palm = raised.joints[CompanionBone.rightPalm.rawValue]
         let target = raised.view * palm * SIMD4(0,-6,0,1)
         let map = CompanionTouchMap()
@@ -213,9 +223,16 @@ import simd
                     precondition(!map.hitsRaisedPalm(at: face, side: side))
                 }
             }
-            frame.expanded = true
-            precondition(pose(1).span == wide.span && pose(1).palmCue == nil)
-            frame.expanded = false
+            for orbit: Float in [-0.8, 0.8] {
+                let rotated = CompanionWorkoutFrame(move: .rest, exercise: .crunch, motion: nil, repetition: nil,
+                                                    request: 0, playing: true, orbit: orbit, tilt: 0, rest: plan)
+                let raised = clock.sample(rotated, character: character, at: plan.cue.addingTimeInterval(1))
+                guard case .offer = raised.palmCue else { preconditionFailure("Missing rotated invitation") }
+                let hand = CompanionTouchMap.raisedPalm(in: raised)
+                map.project(raised)
+                let target = CGPoint(x: CGFloat(hand.x)*320, y: CGFloat(hand.y)*320)
+                precondition(map.hitsRaisedPalm(at: target, side: 320))
+            }
             for time in [0.0, 6.49] {
                 frame.contact = plan.cue.addingTimeInterval(time)
                 let beat = pose(time+0.13)

@@ -116,15 +116,14 @@ final class AllPhonePagesTests: XCTestCase {
             let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", text), object: reply)
             return XCTWaiter.wait(for: [expectation], timeout: timeout) == .completed
         }
+        // Resolve the stage before the short invitation so repeated accessibility
+        // lookups during the animated close-up don't consume the tap window.
+        let frame = app.buttons["companion-3d-model"].frame
+        let side = frame.height
+        let center = app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: frame.midX, dy: frame.midY))
         XCTAssertTrue(containsLine("比上一组多了，击个掌吧", timeout: 11))
-        shot(app, "rest-invite")
-        let stage = app.buttons["companion-3d-open"]
-        // The square camera is centered in a row that can be wider than the model.
-        let side = stage.frame.height
-        let center = stage.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        // Missing the hand must not open the model over the invitation.
         center.withOffset(CGVector(dx: -side * 0.17, dy: -side * 0.09)).tap()
-        XCTAssertFalse(app.descendants(matching: .any)["companion-3d-model"].firstMatch.exists)
         XCTAssertTrue(reply.label.contains("击个掌"))
         center.withOffset(CGVector(dx: side * 0.20, dy: -side * 0.07)).tap()
         XCTAssertTrue(containsLine("这一下，算我们的暗号", timeout: 2))
@@ -140,24 +139,24 @@ final class AllPhonePagesTests: XCTestCase {
         app.recordTab(2).tap()
         tap("开发者工具", in: app)
         tap("预览星澜", in: app)
-        let open = app.buttons["companion-3d-open"]
-        XCTAssertTrue(open.waitForExistence(timeout: 6))
-        shot(app, "companion-card")
-        open.tap()
         let model = app.descendants(matching: .any)["companion-3d-model"].firstMatch
         XCTAssertTrue(model.waitForExistence(timeout: 6))
+        XCTAssertGreaterThan(model.frame.height, 120)
+        shot(app, "companion-stage")
         XCTAssertEqual(model.value as? String, "0°")
         shot(app, "companion-front")
         let start = model.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.52))
         let end = model.coordinate(withNormalizedOffset: CGVector(dx: 0.69, dy: 0.52))
         start.press(forDuration: 0.1, thenDragTo: end)
-        XCTAssertNotEqual(model.value as? String, "0°")
+        let turned = model.value as? String
+        XCTAssertNotNil(turned)
+        XCTAssertNotEqual(turned, "0°")
         shot(app, "companion-back")
-        app.buttons["companion-3d-reset"].tap()
-        XCTAssertEqual(model.value as? String, "0°")
-        shot(app, "companion-reset")
-        app.buttons["companion-3d-close"].tap()
-        XCTAssertTrue(open.waitForExistence(timeout: 5))
+        model.tap()
+        XCTAssertFalse(app.buttons["companion-3d-close"].exists)
+        XCTAssertTrue(app.buttons["companion-encourage"].isHittable)
+        end.press(forDuration: 0.1, thenDragTo: start)
+        XCTAssertNotEqual(model.value as? String, turned)
         app.buttons["companion-encourage"].tap()
         XCTAssertTrue(app.buttons["模拟一次动作"].isEnabled)
     }

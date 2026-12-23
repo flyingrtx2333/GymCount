@@ -17,6 +17,57 @@ import simd
         }
     }
 
+    static func verifyTargets(_ renderer: CompanionRenderer) throws {
+        let device = renderer.device
+        let samples = renderer.samples
+        func texture(_ format: MTLPixelFormat, size: Int, count: Int = 1, readback: Bool = false) -> MTLTexture {
+            let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: size, height: size, mipmapped: false)
+            desc.textureType = count > 1 ? .type2DMultisample : .type2D
+            desc.sampleCount = count
+            desc.storageMode = readback ? .shared : .private
+            desc.usage = .renderTarget
+            return device.makeTexture(descriptor: desc)!
+        }
+        var targets = CompanionRenderTargets()
+        let size = 512
+        let output = texture(CompanionRenderer.format, size: size, readback: true)
+        let pass = targets.pass(for: output, samples: samples)!
+        let next = targets.pass(for: output, samples: samples)!
+        precondition(pass.depthAttachment.texture === next.depthAttachment.texture)
+        precondition(pass.colorAttachments[0].texture === next.colorAttachments[0].texture)
+        let pose = CompanionPose(.rest, character: renderer.character, progress: 0, time: 4, orbit: 0.32)
+        func render(_ descriptor: MTLRenderPassDescriptor) throws -> Data {
+            let buffer = renderer.queue.makeCommandBuffer()!
+            renderer.encode(pose, into: buffer, pass: descriptor)
+            buffer.commit()
+            buffer.waitUntilCompleted()
+            if let error = buffer.error { throw error }
+            var pixels = Data(count: size*size*4)
+            pixels.withUnsafeMutableBytes {
+                output.getBytes($0.baseAddress!, bytesPerRow: size*4, from: MTLRegionMake2D(0,0,size,size), mipmapLevel: 0)
+            }
+            return pixels
+        }
+        // Render the private reference first, then clear the output so a
+        // missing resolve cannot pass by returning the previous frame.
+        next.depthAttachment.texture = texture(.depth32Float, size: size, count: samples)
+        if samples > 1 {
+            next.colorAttachments[0].texture = texture(output.pixelFormat, size: size, count: samples)
+        }
+        let reference = try render(next)
+        Data(count: reference.count).withUnsafeBytes {
+            output.replace(region: MTLRegionMake2D(0,0,size,size), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: size*4)
+        }
+        let actual = try render(pass)
+        precondition(actual.contains { $0 != 0 } && actual == reference)
+        let small = texture(output.pixelFormat, size: 128)
+        let single = targets.pass(for: small, samples: 1)!
+        precondition(single.depthAttachment.texture?.width == 128 && single.depthAttachment.texture?.sampleCount == 1)
+        precondition(single.colorAttachments[0].texture === small && single.colorAttachments[0].resolveTexture == nil)
+        precondition(single.colorAttachments[0].storeAction == .store)
+        print("PASS Metal attachment reuse, resize, single sample and identical resolved pixels")
+    }
+
     // Measure the final vertices. An active spring alone cannot catch a
     // support plane that continues horizontally beyond the end of a bench.
     static func verifyDrape(_ panel: [Vertex], library: MTLLibrary, queue: MTLCommandQueue) throws {
@@ -145,6 +196,7 @@ import simd
             print("SKIP rendered lip checks. Metal is unavailable.")
             return
         }
+        try verifyTargets(CompanionRenderer(device: device, artwork: artwork, character: character))
         if character == .xinglan {
             // Motion and orbit updates must not recreate the watch artwork.
             let queue = device.makeCommandQueue()!

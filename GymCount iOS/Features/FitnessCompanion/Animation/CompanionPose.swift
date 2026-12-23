@@ -60,8 +60,7 @@ struct CompanionPose {
     init(_ move: Move, character: CompanionCharacter, progress: Float, time t: Float = 0, tap: Float = 12,
          rep: Float = 12, sway: Float = 0, orbit: Float = 0, tilt: Float = 0,
          portrait: Portrait = .standard, faceTime: Float? = nil, editAge: Float = 12, social: Social? = nil,
-         rest: CompanionRestMotion? = nil, training: Bool = false, reaction: CompanionTrainingMotion? = nil,
-         framePalm: Bool = true) {
+         rest: CompanionRestMotion? = nil, training: Bool = false, reaction: CompanionTrainingMotion? = nil) {
         let social = rest?.social ?? social
         self.character = character
         self.move = move
@@ -180,7 +179,7 @@ struct CompanionPose {
             pitch = 0.13 - 0.153*breath - 0.061*reach
             headRoll = 0.046*reach
             focus = [0,71,0]; span = 184; yaw = 0.60
-            if framePalm, let rest, rest.closeUp > 0 {
+            if let rest, rest.closeUp > 0 {
                 // Slide the framing between face and palm while keeping the
                 // same orthographic scale for the model and touch projection.
                 let u = rest.closeUp

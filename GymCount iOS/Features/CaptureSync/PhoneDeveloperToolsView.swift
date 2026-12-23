@@ -51,6 +51,14 @@ private struct CompanionPreview: View {
     }
 
     var body: some View {
+        GeometryReader { geometry in
+            preview(side: min(320, geometry.size.width * 0.76, geometry.size.height * 0.38))
+        }
+        .navigationTitle(Text(companion.character.previewTitle()))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func preview(side: CGFloat) -> some View {
         List {
             Section {
                 // Isolated, unsaved example for the existing phase picker.
@@ -58,10 +66,11 @@ private struct CompanionPreview: View {
                 let reps = inBreak ? (count == 0 ? 10 : count) : count
                 FitnessCompanionView(workout: LiveWorkoutState(
                     id: session, startedAt: inBreak ? lastRep.addingTimeInterval(-90) : started,
-                    exercise: exercise, weight: exercise.usesManualCounting ? 0 : 5,
+                    exercise: exercise, weight: exercise.equipment == .bodyweight ? 0 : 5,
                     group: inBreak ? 2 : 1, repetitions: reps, total: reps + (inBreak ? 8 : 0),
                     activityAt: inBreak ? lastRep : started, phase: phase, liveRepetition: repetition,
-                    previousSetReps: inBreak ? 8 : nil, hasRestClock: inBreak), connected: connected, strings: strings)
+                    previousSetReps: inBreak ? 8 : nil, hasRestClock: inBreak), connected: connected,
+                    strings: strings, stageSide: side)
                     .environment(\.locale, language.isEmpty ? appLocale : Locale(identifier: language))
                     .id(language + session.uuidString)
             }
@@ -72,9 +81,10 @@ private struct CompanionPreview: View {
                     Text(verbatim: "繁體中文").tag("zh-Hant")
                     Text(verbatim: "English").tag("en")
                     Text(verbatim: "한국어").tag("ko")
+                    Text(verbatim: "日本語").tag("ja")
                 }
                 Picker("动作", selection: $exercise) {
-                    ForEach(ExerciseType.trainingOptions.filter(\.canStartWorkout), id: \.self) { item in
+                    ForEach(ExerciseType.liveOptions, id: \.self) { item in
                         Text(item.recordName).tag(item)
                     }
                 }
@@ -108,8 +118,6 @@ private struct CompanionPreview: View {
                 }
             }
         }
-        .navigationTitle(Text(companion.character.previewTitle()))
-        .navigationBarTitleDisplayMode(.inline)
     }
 }
 #endif
