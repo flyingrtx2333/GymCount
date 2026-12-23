@@ -848,3 +848,8 @@
 
 - `1.1.13 (164)` 归档自 `e2ea21f`。卧推统一使用实时 V4，结束时保留已完成动作。8 组真实录制的 43 个结束点回放一致，发布快照的 53 项 Watch 测试通过，真机佩戴待验。
 - Delivery UUID `d92887e7-c7c8-4796-9c75-f59eb43057fa`，`BUILD-STATUS: VALID`，`ARTIFACT_MATCH 70764972 BC25E1FAA8C22DC223AE322E0FA27ACD`。已核验三组件签名、符号、双端 V4、`INTERNAL_ONLY`、flyingrtx 组、`IN_BETA_TESTING` 和五语说明，商店版本未变。凭证在 `build/TestFlight-1.1.13-164/`。
+
+## 内部 TestFlight 2026-12-23（165）
+
+- `1.1.13 (165)` 归档自 `fb03f18`。优化伴侣训练动画、贴图加载和渲染调度。模拟器对照与伴侣回归已通过，真机功耗待验。
+- Delivery UUID `e6dd4197-e800-43e0-854f-8b303e9d6ed6`，`BUILD-STATUS: VALID`，`ARTIFACT_MATCH 70772748 9FFA9819A353C71F669B32E9ACF1F1BF`。三组件签名、`INTERNAL_ONLY`、flyingrtx 组、`IN_BETA_TESTING` 和五语说明均已核验。商店版本未变。产物在 `build/TestFlight-1.1.13-165/`。
