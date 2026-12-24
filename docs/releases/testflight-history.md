@@ -853,3 +853,8 @@
 
 - `1.1.13 (165)` 归档自 `fb03f18`。优化伴侣训练动画、贴图加载和渲染调度。模拟器对照与伴侣回归已通过，真机功耗待验。
 - Delivery UUID `e6dd4197-e800-43e0-854f-8b303e9d6ed6`，`BUILD-STATUS: VALID`，`ARTIFACT_MATCH 70772748 9FFA9819A353C71F669B32E9ACF1F1BF`。三组件签名、`INTERNAL_ONLY`、flyingrtx 组、`IN_BETA_TESTING` 和五语说明均已核验。商店版本未变。产物在 `build/TestFlight-1.1.13-165/`。
+
+## 内部 TestFlight 2026-12-24（166）
+
+- `1.1.13 (166)` 归档自 `11a3fb0`。Watch 保存页新增「再来一次」，沿用最后的动作和重量开始独立训练。41 毫米模拟器中英文 UI 测试通过，真机待验。
+- Delivery UUID `2fc0f330-0553-49bc-9717-24b7d8a0131c`，`BUILD-STATUS: VALID`，`ARTIFACT_MATCH 70786364 2591E04E923648E608C4522A0CF15612`。已核验三组件签名、Watch 五语按钮、`INTERNAL_ONLY`、flyingrtx 组、`IN_BETA_TESTING` 和五语测试说明。商店版本未变。产物在 `build/TestFlight-1.1.13-166/`。
