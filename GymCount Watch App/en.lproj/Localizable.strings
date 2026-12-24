@@ -225,6 +225,7 @@
 "增加重量" = "Increase Weight";
 "备注" = "Notes";
 "完成" = "Done";
+"再来一次" = "Repeat";
 "实际 %lld 次，确认上传？" = "Actual count: %lld reps. Upload?";
 "实际次数" = "Actual Reps";
 "实际次数：0" = "Actual count: 0";

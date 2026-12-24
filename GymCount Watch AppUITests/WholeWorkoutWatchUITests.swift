@@ -147,6 +147,16 @@ final class WholeWorkoutWatchUITests: XCTestCase {
             let done = app.buttons["whole.summary.done"]
             XCTAssertTrue(done.waitForExistence(timeout: 10))
             capture(app, "headers-summary-" + language)
+            let again = app.buttons["whole.summary.again"]
+            reveal(again, in: app)
+            XCTAssertTrue(done.isHittable)
+            XCTAssertTrue(again.isHittable)
+            again.tap()
+            XCTAssertTrue(app.staticTexts["whole.count"].waitForExistence(timeout: 8))
+            XCTAssertEqual(app.staticTexts["whole.count"].label, "0")
+            app.buttons[language == "en" ? "Increase Reps" : "增加次数"].tap()
+            finish.tap()
+            XCTAssertTrue(done.waitForExistence(timeout: 10))
             reveal(done, in: app)
             done.tap()
             XCTAssertTrue(start.waitForExistence(timeout: 5))

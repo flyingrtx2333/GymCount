@@ -7,6 +7,7 @@ struct WholeWorkoutSummaryView: View {
     var warning: String? = nil
     var isNewlySaved = true
     var isAutomaticallySaved = false
+    var repeatWorkout: (() -> Void)?
     @State private var showingSettings = false
 
     var body: some View {
@@ -51,9 +52,18 @@ struct WholeWorkoutSummaryView: View {
                         .buttonStyle(GymActionStyle())
                 }
                 if isNewlySaved {
-                    Button(String(localized: "完成"), action: close)
-                        .buttonStyle(GymActionStyle(primary: true))
-                        .accessibilityIdentifier("whole.summary.done")
+                    HStack(spacing: 6) {
+                        Button(String(localized: "完成"), action: close)
+                            .buttonStyle(GymActionStyle(primary: true))
+                            .accessibilityIdentifier("whole.summary.done")
+                        if let repeatWorkout {
+                            Button(String(localized: "再来一次"), action: repeatWorkout)
+                                .buttonStyle(GymActionStyle())
+                                .accessibilityIdentifier("whole.summary.again")
+                        }
+                    }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                 }
             }.gymPageContent()
         }

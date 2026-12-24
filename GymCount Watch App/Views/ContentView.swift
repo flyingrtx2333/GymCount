@@ -27,7 +27,15 @@ struct ContentView: View {
                     dataManager.completedWholeWorkout = nil
                     dataManager.wholeWorkoutError = nil
                 }, warning: dataManager.saveError ?? dataManager.wholeWorkoutError,
-                   isAutomaticallySaved: dataManager.wholeWorkoutEndedAfterIdle)
+                   isAutomaticallySaved: dataManager.wholeWorkoutEndedAfterIdle,
+                   repeatWorkout: {
+                    guard let set = report.sets.last, let weight = set.repetitions.last?.weight else { return }
+                    Task { @MainActor in
+                        guard dataManager.completedWholeWorkout == report else { return }
+                        selectedExercise = set.exercise
+                        _ = await dataManager.startWholeWorkout(exerciseType: set.exercise, weight: weight)
+                    }
+                })
             } else if dataManager.currentSession != nil {
                 if dataManager.requiresWorkoutRecovery {
                     WorkoutRecoveryView()
