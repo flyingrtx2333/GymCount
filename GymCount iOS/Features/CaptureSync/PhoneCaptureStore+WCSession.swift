@@ -164,6 +164,15 @@ extension PhoneCaptureStore {
     }
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
         #if GYMCOUNT_SYNC
+        if message["kind"] as? String == LiveWorkoutUpdate.kind {
+            guard let update = LiveWorkoutUpdate.decode(message) else { replyHandler([:]); return }
+            Task { @MainActor in
+                guard session.activationState == .activated, session.isPaired else { replyHandler([:]); return }
+                self.receiveLiveWorkout(update, from: session, announce: true)
+                replyHandler([LiveWorkoutUpdate.receiptKey: update.sentAt])
+            }
+            return
+        }
         if message["kind"] as? String == LiveMotionPacket.kind {
             let packet = LiveMotionPacket.decode(message)
             replyHandler([:])

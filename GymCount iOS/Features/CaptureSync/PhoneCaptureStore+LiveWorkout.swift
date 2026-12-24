@@ -37,7 +37,7 @@ extension PhoneCaptureStore {
             }
         }
         try Task.checkCancellation()
-        let status = try await commands.request(["kind": LiveWorkoutUpdate.requestKind])
+        let status = try await commands.request(LiveWorkoutUpdate.statusRequest)
         try Task.checkCancellation()
         if let update = LiveWorkoutUpdate.decode(status), let state = update.state, state.phase != .finished {
             receiveLiveWorkout(update, from: session, announce: false)
@@ -70,7 +70,7 @@ extension PhoneCaptureStore {
     }
 
     func endLiveWorkout(_ id: UUID) async throws {
-        let status = try await commands.request(["kind": LiveWorkoutUpdate.requestKind])
+        let status = try await commands.request(LiveWorkoutUpdate.statusRequest)
         guard status["supportsEnd"] as? Bool == true else {
             throw CaptureError.text(String(localized: "请更新手表上的健身计数器"))
         }
@@ -107,11 +107,12 @@ extension PhoneCaptureStore {
         case .ready: break
         }
         guard session.isReachable else { watchUnreachable(); return }
-        session.sendMessage(["kind": LiveWorkoutUpdate.requestKind], replyHandler: { [weak self] reply in
+        session.sendMessage(LiveWorkoutUpdate.statusRequest, replyHandler: { [weak self] reply in
             let update = LiveWorkoutUpdate.decode(reply)
             let supportsStart = reply["supportsStart"] as? Bool == true
             Task { @MainActor in
-                guard let self, session.activationState == .activated, session.isReachable else { return }
+                // A wrist drop can change reachability while a valid reply is in flight.
+                guard let self, session.activationState == .activated, session.isPaired else { return }
                 if let update { self.receiveLiveWorkout(update, from: session, announce: false) }
                 if update == nil || (!supportsStart && self.liveTraining.workout == nil) {
                     self.liveTraining.setConnection(.updateRequired)

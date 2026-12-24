@@ -141,6 +141,7 @@ extension WatchCaptureLink {
                 return
             }
             if message["kind"] as? String == LiveWorkoutUpdate.requestKind {
+                self.phoneSupportsLiveReceipt = message[LiveWorkoutUpdate.receiptCapability] as? Bool == true
                 self.publishLiveWorkout(send: false)
                 var reply = self.liveWorkoutUpdate.message
                 reply["supportsEnd"] = true

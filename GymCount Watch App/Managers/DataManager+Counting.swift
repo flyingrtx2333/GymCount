@@ -39,6 +39,13 @@ extension DataManager {
             self.livePhoneRepetition = isLive ? id : nil
             self.publishActiveSession(session)
             RepCompletionFeedback.play(isLive: isLive) { self.diagnostics?.raw.markFeedback(at: $0) }
+            #if DEBUG || GYMCOUNT_CAPTURE
+            // Live detections arrive on the main queue. Do not wait for the
+            // Combine hop behind synchronous draft I/O. Identical snapshots coalesce.
+            if isLive {
+                MainActor.assumeIsolated { WatchCaptureLink.shared.publishLiveWorkout() }
+            }
+            #endif
             self.checkpoint(session)
         }
         motionDetector.onSamplingInterruption = { [weak self] in self?.reportCountingFailure($0, sampling: true) }

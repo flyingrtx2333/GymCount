@@ -56,7 +56,8 @@ final class WatchCaptureLink: NSObject, ObservableObject, WCSessionDelegate, HKW
     var liveWorkoutDeadline: Date?
     var liveRetry: Task<Void, Never>?
     var liveDelivery = LiveUpdateDelivery()
-    var retryMirrorAfter: ContinuousClock.Instant?
+    var phoneSupportsLiveReceipt = false
+    var mirrorBackoff = MirrorStartBackoff()
     var liveWorkoutTimer: Task<Void, Never>?
     var liveWorkoutUpdate = LiveWorkoutUpdate(sentAt: 0, state: nil)
     enum MirrorStatus { case starting, active, unavailable }

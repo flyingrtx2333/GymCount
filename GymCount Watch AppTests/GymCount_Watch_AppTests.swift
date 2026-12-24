@@ -160,6 +160,32 @@ struct GymCount_Watch_AppTests {
         #expect(delivery.retryDelay(after: 0, age: 0) == nil)
     }
 
+    @Test func wristDownMirrorRetryUsesNewSamplesWithoutReachabilityChanges() {
+        var backoff = MirrorStartBackoff()
+        var now = ContinuousClock.now
+        #expect(!backoff.ready(at: now))
+        for seconds in [5, 10, 20, 30, 30] {
+            backoff.failed(at: now)
+            now += .seconds(seconds)
+            #expect(!backoff.ready(at: now - .milliseconds(1)))
+            #expect(backoff.ready(at: now))
+        }
+    }
+
+    @Test func liveReceiptCancelsOnlyItsOwnSnapshot() {
+        #expect(LiveWorkoutUpdate.statusRequest[LiveWorkoutUpdate.receiptCapability] as? Bool == true)
+        var delivery = LiveUpdateDelivery()
+        #expect(delivery.retryDelay(after: 0, age: 0) == 0.45)
+        let stale = delivery.acknowledge(9, current: 10)
+        #expect(!stale)
+        #expect(delivery.retryDelay(after: 1, age: 0.45) == 0.8)
+        let accepted = delivery.acknowledge(10, current: 10)
+        #expect(accepted)
+        #expect(delivery.retryDelay(after: 2, age: 1.25) == nil)
+        let duplicate = delivery.acknowledge(10, current: 10)
+        #expect(!duplicate)
+    }
+
     @Test func mirroredRepMatchesTheWatchConnectivityRep() throws {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let state = LiveWorkoutState(id: UUID(), startedAt: now, exercise: .bicepCurl, weight: 10,

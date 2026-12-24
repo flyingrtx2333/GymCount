@@ -121,6 +121,9 @@ struct LiveWorkoutState: Codable, Equatable, Sendable {
 struct LiveWorkoutUpdate: Codable, Sendable {
     static let kind = "gymcount.workout.live.v1"
     static let requestKind = "gymcount.workout.live.request.v1"
+    static let receiptCapability = "supportsLiveReceipt"
+    static let receiptKey = "liveReceipt"
+    static var statusRequest: [String: Any] { ["kind": requestKind, receiptCapability: true] }
     static let mirrorRequest = Data(requestKind.utf8)
     static let endKind = "gymcount.workout.live.end.v1"
     static let startKind = "gymcount.workout.live.start.v1"
