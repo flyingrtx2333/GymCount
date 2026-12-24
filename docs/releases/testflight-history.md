@@ -858,3 +858,8 @@
 
 - `1.1.13 (166)` 归档自 `11a3fb0`。Watch 保存页新增「再来一次」，沿用最后的动作和重量开始独立训练。41 毫米模拟器中英文 UI 测试通过，真机待验。
 - Delivery UUID `2fc0f330-0553-49bc-9717-24b7d8a0131c`，`BUILD-STATUS: VALID`，`ARTIFACT_MATCH 70786364 2591E04E923648E608C4522A0CF15612`。已核验三组件签名、Watch 五语按钮、`INTERNAL_ONLY`、flyingrtx 组、`IN_BETA_TESTING` 和五语测试说明。商店版本未变。产物在 `build/TestFlight-1.1.13-166/`。
+
+## 内部 TestFlight 2026-12-24（167）
+
+- `1.1.13 (167)` 归档自 `32b6203`。实时动作提前发送，增加收包回执和镜像启动重试。55 项 Watch 单测及 4 项同步检查通过，真机垂腕待验。
+- Delivery UUID `4b048c99-f834-4e17-866b-27d2bc87e05c`，`BUILD-STATUS: VALID`，`ARTIFACT_MATCH 70801911 709AD324C02F42BFFA7998827DFF7E7F`。已核验三组件签名、双端回执标记、`INTERNAL_ONLY`、flyingrtx 组、`IN_BETA_TESTING` 和五语测试说明。商店版本未变。产物在 `build/TestFlight-1.1.13-167/`。
